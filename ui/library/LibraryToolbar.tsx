@@ -28,6 +28,7 @@ import {
   type Assignment,
 } from "../lib/types";
 
+import { useHarnesses } from "../settings/preferences";
 import { readersAt } from "./organization";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 
@@ -80,6 +81,7 @@ export function LibraryToolbar({
     catalog: c,
     inventory: { items },
   } = snapshot;
+  const { compare, preferred } = useHarnesses(snapshot.harnesses);
   return (
     <>
       <div
@@ -172,7 +174,7 @@ export function LibraryToolbar({
                   showSwitch(
                     groupAssignments[0]?.target ?? {
                       group,
-                      harness: "Claude Code",
+                      harness: preferred,
                       project: null,
                     },
                   )
@@ -275,7 +277,7 @@ export function LibraryToolbar({
                   items.flatMap((r) => readersAt(r, displayedLocation)),
                 ),
               ]
-                .sort()
+                .sort(compare)
                 .map((value) => ({
                   value,
                   label: value,

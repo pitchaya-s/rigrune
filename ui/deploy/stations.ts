@@ -46,7 +46,8 @@ export function machineChoices(stations: Station[], rows: Row[]) {
 export type SavedInventory = {
   time: number;
   resources: string[];
-  active: string[];
+  active: (Target | string)[];
+  readers?: string[][];
 };
 export function cached(m: Machine): SavedInventory | undefined {
   try {
@@ -62,11 +63,8 @@ export function rememberInventory({ machine, data }: Station) {
   const summary: SavedInventory = {
     time: Date.now(),
     resources: data.inventory.items.map((r) => r.name + " · " + r.kind),
-    active: data.assignments.map((a) =>
-      [a.target.group, a.target.harness, a.target.project || "Home"].join(
-        " · ",
-      ),
-    ),
+    readers: data.inventory.items.map((r) => r.readers),
+    active: data.assignments.map((a) => a.target),
   };
   localStorage.setItem("offline:" + hostKey(machine), JSON.stringify(summary));
 }

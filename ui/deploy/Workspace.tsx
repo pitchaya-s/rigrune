@@ -32,6 +32,7 @@ const tabs = {
 };
 export type Mode = keyof typeof tabs;
 type Props = {
+  manageHarnesses: () => void;
   mode: Mode;
   setMode: (next: Mode) => void;
   activation?: Target;
@@ -53,6 +54,7 @@ export function Workspace({
   current,
   known,
   initial,
+  manageHarnesses,
   busy,
   setBusy,
   changed,
@@ -275,6 +277,7 @@ export function Workspace({
           stations={stations}
           all={all}
           initial={initial}
+          manageHarnesses={manageHarnesses}
           adding={adding}
           toggleAdd={() => setAdding(!adding)}
           connect={(m) =>

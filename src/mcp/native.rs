@@ -5,11 +5,12 @@ fn pause(base: &str, h: &str, disabled: &BTreeSet<String>) -> Result<String> {
     if disabled.is_empty() {
         return Ok(base.into());
     }
-    if h == "Codex" {
+    let key = server_key(h);
+    if key == "mcp_servers" {
         let mut doc = base
             .parse::<toml_edit::DocumentMut>()
             .ok()
-            .context("Invalid Codex TOML")?;
+            .context("Invalid TOML")?;
         let servers = doc
             .get_mut("mcp_servers")
             .and_then(|t| t.as_table_like_mut())
@@ -157,11 +158,7 @@ pub(super) fn native(
     let mut imports = BTreeMap::new();
     let mut servers = BTreeMap::new();
     let current = crate::inventory::parse_config(path)?;
-    let key = match h {
-        "Codex" => "mcp_servers",
-        "OpenCode" | "Kilo Code" => "mcp",
-        _ => "mcpServers",
-    };
+    let key = server_key(h);
     for &id in &claims {
         let (name, value) = if let Some(name) = previous_imports.get(id) {
             // Keep the reviewed version even if its source has changed or gone offline.

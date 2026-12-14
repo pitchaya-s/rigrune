@@ -114,6 +114,11 @@ fn pause_and_resume_native_servers_with_overlapping_groups() -> Result<()> {
             "{ /* comment */ \"mcp\":{\"omega\":{}, \"alpha\":{} }}",
         ),
         (
+            "Grok",
+            ".grok/config.toml",
+            "# Keep this comment\n[mcp_servers.alpha]\nurl='https://example.com'\n[mcp_servers.omega]\ncommand='other'\n",
+        ),
+        (
             "Codex",
             ".codex/config.toml",
             "# Global\nmodel = 'fast'\n[mcp_servers.alpha]\ncommand='local'\n[mcp_servers.omega]\ncommand='other'\n",
@@ -291,7 +296,10 @@ fn scope_readers_distinguish_assigned_servers_and_linked_skills() -> Result<()> 
     );
     assert!(!skill[project].as_array().unwrap().contains(&json!("Kiro")));
     let server = &rows.iter().find(|i| i["name"] == "docs").unwrap()["locations"];
-    assert_eq!(server[project], json!(["Claude Code", "Copilot CLI"]));
+    assert_eq!(
+        server[project],
+        json!(["Claude Code", "Copilot CLI", "Grok"])
+    );
     assert_eq!(server["Source"], json!(["Local folder"]));
     let inactive = f.apply("Work", false)?;
     assert!(
@@ -417,7 +425,10 @@ fn project_mcp_shows_shared_visibility_but_uninstalled_sources_do_not() -> Resul
             .unwrap()["readers"]
             .clone()
     };
-    assert_eq!(readers("project"), json!(["Claude Code", "Copilot CLI"]));
+    assert_eq!(
+        readers("project"),
+        json!(["Claude Code", "Copilot CLI", "Grok"])
+    );
     assert_eq!(readers("docs"), json!(["Local folder"]));
     Ok(())
 }

@@ -9,6 +9,7 @@ use anyhow::{Result, ensure};
 pub use config::{parse_config, read_text};
 pub use harnesses::{harnesses, readers};
 use locations::Scope;
+pub use locations::home_readers;
 use serde::Serialize;
 use serde_json::Value;
 use skills::description;
@@ -195,9 +196,13 @@ fn add_assignment_readers(inv: &mut Inventory, state: &State) {
             .unwrap_or("Home");
         for id in a.claims.values().flatten() {
             if let Some(item) = by_id.get_mut(id) {
-                item.add_location(location, &[h.name]);
-                if item.kind == "MCP" && h.name == "Claude Code" && a.target.project.is_some() {
-                    item.add_location(location, &["Copilot CLI"]);
+                if item.kind == "MCP" {
+                    item.add_location(
+                        location,
+                        &config::mcp_readers(h.name, a.target.project.is_some()),
+                    );
+                } else {
+                    item.add_location(location, &[h.name]);
                 }
             }
         }

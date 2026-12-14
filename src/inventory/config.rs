@@ -66,16 +66,20 @@ impl Inventory {
                 name: name.clone(),
                 kind: "MCP",
                 path: path.to_owned(),
-                readers: if scope == "Project" && path.ends_with(".mcp.json") {
-                    vec![h, "Copilot CLI"]
-                } else {
-                    vec![h]
-                },
+                readers: mcp_readers(h, scope == "Project"),
                 scope: scope.to_string(),
                 description: format!("Server declared in {key}. Connection values stay private."),
                 server: Some(server.clone()),
             })
         }
         Ok(())
+    }
+}
+
+pub(super) fn mcp_readers(h: &'static str, project: bool) -> Vec<&'static str> {
+    match h {
+        "Claude Code" if project => vec![h, "Copilot CLI", "Grok"],
+        "Claude Code" | "Cursor" => vec![h, "Grok"],
+        _ => vec![h],
     }
 }

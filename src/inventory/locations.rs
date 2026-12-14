@@ -37,6 +37,8 @@ impl Locations {
             if !project {
                 for (dir, reader) in [
                     (".codex/skills", "Codex"),
+                    (".openclaw/workspace/skills", "OpenClaw"),
+                    (".openclaw/workspace/.agents/skills", "OpenClaw"),
                     (".kilocode/skills", "Kilo Code"),
                     (".gemini/antigravity/skills", "Antigravity"),
                     (".gemini/antigravity-cli/skills", "Antigravity"),
@@ -60,6 +62,7 @@ impl Locations {
             }
             configs.extend([
                 (".codex/config.toml", "Codex", "mcp_servers"),
+                (".grok/config.toml", "Grok", "mcp_servers"),
                 (".gemini/settings.json", "Gemini CLI", "mcpServers"),
                 (
                     if project {
@@ -101,6 +104,29 @@ impl Locations {
         }
         Self { roots, configs }
     }
+}
+
+// Use the same directory and alias rules for Settings as for discovery.
+pub fn home_readers() -> BTreeMap<&'static str, Vec<&'static str>> {
+    let Locations { roots, configs } = Locations::for_scope(Scope::Home);
+    let mut result = BTreeMap::new();
+    for &dir in crate::catalog::roots::CHOICES {
+        let under = |path: &str| Path::new(path).starts_with(dir);
+        let mut names = roots
+            .iter()
+            .filter(|(path, _)| under(path))
+            .flat_map(|(_, readers)| readers.iter().copied())
+            .collect::<Vec<_>>();
+        for (path, reader, _) in &configs {
+            if under(path) {
+                names.extend(super::config::mcp_readers(reader, false));
+            }
+        }
+        names.sort_unstable();
+        names.dedup();
+        result.insert(dir, names);
+    }
+    result
 }
 
 impl Inventory {

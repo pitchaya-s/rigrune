@@ -1,3 +1,4 @@
+import { useHarnesses } from "../settings/preferences";
 import { useState } from "react";
 import { Monitor, Server } from "lucide-react";
 import { call, type Machine } from "../lib/hosts";
@@ -35,6 +36,21 @@ export function MachineStatus({
 }: Props) {
   const [offline, setOffline] = useState<Machine>();
   const summary = offline && cached(offline);
+  const { enabled, compare } = useHarnesses(stations[0].data.harnesses);
+  const active = summary?.active
+    .map((target) =>
+      typeof target === "string"
+        ? { harness: target.split(" · ")[1], text: target }
+        : {
+            harness: target.harness,
+            text: [target.group, target.harness, target.project || "Home"].join(
+              " · ",
+            ),
+          },
+    )
+    .filter((a) => enabled(a.harness))
+    .sort((a, b) => compare(a.harness, b.harness));
+
   const count = (n: number, one: string) =>
     n + " " + (n === 1 ? one : one + "s");
   return (
@@ -73,8 +89,18 @@ export function MachineStatus({
                 />
                 {station
                   ? [
-                      count(station.data.inventory.items.length, "resource"),
-                      count(station.data.assignments.length, "assignment"),
+                      count(
+                        station.data.inventory.items.filter((r) =>
+                          r.readers.some(enabled),
+                        ).length,
+                        "resource",
+                      ),
+                      count(
+                        station.data.assignments.filter((a) =>
+                          enabled(a.target.harness),
+                        ).length,
+                        "assignment",
+                      ),
                       "scanned " +
                         new Date(station.data.now * 1000).toLocaleString(),
                     ].join(" · ")
@@ -167,17 +193,19 @@ export function MachineStatus({
             Offline · {label(offline)} ·{" "}
             {new Date(summary.time).toLocaleString()}
           </h3>
-          {summary.active.map((t, i) => (
+          {active?.map(({ text: t }, i) => (
             <p key={i} className="my-2">
               {t}
             </p>
           ))}
           <div className={cn(members, "mt-2.5")}>
-            {summary.resources.map((t, i) => (
-              <p key={i} className="mx-2.75 my-1">
-                {t}
-              </p>
-            ))}
+            {summary.resources
+              .filter((_, i) => summary.readers?.[i]?.some(enabled) ?? true)
+              .map((t, i) => (
+                <p key={i} className="mx-2.75 my-1">
+                  {t}
+                </p>
+              ))}
           </div>
         </div>
       )}

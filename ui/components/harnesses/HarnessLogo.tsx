@@ -6,6 +6,9 @@ import copilot from "./logos/github-copilot.svg";
 import cursor from "./logos/cursor.svg";
 import geminiCli from "./logos/gemini-cli.svg";
 import goose from "./logos/goose.svg";
+import grok from "./logos/grok.svg";
+import hermes from "./logos/hermes.svg";
+import openclaw from "./logos/openclaw.svg";
 import kiloCode from "./logos/kilo-code.svg";
 import kiro from "./logos/kiro.svg";
 import openai from "./logos/openai.svg";
@@ -26,6 +29,10 @@ const logos: Record<string, { src: string; mono?: boolean }> = {
   "Gemini CLI": { src: geminiCli },
   "GitHub Copilot": { src: copilot, mono: true },
   Goose: { src: goose, mono: true },
+  Grok: { src: grok, mono: true },
+  Hermes: { src: hermes, mono: true },
+  OpenClaw: { src: openclaw },
+  "Copilot · VS Code": { src: copilot, mono: true },
   "Kilo Code": { src: kiloCode, mono: true },
   Kiro: { src: kiro },
   OpenCode: { src: opencode, mono: true },

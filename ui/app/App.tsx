@@ -7,8 +7,8 @@ import { LibraryToolbar } from "../library/LibraryToolbar";
 import { Inspector } from "../library/Inspector";
 import { ResourceTable } from "../library/ResourceTable";
 import { Sidebar } from "./Sidebar";
-import { ThemeButton } from "./ThemeButton";
-import { usePreferences } from "../settings/preferences";
+import { libraryView } from "../lib/harnesses";
+import { useHarnesses, usePreferences } from "../settings/preferences";
 import { Dialog } from "../components/Dialog";
 import { type Modal, type Open, all } from "./navigation";
 import { Workspace, type Mode } from "../deploy/Workspace";
@@ -66,7 +66,6 @@ const pageClass = cn(
 );
 export function App() {
   const {
-    theme: [theme, setTheme],
     inspector: [inspector, setInspector],
   } = usePreferences();
   const {
@@ -74,7 +73,7 @@ export function App() {
     known,
     remember,
     request,
-    snapshot,
+    snapshot: source,
     setSnapshot,
     stale,
     problem,
@@ -84,6 +83,11 @@ export function App() {
     load,
     switchMachine,
   } = useLibrary();
+  const layout = useHarnesses(source?.harnesses ?? []);
+  const snapshot = React.useMemo(
+    () => source && libraryView(source, layout),
+    [source, layout],
+  );
   const {
     page,
     changePage,
@@ -115,7 +119,16 @@ export function App() {
     () => snapshot && libraryIndex(snapshot),
     [snapshot],
   );
-  if (!snapshot)
+  React.useEffect(() => {
+    if (filter && !layout.enabled(filter)) setFilter("");
+    if (activation && !layout.enabled(activation.harness))
+      setActivation(undefined);
+    if (selected.length && snapshot) {
+      const available = new Set(snapshot.inventory.items.map((r) => r.id));
+      setSelected((ids) => ids.filter((id) => available.has(id)));
+    }
+  }, [layout]);
+  if (!snapshot || !source)
     return (
       <div
         className="flex h-screen flex-wrap items-center justify-center gap-3 text-muted"
@@ -288,7 +301,7 @@ export function App() {
           showSwitch(
             assignments.find((a) => a.target.group === g)?.target ?? {
               group: g,
-              harness: "Claude Code",
+              harness: layout.preferred,
               project: null,
             },
           ),
@@ -372,11 +385,6 @@ export function App() {
             >
               <RefreshCw className={busy ? "animate-spin" : ""} />
             </button>
-            <ThemeButton
-              className={headerButton}
-              theme={theme}
-              setTheme={setTheme}
-            />
             <button
               className={headerButton}
               title={inspector ? "Hide details" : "Show details"}
@@ -482,6 +490,8 @@ export function App() {
               displayedLocation={displayedLocation}
               navigate={navigate}
               view={view}
+              hiddenResources={source.inventory.items.length > items.length}
+              manageHarnesses={() => showSettings("harnesses")}
               filtered={!!(query || filter || location) || kind !== "All"}
             />
             <div className="flex items-center justify-between gap-2.25 border-t border-line px-6.5 py-2.5 text-xs text-muted tabular-nums">
@@ -528,7 +538,7 @@ export function App() {
           <Exchange
             machine={machine}
             known={known}
-            snapshot={snapshot}
+            snapshot={source}
             ids={[]}
             collection={group}
             sharing={false}
@@ -553,6 +563,7 @@ export function App() {
         >
           {!modal && page === "deploy" && error(pageError)}
           <Workspace
+            manageHarnesses={() => showSettings("harnesses")}
             mode={mode}
             setMode={(next) => {
               setActivation(undefined);
@@ -561,7 +572,7 @@ export function App() {
             activation={activation}
             selectAssignment={setActivation}
             remember={remember}
-            current={{ machine, data: snapshot }}
+            current={{ machine, data: source }}
             known={known}
             initial={group}
             busy={busy}
@@ -604,7 +615,7 @@ export function App() {
             <Exchange
               machine={machine}
               known={known}
-              snapshot={snapshot}
+              snapshot={source}
               ids={selected.length ? selected : subset.map((r) => r.id)}
               collection={group}
               sharing
@@ -709,7 +720,7 @@ export function App() {
             </>
           )}
           <Activity
-            snapshot={snapshot}
+            snapshot={source}
             modal={modal}
             host={host}
             busy={busy}
@@ -726,7 +737,7 @@ export function App() {
       {settings && (
         <Settings
           {...machines}
-          snapshot={snapshot}
+          snapshot={source}
           start={settings}
           close={closeSettings}
           manage={manageMachines}

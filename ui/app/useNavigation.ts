@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Page } from "./navigation";
 
+type SettingsPage = "appearance" | "sources" | "harnesses";
+
 // Keep visited workspaces mounted when opening settings or switching pages.
 export function useNavigation({
   busy,
@@ -21,10 +23,10 @@ export function useNavigation({
     setSettings(undefined);
     setPage(next);
   }
-  const [settings, setSettings] = useState<"appearance" | "sources">();
+  const [settings, setSettings] = useState<SettingsPage>();
   const previousFocus = useRef<HTMLElement | null>(null);
   const showSettings = useCallback(
-    (start: "appearance" | "sources") => {
+    (start: SettingsPage) => {
       previousFocus.current =
         document.activeElement instanceof HTMLElement
           ? document.activeElement

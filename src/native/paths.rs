@@ -9,6 +9,18 @@ use std::{
 type Native = (&'static str, &'static str, &'static str, &'static str);
 // Home path, project path, kind, reader. Empty entries have no shared equivalent.
 const FILES: &[Native] = &[
+    (".hermes/SOUL.md", ".hermes.md", "Instructions", "Hermes"),
+    ("", "AGENTS.md", "Instructions", "Hermes"),
+    (
+        ".openclaw/workspace/AGENTS.md",
+        "AGENTS.md",
+        "Instructions",
+        "OpenClaw",
+    ),
+    (".grok/AGENTS.md", "AGENTS.md", "Instructions", "Grok"),
+    ("", "CLAUDE.md", "Instructions", "Grok"),
+    ("", "CLAUDE.md", "Instructions", "Hermes"),
+    (".grok/config.toml", ".grok/config.toml", "Settings", "Grok"),
     (".codex/AGENTS.md", "AGENTS.md", "Instructions", "Codex"),
     (
         ".codex/AGENTS.override.md",
@@ -127,6 +139,10 @@ const FILES: &[Native] = &[
 ];
 const FOLDERS: &[Native] = &[
     (".claude/agents", ".claude/agents", "Agent", "Claude Code"),
+    (".grok/agents", ".grok/agents", "Agent", "Grok"),
+    (".grok/rules", ".grok/rules", "Rule", "Grok"),
+    (".grok/hooks", ".grok/hooks", "Hooks", "Grok"),
+    (".agents/commands", "", "Command", "Grok"),
     (".codex/agents", ".codex/agents", "Agent", "Codex"),
     (".kiro/agents", ".kiro/agents", "Agent", "Kiro"),
     (
@@ -205,7 +221,20 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
                         )
                     )
                 {
-                    files.insert(item, (*kind, vec![*h]));
+                    let markdown = item.extension().is_some_and(|s| s == "md");
+                    if *h == "Grok" && *kind == "Rule" && !markdown {
+                        continue;
+                    }
+                    let mut readers = vec![*h];
+                    if (*kind == "Agent" && *h == "Claude Code")
+                        || (project
+                            && *kind == "Rule"
+                            && matches!(*h, "Claude Code" | "Cursor")
+                            && markdown)
+                    {
+                        readers.push("Grok");
+                    }
+                    files.insert(item, (*kind, readers));
                 }
             }
         }

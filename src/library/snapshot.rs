@@ -46,6 +46,7 @@ impl Session<'_> {
             "assignments": state.assignments,
             "harnesses": inventory::harnesses(),
             "rootChoices": roots::CHOICES,
+            "rootReaders": inventory::home_readers(),
             "home": self.library.home,
         }))
     }

@@ -95,7 +95,7 @@ test("the window itself never scrolls; only the panes inside it do", async (t) =
   assert.equal(await overflow(), 0);
 });
 
-test("the theme button cycles system, light and dark and is remembered", async (t) => {
+test("theme changes in Settings follow the system or remember an override", async (t) => {
   const { page } = await desktop(t);
   // System changes arrive as events, so wait for the scheme to settle.
   const theme = (value) =>
@@ -106,16 +106,19 @@ test("the theme button cycles system, light and dark and is remembered", async (
     );
   await page.emulateMedia({ colorScheme: "dark" });
   await theme("dark");
-  await page.getByRole("button", { name: "Theme: System" }).click();
+  assert.equal(await page.getByRole("button", { name: /^Theme:/ }).count(), 0);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Light", exact: true }).click();
   await theme("light");
-  await page.getByRole("button", { name: "Theme: Light" }).click();
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
   await theme("dark");
   // A chosen scheme ignores the system and survives a restart.
   await page.emulateMedia({ colorScheme: "light" });
   await page.reload();
   await page.locator("main [draggable=true]").first().waitFor();
   await theme("dark");
-  await page.getByRole("button", { name: "Theme: Dark" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "System", exact: true }).click();
   await theme("light");
   await page.emulateMedia({ colorScheme: "dark" });
   await theme("dark");

@@ -61,6 +61,8 @@ export function ResourceTable({
   navigate,
   view,
   filtered,
+  manageHarnesses,
+  hiddenResources,
 }: {
   snapshot: Snapshot;
   selected: string[];
@@ -82,6 +84,8 @@ export function ResourceTable({
   navigate: Navigate;
   view: string;
   filtered: boolean;
+  manageHarnesses: () => void;
+  hiddenResources: boolean;
 }) {
   const {
     compact: [compact],
@@ -389,41 +393,54 @@ export function ResourceTable({
             Show more · {visible.length - limit} remaining
           </button>
         )}
-        {!visible.length && (
+        {!visible.length && hiddenResources && !filtered ? (
           <div className={empty}>
             <PackageOpen />
-            <h2>
-              {!items.length
-                ? "Start with a skill folder"
-                : filtered
-                  ? "No matching resources"
-                  : view.startsWith("group:")
-                    ? "This collection is empty"
-                    : "Nothing here yet"}
-            </h2>
+            <h2>No visible resources</h2>
             <p>
-              {!items.length
-                ? "Choose a folder containing skills or a .mcp.json file. RigRune will read it in place."
-                : filtered
-                  ? "Try a different search or filter."
-                  : view.startsWith("group:")
-                    ? "Drag resources from another view onto this collection in the sidebar, or use Organize."
-                    : "Resources appear here as you favorite, assign or organize them."}
+              This view only includes resources for the harnesses you selected.
             </p>
-            <button
-              className={outline}
-              onClick={() =>
-                !items.length ? open("add") : navigate(filtered ? view : all)
-              }
-            >
-              {!items.length
-                ? "Add folder"
-                : filtered
-                  ? "Clear filters"
-                  : "See all resources"}
-              <ArrowRight />
+            <button className={outline} onClick={manageHarnesses}>
+              Manage harnesses <ArrowRight />
             </button>
           </div>
+        ) : (
+          !visible.length && (
+            <div className={empty}>
+              <PackageOpen />
+              <h2>
+                {!items.length
+                  ? "Start with a skill folder"
+                  : filtered
+                    ? "No matching resources"
+                    : view.startsWith("group:")
+                      ? "This collection is empty"
+                      : "Nothing here yet"}
+              </h2>
+              <p>
+                {!items.length
+                  ? "Choose a folder containing skills or a .mcp.json file. RigRune will read it in place."
+                  : filtered
+                    ? "Try a different search or filter."
+                    : view.startsWith("group:")
+                      ? "Drag resources from another view onto this collection in the sidebar, or use Organize."
+                      : "Resources appear here as you favorite, assign or organize them."}
+              </p>
+              <button
+                className={outline}
+                onClick={() =>
+                  !items.length ? open("add") : navigate(filtered ? view : all)
+                }
+              >
+                {!items.length
+                  ? "Add folder"
+                  : filtered
+                    ? "Clear filters"
+                    : "See all resources"}
+                <ArrowRight />
+              </button>
+            </div>
+          )
         )}
       </div>
     </>

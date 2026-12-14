@@ -22,6 +22,9 @@ pub const CHOICES: &[&str] = &[
     ".codeium/windsurf",
     ".cline",
     ".pi/agent",
+    ".hermes",
+    ".openclaw",
+    ".grok",
     ".config/agents",
 ];
 

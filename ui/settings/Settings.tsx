@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   RotateCcw,
   CodeXml,
+  Columns3,
   FolderGit2,
   FolderOpen,
   House,
@@ -28,11 +29,13 @@ import {
   WorkspaceSettings,
 } from "./DevicePanels";
 import { type CatalogSettings, Paths } from "./Paths";
+import { HarnessSettings } from "./HarnessSettings";
 import { RootMappings } from "./RootMappings";
 
 const panels = {
   appearance: ["Appearance", Palette],
   interface: ["Interface", PanelsTopLeft],
+  harnesses: ["Harnesses", Columns3],
   editor: ["Editor", CodeXml],
   workspace: ["Workspace", LayoutDashboard],
   machines: ["Machines", Monitor],
@@ -71,6 +74,7 @@ export function Settings({
   const localPanel =
     panel === "appearance" ||
     panel === "interface" ||
+    panel === "harnesses" ||
     panel === "editor" ||
     panel === "workspace";
   function link(id: Panel) {
@@ -120,6 +124,7 @@ export function Settings({
           <h3 className="mx-3">Preferences</h3>
           {link("appearance")}
           {link("interface")}
+          {link("harnesses")}
           {link("editor")}
           {link("workspace")}
           {link("machines")}
@@ -163,6 +168,8 @@ export function Settings({
                 {
                   appearance:
                     "Choose a theme and accent color for RigRune on this device.",
+                  harnesses:
+                    "Choose which harnesses appear in Readers and Deploy on this device. Drag rows or use the arrows to change their order.",
                   interface: "Customize the sidebar and library layout.",
                   workspace:
                     "Set the views and filters for Discover and Deploy & sync.",
@@ -184,6 +191,9 @@ export function Settings({
             </p>
           )}
           {panel === "appearance" && <Appearance />}
+          {panel === "harnesses" && (
+            <HarnessSettings harnesses={snapshot.harnesses} />
+          )}
           {panel === "interface" && <Interface />}
           {panel === "workspace" && <WorkspaceSettings />}
           {panel === "editor" && <EditorSettings />}

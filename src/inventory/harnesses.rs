@@ -85,6 +85,15 @@ pub fn harnesses() -> Vec<Harness> {
         ("Pi", ".pi/agent/skills", ".pi/skills", None, None),
         ("Amp", ".config/agents/skills", shared, None, None),
         ("Goose", shared, shared, None, None),
+        ("Hermes", ".hermes/skills", ".hermes/skills", None, None),
+        ("OpenClaw", ".openclaw/skills", "skills", None, None),
+        (
+            "Grok",
+            ".grok/skills",
+            ".grok/skills",
+            Some(".grok/config.toml"),
+            Some(".grok/config.toml"),
+        ),
     ]
     .into_iter()
     .map(|(name, user, project, mcp_user, mcp_project)| Harness {
@@ -117,9 +126,11 @@ pub fn readers(path: &str, project: bool) -> Vec<&'static str> {
             "OpenCode",
             "Kilo Code",
             "Cline",
+            "OpenClaw",
+            if project { "Hermes" } else { "Grok" },
         ]),
         ".claude/skills" => {
-            names.extend(["OpenCode", "Kilo Code"]);
+            names.extend(["OpenCode", "Kilo Code", "Grok"]);
             if project {
                 names.push("GitHub Copilot")
             }

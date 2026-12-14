@@ -7,10 +7,10 @@ harness and does not claim any affiliation or endorsement.
 The marks were cleaned for embedding: `width`, `height`, `style` and `<title>`
 were removed and gradient ids were shortened. Paths and colours are unchanged.
 
-| File            | Harness                                                                                                                                                 | Source                                                                                              |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `pi.svg`        | Pi                                                                                                                                                      | Official logo from <https://pi.dev/logo-auto.svg>, with the empty margin trimmed from the `viewBox` |
-| all other files | Claude Code (Claude mark), Codex (OpenAI mark), Kiro, Antigravity, Gemini CLI, Amp, OpenCode, GitHub Copilot, Kilo Code, Cursor, Windsurf, Cline, Goose | [Lobe Icons](https://github.com/lobehub/lobe-icons) (`@lobehub/icons-static-svg` 1.107.0)           |
+| File            | Harness                                                                                                                                                                         | Source                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `pi.svg`        | Pi                                                                                                                                                                              | Official logo from <https://pi.dev/logo-auto.svg>, with the empty margin trimmed from the `viewBox` |
+| all other files | Claude Code (Claude mark), Codex (OpenAI mark), Kiro, Antigravity, Gemini CLI, Amp, OpenCode, GitHub Copilot, Kilo Code, Cursor, Windsurf, Cline, Goose, Grok, Hermes, OpenClaw | [Lobe Icons](https://github.com/lobehub/lobe-icons) (`@lobehub/icons-static-svg` 1.107.0)           |
 
 Lobe Icons is distributed under the MIT License:
 

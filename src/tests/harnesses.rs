@@ -60,3 +60,49 @@ fn home_and_project_writers_round_trip_every_advertised_target() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn discovers_harness_specific_and_shared_skill_directories() -> Result<()> {
+    let f = Fixture::new()?;
+    for (root, dir) in [
+        (&f.lib.home, ".hermes/skills/productivity/notes"),
+        (&f.lib.home, ".openclaw/workspace/skills/mail"),
+        (&f.lib.home, ".openclaw/skills/managed"),
+        (&f.lib.home, ".grok/skills/build"),
+        (&f.lib.home, ".agents/skills/personal"),
+        (&f.project, ".hermes/skills/tasks"),
+        (&f.project, "skills/team"),
+        (&f.project, ".grok/skills/check"),
+        (&f.project, ".agents/skills/shared"),
+    ] {
+        let path = root.join(dir);
+        fs::create_dir_all(&path)?;
+        fs::write(path.join("SKILL.md"), "example")?;
+    }
+    let scan = f.lib.execute(Request::Scan)?;
+    let readers = |name: &str| {
+        &scan["inventory"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["name"] == name)
+            .unwrap()["readers"]
+    };
+    for (name, harness) in [
+        ("notes", "Hermes"),
+        ("tasks", "Hermes"),
+        ("mail", "OpenClaw"),
+        ("team", "OpenClaw"),
+        ("managed", "OpenClaw"),
+        ("build", "Grok"),
+        ("check", "Grok"),
+    ] {
+        assert_eq!(readers(name), &json!([harness]));
+    }
+    let shared = readers("shared").as_array().unwrap();
+    let personal = readers("personal").as_array().unwrap();
+    assert!(shared.contains(&json!("OpenClaw")) && personal.contains(&json!("OpenClaw")));
+    assert!(shared.contains(&json!("Hermes")) && !personal.contains(&json!("Hermes")));
+    assert!(personal.contains(&json!("Grok")) && !shared.contains(&json!("Grok")));
+    Ok(())
+}

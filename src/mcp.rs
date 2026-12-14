@@ -64,12 +64,21 @@ pub fn unique_json(text: &str) -> Result<jsonc_parser::ast::Value<'_>> {
     Ok(value)
 }
 
+fn server_key(h: &str) -> &'static str {
+    match h {
+        "Codex" | "Grok" => "mcp_servers",
+        "OpenCode" | "Kilo Code" => "mcp",
+        _ => "mcpServers",
+    }
+}
+
 fn insert(
     base: Option<&str>,
     h: &str,
     servers: &BTreeMap<String, Value>,
 ) -> Result<(String, usize, usize)> {
-    if h == "Codex" {
+    let key = server_key(h);
+    if key == "mcp_servers" {
         let text = base.unwrap_or("");
         let existing = toml::from_str::<toml::Table>(text)
             .ok()
@@ -97,11 +106,6 @@ fn insert(
         );
         return Ok((result, text.len(), fragment.len()));
     }
-    let key = if matches!(h, "OpenCode" | "Kilo Code") {
-        "mcp"
-    } else {
-        "mcpServers"
-    };
     let text = base.unwrap_or("{}");
     let value = unique_json(text)?;
     let root = value.as_object().context("Expected an object")?;
@@ -178,11 +182,7 @@ pub fn reconcile(
                 ..
             } => {
                 let doc = crate::inventory::parse_config(path)?;
-                let key = match h {
-                    "Codex" => "mcp_servers",
-                    "OpenCode" | "Kilo Code" => "mcp",
-                    _ => "mcpServers",
-                };
+                let key = server_key(h);
                 for (id, name) in entries {
                     if claims.contains(id) {
                         let prior = doc[key].get(name).context("Missing owned entry")?;

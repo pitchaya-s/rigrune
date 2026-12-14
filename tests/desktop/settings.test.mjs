@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { desktop } from "./fixture.mjs";
 
@@ -169,6 +169,105 @@ test("the workspace and settings sidebars follow the same theme", async (t) => {
   assert.notEqual(dark, light);
   await click("Back");
   assert.equal(await background(), dark);
-  await click("Theme: Dark");
+  await click("Settings");
+  await click("System");
+  await click("Back");
   assert.equal(await background(), light);
+});
+
+test("harness selection and order persist across Readers, filters and Deploy", async (t) => {
+  const { page, click, left } = await desktop(t);
+  const shared = join(left.home, ".agents/skills/shared");
+  mkdirSync(shared, { recursive: true });
+  writeFileSync(join(shared, "SKILL.md"), "example");
+  await click("Rescan");
+  await page
+    .locator("main [draggable=true]")
+    .filter({ hasText: "shared" })
+    .waitFor();
+  await click("Deploy & sync");
+  await click("Review · This computer · Home · Codex · Off");
+  await click("Review 1 destination");
+  await page.getByText("Review deployments").waitFor();
+  await click("Settings");
+  await click("Harnesses");
+  await click("Show only OpenClaw");
+  const toggle = (name) => page.getByRole("switch", { name, exact: true });
+  assert.equal(await toggle("OpenClaw").isDisabled(), true);
+  await toggle("Hermes").click();
+  await toggle("Grok").click();
+  await click("Move Grok up");
+  await click("Back");
+  const columns = () =>
+    page
+      .locator("table:not(.table-fixed) thead th[data-harness]")
+      .evaluateAll((els) => els.map((el) => el.dataset.harness));
+  assert.deepEqual(await columns(), ["Hermes", "Grok", "OpenClaw"]);
+  assert.equal(await page.getByText("Review deployments").count(), 0);
+  await click("Library");
+  await page.reload();
+  await page
+    .locator('main [draggable=true] [title="Grok, OpenClaw"]')
+    .waitFor();
+  assert.equal(await page.locator("main [draggable=true]").count(), 1);
+  await page.getByRole("combobox", { name: "Filter by reader" }).click();
+  assert.deepEqual(await page.getByRole("option").allTextContents(), [
+    "All readers",
+    "Grok",
+    "OpenClaw",
+  ]);
+  await page.getByRole("option", { name: "Grok" }).click();
+  await click("Settings");
+  await click("Harnesses");
+  await toggle("Grok").click();
+  await click("Back");
+  assert.equal(
+    await page.getByRole("combobox", { name: "Filter by reader" }).innerText(),
+    "All readers",
+  );
+  await click("Deploy & sync");
+  assert.deepEqual(await columns(), ["Hermes", "OpenClaw"]);
+  await click("Settings");
+  await click("Harnesses");
+  await click("Reset panel");
+  await click("Back");
+  assert.deepEqual((await columns()).slice(0, 2), ["Codex", "Claude Code"]);
+});
+
+test("hiding an active harness leaves the installation and assignment intact", async (t) => {
+  const { page, click, left } = await desktop(t);
+  await click("Settings");
+  await click("Harnesses");
+  await click("Show only Grok");
+  await page.getByRole("switch", { name: "Kiro" }).click();
+  await click("Back");
+  await page.locator("aside").getByTitle("Review", { exact: true }).click();
+  await click("Manage activation");
+  const harness = page.getByRole("combobox", { name: "Harness" });
+  assert.deepEqual(await harness.locator("option").allTextContents(), [
+    "Kiro",
+    "Grok",
+  ]);
+  await harness.selectOption("Grok");
+  await click("Review activation");
+  await click("Enable collection");
+  await page.getByText("Updated Review on This computer.").waitFor();
+  const link = join(left.home, ".grok/skills/alpha");
+  const source = readlinkSync(link);
+  const assignments = () => left.execute({ action: "scan" }).assignments;
+  const before = assignments();
+  assert.equal(before[0].target.harness, "Grok");
+  await click("List");
+  await click("Settings");
+  await click("Harnesses");
+  await click("Show only Kiro");
+  await click("Back");
+  await page.getByText("No collections are active here.").waitFor();
+  assert.equal(readlinkSync(link), source);
+  assert.deepEqual(assignments(), before);
+  await click("Settings");
+  await click("Harnesses");
+  await click("Show all");
+  await click("Back");
+  await page.getByRole("button", { name: /Review · Grok/ }).waitFor();
 });

@@ -1,3 +1,4 @@
+import { SwitchButton } from "../components/SwitchButton";
 import type { ReactNode } from "react";
 import { Check, Moon, Sun, SunMoon } from "lucide-react";
 import { cn, line, seg, segButton } from "../components/ui";
@@ -41,20 +42,7 @@ function Switch({
 }) {
   return (
     <Row title={title} description={description}>
-      <button
-        role="switch"
-        aria-label={title}
-        aria-checked={on}
-        onClick={() => set(!on)}
-        className="h-5.5 w-9.5 shrink-0 justify-start rounded-full bg-muted p-0.75 hover:bg-muted aria-checked:bg-accent aria-checked:hover:bg-accent-hover"
-      >
-        <span
-          className={cn(
-            "size-4 rounded-full bg-white shadow-xs transition-transform",
-            on && "translate-x-4",
-          )}
-        />
-      </button>
+      <SwitchButton title={title} on={on} set={set} />
     </Row>
   );
 }

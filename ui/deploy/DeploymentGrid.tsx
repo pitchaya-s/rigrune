@@ -1,4 +1,4 @@
-import { usePreferences } from "../settings/preferences";
+import { useHarnesses, usePreferences } from "../settings/preferences";
 import {
   useEffect,
   useLayoutEffect,
@@ -164,6 +164,7 @@ const columnsButton = cn(
 );
 
 type Props = {
+  manageHarnesses: () => void;
   stations: Station[];
   all: Machine[];
   initial: string;
@@ -178,6 +179,7 @@ export function DeploymentGrid({
   stations,
   all,
   initial,
+  manageHarnesses,
   adding,
   toggleAdd,
   connect,
@@ -188,11 +190,13 @@ export function DeploymentGrid({
   const [draft, setDraft] = useState<Record<string, Row>>({});
   const [plans, setPlans] = useState<Review[]>();
   const [error, setError] = useState("");
-  const [hidden, setHidden] = useStored(
-    "deploy:hidden-harnesses",
-    [],
-    isStrings,
-  );
+  const {
+    ordered: harnesses,
+    visible: columns,
+    hidden,
+    enabled,
+    compare,
+  } = useHarnesses(stations[0].data.harnesses);
   const [hiddenGroups, setHiddenGroups] = useStored(
     "deploy:hidden-collections",
     [],
@@ -200,6 +204,7 @@ export function DeploymentGrid({
   );
   const [chosen, setChosen] = useStored("deploy:where", [], isStrings);
   const {
+    hiddenHarnesses: [, setHidden],
     grouping: [grouping, setGrouping],
     deployView: [view, setView],
   } = usePreferences();
@@ -213,6 +218,18 @@ export function DeploymentGrid({
   const scroller = useRef<HTMLDivElement>(null);
   const oneLine = useRef(0);
   const rows = Object.values(draft);
+  useEffect(() => {
+    if (!rows.some((r) => !enabled(r.target.harness))) return;
+    setDraft(
+      Object.fromEntries(
+        Object.entries(draft).filter(([, r]) => enabled(r.target.harness)),
+      ),
+    );
+    setPlans(undefined);
+    setError(
+      "Staged changes for hidden harnesses were cleared. Review the remaining destinations.",
+    );
+  }, [enabled]);
   useEffect(() => {
     if (
       !plans &&
@@ -369,8 +386,6 @@ export function DeploymentGrid({
     return "";
   }
 
-  const harnesses = stations[0].data.harnesses;
-  const columns = harnesses.filter((h) => !hidden.includes(h.name));
   const inUse = new Set(
     stations.flatMap((s) => s.data.assignments.map((a) => a.target.harness)),
   );
@@ -427,6 +442,12 @@ export function DeploymentGrid({
   function cell(p: Place, group: string, harness: string) {
     const { station, project } = p;
     const { machine, data } = station;
+    if (!data.harnesses.some((h) => h.name === harness))
+      return (
+        <td key={harness} className={unavailable}>
+          Unavailable
+        </td>
+      );
     const members = data.memberships[group];
     const target = { group, project, harness };
     const key = rowKey(machine, target);
@@ -549,7 +570,9 @@ export function DeploymentGrid({
   // otherwise scroll sideways. Group rows also count active assignments.
   function place(p: Place, use: "row" | "group" | "list") {
     const { machine, data } = p.station;
-    const n = data.assignments.filter((a) => a.target.project === p.project);
+    const n = data.assignments.filter(
+      (a) => enabled(a.target.harness) && a.target.project === p.project,
+    );
     return (
       <div
         className={cn(
@@ -601,6 +624,11 @@ export function DeploymentGrid({
       );
     items.push(
       {
+        label: "Manage harnesses and order…",
+        icon: <Settings2 />,
+        onSelect: manageHarnesses,
+      },
+      {
         label: "Show all harnesses",
         icon: <Eye />,
         disabled: !hidden.length,
@@ -610,7 +638,7 @@ export function DeploymentGrid({
         label: "Show only harnesses in use",
         icon: <Columns3 />,
         disabled:
-          !inUse.size ||
+          !harnesses.some((h) => inUse.has(h.name)) ||
           (columns.length === inUse.size &&
             columns.every((h) => inUse.has(h.name))),
         onSelect: () =>
@@ -619,7 +647,7 @@ export function DeploymentGrid({
           ),
       },
       "separator",
-      { heading: "Columns" },
+      { heading: "Readers and Deploy" },
       ...harnesses.map(({ name }): MenuItem => ({
         label: name,
         icon: <HarnessLogo name={name} />,
@@ -848,7 +876,8 @@ export function DeploymentGrid({
               .map((p) => {
                 const visible = inView.has(p.key);
                 const n = s.data.assignments.filter(
-                  (a) => a.target.project === p.project,
+                  (a) =>
+                    enabled(a.target.harness) && a.target.project === p.project,
                 ).length;
                 return (
                   <button
@@ -961,12 +990,12 @@ export function DeploymentGrid({
               className={cn(columnsButton, !someHidden && "ml-auto")}
               aria-haspopup="menu"
               aria-expanded={!!menu?.end && menu.kind === "harness"}
-              title="Choose which harness columns to show. You can also right-click the header row."
+              title="Choose harnesses for Readers and Deploy. Change their order in Settings."
               onClick={(e) => openFrom(e, "harness")}
             >
               <Columns3 />
               Harnesses
-              {hidden.length > 0 && (
+              {columns.length < harnesses.length && (
                 <small>
                   {columns.length}/{harnesses.length}
                 </small>
@@ -1063,13 +1092,14 @@ export function DeploymentGrid({
             const items = p.station.data.assignments
               .filter(
                 (a) =>
+                  enabled(a.target.harness) &&
                   a.target.project === p.project &&
                   a.target.group.toLowerCase().includes(q),
               )
               .sort(
                 (a, b) =>
                   a.target.group.localeCompare(b.target.group) ||
-                  a.target.harness.localeCompare(b.target.harness),
+                  compare(a.target.harness, b.target.harness),
               );
             return (
               <section key={p.key}>

@@ -1,3 +1,4 @@
+import { useHarnesses } from "../settings/preferences";
 import { useState } from "react";
 import { CheckCircle2, ChevronRight, RefreshCw } from "lucide-react";
 import { call, type Machine } from "../lib/hosts";
@@ -113,8 +114,8 @@ export function Activation({
   setBusy,
   apply,
 }: Props) {
-  const { catalog, memberships, home, assignments, harnesses, inventory } =
-    snapshot;
+  const { catalog, memberships, home, assignments, inventory } = snapshot;
+  const { visible: harnesses } = useHarnesses(snapshot.harnesses);
   const [target, setTarget] = useState(initial);
   const [overrides, setOverrides] = useState<string[]>();
   const [minutes, setMinutes] = useState(0);
@@ -123,7 +124,21 @@ export function Activation({
   const [problem, setProblem] = useState("");
   const [search, setSearch] = useState("");
   const { harness, project, group } = target;
-  const info = harnesses.find((h) => h.name === harness)!;
+  const select = (next: Target) => {
+    setTarget(next);
+    setReview(undefined);
+    setOverrides(undefined);
+    setAdopt(false);
+    setProblem("");
+    setMinutes(0);
+    setSearch("");
+  };
+  const info = harnesses.find((h) => h.name === harness);
+  if (!info) {
+    // Settings can change while a review is open behind it.
+    select({ ...target, harness: harnesses[0].name });
+    return null;
+  }
   const active = assignments.find(
     (a) =>
       a.target.group === group &&
@@ -163,14 +178,6 @@ export function Activation({
       [r.path, ...(r.links ?? [])].includes(skillDir + "/" + r.name)
     );
   });
-  const select = (next: Target) => {
-    setTarget(next);
-    setOverrides(undefined);
-    setAdopt(false);
-    setProblem("");
-    setMinutes(0);
-    setSearch("");
-  };
   const preview = async (disable: boolean) => {
     const common = {
       target,

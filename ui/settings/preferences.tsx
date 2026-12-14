@@ -2,10 +2,13 @@ import {
   createContext,
   useContext,
   useLayoutEffect,
+  useMemo,
   type ReactNode,
 } from "react";
 import { useView } from "../components/ViewToggle";
-import { useStored } from "../lib/stored";
+import { harnessLayout } from "../lib/harnesses";
+import type { Snapshot } from "../lib/types";
+import { isStrings, useStored } from "../lib/stored";
 import { useTheme } from "../lib/theme";
 
 export const accents = ["Violet", "Blue", "Teal", "Rose"] as const;
@@ -38,6 +41,8 @@ function useDevicePreferences() {
   const fontSize = useStored("editor:fontSize", 14, oneOf(fontSizes));
   const discoverView = useView("discover:view");
   const deployView = useView("deploy:view");
+  const hiddenHarnesses = useStored("deploy:hidden-harnesses", [], isStrings);
+  const harnessOrder = useStored("harness:order", [], isStrings);
   const grouping = useStored(
     "deploy:group",
     "collection",
@@ -58,6 +63,7 @@ function useDevicePreferences() {
     root.toggleAttribute("data-reduce-motion", reduced);
   }, [color, reduced]);
   const panelSettings = {
+    harnesses: [hiddenHarnesses, harnessOrder],
     appearance: [theme, accent, reduceMotion],
     interface: [counts, inspector, compact],
     editor: [wrap, fontSize],
@@ -68,6 +74,8 @@ function useDevicePreferences() {
   }
   return {
     resetPanel,
+    hiddenHarnesses,
+    harnessOrder,
     theme,
     accent,
     reduceMotion,
@@ -99,4 +107,12 @@ export function usePreferences() {
   const preferences = useContext(Preferences);
   if (!preferences) throw Error("Missing PreferencesProvider");
   return preferences;
+}
+
+export function useHarnesses(all: Snapshot["harnesses"]) {
+  const {
+    hiddenHarnesses: [hidden],
+    harnessOrder: [order],
+  } = usePreferences();
+  return useMemo(() => harnessLayout(all, hidden, order), [all, hidden, order]);
 }

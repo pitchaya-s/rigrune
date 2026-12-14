@@ -52,6 +52,7 @@ export type Snapshot = {
   inventory: { items: Resource[]; warnings: string[] };
   assignments: Assignment[];
   rootChoices: string[];
+  rootReaders?: Record<string, string[]>;
   harnesses: {
     name: string;
     user: string;

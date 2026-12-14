@@ -105,9 +105,7 @@ pub(super) fn convert(h: &str, server: &Value) -> Result<Value> {
         }
         ("Gemini CLI", Some(address)) => json!({"httpUrl":address}),
         ("Antigravity", Some(address)) => json!({"serverUrl":address}),
-        ("Kiro", Some(address)) => json!({"url":address}),
-        ("Codex", Some(address)) => json!({"url":address}),
-        ("Cursor", Some(address)) => json!({"url":address}),
+        ("Kiro" | "Codex" | "Grok" | "Cursor", Some(address)) => json!({"url":address}),
         _ => server.clone(),
     })
 }
