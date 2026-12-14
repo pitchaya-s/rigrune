@@ -1,12 +1,5 @@
-import {
-  ExternalLink,
-  FileText,
-  Plus,
-  Folder,
-  Boxes,
-  X,
-  Tags,
-} from "lucide-react";
+import { CollectionFolder } from "../components/CollectionFolder";
+import { ExternalLink, FileText, Plus, Boxes, X, Tags } from "lucide-react";
 import { type Open, type Navigate, short, all } from "../app/navigation";
 import {
   type Snapshot,
@@ -16,7 +9,7 @@ import {
   toggle,
 } from "../lib/types";
 import { type Machine } from "../lib/hosts";
-import { IconBox } from "./IconBox";
+import { IconPicker } from "./IconPicker";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { suggested } from "./organization";
 import React from "react";
@@ -85,9 +78,17 @@ export function Inspector({
             </button>
           </div>
           <div className="mt-3.5 mb-1 flex items-center gap-3">
-            <IconBox
-              r={item}
-              className="size-10 rounded-xl [&_svg]:size-5.25"
+            <IconPicker
+              item={item}
+              catalog={c}
+              save={(icon, color) =>
+                update([item.id], (l) => {
+                  if (icon) l.icon = icon;
+                  else delete l.icon;
+                  if (color) l.icon_color = color;
+                  else delete l.icon_color;
+                })
+              }
             />
             <div>
               <h2>{item.name}</h2>
@@ -172,7 +173,7 @@ export function Inspector({
                 title={memberships[g]?.[item.id]?.join(", ")}
                 onClick={() => navigate("group:" + g)}
               >
-                <Folder />
+                <CollectionFolder name={g} catalog={c} />
                 {g}
               </button>
             ))}

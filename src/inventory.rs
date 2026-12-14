@@ -194,9 +194,13 @@ fn add_assignment_readers(inv: &mut Inventory, state: &State) {
             .as_deref()
             .and_then(Path::to_str)
             .unwrap_or("Home");
+        let project = a.target.project.is_some();
+        let skill_readers = readers(if project { h.project } else { h.user }, project);
         for id in a.claims.values().flatten() {
             if let Some(item) = by_id.get_mut(id) {
-                if item.kind == "MCP" {
+                if item.kind == "Skill" {
+                    item.add_location(location, &skill_readers);
+                } else if item.kind == "MCP" {
                     item.add_location(
                         location,
                         &config::mcp_readers(h.name, a.target.project.is_some()),

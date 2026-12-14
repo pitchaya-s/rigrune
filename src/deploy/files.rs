@@ -11,6 +11,9 @@ use std::{
 };
 pub fn matches_receipt(path: &Path, owned: &Owned) -> bool {
     match owned {
+        Owned::Copy { digest, skill } => {
+            copy_digest(path, *skill).is_ok_and(|actual| &actual == digest)
+        }
         Owned::Folder(expected) => folder_hash(path).is_ok_and(|actual| &actual == expected),
         Owned::Link(src) => fs::read_link(path).is_ok_and(|p| p == *src),
         Owned::Native { digest, .. } | Owned::Patch { digest, .. } | Owned::Document(digest) => {
@@ -19,16 +22,58 @@ pub fn matches_receipt(path: &Path, owned: &Owned) -> bool {
     }
 }
 
+pub fn copy_digest(path: &Path, skill: bool) -> Result<String> {
+    if skill {
+        skill_fingerprint(path)
+    } else {
+        Ok(hash(read_text(path)?))
+    }
+}
+
+// Stage privately. Recovery verifies the staged digest against the reviewed
+// source before publishing it, just as it verifies the old destination.
+pub(super) fn stage_copy(source: &Path, slot: &Path, skill: bool, expected: &str) -> Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    if skill {
+        ensure!(
+            !slot.starts_with(source),
+            "Cannot stage a copy inside its source"
+        );
+        fs::create_dir(slot)?;
+        ensure!(
+            walk_skill(source, Some(slot))? == expected,
+            "Skill changed since review"
+        );
+    } else {
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(slot)?;
+        file.write_all(read_text(source)?.as_bytes())?;
+        file.sync_all()?;
+    }
+    Ok(())
+}
+
 // The harness will see the whole directory, including scripts and binary assets.
 pub(super) fn skill_fingerprint(root: &Path) -> Result<String> {
-    use std::io::Read;
+    walk_skill(root, None)
+}
+
+fn walk_skill(root: &Path, destination: Option<&Path>) -> Result<String> {
+    use std::io::{Read, Write};
     use std::os::unix::fs::MetadataExt;
     ensure!(root.canonicalize()? == root, "Skill source changed");
+    let mut buffer = [0u8; 16384];
     let mut pending = vec![root.to_owned()];
+    let mut directories = vec![];
     let mut entries = BTreeMap::new();
     let mut remaining = 64 * 1024 * 1024;
     while let Some(dir) = pending.pop() {
-        for entry in fs::read_dir(dir)? {
+        ensure!(dir.canonicalize()? == dir, "Skill directory changed");
+        for entry in fs::read_dir(&dir)? {
             let entry = entry?;
             let path = entry.path();
             let rel = path.strip_prefix(root)?;
@@ -37,7 +82,18 @@ pub(super) fn skill_fingerprint(root: &Path) -> Result<String> {
                 "Too many skill files or nested folders"
             );
             let meta = fs::symlink_metadata(&path)?;
+            let output = destination.map(|base| base.join(rel));
+            if output.is_some() {
+                ensure!(
+                    meta.mode() & 0o7000 == 0,
+                    "Unsupported special permissions in skill"
+                );
+            }
             let content = if meta.is_dir() {
+                if let Some(path) = output {
+                    fs::create_dir(&path)?;
+                    directories.push((path, meta.permissions()));
+                }
                 pending.push(path.clone());
                 None
             } else {
@@ -50,12 +106,26 @@ pub(super) fn skill_fingerprint(root: &Path) -> Result<String> {
                     OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
                     Mode::empty(),
                 )?;
-                let f = fs::File::from(fd);
+                let mut f = fs::File::from(fd);
                 ensure!(f.metadata()?.is_file(), "Skill file changed");
                 let mut digest = Sha256::new();
-                let bytes = std::io::copy(&mut f.take(remaining + 1), &mut digest)?;
-                ensure!(bytes <= remaining, "Skill exceeds the 64 MiB review limit");
-                remaining -= bytes;
+                let mut copy = output.map(fs::File::create_new).transpose()?;
+                loop {
+                    let n = f.read(&mut buffer)?;
+                    if n == 0 {
+                        break;
+                    }
+                    ensure!(n <= remaining, "Skill exceeds the 64 MiB review limit");
+                    remaining -= n;
+                    digest.update(&buffer[..n]);
+                    if let Some(file) = &mut copy {
+                        file.write_all(&buffer[..n])?;
+                    }
+                }
+                if let Some(file) = copy {
+                    file.set_permissions(meta.permissions())?;
+                    file.sync_all()?;
+                }
                 Some(format!("{:x}", digest.finalize()))
             };
             entries.insert(rel.to_owned(), (meta.mode(), content));
@@ -65,6 +135,14 @@ pub(super) fn skill_fingerprint(root: &Path) -> Result<String> {
         entries.contains_key(Path::new("SKILL.md")),
         "Missing SKILL.md"
     );
+    if let Some(root) = destination {
+        for (dir, permissions) in directories.into_iter().rev() {
+            let file = fs::File::open(dir)?;
+            file.set_permissions(permissions)?;
+            file.sync_all()?;
+        }
+        fs::File::open(root)?.sync_all()?;
+    }
     Ok(hash(serde_json::to_vec(&entries)?))
 }
 

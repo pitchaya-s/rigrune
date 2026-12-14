@@ -1,6 +1,14 @@
-export type Labels = { favorite: boolean; groups: string[]; tags: string[] };
+export type Labels = {
+  icon?: string;
+  icon_color?: string;
+  favorite: boolean;
+  groups: string[];
+  tags: string[];
+};
 export type Recipe = { includes: string[]; filters: string[]; omit: string[] };
 export type Catalog = {
+  copy_deployments?: boolean;
+  folder_colors?: Record<string, string>;
   roots: Record<string, string>;
   recipes: Record<string, Recipe>;
   filters: Record<string, import("../library/organization").Filter>;
@@ -32,6 +40,8 @@ export type Resource = {
 };
 export type Target = { group: string; project: string | null; harness: string };
 export type Assignment = {
+  copies?: string[];
+  copyUpdates?: string[];
   excluded?: string[] | null;
   expires: number | null;
   target: Target;

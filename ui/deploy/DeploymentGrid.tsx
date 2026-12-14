@@ -1,3 +1,5 @@
+import { CollectionFolder } from "../components/CollectionFolder";
+import { MemberIcon } from "../components/resources/ResourceIcon";
 import { useHarnesses, usePreferences } from "../settings/preferences";
 import {
   useEffect,
@@ -25,7 +27,6 @@ import {
   CornerDownRight,
   Eye,
   EyeOff,
-  Folder,
   FolderCode,
   House,
   MapPinOff,
@@ -47,7 +48,6 @@ import {
 import { AssignmentRow } from "./Activation";
 import { ViewToggle } from "../components/ViewToggle";
 import { isStrings, useStored } from "../lib/stored";
-import { colorOf } from "../lib/collectionColor";
 import { ScrollTable } from "../components/ScrollTable";
 import {
   adopt as adoptLabel,
@@ -168,8 +168,7 @@ type Props = {
   stations: Station[];
   all: Machine[];
   initial: string;
-  adding: boolean;
-  toggleAdd: () => void;
+  onAddMachine: () => void;
   connect: (m: Machine) => void;
   open: (station: Station, target: Target) => void;
   setBusy: (v: boolean) => void;
@@ -180,8 +179,7 @@ export function DeploymentGrid({
   all,
   initial,
   manageHarnesses,
-  adding,
-  toggleAdd,
+  onAddMachine,
   connect,
   open,
   setBusy,
@@ -461,7 +459,9 @@ export function DeploymentGrid({
     );
     const pending =
       active &&
-      (expected.length !== claim.size || expected.some((id) => !claim.has(id)));
+      (active.copyUpdates?.length ||
+        expected.length !== claim.size ||
+        expected.some((id) => !claim.has(id)));
     const staged = draft[key]?.action;
     const state = pending ? "Changed" : active ? "Enabled" : "Off";
     const name = [group, describe(p), harness];
@@ -509,7 +509,7 @@ export function DeploymentGrid({
               ? "Staged · select again to unstage"
               : active
                 ? pending
-                  ? "Membership changed · stage an update"
+                  ? "Changes available · stage an update"
                   : "Enabled · stage deactivation"
                 : "Stage activation"
           }
@@ -542,9 +542,12 @@ export function DeploymentGrid({
       </td>
     );
 
-  function collection(group: string) {
+  function catalogFor(group: string) {
+    return shown.find((p) => p.station.data.memberships[group])?.station.data
+      .catalog;
+  }
+  function collection(group: string, place?: Place) {
     const parts = group.split("/");
-    const color = colorOf(group);
     const members = shown
       .map((p) => p.station.data.memberships[group])
       .find(Boolean);
@@ -554,7 +557,11 @@ export function DeploymentGrid({
         style={{ paddingLeft: (parts.length - 1) * 16 }}
       >
         <span title={group} className="flex items-center gap-2">
-          <Folder className="size-4" color={color} fill={color + "33"} />
+          <CollectionFolder
+            name={group}
+            catalog={place?.station.data.catalog ?? catalogFor(group)}
+            className="size-4"
+          />
           <b className="max-w-70 overflow-hidden text-ellipsis">
             {parts.at(-1)}
           </b>
@@ -689,7 +696,7 @@ export function DeploymentGrid({
         const off = hiddenGroups.includes(g);
         return {
           label: g,
-          icon: <Folder color={colorOf(g)} fill={colorOf(g) + "33"} />,
+          icon: <CollectionFolder name={g} catalog={catalogFor(g)} />,
           checked: !off,
           disabled: !off && visibleGroups.length < 2,
           keepOpen: true,
@@ -844,7 +851,7 @@ export function DeploymentGrid({
         {listed.map((g) => (
           <tr key={g} className={row} data-group={g} data-place={p.key}>
             <th scope="row" className={cn(gridRowHead, mark(g))}>
-              {collection(g)}
+              {collection(g, p)}
             </th>
             {cells(p, g)}
           </tr>
@@ -919,8 +926,8 @@ export function DeploymentGrid({
           ))}
         <button
           className={addMachine}
-          aria-expanded={adding}
-          onClick={toggleAdd}
+          aria-haspopup="dialog"
+          onClick={onAddMachine}
         >
           <Server />
           Add machine
@@ -1142,7 +1149,7 @@ export function DeploymentGrid({
             <i className={cn(legendKey, "bg-warn-bg text-warn")}>
               <RefreshCw />
             </i>
-            Members changed
+            Update available
           </span>
           <span>
             <i
@@ -1296,6 +1303,10 @@ export function DeploymentGrid({
                                     })
                                   }
                                 />
+                                <MemberIcon
+                                  item={resources.get(id)}
+                                  catalog={data.catalog}
+                                />
                                 <span>{resources.get(id)?.name ?? id}</span>
                                 <small>
                                   {resources.get(id)?.kind ?? "Missing"}
@@ -1313,8 +1324,8 @@ export function DeploymentGrid({
                                 update(key, { ...row, adopt: !row.adopt })
                               }
                             />
-                            Manage existing entries here, including moving
-                            eligible skill folders into the library
+                            Manage existing entries here. Adopted skill folders
+                            move into the library and use symlinks.
                           </label>
                         )}
                       </>

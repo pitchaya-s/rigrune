@@ -2,6 +2,7 @@ import { Activity } from "./Activity";
 import { Settings } from "../settings/Settings";
 import { useLibrary } from "./useLibrary";
 import { OrganizeDialogs } from "../library/OrganizeDialogs";
+import { AddMachineDialog } from "./AddMachineDialog";
 import { MachineMenu } from "./MachinePicker";
 import { LibraryToolbar } from "../library/LibraryToolbar";
 import { Inspector } from "../library/Inspector";
@@ -29,6 +30,7 @@ import {
   AlertTriangle,
   Combine,
   FolderOpen,
+  Palette,
   Pencil,
   Power,
   Share2,
@@ -44,7 +46,8 @@ import {
   inputBox,
   line,
   outline,
-  pageScope,
+  workspaceColumns,
+  workspacePage,
   primary,
 } from "../components/ui";
 import {
@@ -60,10 +63,7 @@ const headerButton = "text-muted hover:text-ink aria-pressed:text-ink";
 const sortedButton =
   "hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)]";
 // Discover and Deploy scroll as whole pages beside the sidebar.
-const pageClass = cn(
-  pageScope,
-  "col-[2/-1] row-[1/-1] min-w-0 overflow-auto px-7 pt-0 pb-10 [scrollbar-gutter:stable] max-[1100px]:px-4.5",
-);
+const pageClass = cn(workspacePage, "col-[2/-1] row-[1/-1]");
 export function App() {
   const {
     inspector: [inspector, setInspector],
@@ -81,6 +81,7 @@ export function App() {
     busy,
     setBusy,
     load,
+    openMachine,
     switchMachine,
   } = useLibrary();
   const layout = useHarnesses(source?.harnesses ?? []);
@@ -110,6 +111,7 @@ export function App() {
     count: number;
     version: number;
   }>();
+  const [addingMachine, setAddingMachine] = useState(false);
   const [mode, setMode] = useState<Mode>("Deploy");
   const [activation, setActivation] = useState<Target>();
   const [location, setLocation] = useState("");
@@ -161,15 +163,26 @@ export function App() {
   const host = machine.alias || "This computer";
   async function connect(next: Machine) {
     if (!(await switchMachine(next))) return false;
+    showLibrary();
+    return true;
+  }
+  function showLibrary() {
     setLastSort(undefined);
     setVisited(new Set());
     setMode("Deploy");
     setActivation(undefined);
     navigate(all);
     setModal(undefined);
-    return true;
   }
-  const machines = { machine, known, remember, connect, busy, problem };
+  const machines = {
+    machine,
+    known,
+    remember,
+    connect,
+    busy,
+    problem,
+    addMachine: () => setAddingMachine(true),
+  };
   function manageMachines() {
     setActivation(undefined);
     setMode("Machines");
@@ -291,6 +304,11 @@ export function App() {
         onSelect: () => navigate("group:" + g),
       },
       "separator",
+      {
+        label: "Folder color…",
+        icon: <Palette />,
+        onSelect: go("folderColor"),
+      },
       { label: "Rename…", icon: <Pencil />, onSelect: go("rename") },
       { label: "Compose…", icon: <Combine />, onSelect: go("composition") },
       { label: "Share…", icon: <Share2 />, onSelect: go("share") },
@@ -330,7 +348,7 @@ export function App() {
       className={cn(
         "grid h-screen grid-rows-[72px_minmax(0,1fr)] overflow-hidden",
         wide
-          ? "grid-cols-[222px_minmax(0,1fr)] max-[1150px]:grid-cols-[195px_minmax(0,1fr)]"
+          ? workspaceColumns
           : "grid-cols-[222px_minmax(0,1fr)_clamp(264px,23vw,340px)] max-[1150px]:grid-cols-[195px_minmax(0,1fr)_250px]",
         settings && "hidden",
       )}
@@ -351,7 +369,6 @@ export function App() {
         page={page}
         changePage={changePage}
         view={view}
-        group={group}
         inView={inView}
         selected={selected}
         organize={organize}
@@ -589,6 +606,7 @@ export function App() {
               editor: item?.name || "Editor",
               tags: "Bulk tags",
               filter: "Save a smart filter",
+              folderColor: "Folder color",
               rename: "Rename collection",
               history: "History",
               new: "New collection",
@@ -662,6 +680,7 @@ export function App() {
             />
           )}
           <OrganizeDialogs
+            key={modal}
             snapshot={snapshot}
             modal={modal}
             value={value}
@@ -696,6 +715,9 @@ export function App() {
                     (d) => {
                       const keep = (g: string) => !belongs([g], group);
                       d.groups = d.groups.filter(keep);
+                      if (d.folder_colors)
+                        for (const key of Object.keys(d.folder_colors))
+                          if (!keep(key)) delete d.folder_colors[key];
                       d.recipes = Object.fromEntries(
                         Object.entries(d.recipes)
                           .filter(([key]) => keep(key))
@@ -734,6 +756,17 @@ export function App() {
   return (
     <>
       {workspace}
+      {addingMachine && (
+        <AddMachineDialog
+          known={known}
+          switchLibrary
+          close={() => setAddingMachine(false)}
+          connected={(next, data) => {
+            openMachine(next, data);
+            showLibrary();
+          }}
+        />
+      )}
       {settings && (
         <Settings
           {...machines}

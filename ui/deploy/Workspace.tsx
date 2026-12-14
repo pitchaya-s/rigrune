@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Server,
 } from "lucide-react";
+import { AddMachineDialog } from "../app/AddMachineDialog";
 import { Activation } from "./Activation";
 import { call, checkSnapshot, local, type Machine } from "../lib/hosts";
 import type { Snapshot, Target } from "../lib/types";
@@ -20,7 +21,6 @@ import {
   alert,
   change,
   goBack,
-  primary,
   tab as tabButton,
   tabs as tabBar,
 } from "../components/ui";
@@ -70,7 +70,6 @@ export function Workspace({
     remote ?? (activation && { station: current, target: activation });
 
   const [adding, setAdding] = useState(false);
-  const [alias, setAlias] = useState("");
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
   const [generation, setGeneration] = useState(0);
@@ -179,53 +178,25 @@ export function Workspace({
           )}
           <button
             className={addMachine}
-            aria-expanded={adding}
-            onClick={() => setAdding(!adding)}
+            aria-haspopup="dialog"
+            onClick={() => setAdding(true)}
           >
             <Server />
             Add machine
           </button>
         </div>
       )}
-      {adding && (mode === "Deploy" || mode === "Compare") && !detail && (
-        <form
-          className="mb-4 flex items-end gap-3 rounded-xl bg-bg p-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run(async () => {
-              const name = alias.trim();
-              if (all.some((m) => m.alias === name))
-                throw Error("This machine is already listed.");
-              const data = checkSnapshot(
-                await call<Snapshot>({ alias: name }, { action: "scan" }),
-              );
-              if (!data.identity)
-                throw Error("Missing remote installation identity.");
-              const machine = { alias: name, identity: data.identity };
-              remember([...known, machine]);
-              store({ machine, data });
-              setAlias("");
-              setAdding(false);
-            });
+      {adding && (
+        <AddMachineDialog
+          known={known}
+          close={() => setAdding(false)}
+          connected={(machine, data) => {
+            remember([...known, machine]);
+            store({ machine, data });
+            setError("");
+            setReceipt("");
           }}
-        >
-          <label className="m-0 block font-[550]">
-            Trusted SSH alias
-            <input
-              className="mt-1.5"
-              value={alias}
-              required
-              placeholder="build-server"
-              onChange={(e) => setAlias(e.target.value)}
-            />
-          </label>
-          <button disabled={!alias.trim()} className={primary}>
-            Connect
-          </button>
-          <button type="button" onClick={() => setAdding(false)}>
-            Cancel
-          </button>
-        </form>
+        />
       )}
       {mode === "Deploy" && detail && (
         <>
@@ -242,6 +213,7 @@ export function Workspace({
           <Activation
             key={JSON.stringify([
               hostKey(detail.station.machine),
+              detail.station.data.catalog.copy_deployments,
               detail.target,
             ])}
             snapshot={detail.station.data}
@@ -278,8 +250,7 @@ export function Workspace({
           all={all}
           initial={initial}
           manageHarnesses={manageHarnesses}
-          adding={adding}
-          toggleAdd={() => setAdding(!adding)}
+          onAddMachine={() => setAdding(true)}
           connect={(m) =>
             run(async () => {
               store(await readStation(m));
@@ -310,6 +281,7 @@ export function Workspace({
       )}
       {mode === "Machines" && (
         <MachineStatus
+          onAddMachine={() => setAdding(true)}
           all={all}
           stations={stations}
           store={store}

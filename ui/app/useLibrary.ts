@@ -70,6 +70,16 @@ export function useLibrary() {
     timer = window.setTimeout(expire, Math.max(1000, due - Date.now()));
     return () => window.clearTimeout(timer);
   }, [snapshot, stale, load]);
+  function openMachine(next: Machine, data: Snapshot) {
+    setProblem("");
+    const current = { alias: next.alias, identity: data.identity };
+    if (next.alias)
+      remember([...known.filter((m) => m.alias !== next.alias), current]);
+    machine.current = current;
+
+    setStale(false);
+    setSnapshot(data);
+  }
   async function switchMachine(next: Machine) {
     if (running.current) return false;
     running.current = true;
@@ -79,13 +89,7 @@ export function useLibrary() {
       const data = checkSnapshot(
         await call<Snapshot>(next, { action: "scan" }),
       );
-      const current = { alias: next.alias, identity: data.identity };
-      if (next.alias)
-        remember([...known.filter((m) => m.alias !== next.alias), current]);
-      machine.current = current;
-
-      setStale(false);
-      setSnapshot(data);
+      openMachine(next, data);
       return true;
     } catch (e) {
       setProblem(String(e));
@@ -108,6 +112,7 @@ export function useLibrary() {
     busy,
     setBusy,
     load,
+    openMachine,
     switchMachine,
   };
 }

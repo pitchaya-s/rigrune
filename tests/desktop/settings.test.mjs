@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readlinkSync,
+  writeFileSync,
+  lstatSync,
+  readFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { desktop } from "./fixture.mjs";
 
@@ -204,7 +210,7 @@ test("harness selection and order persist across Readers, filters and Deploy", a
       .evaluateAll((els) => els.map((el) => el.dataset.harness));
   assert.deepEqual(await columns(), ["Hermes", "Grok", "OpenClaw"]);
   assert.equal(await page.getByText("Review deployments").count(), 0);
-  await click("Library");
+  await page.getByRole("button", { name: /^All resources/ }).click();
   await page.reload();
   await page
     .locator('main [draggable=true] [title="Grok, OpenClaw"]')
@@ -270,4 +276,187 @@ test("hiding an active harness leaves the installation and assignment intact", a
   await click("Show all");
   await click("Back");
   await page.getByRole("button", { name: /Review · Grok/ }).waitFor();
+});
+
+test("deployment method is machine-local and copies update only after review", async (t) => {
+  const { page, click, left, right } = await desktop(t);
+  await click("Settings");
+  await click("Deployment");
+  const method = (name) => page.getByRole("button", { name, exact: true });
+  assert.equal(await method("Symlink").getAttribute("aria-pressed"), "true");
+  await click("Copy");
+  await page.getByRole("button", { name: "Copy", pressed: true }).waitFor();
+  assert.equal(
+    right.execute({ action: "scan" }).catalog.copy_deployments,
+    false,
+  );
+  await click("Back");
+  await page.reload();
+  await click("Deploy & sync");
+  const cell = "Review · This computer · Home · Claude Code · ";
+  await click(cell + "Off");
+  await click("Review 1 destination");
+  await page.getByText(/^Copy · /).waitFor();
+  await click("Apply to 1 machine");
+  await page.getByText("Applied", { exact: true }).waitFor();
+  await click("View results");
+  const folder = join(left.home, ".claude/skills/alpha");
+  assert.ok(lstatSync(folder).isDirectory());
+  left.edit("Changed");
+  const installed = () => readFileSync(join(folder, "SKILL.md"), "utf8");
+  assert.equal(installed(), "Example");
+  await page.reload();
+  await page.locator("aside").getByTitle("Review", { exact: true }).click();
+  await click("Manage activation");
+  await click("Review update");
+  await page.getByText(/^Update copy · /).waitFor();
+  assert.equal(installed(), "Example");
+  await click("Apply update");
+  await method(cell + "Enabled").waitFor();
+  assert.equal(installed(), "Changed");
+});
+
+test("settings match workspace spacing and opens Add machine in a dialog", async (t) => {
+  const { page, click } = await desktop(t);
+  const sidebar = page.locator("aside:visible");
+  const sidebarWidth = async () => (await sidebar.boundingBox()).width;
+  const width = await sidebarWidth();
+  const heading = page.locator("main:visible h1");
+  const titleSize = () =>
+    heading.evaluate((el) => getComputedStyle(el).fontSize);
+  const size = await titleSize();
+  await click("Settings");
+  assert.equal(await sidebarWidth(), width);
+  assert.equal(await titleSize(), size);
+  await click("Machines");
+  const dialog = page.getByRole("dialog", { name: "Add machine" });
+  await click("Add machine");
+  const input = dialog.getByLabel("SSH alias or hostname");
+  await input.fill("lab");
+  await dialog.getByRole("alert").waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await heading.getByText("Machines").waitFor();
+  assert.equal(await page.locator("button:focus").innerText(), "Add machine");
+  await click("Add machine");
+  await input.fill("staging");
+  await click("Connect and switch");
+  await page.getByRole("button", { name: "Machine: staging" }).waitFor();
+  await dialog.waitFor({ state: "hidden" });
+});
+
+test("Add machine works across Deploy, Compare, Machines and the sidebar", async (t) => {
+  const { page, click } = await desktop(t);
+  const dialog = page.getByRole("dialog", { name: "Add machine" });
+  await click("Machine: This computer");
+  await click("Add machine");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await click("Deploy & sync");
+  for (const tab of ["Deploy", "Compare", "Machines"]) {
+    await click(tab);
+    await click("Add machine");
+    await dialog.waitFor();
+    if (tab !== "Machines") {
+      await click("Cancel");
+      continue;
+    }
+    await dialog.getByLabel("SSH alias or hostname").fill("staging");
+    await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await page
+      .locator("main:visible section:visible")
+      .getByText("staging", { exact: true })
+      .waitFor();
+    await page
+      .getByRole("button", { name: "Machine: This computer" })
+      .waitFor();
+  }
+});
+
+test("icon color defaults and independent resource overrides persist and reset", async (t) => {
+  const { page, click } = await desktop(t);
+  const row = page.locator("main [draggable=true]").first();
+  const icon = row.locator("[data-resource-icon]");
+  const color = async (expected) => {
+    await row.locator('[data-icon-color="' + expected + '"]').waitFor();
+  };
+  const preview = page.locator(
+    '[data-page="settings"] main [data-resource-icon="skill"]',
+  );
+  const settings = async () => {
+    await page.keyboard.press("Control+,");
+    await click("Interface");
+  };
+  await settings();
+  await page
+    .getByRole("group", { name: "Skills color" })
+    .getByRole("button", { name: "Blue" })
+    .click();
+  assert.equal(await preview.getAttribute("data-icon-color"), "#2864bf");
+  await click("Back");
+  await color("#2864bf");
+  await click("Discover");
+  await page
+    .locator(
+      'main:visible [data-resource-icon="react"][data-icon-color="#2864bf"]',
+    )
+    .waitFor();
+  assert.equal(
+    await page
+      .locator('main:visible [data-resource-icon="figma"]')
+      .getAttribute("data-icon-color"),
+    null,
+  );
+  await page.locator("aside").getByTitle("Review", { exact: true }).click();
+  await page.reload();
+  await color("#2864bf");
+  await row.click();
+  await click("Change resource icon");
+  await page.getByLabel("Custom icon color").fill("#ac2266");
+  const options = page.locator(
+    "dialog button[aria-pressed] [data-resource-icon]",
+  );
+  assert.equal(
+    await options.evaluateAll(
+      (els) => new Set(els.map((el) => getComputedStyle(el).color)).size,
+    ),
+    1,
+  );
+  assert.equal(
+    await page.locator('dialog [data-icon-color="#ac2266"]').count(),
+    1,
+  );
+  await click("Apply color");
+  await color("#ac2266");
+  assert.equal(await icon.getAttribute("data-resource-icon"), "skill");
+  await click("Change resource icon");
+  await click("React");
+  await page
+    .locator('main [draggable=true] [data-resource-icon="react"]')
+    .waitFor();
+  await page.reload();
+  await color("#ac2266");
+  await click("Deploy & sync");
+  await click("Review · This computer · Home · Codex · Off");
+  await click("Options");
+  await page
+    .getByText(/Customize members/)
+    .first()
+    .click();
+  await page
+    .locator('details label [data-icon-color="#ac2266"]')
+    .first()
+    .waitFor();
+  await page.locator("aside").getByTitle("Review", { exact: true }).click();
+  await row.click();
+  await click("Change resource icon");
+  await click("Use resource type color");
+  await click("Apply color");
+  await color("#2864bf");
+  assert.equal(await icon.getAttribute("data-resource-icon"), "react");
+  await settings();
+  await click("Reset panel");
+  assert.equal(await preview.getAttribute("data-icon-color"), null);
+  await click("Back");
+  assert.equal(await icon.getAttribute("data-icon-color"), null);
 });

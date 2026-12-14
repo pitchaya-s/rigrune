@@ -1,17 +1,17 @@
+import { ResourceIcon } from "../components/resources/ResourceIcon";
+import { resolveIcon } from "../components/resources/icons";
 import { usePreferences, sorts } from "../settings/preferences";
 import { useState } from "react";
 import {
   ArrowDownWideNarrow,
   ArrowUpRight,
   Search,
-  Server,
-  Blocks,
   X,
   Download,
   Check,
 } from "lucide-react";
 import { call, type Machine } from "../lib/hosts";
-import type { Resource } from "../lib/types";
+import type { Catalog, Resource } from "../lib/types";
 import { featured, publisher, serverName, type Entry } from "./catalog";
 import { FilterMenu } from "../components/FilterMenu";
 import { ViewToggle } from "../components/ViewToggle";
@@ -32,14 +32,6 @@ type Results = { results: Entry[] };
 // Rounded toggle buttons beside the type filter.
 const pill =
   "h-8.75 rounded-[20px] border border-line px-3 py-0 text-xs font-[510] text-muted hover:border-[color-mix(in_srgb,var(--line),var(--muted)_35%)] hover:bg-transparent hover:text-ink aria-pressed:border-purple aria-pressed:bg-pale aria-pressed:text-purple";
-const tones: Record<string, string> = {
-  Documentation:
-    "bg-[#daf4ec] text-[#087467] dark:bg-[#173a37] dark:text-[#74dcc6]",
-  Productivity:
-    "bg-[#ffead5] text-[#984b15] dark:bg-[#42301f] dark:text-[#f5b47e]",
-  Testing: "bg-[#e1edff] text-[#2e60b3] dark:bg-[#1f3050] dark:text-[#9cc0ff]",
-  Design: "bg-[#fae4f2] text-[#a62f72] dark:bg-[#45223a] dark:text-[#f3a2d3]",
-};
 const compact = new Intl.NumberFormat(undefined, {
   notation: "compact",
   maximumFractionDigits: 1,
@@ -57,10 +49,12 @@ const order: Record<string, (a: Entry, b: Entry) => number> = {
 export function Marketplace({
   machine,
   items,
+  catalog,
   choose,
 }: {
   machine: Machine;
   items: Resource[];
+  catalog: Catalog;
   choose: (entry: Entry) => void;
 }) {
   const [kind, setKind] = useState(kinds[0]);
@@ -136,7 +130,7 @@ export function Marketplace({
   const owned = (entry: Entry) => {
     const skill = !!entry.repo;
     const name = skill ? entry.name : serverName(entry);
-    return items.some(
+    return items.find(
       (i) => i.name === name && i.kind === (skill ? "Skill" : "MCP"),
     );
   };
@@ -285,7 +279,7 @@ export function Marketplace({
       >
         {visible.map((entry) => {
           const skill = !!entry.repo;
-          const Icon = entry.icon ?? (skill ? Blocks : Server);
+
           const same = owned(entry);
           const unsupported = !skill && !entry.url;
           return (
@@ -300,17 +294,22 @@ export function Marketplace({
               onClick={() => choose(entry)}
             >
               <span className={list ? "contents" : line}>
-                <span
-                  className={cn(
-                    "grid size-10 place-items-center rounded-xl bg-skill-bg text-skill [&_svg]:size-5.75",
-                    tones[
-                      entry.topic ?? (skill ? "Development" : "Documentation")
-                    ],
-                    list && "size-9 [grid-area:art] [&_svg]:size-4.75",
+                <ResourceIcon
+                  kind={skill ? "Skill" : "MCP"}
+                  color={same ? catalog.labels[same.id]?.icon_color : undefined}
+                  icon={resolveIcon(
+                    same ?? {
+                      ...entry,
+                      kind: skill ? "Skill" : "MCP",
+                      publisher: publisher(entry),
+                    },
+                    catalog,
                   )}
-                >
-                  <Icon />
-                </span>
+                  className={cn(
+                    "size-10 rounded-xl",
+                    list && "size-9 [grid-area:art]",
+                  )}
+                />
                 <span
                   className={cn(
                     "rounded-sm bg-pale px-2 py-1 text-2xs font-semibold text-purple",

@@ -1,5 +1,6 @@
+import { CollectionFolder } from "../components/CollectionFolder";
 import { useState } from "react";
-import { ArrowRight, Folder, FolderPlus } from "lucide-react";
+import { ArrowRight, FolderPlus } from "lucide-react";
 import { propose, type Proposal } from "./organization";
 import type { Catalog, Resource } from "../lib/types";
 import { alert, change, cn, line, primary } from "../components/ui";
@@ -54,7 +55,6 @@ export function InboxReview({ catalog, items, busy, apply }: Props) {
       <div className="max-h-[52vh] overflow-y-auto">
         {draft.map(({ title, group, rows, included }, i) => {
           const existing = catalog.groups.includes(group.trim());
-          const Icon = existing ? Folder : FolderPlus;
           return (
             <div
               key={title}
@@ -83,7 +83,15 @@ export function InboxReview({ catalog, items, busy, apply }: Props) {
                 </label>
                 <ArrowRight className="text-muted" />
                 <div className="relative">
-                  <Icon className="absolute top-2.5 left-2.75 text-purple" />
+                  {existing ? (
+                    <CollectionFolder
+                      className="absolute top-2.5 left-2.75"
+                      name={group.trim()}
+                      catalog={catalog}
+                    />
+                  ) : (
+                    <FolderPlus className="absolute top-2.5 left-2.75 text-purple" />
+                  )}
                   <input
                     className="pl-9"
                     list="inbox-destinations"

@@ -51,6 +51,18 @@ export const pageScope = cn(
 );
 export const dialogScope = cn(fields, "[:where(&)_h3]:mt-5");
 
+// Match the frame, sidebar and page gutters across workspaces and Settings.
+export const workspaceColumns =
+  "grid-cols-[222px_minmax(0,1fr)] max-[1150px]:grid-cols-[195px_minmax(0,1fr)]";
+export const sidebar =
+  "sidebar flex flex-col px-3 pb-3 max-[1150px]:px-2 max-[1150px]:pb-2.5";
+export const sidebarItem =
+  "my-px w-full justify-start gap-2.5 px-2.5 py-1.75 short:py-1.25";
+export const workspacePage = cn(
+  pageScope,
+  "min-w-0 overflow-auto px-7 pt-0 pb-10 [scrollbar-gutter:stable] max-[1100px]:px-4.5",
+);
+
 // A status chip, coloured by what happened.
 const stateTones: Record<string, string> = {
   "in-sync": "bg-mint text-green",

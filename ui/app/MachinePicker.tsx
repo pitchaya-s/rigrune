@@ -18,16 +18,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { type Machine, local } from "../lib/hosts";
-import {
-  alert,
-  cn,
-  line,
-  menuHeading,
-  menuPanel,
-  menuRule,
-  outline,
-  primary,
-} from "../components/ui";
+import { alert, cn, menuHeading, menuPanel, menuRule } from "../components/ui";
 
 // Rows in the panel: a machine to switch to, or an action.
 const row =
@@ -36,6 +27,7 @@ const row =
 export type MachineActions = {
   busy: boolean;
   problem: string;
+  addMachine: () => void;
   connect: (m: Machine) => Promise<boolean>;
   known: Machine[];
   machine: Machine;
@@ -47,12 +39,11 @@ type Props = MachineActions & {
   dismiss: () => void;
 };
 
-// The sidebar machine switcher. It is a popover rather than a menu because it
-// holds a form for adding a machine.
 export function MachineMenu({
   busy,
   problem,
   connect,
+  addMachine,
   known,
   machine,
   remember,
@@ -63,7 +54,6 @@ export function MachineMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ left: number; top: number; width: number }>();
-  const [adding, setAdding] = useState(false);
   const [failed, setFailed] = useState(false);
   const shownError = useRef(false);
   const open = !!at;
@@ -71,12 +61,10 @@ export function MachineMenu({
   function show() {
     const r = trigger.current!.getBoundingClientRect();
     setAt({ left: r.left, top: r.bottom + 6, width: r.width });
-    setAdding(false);
     setFailed(false);
   }
   function hide(restore = true) {
     setAt(undefined);
-    setAdding(false);
     if (shownError.current) dismiss();
     shownError.current = false;
     // The sidebar is inert while connecting, so wait for it to be enabled.
@@ -94,25 +82,11 @@ export function MachineMenu({
         ?.focus();
   }, [open]);
   useEffect(() => {
-    if (adding) panel.current?.querySelector("input")?.focus();
-  }, [adding]);
-  // Escape steps back from the form first. It is handled on the document
-  // because a disabled button can drop focus out of the panel mid-connect.
-  const escape = useRef(() => {});
-  escape.current = () => {
-    if (!adding) return hide();
-    setAdding(false);
-    setFailed(false);
-    requestAnimationFrame(() =>
-      panel.current?.querySelector<HTMLElement>("[data-add]")?.focus(),
-    );
-  };
-  useEffect(() => {
     if (!open) return;
     function esc(e: globalThis.KeyboardEvent) {
       if (e.key !== "Escape") return;
       e.preventDefault();
-      escape.current();
+      hide();
     }
     function outside(e: Event) {
       const target = e.target as Node;
@@ -140,16 +114,13 @@ export function MachineMenu({
     setFailed(true);
     shownError.current = true;
     requestAnimationFrame(() => {
-      const box = panel.current;
-      (
-        box?.querySelector("input") ??
-        box?.querySelector<HTMLElement>("[aria-current='true']")
-      )?.focus();
+      panel.current
+        ?.querySelector<HTMLElement>("[aria-current='true']")
+        ?.focus();
     });
   }
   function keys(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    if ((e.target as Element).tagName === "INPUT") return;
     const items = [
       ...panel.current!.querySelectorAll<HTMLElement>(
         "[data-item]:not(:disabled)",
@@ -164,7 +135,7 @@ export function MachineMenu({
     <>
       <button
         ref={trigger}
-        className="mb-2.5 w-full justify-start gap-2.25 rounded-lg border border-(--rail-machine-border) bg-(--rail-machine) px-2.75 py-2.25 text-sm text-ink hover:border-(--rail-accent) hover:bg-bg aria-expanded:border-(--rail-accent) aria-expanded:bg-bg"
+        className="h-8 justify-start gap-1.5 rounded-md border border-(--rail-machine-border) bg-(--rail-machine) px-2 py-0 text-xs text-ink hover:border-(--rail-accent) hover:bg-bg aria-expanded:border-(--rail-accent) aria-expanded:bg-bg [&_svg]:size-3.75"
         aria-label={"Machine: " + host}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -173,8 +144,12 @@ export function MachineMenu({
         disabled={busy && !open}
         onClick={() => (open ? hide() : show())}
       >
-        {machine.alias ? <Server /> : <Monitor />}
-        <span>{host}</span>
+        {machine.alias ? (
+          <Server />
+        ) : (
+          <Monitor className="max-[1150px]:hidden" />
+        )}
+        <span className="truncate">{host}</span>
         <ChevronDown
           className={cn(
             "ml-auto [transition:rotate_0.15s]",
@@ -207,42 +182,28 @@ export function MachineMenu({
               onCurrent={hide}
             />
             <hr className={menuRule} />
-            {adding ? (
-              <ConnectForm
-                busy={busy}
-                known={known}
-                choose={choose}
-                problem={failed ? problem : ""}
-                cancel={() => {
-                  setAdding(false);
-                  setFailed(false);
-                }}
-              />
-            ) : (
-              <>
-                {failed && problem && (
-                  <p
-                    role="alert"
-                    className={cn(alert, "mx-1 mt-0 mb-1.25 text-xs")}
-                  >
-                    {problem}
-                  </p>
-                )}
-                <button
-                  data-item
-                  data-add
-                  className={cn(row, "enabled:hover:bg-bg")}
-                  disabled={busy}
-                  onClick={() => {
-                    setAdding(true);
-                    setFailed(false);
-                  }}
-                >
-                  <Plus />
-                  <span className="flex-1">Add machine…</span>
-                </button>
-              </>
+            {failed && problem && (
+              <p
+                role="alert"
+                className={cn(alert, "mx-1 mt-0 mb-1.25 text-xs")}
+              >
+                {problem}
+              </p>
             )}
+            <button
+              data-item
+              className={cn(row, "enabled:hover:bg-bg")}
+              aria-haspopup="dialog"
+              disabled={busy}
+              onClick={() => {
+                hide(false);
+                trigger.current?.focus();
+                addMachine();
+              }}
+            >
+              <Plus />
+              <span className="flex-1">Add machine</span>
+            </button>
             <button
               data-item
               className={cn(row, "enabled:hover:bg-bg")}
@@ -330,66 +291,5 @@ export function MachineList({
         );
       })}
     </ul>
-  );
-}
-
-export function ConnectForm({
-  known,
-  busy,
-  choose,
-  problem,
-  cancel,
-}: Choices & { problem?: string; cancel?: () => void }) {
-  const [alias, setAlias] = useState("");
-  return (
-    <form
-      className="px-1.5 pt-1 pb-1.5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const name = alias.trim();
-        void choose(known.find((m) => m.alias === name) ?? { alias: name });
-      }}
-    >
-      <label className="mx-0 mt-0.5 mb-0 block text-[12.5px] font-[550]">
-        SSH alias or hostname
-        <input
-          className="mt-1.5"
-          value={alias}
-          required
-          placeholder="build-server"
-          spellCheck={false}
-          autoComplete="off"
-          onChange={(e) => setAlias(e.target.value)}
-        />
-      </label>
-      <p className="mx-0 mt-1.5 mb-0 text-xs leading-[1.45]">
-        Use a trusted host key and a matching RigRune CLI on the remote PATH.
-      </p>
-      {problem && (
-        <p
-          role="alert"
-          className={cn(alert, "mx-0 mt-2 mb-0 text-xs leading-[1.45]")}
-        >
-          {problem}
-        </p>
-      )}
-      <div className={cn(line, "mt-2.5 justify-end gap-2")}>
-        {cancel && (
-          <button
-            type="button"
-            className={cn(outline, "m-0 min-h-8")}
-            onClick={cancel}
-          >
-            Cancel
-          </button>
-        )}
-        <button
-          className={cn(primary, "m-0 min-h-8")}
-          disabled={busy || !alias.trim()}
-        >
-          {busy ? "Connecting…" : "Connect"}
-        </button>
-      </div>
-    </form>
   );
 }

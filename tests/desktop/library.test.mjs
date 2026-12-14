@@ -71,9 +71,114 @@ test("library and deployment controls pass automated accessibility checks", asyn
   await check();
   await click("Discover");
   await check();
-  await click("Library");
+  await page.getByRole("button", { name: /^All resources/ }).click();
   await page.emulateMedia({ colorScheme: "dark" });
   await check();
   await click("Deploy & sync");
   await check();
+});
+
+test("resource icons persist across reloads, appear in deployment and reset to automatic", async (t) => {
+  const { page, click } = await desktop(t);
+  const row = page.locator("main [draggable=true]").first();
+  await row.click();
+  await click("Change resource icon");
+  await page.getByLabel("Search icons").fill("React");
+  await click("React");
+  await row.locator('[data-resource-icon="react"]').waitFor();
+  await page.reload();
+  await row.locator('[data-resource-icon="react"]').waitFor();
+  await click("Deploy & sync");
+  await click("Review · This computer · Home · Codex · Off");
+  await click("Options");
+  await page
+    .getByText(/Customize members/)
+    .first()
+    .click();
+  await page
+    .locator('details label [data-resource-icon="react"]')
+    .first()
+    .waitFor();
+  await page.locator("aside").getByTitle("Review", { exact: true }).click();
+  await row.click();
+  await click("Change resource icon");
+  await click("Automatic");
+  await row.locator('[data-resource-icon="skill"]').waitFor();
+  await click("Discover");
+  await page.locator('[data-resource-icon="figma"]').first().waitFor();
+});
+
+test("the icon picker pages and filters local library artwork", async (t) => {
+  const { page, click } = await desktop(t);
+  const row = page.locator("main [draggable=true]").first();
+  await row.click();
+  await click("Change resource icon");
+  await click("Next icons");
+  await page.getByRole("button", { name: "Previous icons" }).click();
+  await page.getByLabel("Icon library").selectOption("Lobe");
+  await page.getByLabel("Search icons").fill("Claude color");
+  await click("Claude color");
+  const image = row.locator('[data-resource-icon="claude-color"] img');
+  await image.waitFor();
+  assert(
+    await image.evaluate(async (img) => {
+      await img.decode();
+      return img.naturalWidth > 0;
+    }),
+  );
+  await click("Change resource icon");
+  await page.getByLabel("Icon library").selectOption("Lucide");
+  await page.getByLabel("Search icons").fill("telescope");
+  await click("Telescope");
+  await row
+    .locator('[data-resource-icon="lucide:telescope"] [style*="mask-image"]')
+    .waitFor();
+});
+
+test("collection folder colors persist, follow nested renames, and reset independently", async (t) => {
+  const { page, click, left } = await desktop(t);
+  const sidebar = (name) =>
+    page.locator("aside").getByTitle(name, { exact: true });
+  const dialog = page.locator("dialog");
+  const colors = () =>
+    left.execute({ action: "scan" }).catalog.folder_colors ?? {};
+  await click("New collection");
+  await page.getByLabel("Collection name").fill("Review/Notes");
+  await click("Pink");
+  await click("Create collection");
+  await sidebar("Review/Notes").waitFor();
+  await sidebar("Review").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Folder color…" }).click();
+  await page.getByLabel("Custom folder color").fill("#335577");
+  await click("Apply color");
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(colors(), { Review: "#335577", "Review/Notes": "#b43579" });
+  await page.reload();
+  await sidebar("Review").click();
+  assert.equal(
+    await sidebar("Review")
+      .locator("svg")
+      .evaluate((el) => getComputedStyle(el).color),
+    "rgb(51, 85, 119)",
+  );
+  await click("Rename collection");
+  await dialog.getByRole("textbox").fill("Work");
+  await click("Rename");
+  await sidebar("Work/Notes").waitFor();
+  assert.deepEqual(colors(), { Work: "#335577", "Work/Notes": "#b43579" });
+  await click("Deploy & sync");
+  await page
+    .locator('tr[data-group="Work"] th svg[fill="#33557733"]')
+    .first()
+    .waitFor();
+  await sidebar("Work").click();
+  await click("Change folder color");
+  await click("Use automatic folder color");
+  await click("Apply color");
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(colors(), { "Work/Notes": "#b43579" });
+  await click("Delete collection");
+  await dialog.getByRole("button", { name: "Delete collection" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(colors(), {});
 });

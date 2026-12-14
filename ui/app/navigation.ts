@@ -4,6 +4,7 @@ export type Modal =
   | "share"
   | "tags"
   | "filter"
+  | "folderColor"
   | "rename"
   | "history"
   | "new"

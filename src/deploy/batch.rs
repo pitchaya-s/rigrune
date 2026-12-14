@@ -24,7 +24,7 @@ impl Operation {
     fn destination(&self) -> &PathBuf {
         match self {
             Self::Adopt(p, _) | Self::Remember(p, _) | Self::Link(p, _) | Self::Remove(p) => p,
-            Self::Write { path, .. } => path,
+            Self::Copy { path, .. } | Self::Write { path, .. } => path,
         }
     }
 }
@@ -109,7 +109,23 @@ pub fn plan(
         for op in plan.operations {
             let dest = op.destination().clone();
             if let Some(prev) = operations.get(&dest) {
-                if !matches!((prev,&op),(Operation::Link(_,a),Operation::Link(_,b)) if a==b) {
+                let identical = match (prev, &op) {
+                    (Operation::Link(_, a), Operation::Link(_, b)) => a == b,
+                    (
+                        Operation::Copy {
+                            source: a,
+                            digest: x,
+                            ..
+                        },
+                        Operation::Copy {
+                            source: b,
+                            digest: y,
+                            ..
+                        },
+                    ) => a == b && x == y,
+                    _ => false,
+                };
+                if !identical {
                     combined.blocked.push(format!(
                         "Overlapping changes to {}. Review these destinations separately.",
                         dest.display()
@@ -137,20 +153,24 @@ pub fn plan(
             && !combined.next.iter().any(|a| a.claims.contains_key(&path))
         {
             ensure!(
-                matches!(state.owned.get(&path), Some(Owned::Link(_))),
+                matches!(
+                    state.owned.get(&path),
+                    Some(Owned::Link(_) | Owned::Copy { .. })
+                ),
                 "Unexpected shared resource"
             );
             combined
                 .changes
-                .retain(|msg| msg != &format!("Shared · retain {}", path.display()));
-            combined
-                .changes
-                .push(format!("Remove last shared link · {}", path.display()));
+                .retain(|msg| !msg.starts_with(&format!("Shared · retain {} · ", path.display())));
+            combined.changes.push(format!(
+                "Remove last shared deployment · {}",
+                path.display()
+            ));
             operations.insert(path.clone(), Operation::Remove(path));
         }
     }
     for op in operations.values() {
-        if let Operation::Link(_, src) = op
+        if let Operation::Link(_, src) | Operation::Copy { source: src, .. } = op
             && operations.contains_key(src)
         {
             combined

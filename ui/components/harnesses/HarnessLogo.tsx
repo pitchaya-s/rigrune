@@ -1,28 +1,31 @@
-import amp from "./logos/amp.svg";
-import antigravity from "./logos/antigravity.svg";
-import claude from "./logos/claude.svg";
-import cline from "./logos/cline.svg";
-import copilot from "./logos/github-copilot.svg";
-import cursor from "./logos/cursor.svg";
-import geminiCli from "./logos/gemini-cli.svg";
-import goose from "./logos/goose.svg";
-import grok from "./logos/grok.svg";
-import hermes from "./logos/hermes.svg";
-import openclaw from "./logos/openclaw.svg";
-import kiloCode from "./logos/kilo-code.svg";
-import kiro from "./logos/kiro.svg";
-import openai from "./logos/openai.svg";
-import opencode from "./logos/opencode.svg";
-import pi from "./logos/pi.svg";
-import windsurf from "./logos/windsurf.svg";
+import amp from "@lobehub/icons-static-svg/icons/amp-color.svg";
+import antigravity from "@lobehub/icons-static-svg/icons/antigravity-color.svg";
+import claude from "@lobehub/icons-static-svg/icons/claude-color.svg";
+import cline from "@lobehub/icons-static-svg/icons/cline.svg";
+import copilot from "@lobehub/icons-static-svg/icons/githubcopilot.svg";
+import cursor from "@lobehub/icons-static-svg/icons/cursor.svg";
+import geminiCli from "@lobehub/icons-static-svg/icons/geminicli-color.svg";
+import goose from "@lobehub/icons-static-svg/icons/goose.svg";
+import grok from "@lobehub/icons-static-svg/icons/grok.svg";
+import hermes from "@lobehub/icons-static-svg/icons/hermesagent.svg";
+import openclaw from "@lobehub/icons-static-svg/icons/openclaw-color.svg";
+import kiloCode from "@lobehub/icons-static-svg/icons/kilocode.svg";
+import kiro from "@lobehub/icons-static-svg/icons/kiro-color.svg";
+import openai from "@lobehub/icons-static-svg/icons/openai.svg";
+import opencode from "@lobehub/icons-static-svg/icons/opencode.svg";
+import pi from "@lobehub/icons-static-svg/icons/pi.svg";
+import windsurf from "@lobehub/icons-static-svg/icons/windsurf.svg";
 import { cn } from "../ui";
 
 // Single-colour marks follow the text colour so they stay legible in dark mode.
-const logos: Record<string, { src: string; mono?: boolean }> = {
+const logos: Record<
+  string,
+  { src: string; mono?: boolean; background?: string }
+> = {
   Amp: { src: amp },
   Antigravity: { src: antigravity },
   "Claude Code": { src: claude },
-  Cline: { src: cline, mono: true },
+  Cline: { src: cline, mono: true, background: "bg-[#323B43] text-white" },
   Codex: { src: openai, mono: true },
   "Copilot CLI": { src: copilot, mono: true },
   Cursor: { src: cursor, mono: true },
@@ -30,13 +33,13 @@ const logos: Record<string, { src: string; mono?: boolean }> = {
   "GitHub Copilot": { src: copilot, mono: true },
   Goose: { src: goose, mono: true },
   Grok: { src: grok, mono: true },
-  Hermes: { src: hermes, mono: true },
+  Hermes: { src: hermes, mono: true, background: "bg-white text-black" },
   OpenClaw: { src: openclaw },
   "Copilot · VS Code": { src: copilot, mono: true },
-  "Kilo Code": { src: kiloCode, mono: true },
+  "Kilo Code": { src: kiloCode, background: "bg-[#F8F676]" },
   Kiro: { src: kiro },
   OpenCode: { src: opencode, mono: true },
-  Pi: { src: pi },
+  Pi: { src: pi, mono: true },
   Windsurf: { src: windsurf, mono: true },
 };
 
@@ -65,21 +68,32 @@ export function HarnessLogo({
     );
   if (logo.mono) {
     const url = `url("${logo.src}")`;
+    const mask = { maskImage: url, WebkitMaskImage: url };
+    const shape =
+      "[-webkit-mask:center/contain_no-repeat] [mask:center/contain_no-repeat]";
+    if (logo.background)
+      return (
+        <span
+          className={cn(base, logo.background, "p-[2px]", className)}
+          aria-hidden="true"
+        >
+          <span
+            className={cn("block size-full bg-current", shape)}
+            style={mask}
+          />
+        </span>
+      );
     return (
       <span
-        className={cn(
-          base,
-          "bg-current [-webkit-mask:center/contain_no-repeat] [mask:center/contain_no-repeat]",
-          className,
-        )}
+        className={cn(base, "bg-current", shape, className)}
         aria-hidden="true"
-        style={{ maskImage: url, WebkitMaskImage: url }}
+        style={mask}
       />
     );
   }
   return (
     <img
-      className={cn(base, className)}
+      className={cn(base, logo.background, className)}
       src={logo.src}
       alt=""
       draggable={false}

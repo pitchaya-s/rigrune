@@ -1,6 +1,6 @@
 import { useHarnesses } from "../settings/preferences";
 import { useState } from "react";
-import { Monitor, Server } from "lucide-react";
+import { Monitor, Plus, Server } from "lucide-react";
 import { call, type Machine } from "../lib/hosts";
 import {
   label,
@@ -11,7 +11,7 @@ import {
   forgetInventory,
   type Station,
 } from "./stations";
-import { cn, danger, members, outline } from "../components/ui";
+import { cn, danger, members, outline, line, primary } from "../components/ui";
 import { card, lead } from "./styles";
 
 // Buttons on a machine card.
@@ -19,6 +19,7 @@ const small = "min-h-8 text-[12.5px]";
 const button = cn(outline, small);
 
 type Props = {
+  onAddMachine: () => void;
   all: Machine[];
   stations: Station[];
   run: (task: () => Promise<void>) => Promise<void>;
@@ -27,6 +28,7 @@ type Props = {
   reset: () => void;
 };
 export function MachineStatus({
+  onAddMachine,
   all,
   stations,
   run,
@@ -55,6 +57,16 @@ export function MachineStatus({
     n + " " + (n === 1 ? one : one + "s");
   return (
     <>
+      <div className={cn(line, "mb-3")}>
+        <h2>Machines</h2>
+        <button
+          className={primary}
+          aria-haspopup="dialog"
+          onClick={onAddMachine}
+        >
+          <Plus /> Add machine
+        </button>
+      </div>
       <p className={lead}>
         Recheck a change after losing the connection. If the result is unknown,
         inspect History and rescan before retrying. Saved offline lists contain

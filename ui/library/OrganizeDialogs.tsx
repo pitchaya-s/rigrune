@@ -1,4 +1,8 @@
-import { Plus, Folder, Check } from "lucide-react";
+import { CollectionFolder } from "../components/CollectionFolder";
+import { useState } from "react";
+import { ColorChoices } from "../components/resources/ColorChoices";
+import { isIconColor } from "../components/resources/iconColors";
+import { Plus, Check } from "lucide-react";
 import { type Modal, type Open, type Navigate } from "../app/navigation";
 import {
   type Snapshot,
@@ -65,6 +69,29 @@ export function OrganizeDialogs({
     inventory: { items },
     catalog: c,
   } = snapshot;
+  const stored = modal === "folderColor" ? c.folder_colors?.[group] : undefined;
+  const [color, setColor] = useState(isIconColor(stored) ? stored : undefined);
+  const folderName = modal === "new" ? value.trim() : group;
+  const choices = (
+    <div className="my-3 grid gap-2.5">
+      <div className="flex items-center gap-2 font-medium">
+        <CollectionFolder name={folderName} preview={color} />
+        <span className="truncate">
+          {modal === "new" ? "Folder color" : group}
+        </span>
+      </div>
+      <ColorChoices
+        label="Folder color"
+        value={color}
+        resetLabel="Use automatic folder color"
+        onChange={setColor}
+      />
+    </div>
+  );
+  function setFolderColor(d: Catalog) {
+    if (color) d.folder_colors = { ...d.folder_colors, [folderName]: color };
+    else if (d.folder_colors) delete d.folder_colors[folderName];
+  }
   const rename = () => {
     const name = value.trim();
     if (
@@ -81,6 +108,13 @@ export function OrganizeDialogs({
     save(
       (d) => {
         d.groups = d.groups.map(replace);
+        if (d.folder_colors)
+          d.folder_colors = Object.fromEntries(
+            Object.entries(d.folder_colors).map(([key, color]) => [
+              replace(key),
+              color,
+            ]),
+          );
         d.recipes = Object.fromEntries(
           Object.entries(d.recipes).map(([key, r]) => [
             replace(key),
@@ -108,6 +142,7 @@ export function OrganizeDialogs({
     }
     save(
       (d) => {
+        setFolderColor(d);
         const parts = name.split("/");
         for (let n = 1; n <= parts.length; n++) {
           const path = parts.slice(0, n).join("/");
@@ -232,6 +267,18 @@ export function OrganizeDialogs({
           <button className={cn(primary, "mt-3")}>Save filter</button>
         </form>
       )}
+      {modal === "folderColor" && (
+        <>
+          {choices}
+          <button
+            className={primary}
+            disabled={busy || color === stored}
+            onClick={() => save(setFolderColor, () => setModal(undefined))}
+          >
+            Apply color
+          </button>
+        </>
+      )}
       {modal === "rename" && (
         <form
           onSubmit={(e) => {
@@ -271,6 +318,7 @@ export function OrganizeDialogs({
             onChange={(e) => setValue(e.target.value)}
             required
           />
+          {choices}
           <button className={cn(primary, "mt-3")} disabled={busy}>
             Create collection
           </button>
@@ -320,7 +368,7 @@ export function OrganizeDialogs({
                     : organize(ids, g)
                 }
               >
-                <Folder />
+                <CollectionFolder name={g} catalog={c} />
                 <span className="min-w-0 flex-1">{g}</span>
                 {checked ? (
                   <Check className="ml-auto text-purple" />

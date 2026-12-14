@@ -55,3 +55,23 @@ fn a_blocked_batch_never_applies_the_other_rows() -> Result<()> {
     assert!(!f.project.join(".agents").exists());
     Ok(())
 }
+
+#[test]
+fn copies_are_shared_until_the_last_assignment_is_disabled() -> Result<()> {
+    let f = Fixture::new()?;
+    f.change_catalog(|c| c.copy_deployments = true)?;
+    let hosts = ["Codex", "Goose"];
+    let plan = batch(&f, &hosts, "enable", 2, None)?;
+    let snap = batch(&f, &hosts, "enable", 2, plan["review"].as_str())?;
+    let version = snap["version"].as_u64().unwrap();
+    let path = f.project.join(".agents/skills/review");
+    assert!(path.is_dir() && !path.is_symlink());
+    let off = batch(&f, &hosts, "disable", version, None)?;
+    batch(&f, &hosts, "disable", version, off["review"].as_str())?;
+    assert!(!path.exists());
+    f.lib.execute(Request::Restore {
+        id: off["review"].as_str().unwrap().into(),
+    })?;
+    assert!(path.is_dir() && !path.is_symlink());
+    Ok(())
+}

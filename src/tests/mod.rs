@@ -119,6 +119,7 @@ impl Fixture {
 mod assignments;
 mod batch;
 mod composition;
+mod copies;
 mod harnesses;
 mod inventory;
 mod mcp;

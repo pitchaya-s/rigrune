@@ -1,3 +1,4 @@
+import { MemberIcon } from "../components/resources/ResourceIcon";
 import { useHarnesses } from "../settings/preferences";
 import { useState } from "react";
 import { CheckCircle2, ChevronRight, RefreshCw } from "lucide-react";
@@ -60,7 +61,11 @@ export function AssignmentRow({
     target.group,
     assignment,
   );
-  const pending = !!(added.length || removed.length);
+  const pending = !!(
+    added.length ||
+    removed.length ||
+    assignment.copyUpdates?.length
+  );
   return (
     <button className={cn(option, className)} onClick={() => open(target)}>
       {pending ? (
@@ -84,6 +89,8 @@ export function AssignmentRow({
         {pending && (
           <small className="mt-1 block text-purple">
             {added.length} to add · {removed.length} to remove
+            {!!assignment.copyUpdates?.length &&
+              " · " + assignment.copyUpdates.length + " to update"}
           </small>
         )}
       </div>
@@ -222,7 +229,8 @@ export function Activation({
         .includes(search.toLowerCase()),
     )
     .sort((a, b) => name(a).localeCompare(name(b)));
-  const pending = !!(added.length || removed.length);
+  const updates = active?.copyUpdates?.filter((id) => desired.has(id)) ?? [];
+  const pending = !!(added.length || removed.length || updates.length);
   const changedExclusions =
     active &&
     overrides &&
@@ -329,6 +337,14 @@ export function Activation({
             </label>
           </div>
           <dl className="my-3.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-1.5 rounded-lg bg-bg px-3 py-2.5 text-xs [&_dd]:m-0 [&_dd]:font-mono [&_dd]:wrap-anywhere [&_dt]:font-[550] [&_dt]:text-muted">
+            <dt>New files</dt>
+            <dd>{catalog.copy_deployments ? "Copy" : "Symlink"}</dd>
+            {!!active?.copies?.length && (
+              <>
+                <dt>Installed copies</dt>
+                <dd>{active.copies.map(name).join(", ")}</dd>
+              </>
+            )}
             <dt>Skills</dt>
             <dd>{skillDir}</dd>
             <dt>MCP</dt>
@@ -365,6 +381,11 @@ export function Activation({
                 : changedExclusions
                   ? "Only the saved exclusions will change."
                   : "Current membership is applied. Change the selection below to customize this assignment."}
+              {updates.length > 0 && (
+                <small className="mt-1 block">
+                  Update copies · {updates.map(name).join(", ")}
+                </small>
+              )}
               {removed.length > 0 && (
                 <small className="mt-1 block">
                   Removing · {removed.map(name).join(", ")}
@@ -410,6 +431,7 @@ export function Activation({
                       setAdopt(false);
                     }}
                   />
+                  <MemberIcon item={r} catalog={catalog} />
                   <span>{name(id)}</span>
                   <small>
                     {[
@@ -435,8 +457,8 @@ export function Activation({
                 onChange={() => setAdopt(!adopt)}
               />
               Manage existing entries at this destination. RigRune can move
-              skill folders into the library, manage existing skill links and
-              pause selected MCP servers in their native file.
+              skill folders into the library and link them back, manage existing
+              skill links and pause selected MCP servers in their native file.
             </label>
           )}
           <div className={actions}>

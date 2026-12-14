@@ -1,3 +1,4 @@
+import { CollectionFolder } from "../components/CollectionFolder";
 import {
   cn,
   danger,
@@ -132,6 +133,13 @@ export function LibraryToolbar({
           {group && (
             <>
               <div className="mr-0.5 flex items-center gap-0.5 border-r border-line pr-2">
+                <button
+                  title="Change folder color"
+                  aria-label="Change folder color"
+                  onClick={() => open("folderColor")}
+                >
+                  <CollectionFolder name={group} catalog={c} />
+                </button>
                 <button
                   className={iconAction}
                   title="Rename collection"

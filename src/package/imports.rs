@@ -137,6 +137,8 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
             target.tags.extend(meta.tags);
             target.groups = meta.groups;
             target.favorite |= meta.favorite;
+            target.icon = target.icon.take().or(meta.icon);
+            target.icon_color = target.icon_color.take().or(meta.icon_color);
         }
     }
     state.catalog.sources.remove(source);

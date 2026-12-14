@@ -45,7 +45,7 @@ impl Planner<'_> {
                 ".hermes/skills" => self.plan.changes.push(
                     "Hermes requires a trusted Git project. Review the project before running hermes skills trust.".into()
                 ),
-                "skills" => self.plan.changes.push(
+                "skills" if !self.state.catalog.copy_deployments => self.plan.changes.push(
                     "OpenClaw links outside the workspace skills directory require approval in skills.load.allowSymlinkTargets.".into()
                 ),
                 _ => (),
@@ -102,6 +102,11 @@ impl Planner<'_> {
                         "Missing or changed outside RigRune · {}",
                         path.display()
                     ));
+                } else if let Some(Owned::Copy { digest, .. }) = self.state.owned.get(path)
+                    && let Some(source_digest) = ids.first().and_then(|id| self.sources.get(id))
+                    && source_digest != digest
+                {
+                    self.install(path, ids, true)?;
                 } else {
                     self.plan.changes.push(format!("Keep · {}", path.display()));
                 }
@@ -173,10 +178,15 @@ impl Planner<'_> {
             return;
         }
         match claims {
-            OtherClaims::Covering => self
-                .plan
-                .changes
-                .push(format!("Shared · retain {}", path.display())),
+            OtherClaims::Covering => self.plan.changes.push(format!(
+                "Shared · retain {} · {}",
+                path.display(),
+                if matches!(receipt, Owned::Copy { .. }) {
+                    "copy"
+                } else {
+                    "symlink"
+                }
+            )),
             _ if enable => self.plan.blocked.push(format!(
                 "Different content already assigned · {}",
                 path.display()
@@ -260,14 +270,53 @@ impl Planner<'_> {
                     .push(format!("Name collision · {}", path.display()));
                 return Ok(());
             }
-            let source = self
-                .inventory
-                .items
-                .iter()
-                .find(|i| ids.contains(&i.id))
-                .context("Source unavailable")?
-                .path
-                .clone();
+            self.install(path, ids, false)?;
+        }
+        Ok(())
+    }
+
+    fn install(&mut self, path: &Path, ids: &BTreeSet<String>, refresh_copy: bool) -> Result<()> {
+        let id = ids.first().context("Missing source")?;
+        let item = self
+            .inventory
+            .items
+            .iter()
+            .find(|i| &i.id == id)
+            .context("Source unavailable")?;
+        let source = &item.path;
+        if refresh_copy || self.state.catalog.copy_deployments {
+            ensure!(!path.starts_with(source), "Cannot copy inside the source");
+            let verb = if refresh_copy { "Update copy" } else { "Copy" };
+            if refresh_copy
+                && self
+                    .plan
+                    .next
+                    .iter()
+                    .filter(|a| a.claims.contains_key(path))
+                    .count()
+                    > 1
+            {
+                self.plan.changes.push(format!(
+                    "This update affects all assignments sharing {}",
+                    path.display()
+                ));
+            }
+            self.plan.changes.push(format!(
+                "{verb} · {} → {}",
+                source.display(),
+                path.display()
+            ));
+            self.plan.operations.push(Operation::Copy {
+                path: path.to_owned(),
+                source: source.clone(),
+                skill: item.kind == "Skill",
+                digest: self
+                    .sources
+                    .get(id)
+                    .context("Missing source digest")?
+                    .clone(),
+            });
+        } else {
             self.plan.changes.push(format!(
                 "Live link · {} → {}",
                 path.display(),
@@ -275,9 +324,8 @@ impl Planner<'_> {
             ));
             self.plan
                 .operations
-                .push(Operation::Link(path.to_owned(), source));
+                .push(Operation::Link(path.to_owned(), source.clone()));
         }
-
         Ok(())
     }
 }

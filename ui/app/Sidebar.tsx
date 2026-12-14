@@ -1,3 +1,4 @@
+import { CollectionFolder } from "../components/CollectionFolder";
 import { usePreferences } from "../settings/preferences";
 import { RuneMark } from "../components/RuneMark";
 import {
@@ -6,11 +7,9 @@ import {
   History,
   Compass,
   Star,
-  Layers,
   List,
   Inbox,
   Plus,
-  Folder,
   FolderPlus,
   LayoutGrid,
   ChevronRight,
@@ -21,8 +20,7 @@ import {
 } from "lucide-react";
 import { type Open, type Navigate, type Page, all } from "./navigation";
 import { type Snapshot, type Resource, toggle } from "../lib/types";
-import { colorOf } from "../lib/collectionColor";
-import { cn, line } from "../components/ui";
+import { cn, line, sidebar, sidebarItem as railItem } from "../components/ui";
 
 import { useState, type ReactNode } from "react";
 import {
@@ -39,11 +37,8 @@ const item = "my-px w-full justify-start gap-2.5 px-2.5";
 const navItem = cn(
   item,
   "py-2 text-base font-[570] aria-[current]:text-ink aria-[current]:[&_svg]:text-(--rail-accent)",
+  "aria-[current]:bg-(--rail-selected) aria-[current]:shadow-[inset_2px_0_var(--rail-accent)]",
 );
-// Library highlights its selected view instead, so only one item is filled.
-const filled =
-  "aria-[current]:bg-(--rail-selected) aria-[current]:shadow-[inset_2px_0_var(--rail-accent)]";
-const railItem = cn(item, "py-1.75 short:py-1.25");
 const chosen =
   "bg-(--rail-selected) text-ink hover:bg-(--rail-selected) [&_small]:text-(--rail-accent) [&_svg]:text-(--rail-accent)";
 const count = "ml-auto tabular-nums";
@@ -63,7 +58,6 @@ export function Sidebar({
   view,
   page,
   changePage,
-  group,
   inView,
   selected,
   organize,
@@ -77,7 +71,6 @@ export function Sidebar({
   view: string;
   page: Page;
   changePage: (page: Page) => void;
-  group: string;
   inView: (r: Resource, v: string) => boolean;
   selected: string[];
   organize: (ids: string[], g: string) => void;
@@ -85,6 +78,7 @@ export function Sidebar({
   const {
     counts: [counts],
   } = usePreferences();
+  const activeView = page === "library" ? view : undefined;
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [target, setTarget] = useState("");
   const [menu, setMenu] = useState<MenuAnchor & { group: string }>();
@@ -93,29 +87,17 @@ export function Sidebar({
     inventory: { items, warnings },
   } = snapshot;
   return (
-    <aside
-      inert={busy}
-      className="sidebar row-[1/3] flex flex-col px-3 pt-0 pb-3 max-[1150px]:px-2 max-[1150px]:pb-2.5"
-    >
-      <div className="flex h-18 items-center gap-2.25 px-2.5 text-[21px] font-[720] tracking-[-0.8px] text-ink short:h-15">
-        <RuneMark className="size-7.5 text-(--rail-accent)" />
-        RigRune
+    <aside inert={busy} className={cn(sidebar, "row-[1/3]")}>
+      <div className="grid h-18 shrink-0 grid-cols-[37px_minmax(0,1fr)] items-center pr-2.5 short:h-15">
+        <RuneMark className="size-6 justify-self-center text-(--rail-accent)" />
+        {machineMenu}
       </div>
-      {machineMenu}
       <nav
         className="border-b border-line pb-2.5 short:pb-1.5"
         aria-label="Main navigation"
       >
         <button
           className={navItem}
-          aria-current={page === "library" ? "page" : undefined}
-          onClick={() => changePage("library")}
-        >
-          <Layers />
-          Library
-        </button>
-        <button
-          className={cn(navItem, filled)}
           aria-current={page === "discover" ? "page" : undefined}
           onClick={() => changePage("discover")}
         >
@@ -123,7 +105,7 @@ export function Sidebar({
           Discover
         </button>
         <button
-          className={cn(navItem, filled)}
+          className={navItem}
           aria-current={page === "deploy" ? "page" : undefined}
           onClick={() => changePage("deploy")}
         >
@@ -132,16 +114,14 @@ export function Sidebar({
         </button>
       </nav>
       <div className="min-h-0 flex-1 overflow-auto [scrollbar-width:thin]">
-        <h3 className="mx-2.5 mt-4 mb-1.5">Views</h3>
+        <h3 className="mx-2.5 mt-4 mb-1.5">Library</h3>
         {views.map((name, i) => {
           const Icon = icons[i];
           return (
             <button
               key={name}
-              className={cn(
-                railItem,
-                page === "library" && view === name && chosen,
-              )}
+              aria-current={activeView === name ? "page" : undefined}
+              className={cn(railItem, activeView === name && chosen)}
               onClick={() => navigate(name)}
             >
               <Icon />
@@ -156,10 +136,8 @@ export function Sidebar({
         })}
         {Object.keys(c.filters).map((name) => (
           <button
-            className={cn(
-              railItem,
-              page === "library" && view === "saved:" + name && chosen,
-            )}
+            aria-current={activeView === "saved:" + name ? "page" : undefined}
+            className={cn(railItem, activeView === "saved:" + name && chosen)}
             key={name}
             onClick={() => navigate("saved:" + name)}
           >
@@ -196,14 +174,13 @@ export function Sidebar({
           .filter((g) => !collapsed.some((t) => g.startsWith(t + "/")))
           .map((g) => {
             const parts = g.split("/"),
-              nested = c.groups.some((x) => x.startsWith(g + "/")),
-              color = colorOf(g);
+              nested = c.groups.some((x) => x.startsWith(g + "/"));
             return (
               <div
                 key={g}
                 className={cn(
                   "my-px flex items-center gap-0.75 rounded-md hover:bg-bg",
-                  page === "library" && group === g && chosen,
+                  activeView === "group:" + g && chosen,
                   target === g &&
                     "bg-(--rail-selected) shadow-[inset_0_0_0_1px_var(--rail-accent)]",
                 )}
@@ -245,9 +222,12 @@ export function Sidebar({
                 <button
                   className="m-0 w-full justify-start gap-2 py-1.75 pr-2.5 pl-0 hover:bg-transparent short:py-1.25"
                   title={g}
+                  aria-current={
+                    activeView === "group:" + g ? "page" : undefined
+                  }
                   onClick={() => navigate("group:" + g)}
                 >
-                  <Folder color={color} fill={color + "33"} />
+                  <CollectionFolder name={g} catalog={c} />
                   <span>{parts.at(-1)}</span>
                   {counts && (
                     <small className={count}>

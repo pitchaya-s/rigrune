@@ -11,7 +11,7 @@ use crate::{
     inventory::{Inventory, harnesses},
 };
 use anyhow::{Context, Result, ensure};
-pub use files::{directory, matches_receipt};
+pub use files::{copy_digest, directory, matches_receipt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -45,6 +45,10 @@ pub struct Assignment {
 #[derive(Serialize, Deserialize, Clone)]
 pub enum Owned {
     Link(PathBuf),
+    Copy {
+        digest: String,
+        skill: bool,
+    },
     Document(String),
     Patch {
         digest: String,
@@ -81,6 +85,12 @@ pub enum Operation {
     Remember(PathBuf, Owned),
     Adopt(PathBuf, String),
     Link(PathBuf, PathBuf),
+    Copy {
+        path: PathBuf,
+        source: PathBuf,
+        digest: String,
+        skill: bool,
+    },
     Write {
         path: PathBuf,
         expected: Option<String>,
@@ -198,6 +208,7 @@ pub fn plan(
         skills: if project { h.project } else { h.user },
         mcp: if project { h.mcp_project } else { h.mcp_user },
         plan,
+        sources: BTreeMap::new(),
         fingerprint: Vec::new(),
     };
     if action != Action::Disable {
@@ -208,6 +219,7 @@ pub fn plan(
     planner.reconcile(previous.as_ref(), &assignment, action)?;
     let Planner {
         mut plan,
+        sources,
         fingerprint,
         ..
     } = planner;
@@ -218,6 +230,7 @@ pub fn plan(
         &plan.changes,
         &plan.blocked,
         &plan.next,
+        sources,
         fingerprint,
     ))?);
     Ok(plan)
@@ -233,6 +246,7 @@ struct Planner<'a> {
     mcp: Option<&'static str>,
     adopt: bool,
     plan: Plan,
+    sources: BTreeMap<String, String>,
     fingerprint: Vec<String>,
 }
 

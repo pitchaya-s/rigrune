@@ -1,19 +1,3 @@
-import {
-  Braces,
-  BookOpen,
-  Database,
-  Component,
-  Layers,
-  MousePointerClick,
-  Cloud,
-  Notebook,
-  Workflow,
-  PenTool,
-  Blocks,
-  LayoutTemplate,
-  type LucideIcon,
-} from "lucide-react";
-
 export type Entry = {
   name: string;
   description?: string;
@@ -22,7 +6,6 @@ export type Entry = {
   url?: string;
   title?: string;
   topic?: string;
-  icon?: LucideIcon;
   path?: string;
 };
 
@@ -34,7 +17,6 @@ export const featured: Entry[] = [
     name: "frontend-design",
     title: "Frontend design",
     topic: "Design",
-    icon: LayoutTemplate,
     repo: anthropic,
     description:
       "Build distinctive interfaces with attention to typography, layout and motion.",
@@ -43,7 +25,6 @@ export const featured: Entry[] = [
     name: "context7",
     title: "Context7",
     topic: "Documentation",
-    icon: BookOpen,
     url: "https://mcp.context7.com/mcp",
     description:
       "Look up current library documentation and version-specific code examples.",
@@ -52,7 +33,6 @@ export const featured: Entry[] = [
     name: "react-best-practices",
     title: "React best practices",
     topic: "Development",
-    icon: Braces,
     repo: vercel,
     description:
       "Review React and Next.js code for rendering, data fetching and bundle performance.",
@@ -61,7 +41,6 @@ export const featured: Entry[] = [
     name: "figma",
     title: "Figma",
     topic: "Design",
-    icon: Component,
     url: "https://mcp.figma.com/mcp",
     description:
       "Bring design context, component details and screenshots from Figma into your workflow.",
@@ -70,7 +49,6 @@ export const featured: Entry[] = [
     name: "webapp-testing",
     title: "Web app testing",
     topic: "Testing",
-    icon: MousePointerClick,
     repo: anthropic,
     description:
       "Exercise local web apps with Playwright and inspect screenshots and browser logs.",
@@ -79,7 +57,6 @@ export const featured: Entry[] = [
     name: "supabase-postgres-best-practices",
     title: "Postgres best practices",
     topic: "Development",
-    icon: Database,
     repo: "supabase/agent-skills",
     description:
       "Check schema design, indexing choices and query performance in PostgreSQL.",
@@ -88,7 +65,6 @@ export const featured: Entry[] = [
     name: "notion",
     title: "Notion",
     topic: "Productivity",
-    icon: Notebook,
     url: "https://mcp.notion.com/mcp",
     description:
       "Search and update pages and databases in a connected Notion workspace.",
@@ -97,7 +73,6 @@ export const featured: Entry[] = [
     name: "gh-fix-ci",
     title: "Fix GitHub CI",
     topic: "Testing",
-    icon: Workflow,
     repo: "openai/skills",
     path: "skills/.curated/gh-fix-ci",
     description:
@@ -107,7 +82,6 @@ export const featured: Entry[] = [
     name: "mcp-builder",
     title: "MCP builder",
     topic: "Development",
-    icon: Blocks,
     repo: anthropic,
     description:
       "Design and evaluate an MCP server that exposes tools for an external service.",
@@ -116,7 +90,6 @@ export const featured: Entry[] = [
     name: "cloudflare-docs",
     title: "Cloudflare docs",
     topic: "Documentation",
-    icon: Cloud,
     url: "https://docs.mcp.cloudflare.com/mcp",
     description:
       "Find Cloudflare product documentation and examples for Workers and other services.",
@@ -125,7 +98,6 @@ export const featured: Entry[] = [
     name: "doc-coauthoring",
     title: "Document coauthoring",
     topic: "Productivity",
-    icon: PenTool,
     repo: anthropic,
     description:
       "Turn notes and feedback into structured proposals, specs and decision documents.",
@@ -134,7 +106,6 @@ export const featured: Entry[] = [
     name: "web-design-guidelines",
     title: "Web design guidelines",
     topic: "Design",
-    icon: Layers,
     repo: vercel,
     description:
       "Review interfaces for accessibility, interaction patterns and visual consistency.",

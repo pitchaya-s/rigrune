@@ -153,7 +153,8 @@ impl Planner<'_> {
                 .push(format!("Already external · {}", path.display()));
             return Ok(None);
         }
-        self.fingerprint.push(hash(read_text(&item.path)?));
+        self.sources
+            .insert(item.id.clone(), hash(read_text(&item.path)?));
         Ok(Some(path))
     }
 
@@ -180,7 +181,9 @@ impl Planner<'_> {
             return Ok(None);
         }
         match skill_fingerprint(&item.path) {
-            Ok(digest) => self.fingerprint.push(digest),
+            Ok(digest) => {
+                self.sources.insert(item.id.clone(), digest);
+            }
             Err(e) => {
                 self.plan.blocked.push(format!("{} · {e}", item.name));
                 return Ok(None);

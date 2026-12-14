@@ -1,6 +1,7 @@
+import { iconLibrary } from "./scripts/icon-library.mjs";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [tailwindcss()],
+  plugins: [iconLibrary(), tailwindcss()],
 });

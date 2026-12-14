@@ -15,6 +15,10 @@ pub(crate) struct Labels {
     pub(crate) groups: BTreeSet<String>,
     pub(crate) tags: BTreeSet<String>,
     pub(crate) favorite: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) icon: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) icon_color: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -29,12 +33,16 @@ pub(crate) struct Filter {
 #[derive(Serialize, Deserialize, Default)]
 pub(crate) struct Catalog {
     #[serde(default)]
+    pub(crate) copy_deployments: bool,
+    #[serde(default)]
     pub(crate) roots: BTreeMap<String, PathBuf>,
     #[serde(default)]
     pub(crate) recipes: BTreeMap<String, composition::Recipe>,
     #[serde(default)]
     pub(crate) filters: BTreeMap<String, Filter>,
     pub(crate) groups: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) folder_colors: BTreeMap<String, String>,
     pub(crate) labels: BTreeMap<String, Labels>,
     pub(crate) projects: BTreeSet<PathBuf>,
     pub(crate) sources: BTreeSet<PathBuf>,
@@ -74,6 +82,24 @@ impl Catalog {
                         .split('/')
                         .all(|part| !part.trim().is_empty() && part == part.trim()),
                 "Use a name or Parent/Child"
+            );
+        }
+        ensure!(
+            self.folder_colors
+                .keys()
+                .all(|group| self.groups.contains(group)),
+            "Unknown collection"
+        );
+        for color in self.folder_colors.values().chain(
+            self.labels
+                .values()
+                .filter_map(|label| label.icon_color.as_ref()),
+        ) {
+            ensure!(
+                color.len() == 7
+                    && color.starts_with('#')
+                    && color[1..].bytes().all(|b| b.is_ascii_hexdigit()),
+                "Invalid icon color"
             );
         }
         for label in self.labels.values() {

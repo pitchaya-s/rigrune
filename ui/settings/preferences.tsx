@@ -1,4 +1,8 @@
 import {
+  isIconColors,
+  type IconColors,
+} from "../components/resources/iconColors";
+import {
   createContext,
   useContext,
   useLayoutEffect,
@@ -32,6 +36,11 @@ function useFlag(key: string, initial: boolean) {
 // Each control shares its state with the corresponding page, even when hidden.
 function useDevicePreferences() {
   const theme = useTheme();
+  const iconColors = useStored<IconColors>(
+    "resource:icon-colors-by-type",
+    {},
+    isIconColors,
+  );
   const accent = useStored("accent", "Violet", oneOf(accents));
   const reduceMotion = useFlag("reduceMotion", false);
   const inspector = useFlag("library:details", true);
@@ -65,7 +74,7 @@ function useDevicePreferences() {
   const panelSettings = {
     harnesses: [hiddenHarnesses, harnessOrder],
     appearance: [theme, accent, reduceMotion],
-    interface: [counts, inspector, compact],
+    interface: [counts, inspector, compact, iconColors],
     editor: [wrap, fontSize],
     workspace: [discoverView, sort, hideOwned, deployView, grouping],
   };
@@ -74,6 +83,7 @@ function useDevicePreferences() {
   }
   return {
     resetPanel,
+    iconColors,
     hiddenHarnesses,
     harnessOrder,
     theme,

@@ -1,5 +1,5 @@
 import { usePreferences } from "../settings/preferences";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Share2,
   Star,
@@ -29,13 +29,16 @@ import {
   toggle,
 } from "../lib/types";
 
-import { IconBox } from "./IconBox";
+import { CollectionChips } from "./CollectionChips";
+import { useResourceColumns } from "./useResourceColumns";
+import { ResourceIcon } from "../components/resources/ResourceIcon";
+import { resolveIcon } from "../components/resources/icons";
 import { readersAt } from "./organization";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { cn, empty, eyebrow, option, outline } from "../components/ui";
 
 const row =
-  "grid min-h-13.5 cursor-pointer grid-cols-[18px_minmax(0,2.15fr)_minmax(0,1.15fr)_minmax(0,1.12fr)_28px] items-center gap-3 border-b border-line pr-4.75 pl-6.5 text-sm [transition:background-color_0.12s] max-[1150px]:gap-2 max-[1150px]:px-3";
+  "grid min-h-13.5 cursor-pointer items-center gap-3 border-b border-line pr-4.75 pl-6.5 text-sm [transition:background-color_0.12s] max-[1150px]:gap-2 max-[1150px]:px-3";
 
 type SortKey = "name" | "readers" | "collections";
 const columns: { key: SortKey; label: string }[] = [
@@ -90,6 +93,16 @@ export function ResourceTable({
   const {
     compact: [compact],
   } = usePreferences();
+  const maxReaders = useMemo(
+    () =>
+      visible.reduce(
+        (most, r) => Math.max(most, readersAt(r, displayedLocation).length),
+        0,
+      ),
+    [visible, displayedLocation],
+  );
+  const { header, grid, divider, readerLimit, collectionWidth, resetButton } =
+    useResourceColumns(maxReaders);
   const [limit, setLimit] = useState(150);
   const [menu, setMenu] = useState<MenuAnchor & { id: string }>();
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>();
@@ -222,6 +235,8 @@ export function ResourceTable({
       )}
       <div className="flex-1 overflow-auto [scrollbar-width:thin]">
         <div
+          ref={header}
+          style={grid}
           className={cn(
             row,
             eyebrow,
@@ -237,7 +252,7 @@ export function ResourceTable({
               setSelected(isVisibleSelection ? [] : visible.map((r) => r.id))
             }
           />
-          {columns.map(({ key, label }) => {
+          {columns.map(({ key, label }, index) => {
             const active = sort?.key === key;
             const direction = active
               ? sort.desc === (key === "readers")
@@ -245,39 +260,46 @@ export function ResourceTable({
                 : "descending"
               : "";
             return (
-              <button
+              <div
                 key={key}
-                className={cn(
-                  "-mx-1.5 inline-flex items-center gap-1 justify-self-start rounded-[5px] px-1.5 py-1 [font:inherit] [letter-spacing:inherit] [text-transform:inherit] text-inherit hover:bg-transparent hover:text-ink [&_svg]:size-3",
-                  active && "text-ink",
-                )}
-                title={
-                  "Sort by " +
-                  label.toLowerCase() +
-                  (active && sort.desc ? " · click again for scan order" : "")
-                }
-                aria-label={
-                  "Sort by " +
-                  label.toLowerCase() +
-                  (direction ? ", sorted " + direction : "")
-                }
-                onClick={() => cycle(key)}
+                className="relative flex items-center self-stretch"
               >
-                <span className="tracking-[0.5px]">{label}</span>
-                {direction === "ascending" && <ArrowUp />}
-                {direction === "descending" && <ArrowDown />}
-              </button>
+                <button
+                  className={cn(
+                    "-mx-1.5 inline-flex items-center gap-1 justify-self-start rounded-[5px] px-1.5 py-1 [font:inherit] [letter-spacing:inherit] [text-transform:inherit] text-inherit hover:bg-transparent hover:text-ink [&_svg]:size-3",
+                    active && "text-ink",
+                  )}
+                  title={
+                    "Sort by " +
+                    label.toLowerCase() +
+                    (active && sort.desc ? " · click again for scan order" : "")
+                  }
+                  aria-label={
+                    "Sort by " +
+                    label.toLowerCase() +
+                    (direction ? ", sorted " + direction : "")
+                  }
+                  onClick={() => cycle(key)}
+                >
+                  <span className="tracking-[0.5px]">{label}</span>
+                  {direction === "ascending" && <ArrowUp />}
+                  {direction === "descending" && <ArrowDown />}
+                </button>
+                {(index === 0 || index === 1) && divider(index, label)}
+              </div>
             );
           })}
-          <span />
+          {resetButton}
         </div>
         {rows.slice(0, limit).map((r) => {
           const l = labels(r.id);
           const readers = readersAt(r, displayedLocation);
+          const shown = readerLimit(readers.length);
           const current = item?.id === r.id && inspector;
           return (
             <div
               key={r.id}
+              style={grid}
               draggable
               onDragStart={(e) =>
                 e.dataTransfer.setData("application/x-rigrune", r.id)
@@ -308,17 +330,21 @@ export function ResourceTable({
                 onChange={() => setSelected(toggle(selected, r.id))}
               />
               <button className="justify-start p-0 text-left font-[590] text-ink hover:bg-transparent hover:text-purple">
-                <IconBox
-                  r={r}
+                <ResourceIcon
+                  kind={r.kind}
+                  icon={resolveIcon(r, snapshot.catalog)}
+                  color={l.icon_color}
                   className={
                     current
                       ? "shadow-[0_0_0_1px_color-mix(in_srgb,currentColor_22%,transparent)]"
                       : undefined
                   }
                 />
-                <span>
-                  {r.name}
-                  <small className="mt-0.5 block text-[11.5px]">
+                <span className="min-w-0">
+                  <span className="block truncate" title={r.name}>
+                    {r.name}
+                  </span>
+                  <small className="mt-0.5 block truncate text-[11.5px]">
                     {r.kind === "MCP" ? "MCP server" : r.kind}
                     {active(r.id).length ? " · Assigned" : ""}
                   </small>
@@ -329,34 +355,18 @@ export function ResourceTable({
                 title={readers.join(", ")}
               >
                 <span className="inline-flex flex-none gap-1.5">
-                  {readers.slice(0, 6).map((name) => (
+                  {readers.slice(0, shown).map((name) => (
                     <HarnessLogo key={name} name={name} />
                   ))}
                 </span>
-                {readers.length > 6 && (
+                {readers.length > shown && (
                   <small className="-ml-0.5 flex-none [font-size:inherit]">
-                    +{readers.length - 6}
+                    +{readers.length - shown}
                   </small>
                 )}
                 <span className="sr-only">{readers.join(", ")}</span>
               </div>
-              <div className="flex items-center gap-1.25">
-                {l.groups.length ? (
-                  <>
-                    <span
-                      className="overflow-hidden rounded-sm border border-line bg-bg px-1.75 py-1 text-[11.5px] font-[510] text-ellipsis whitespace-nowrap text-muted"
-                      title={l.groups.join(", ")}
-                    >
-                      {l.groups[0].split("/").at(-1)}
-                    </span>
-                    {l.groups.length > 1 && (
-                      <small>+{l.groups.length - 1}</small>
-                    )}
-                  </>
-                ) : (
-                  <small>—</small>
-                )}
-              </div>
+              <CollectionChips groups={l.groups} width={collectionWidth} />
               <button
                 className={cn(
                   "text-muted hover:bg-transparent hover:text-purple",

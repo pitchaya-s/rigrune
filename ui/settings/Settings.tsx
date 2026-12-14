@@ -13,15 +13,23 @@ import {
   Palette,
   PanelsTopLeft,
   Server,
+  Files,
+  Plus,
 } from "lucide-react";
 import { usePreferences } from "./preferences";
 import { RuneMark } from "../components/RuneMark";
-import { alert, cn, pageScope, outline } from "../components/ui";
 import {
-  ConnectForm,
-  MachineList,
-  type MachineActions,
-} from "../app/MachinePicker";
+  alert,
+  cn,
+  workspaceColumns,
+  workspacePage,
+  sidebar,
+  sidebarItem,
+  primary,
+  outline,
+  tabs,
+} from "../components/ui";
+import { MachineList, type MachineActions } from "../app/MachinePicker";
 import {
   Appearance,
   Interface,
@@ -30,6 +38,7 @@ import {
 } from "./DevicePanels";
 import { type CatalogSettings, Paths } from "./Paths";
 import { HarnessSettings } from "./HarnessSettings";
+import { DeploymentSettings } from "./DeploymentSettings";
 import { RootMappings } from "./RootMappings";
 
 const panels = {
@@ -42,6 +51,7 @@ const panels = {
   projects: ["Projects", FolderGit2],
   sources: ["Resource folders", FolderOpen],
   roots: ["Home directories", House],
+  deployment: ["Deployment", Files],
 } as const;
 type Panel = keyof typeof panels;
 type Props = CatalogSettings &
@@ -57,6 +67,7 @@ export function Settings({
   close,
   manage,
   clearError,
+  addMachine,
   problem,
   connect,
   machine,
@@ -84,7 +95,10 @@ export function Settings({
         key={id}
         disabled={busy}
         aria-current={panel === id ? "page" : undefined}
-        className="my-0.5 w-full justify-start gap-3 px-3 py-2.75 text-base hover:text-ink aria-[current]:bg-(--rail-selected) aria-[current]:text-ink aria-[current]:[&_svg]:text-(--rail-accent)"
+        className={cn(
+          sidebarItem,
+          "hover:text-ink aria-[current]:bg-(--rail-selected) aria-[current]:text-ink aria-[current]:[&_svg]:text-(--rail-accent)",
+        )}
         onClick={() => {
           clearError();
           select(id);
@@ -98,15 +112,22 @@ export function Settings({
   return (
     <div
       data-page="settings"
-      className="grid h-screen grid-cols-[242px_minmax(0,1fr)] overflow-hidden max-[1150px]:grid-cols-[220px_minmax(0,1fr)]"
+      className={cn(workspaceColumns, "grid h-screen overflow-hidden")}
     >
-      <aside className="sidebar flex flex-col overflow-auto px-4 pb-4">
-        <div className="flex h-18 shrink-0 items-center border-b border-line">
+      <aside className={cn(sidebar, "overflow-auto")}>
+        <div className="grid h-18 shrink-0 grid-cols-[37px_minmax(0,1fr)] items-center text-md font-[650] text-ink short:h-15">
+          <RuneMark className="size-6 justify-self-center text-(--rail-accent)" />{" "}
+          Settings
+        </div>
+        <div className="border-b border-line pb-2.5 short:pb-1.5">
           <button
             autoFocus
             onClick={close}
             disabled={busy}
-            className="w-full justify-start px-3 hover:text-ink focus-visible:-outline-offset-2"
+            className={cn(
+              sidebarItem,
+              "text-base font-[570] hover:text-ink focus-visible:-outline-offset-2",
+            )}
           >
             <ArrowLeft /> Back{" "}
             <kbd
@@ -117,18 +138,18 @@ export function Settings({
             </kbd>
           </button>
         </div>
-        <div className="mt-7 flex items-center gap-2.5 px-3 text-[21px] font-[680] tracking-[-0.6px] text-ink short:mt-4">
-          <RuneMark className="size-6.5 text-(--rail-accent)" /> Settings
-        </div>
         <nav aria-label="Settings panels">
-          <h3 className="mx-3">Preferences</h3>
+          <h3 className="mx-2.5 mt-4 mb-1.5">Preferences</h3>
           {link("appearance")}
           {link("interface")}
           {link("harnesses")}
           {link("editor")}
           {link("workspace")}
           {link("machines")}
-          <h3 className="mx-3 flex items-center gap-1.5" title={host}>
+          <h3
+            className="mx-2.5 mt-4 mb-1.5 flex items-center gap-1.5"
+            title={host}
+          >
             {machine.alias ? (
               <Server className="size-3.5" />
             ) : (
@@ -136,34 +157,39 @@ export function Settings({
             )}
             <span className="truncate">{host}</span>
           </h3>
+          {link("deployment")}
           {link("projects")}
           {link("sources")}
           {link("roots")}
         </nav>
       </aside>
-      <main
-        key={panel}
-        aria-label={panels[panel][0]}
-        className={cn(
-          pageScope,
-          "overflow-auto px-12 py-12 short:py-7 max-[1100px]:px-8 [scrollbar-gutter:stable]",
-        )}
-      >
-        <div className="mx-auto max-w-[780px]">
-          <header className="mb-6 border-b border-line pb-5">
-            <div className="flex items-center justify-between">
-              <h1 className="text-[26px]">{panels[panel][0]}</h1>
-              {localPanel && (
-                <button
-                  className="text-muted hover:text-ink [&_svg]:size-3.75"
-                  onClick={() => resetPanel(panel)}
-                  title={"Restore defaults for " + panels[panel][0]}
-                >
-                  <RotateCcw /> Reset panel
-                </button>
-              )}
-            </div>
-            <p className="mb-0 mt-1.5 text-base">
+      <main key={panel} aria-label={panels[panel][0]} className={workspacePage}>
+        <div className="mx-auto max-w-[1580px]">
+          <header className={cn(tabs, "mb-4 justify-between")}>
+            <h1>{panels[panel][0]}</h1>
+            {panel === "machines" && (
+              <button
+                className={primary}
+                disabled={busy}
+                aria-haspopup="dialog"
+                onClick={addMachine}
+              >
+                <Plus />
+                Add machine
+              </button>
+            )}
+            {localPanel && (
+              <button
+                className="text-muted hover:text-ink [&_svg]:size-3.75"
+                onClick={() => resetPanel(panel)}
+                title={"Restore defaults for " + panels[panel][0]}
+              >
+                <RotateCcw /> Reset panel
+              </button>
+            )}
+          </header>
+          <div className="max-w-[840px]">
+            <p className="mt-0 mb-4">
               {
                 {
                   appearance:
@@ -175,56 +201,58 @@ export function Settings({
                     "Set the views and filters for Discover and Deploy & sync.",
                   editor:
                     "Choose how source files appear in the built-in editor.",
-                  machines:
-                    "Manage the computers you connect to from this device.",
+                  machines: "Select a machine to open its library.",
+                  deployment:
+                    "Choose how RigRune installs skills and other files at new destinations on " +
+                    destination +
+                    ".",
                   projects: "Project scopes on " + destination,
                   sources: "Additional scan locations on " + destination,
                   roots: "Harness locations on " + destination,
                 }[panel]
               }
             </p>
-          </header>
 
-          {problem && (
-            <p role="alert" className={alert}>
-              {problem}
-            </p>
-          )}
-          {panel === "appearance" && <Appearance />}
-          {panel === "harnesses" && (
-            <HarnessSettings harnesses={snapshot.harnesses} />
-          )}
-          {panel === "interface" && <Interface />}
-          {panel === "workspace" && <WorkspaceSettings />}
-          {panel === "editor" && <EditorSettings />}
-          {panel === "machines" && (
-            <>
-              <p>
-                Select a machine to open its library. Forgetting a machine also
-                clears its local offline list, comparisons and pending checks.
+            {problem && (
+              <p role="alert" className={alert}>
+                {problem}
               </p>
-              <MachineList
-                machine={machine}
-                known={known}
-                remember={remember}
-                busy={busy}
-                choose={connect}
-              />
-              <h3>Add and switch</h3>
-              <ConnectForm known={known} busy={busy} choose={connect} />
-              <button
-                className={cn(outline, "mt-4")}
-                disabled={busy}
-                onClick={manage}
-              >
-                Offline lists &amp; outcomes <ArrowUpRight />
-              </button>
-            </>
-          )}
-          {(panel === "projects" || panel === "sources") && (
-            <Paths kind={panel} {...catalog} />
-          )}
-          {panel === "roots" && <RootMappings {...catalog} />}
+            )}
+            {panel === "deployment" && <DeploymentSettings {...catalog} />}
+            {panel === "appearance" && <Appearance />}
+            {panel === "harnesses" && (
+              <HarnessSettings harnesses={snapshot.harnesses} />
+            )}
+            {panel === "interface" && <Interface />}
+            {panel === "workspace" && <WorkspaceSettings />}
+            {panel === "editor" && <EditorSettings />}
+            {panel === "machines" && (
+              <>
+                <MachineList
+                  machine={machine}
+                  known={known}
+                  remember={remember}
+                  busy={busy}
+                  choose={connect}
+                />
+                <p className="mt-4 mb-0">
+                  Forgetting a machine clears its offline list, comparisons and
+                  pending checks on this device.
+                </p>
+                <button
+                  className={cn(outline, "mt-4")}
+                  disabled={busy}
+                  onClick={manage}
+                >
+                  Offline lists &amp; outcomes <ArrowUpRight />
+                </button>
+              </>
+            )}
+            {(panel === "projects" || panel === "sources") && (
+              <Paths kind={panel} {...catalog} />
+            )}
+            {panel === "roots" && <RootMappings {...catalog} />}
+          </div>
         </div>
       </main>
     </div>

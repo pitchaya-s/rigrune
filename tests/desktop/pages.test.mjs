@@ -1,9 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { desktop } from "./fixture.mjs";
 
 test("marketplace and deployment keep their work across main pages", async (t) => {
   const { page, click } = await desktop(t);
+  const sidebar = page.locator("aside");
+  await sidebar
+    .getByRole("heading", { name: "Library", exact: true })
+    .waitFor();
+  assert.equal(
+    await sidebar.getByRole("button", { name: "Library", exact: true }).count(),
+    0,
+  );
   await click("Discover");
   await page.getByRole("heading", { name: "Discover" }).waitFor();
   assert.equal(await page.locator("dialog").count(), 0);
@@ -35,7 +45,6 @@ test("marketplace and deployment keep their work across main pages", async (t) =
     await page.locator("main table button[aria-pressed=true]").count(),
     1,
   );
-  await click("Library");
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
   await click("Manage activation");
   await page.getByRole("button", { name: "Review activation" }).waitFor();
@@ -122,4 +131,83 @@ test("theme changes in Settings follow the system or remember an override", asyn
   await theme("light");
   await page.emulateMedia({ colorScheme: "dark" });
   await theme("dark");
+});
+
+test("library dividers resize rows, persist across reloads and reset", async (t) => {
+  const { page, click } = await desktop(t);
+  const resource = page.getByRole("separator", { name: "Resize Resource" });
+  const readers = page.getByRole("separator", { name: "Resize Readers" });
+  const sizes = () =>
+    page
+      .locator("main [draggable=true]")
+      .first()
+      .evaluate((row) =>
+        [...row.children]
+          .slice(1, 4)
+          .map((c) => c.getBoundingClientRect().width),
+      );
+  const initial = await sizes();
+  assert.ok(initial[0] <= 280);
+  assert.equal(initial[1], 100);
+  const box = await resource.boundingBox();
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 40, y, { steps: 5 });
+  await page.mouse.up();
+  assert.deepEqual(await sizes(), [
+    initial[0] - 40,
+    initial[1] + 40,
+    initial[2],
+  ]);
+  await readers.press("ArrowLeft");
+  const custom = [initial[0] - 40, initial[1] + 30, initial[2] + 10];
+  assert.deepEqual(await sizes(), custom);
+  await page.reload();
+  await resource.waitFor();
+  assert.deepEqual(await sizes(), custom);
+  await page.setViewportSize({ width: 980, height: 640 });
+  await page.waitForFunction(() => {
+    const el = document.querySelector("main [draggable=true]");
+    return el.scrollWidth <= el.clientWidth;
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await click("Reset column widths");
+  assert.deepEqual(await sizes(), initial);
+});
+
+test("reader icons and collection labels fill the space as the divider moves", async (t) => {
+  const { page, left } = await desktop(t);
+  const skill = join(left.home, ".agents/skills/shared");
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, "SKILL.md"), "Example");
+  const { catalog, version } = left.execute({ action: "scan" });
+  const groups = ["Design", "Documentation", "Testing"];
+  catalog.groups.push(...groups);
+  catalog.labels[skill] = { groups, tags: [], favorite: false };
+  left.execute({ action: "save", version, catalog });
+  await page.reload();
+  const row = page
+    .locator("main [draggable=true]")
+    .filter({ hasText: "shared" });
+  const icons = row.locator(":scope > div").first();
+  const chips = row.locator(":scope > div").last();
+  await icons.locator("small").waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  assert.equal(await chips.locator(":scope > span").count(), 3);
+  const divider = page.getByRole("separator", { name: "Resize Readers" });
+  const box = await divider.boundingBox();
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 120, y, { steps: 5 });
+  await icons.locator("small").waitFor({ state: "hidden" });
+  await chips.locator("small").waitFor();
+  assert.ok((await chips.locator(":scope > span").count()) < 3);
+  await page.mouse.move(x, y, { steps: 5 });
+  await page.mouse.up();
+  await icons.locator("small").waitFor();
+  await chips.locator("small").waitFor({ state: "hidden" });
 });

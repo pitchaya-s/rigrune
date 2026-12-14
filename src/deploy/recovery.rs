@@ -229,6 +229,17 @@ pub fn apply(
                 owned.insert(path, value);
                 continue;
             }
+            Operation::Copy {
+                path: live,
+                source,
+                digest,
+                skill,
+            } => {
+                super::files::stage_copy(&source, &slot, skill, &digest)?;
+                let receipt = Owned::Copy { digest, skill };
+                let before = owned.insert(live.clone(), receipt.clone());
+                (live, before, Some(receipt))
+            }
             Operation::Link(live, source) => {
                 symlink(&source, &slot)?;
                 let receipt = Owned::Link(source);

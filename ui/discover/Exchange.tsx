@@ -241,6 +241,7 @@ export function Exchange({
           <Marketplace
             machine={machine}
             items={snapshot.inventory.items}
+            catalog={snapshot.catalog}
             choose={(entry) =>
               entry.repo ? browse(entry.repo, entry) : remote(entry)
             }

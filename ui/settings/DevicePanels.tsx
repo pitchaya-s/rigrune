@@ -1,3 +1,4 @@
+import { IconColorSettings } from "./IconColors";
 import { SwitchButton } from "../components/SwitchButton";
 import type { ReactNode } from "react";
 import { Check, Moon, Sun, SunMoon } from "lucide-react";
@@ -19,7 +20,7 @@ function Row({
     <div
       className={cn(
         line,
-        "gap-5 border-b border-line py-5 short:py-3.5 last:border-0",
+        "gap-4 border-b border-line py-3.5 short:py-3 last:border-0",
       )}
     >
       <div className="flex-1">
@@ -66,12 +67,12 @@ function Preview({ scheme }: { scheme: Theme }) {
     <button
       aria-pressed={theme === scheme}
       onClick={() => setTheme(scheme)}
-      className="flex-col gap-2.5 rounded-xl border border-line p-1.5 pb-2.5 aria-pressed:border-purple aria-pressed:bg-pale aria-pressed:text-purple aria-pressed:ring-1 aria-pressed:ring-purple"
+      className="flex-col gap-2 rounded-lg border border-line p-1.5 pb-2.5 aria-pressed:border-purple aria-pressed:bg-pale aria-pressed:text-purple aria-pressed:ring-1 aria-pressed:ring-purple"
     >
       <span
         aria-hidden
         className={cn(
-          "relative flex h-28 short:h-22 w-full rounded-sm border border-line",
+          "relative flex h-24 short:h-20 w-full rounded-sm border border-line",
           scheme === "dark"
             ? "bg-[#262838]"
             : scheme === "light"
@@ -114,7 +115,7 @@ export function Appearance() {
   return (
     <>
       <h3>Theme</h3>
-      <div role="group" aria-label="Theme" className="grid grid-cols-3 gap-4">
+      <div role="group" aria-label="Theme" className="grid grid-cols-3 gap-3">
         {themes.map((s) => (
           <Preview key={s} scheme={s} />
         ))}
@@ -165,6 +166,7 @@ export function Interface() {
         description="Reduce row spacing to fit more resources on screen."
         setting={compact}
       />
+      <IconColorSettings />
       <h3>Keyboard shortcuts</h3>
       {Object.entries({
         Settings: "Ctrl + ,",
