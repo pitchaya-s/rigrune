@@ -1,0 +1,113 @@
+//! Add a reviewed snapshot of a collection to an independent library.
+//! Reuse identical local items, preserve local memberships and never infer removal.
+use crate::{
+    State,
+    deploy::hash,
+    inventory::Inventory,
+    package::{self, Package},
+};
+use anyhow::{Result, ensure};
+use serde_json::{Value, json};
+use std::{collections::BTreeSet, path::Path};
+
+pub fn merge(
+    root: &Path,
+    state: &mut State,
+    inv: &Inventory,
+    group: String,
+    mut pack: Package,
+    review: Option<String>,
+) -> Result<Option<Value>> {
+    let digest = pack.check()?;
+    ensure!(
+        group.len() <= 180 && group.split('/').all(|s| !s.is_empty() && s.trim() == s),
+        "Choose a collection name"
+    );
+    let mut reuse = Vec::new();
+    let mut changes = Vec::new();
+    let mut blocked = Vec::new();
+    let entries = pack
+        .skills
+        .keys()
+        .map(|n| ("Skill", n.clone()))
+        .chain(pack.servers.keys().map(|n| ("MCP", n.clone())))
+        .collect::<Vec<_>>();
+    for (kind, name) in entries {
+        let key = format!("{kind}:{name}");
+        let existing = inv
+            .items
+            .iter()
+            .filter(|r| r.kind == kind && r.name == name)
+            .collect::<Vec<_>>();
+        match existing.as_slice() {
+            [] => changes.push(format!("Import {key}")),
+            [item] => {
+                let one = Inventory::single((*item).clone());
+                let matches =
+                    Package::export(&BTreeSet::from([item.id.clone()]), &one, &state.catalog)
+                        .is_ok_and(|local| {
+                            if kind == "Skill" {
+                                local.skills.get(&name) == pack.skills.get(&name)
+                            } else {
+                                local.servers.get(&name) == pack.servers.get(&name)
+                            }
+                        });
+                if !matches {
+                    blocked.push(format!(
+                        "{key} differs or cannot be compared. Review the two versions separately."
+                    ));
+                    continue;
+                }
+                if state
+                    .catalog
+                    .recipes
+                    .get(&group)
+                    .is_some_and(|recipe| recipe.omit.contains(&item.id))
+                {
+                    blocked.push(format!("{key} is excluded from {group}"));
+                    continue;
+                }
+                changes.push(format!("Reuse {key} · {}", item.path.display()));
+                reuse.push((item.id.clone(), pack.tags.remove(&key).unwrap_or_default()));
+                if kind == "Skill" {
+                    pack.skills.remove(&name);
+                } else {
+                    pack.servers.remove(&name);
+                }
+            }
+            _ => blocked.push(format!("Ambiguous name · {key}")),
+        }
+    }
+    let id = hash(serde_json::to_vec(&(
+        "merge",
+        root,
+        state.version,
+        &group,
+        digest,
+        &changes,
+        &reuse,
+        &blocked,
+    ))?);
+    let Some(review) = review else {
+        return Ok(Some(
+            json!({"review":id,"changes":changes,"blocked":blocked}),
+        ));
+    };
+    ensure!(
+        review == id && blocked.is_empty(),
+        "Collection changed or has conflicts. Review the merge again."
+    );
+    if !pack.skills.is_empty() || !pack.servers.is_empty() {
+        // The subset is a local snapshot. It cannot follow repository updates.
+        pack.origin = None;
+        pack.paths.clear();
+        package::record(root, &pack, &group, state)?;
+    }
+    state.catalog.add_group(&group);
+    for (id, tags) in reuse {
+        let meta = state.catalog.labels.entry(id).or_default();
+        meta.groups.insert(group.clone());
+        meta.tags.extend(tags);
+    }
+    Ok(None)
+}

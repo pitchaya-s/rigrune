@@ -1,0 +1,257 @@
+//! Harness file layout shared by discovery and deployment.
+use crate::inventory::{Inventory, Resource};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
+
+type Native = (&'static str, &'static str, &'static str, &'static str);
+// Home path, project path, kind, reader. Empty entries have no shared equivalent.
+const FILES: &[Native] = &[
+    (".codex/AGENTS.md", "AGENTS.md", "Instructions", "Codex"),
+    (
+        ".codex/AGENTS.override.md",
+        "AGENTS.override.md",
+        "Instructions",
+        "Codex",
+    ),
+    (
+        ".claude/CLAUDE.md",
+        "CLAUDE.md",
+        "Instructions",
+        "Claude Code",
+    ),
+    ("", ".claude/CLAUDE.md", "Instructions", "Claude Code"),
+    (
+        ".gemini/GEMINI.md",
+        "GEMINI.md",
+        "Instructions",
+        "Gemini CLI",
+    ),
+    (
+        ".gemini/config/AGENTS.md",
+        "AGENTS.md",
+        "Instructions",
+        "Antigravity",
+    ),
+    (
+        ".config/kilo/AGENTS.md",
+        "AGENTS.md",
+        "Instructions",
+        "Kilo Code",
+    ),
+    (
+        ".config/opencode/AGENTS.md",
+        "AGENTS.md",
+        "Instructions",
+        "OpenCode",
+    ),
+    (
+        ".copilot/copilot-instructions.md",
+        ".github/copilot-instructions.md",
+        "Instructions",
+        "GitHub Copilot",
+    ),
+    (
+        ".claude/settings.json",
+        ".claude/settings.json",
+        "Settings",
+        "Claude Code",
+    ),
+    ("", ".claude/settings.local.json", "Settings", "Claude Code"),
+    ("", ".mcp.json", "Settings", "Claude Code"),
+    (
+        ".codex/config.toml",
+        ".codex/config.toml",
+        "Settings",
+        "Codex",
+    ),
+    (
+        ".config/opencode/opencode.json",
+        "opencode.json",
+        "Settings",
+        "OpenCode",
+    ),
+    (
+        ".config/opencode/opencode.jsonc",
+        "opencode.jsonc",
+        "Settings",
+        "OpenCode",
+    ),
+    (
+        ".gemini/settings.json",
+        ".gemini/settings.json",
+        "Settings",
+        "Gemini CLI",
+    ),
+    (
+        ".config/kilo/kilo.json",
+        "kilo.json",
+        "Settings",
+        "Kilo Code",
+    ),
+    (
+        ".config/kilo/kilo.jsonc",
+        "kilo.jsonc",
+        "Settings",
+        "Kilo Code",
+    ),
+    (
+        ".kiro/settings/mcp.json",
+        ".kiro/settings/mcp.json",
+        "Settings",
+        "Kiro",
+    ),
+    (
+        ".gemini/config/mcp_config.json",
+        "",
+        "Settings",
+        "Antigravity",
+    ),
+    (
+        ".copilot/mcp-config.json",
+        ".github/mcp.json",
+        "Settings",
+        "Copilot CLI",
+    ),
+    ("", ".vscode/mcp.json", "Settings", "Copilot · VS Code"),
+    (".cursor/mcp.json", ".cursor/mcp.json", "Settings", "Cursor"),
+    (".codex/hooks.json", ".codex/hooks.json", "Hooks", "Codex"),
+    (
+        ".claude/plugins/installed_plugins.json",
+        "",
+        "Plugins",
+        "Claude Code",
+    ),
+];
+const FOLDERS: &[Native] = &[
+    (".claude/agents", ".claude/agents", "Agent", "Claude Code"),
+    (".codex/agents", ".codex/agents", "Agent", "Codex"),
+    (".kiro/agents", ".kiro/agents", "Agent", "Kiro"),
+    (
+        ".config/opencode/agents",
+        ".opencode/agents",
+        "Agent",
+        "OpenCode",
+    ),
+    (
+        ".copilot/agents",
+        ".github/agents",
+        "Agent",
+        "GitHub Copilot",
+    ),
+    (".gemini/agents", ".gemini/agents", "Agent", "Gemini CLI"),
+    (
+        ".claude/commands",
+        ".claude/commands",
+        "Command",
+        "Claude Code",
+    ),
+    (
+        ".gemini/commands",
+        ".gemini/commands",
+        "Command",
+        "Gemini CLI",
+    ),
+    (
+        ".config/opencode/commands",
+        ".opencode/commands",
+        "Command",
+        "OpenCode",
+    ),
+    (".claude/rules", ".claude/rules", "Rule", "Claude Code"),
+    (".codex/rules", ".codex/rules", "Rule", "Codex"),
+    (".cursor/rules", ".cursor/rules", "Rule", "Cursor"),
+    (".kiro/steering", ".kiro/steering", "Rule", "Kiro"),
+    ("", ".github/instructions", "Rule", "GitHub Copilot"),
+    ("", ".kiro/hooks", "Hooks", "Kiro"),
+];
+
+pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, project: bool) {
+    let mut files: BTreeMap<PathBuf, (&'static str, Vec<&'static str>)> = BTreeMap::new();
+    for (home, workspace, kind, h) in FILES.iter().chain(FOLDERS) {
+        let location = if project { *workspace } else { *home };
+        if location.is_empty() {
+            continue;
+        }
+        let path = catalog.resolve_path(root, project, location);
+        if !path.exists() {
+            continue;
+        }
+        if path.canonicalize().ok().as_ref() != Some(&path) {
+            inv.warnings
+                .push(format!("{} · linked path skipped", path.display()));
+            continue;
+        }
+        if FILES.contains(&(*home, *workspace, *kind, *h)) {
+            if path.is_file() {
+                files.entry(path).or_insert((*kind, vec![])).1.push(h)
+            }
+        } else if let Ok(entries) = fs::read_dir(&path) {
+            for entry in entries.take(3000).flatten() {
+                let item = entry.path();
+                if entry.file_type().is_ok_and(|t| t.is_file())
+                    && matches!(
+                        item.extension().and_then(|s| s.to_str()),
+                        Some(
+                            "md" | "mdc"
+                                | "toml"
+                                | "json"
+                                | "jsonc"
+                                | "rules"
+                                | "kiro.hook"
+                                | "hook"
+                        )
+                    )
+                {
+                    files.insert(item, (*kind, vec![*h]));
+                }
+            }
+        }
+    }
+    for (path, (kind, readers)) in files {
+        inv.items.push(Resource {
+            links: vec![],
+            locations: BTreeMap::new(),
+            id: format!("native:{}", path.display()),
+            name: path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string(),
+            kind,
+            path,
+            readers,
+            scope: if project { "Project" } else { "Home" }.into(),
+            description: "Native file. Open to inspect the contents and review changes.".into(),
+            server: None,
+        });
+    }
+}
+
+pub fn destination(
+    catalog: &crate::Catalog,
+    kind: &str,
+    h: &str,
+    base: &Path,
+    project: bool,
+    name: &str,
+) -> Option<PathBuf> {
+    if !matches!(kind, "Agent" | "Command" | "Rule" | "Instructions") {
+        return None;
+    }
+    let spec = FILES
+        .iter()
+        .chain(FOLDERS)
+        .find(|(_, _, k, reader)| *k == kind && *reader == h)?;
+    let rel = if project { spec.1 } else { spec.0 };
+    if rel.is_empty() {
+        return None;
+    }
+    let mut path = catalog.resolve_path(base, project, rel);
+    if kind != "Instructions" {
+        path.push(name)
+    }
+    Some(path)
+}

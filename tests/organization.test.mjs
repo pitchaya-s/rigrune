@@ -1,0 +1,116 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  organizeDraft,
+  propose,
+  suggested,
+} from "../ui/library/organization.ts";
+
+const skill = (name) => ({
+  kind: "Skill",
+  name,
+  id: name,
+  path: "/skills/" + name,
+  readers: ["Codex"],
+  scope: "Home",
+  description: "",
+});
+const server = (name) => ({
+  ...skill(name),
+  kind: "MCP",
+  description: "Server declared in mcpServers. Connection values stay private.",
+});
+const catalog = () => ({
+  groups: ["Web", "Web/Frontend"],
+  labels: {},
+  filters: {},
+  sources: [],
+  projects: [],
+  origins: {},
+});
+
+test("MCP metadata does not classify every server as a backend tool", () => {
+  assert.deepEqual(suggested(server("notes")), []);
+  assert.deepEqual(suggested(server("playwright")), ["testing"]);
+  assert.deepEqual(suggested(server("postgresql")), ["database"]);
+});
+
+test("suggestions reuse unambiguous subcollections and require a choice for duplicate names", () => {
+  const c = catalog();
+  const s = skill("react-hooks");
+  assert.equal(propose([s], c)[0].group, "Web/Frontend");
+  c.groups.push("Mobile/Frontend");
+  assert.equal(propose([s], c)[0].group, "");
+});
+
+test("saved filters use tags and readers without touching organized items or settings", () => {
+  const c = catalog();
+  c.filters["Reading list"] = {
+    kind: "Skill",
+    reader: "Codex",
+    query: "#read",
+  };
+  c.labels.notes = { favorite: true, groups: [], tags: ["Read"] };
+  c.labels.react = { favorite: false, groups: ["Web"], tags: ["read"] };
+  const before = structuredClone(c);
+  const draft = propose(
+    [
+      skill("notes"),
+      skill("react"),
+      { ...skill("playwright"), kind: "Settings" },
+    ],
+    c,
+  );
+  assert.deepEqual(c, before);
+  assert.equal(draft.length, 1);
+  assert.equal(draft[0].group, "Reading list");
+  organizeDraft(c, draft);
+  assert.deepEqual(c.labels.notes, {
+    favorite: true,
+    groups: ["Reading list"],
+    tags: ["Read"],
+  });
+  assert.deepEqual(c.labels.react, before.labels.react);
+});
+
+test("review can redirect, omit individual matches and apply overlapping suggestions once", () => {
+  const c = catalog();
+  const draft = propose(
+    [skill("react-testing"), skill("vue"), server("playwright")],
+    c,
+  );
+  draft.find((d) => d.title === "Frontend").included.delete("vue");
+  draft.find((d) => d.title === "Testing").group = "Development/QA";
+  organizeDraft(c, draft);
+  organizeDraft(c, draft);
+  assert.equal(c.labels.vue, undefined);
+  assert.deepEqual(c.labels["react-testing"].groups, [
+    "Web/Frontend",
+    "Development/QA",
+  ]);
+  assert.deepEqual(c.labels.playwright.groups, ["Development/QA"]);
+  assert.deepEqual(c.groups, [
+    "Web",
+    "Web/Frontend",
+    "Development",
+    "Development/QA",
+  ]);
+});
+
+test("a reader only matches in the scope where the resource is visible", () => {
+  const c = catalog();
+  const item = {
+    ...server("knowledge"),
+    readers: ["Claude Code", "Codex"],
+    locations: { Home: ["Codex"], "/projects/web": ["Claude Code"] },
+  };
+  c.filters.Tools = {
+    kind: "MCP",
+    query: "",
+    location: "/projects/web",
+    reader: "Codex",
+  };
+  assert.deepEqual(propose([item], c), []);
+  c.filters.Tools.reader = "Claude Code";
+  assert.equal(propose([item], c)[0].group, "Tools");
+});

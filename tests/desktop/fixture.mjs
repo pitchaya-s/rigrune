@@ -1,0 +1,78 @@
+import { chromium } from "playwright-core";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createRequire } from "node:module";
+
+function library(home) {
+  const project = join(home, "project");
+  const skill = join(home, ".kiro/skills/alpha");
+  mkdirSync(project, { recursive: true });
+  mkdirSync(skill, { recursive: true });
+  const edit = (body) => writeFileSync(join(skill, "SKILL.md"), body);
+  edit("Example");
+  const execute = (request) =>
+    JSON.parse(
+      execFileSync(resolve("target/debug/rigrune"), ["request"], {
+        env: { HOME: home, XDG_DATA_HOME: join(home, "data") },
+        input: JSON.stringify(request),
+        maxBuffer: 16 * 1024 * 1024,
+      }),
+    );
+  const { catalog, version } = execute({ action: "scan" });
+  catalog.projects = [project];
+  catalog.groups = ["Review"];
+  catalog.labels[skill] = { groups: ["Review"], tags: [], favorite: false };
+  execute({ action: "save", catalog, version });
+  return { execute, edit, project, home };
+}
+
+// Run the built UI against two real CLI libraries. Replace only the desktop
+// bridge, so a missing acknowledgement is deterministic and needs no SSH server.
+export async function desktop(t) {
+  const root = mkdtempSync(join(tmpdir(), "rigrune-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const left = library(join(root, "left"));
+  const right = library(join(root, "right"));
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME || chromium.executablePath(),
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  await page.exposeFunction("execute", ({ request, host }) => {
+    const data = (host ? right : left).execute(request);
+    if (host && request.action === "batch" && request.review)
+      throw Error("Dropped response");
+    return host ? { ...data, identity: "test-installation" } : data;
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "machines",
+      JSON.stringify([{ alias: "lab", identity: "test-installation" }]),
+    );
+    window.__TAURI_INTERNALS__ = {
+      invoke: (_, params) => window.execute(params),
+    };
+  });
+  await page.route("**/*", (route) => {
+    const { origin, pathname } = new URL(route.request().url());
+    if (
+      origin !== "http://localhost:4321" ||
+      !/^\/(assets\/[\w.-]+)?$/.test(pathname)
+    )
+      return route.abort();
+    return route.fulfill({
+      path: join("dist", pathname === "/" ? "index.html" : pathname),
+    });
+  });
+  await page.goto("http://localhost:4321/");
+  await page.locator("main [draggable=true]").first().waitFor();
+  await page.addScriptTag({
+    path: createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+  });
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  return { left, right, page, click };
+}

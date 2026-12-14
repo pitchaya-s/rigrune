@@ -1,0 +1,95 @@
+use super::*;
+#[test]
+fn portable_collections_round_trip_without_host_metadata() -> Result<()> {
+    let first = Fixture::new()?;
+    let second = Fixture::new()?;
+    let current = first.lib.execute(Request::Scan)?;
+    let ids = current["inventory"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap().to_string())
+        .collect();
+    let exported = first.lib.execute(Request::Export { ids })?;
+    assert!(
+        !exported
+            .to_string()
+            .contains(first.source.to_str().unwrap())
+    );
+    for version in 1..=2 {
+        let data = second.lib.execute(Request::Import {
+            package: serde_json::from_value(exported["package"].clone())?,
+            group: "Incoming/Tools".into(),
+            version,
+        })?;
+        assert_eq!(data["catalog"]["groups"][0], "Incoming");
+        assert_eq!(data["catalog"]["sources"].as_array().unwrap().len(), 2);
+        assert_eq!(data["inventory"]["items"].as_array().unwrap().len(), 4);
+        assert!(data["assignments"].as_array().unwrap().is_empty());
+    }
+    Ok(())
+}
+#[test]
+fn imported_revisions_move_labels_and_preserve_local_edits() -> Result<()> {
+    let f = Fixture::new()?;
+    let pack = |body: &str| -> package::Package {
+        serde_json::from_value(json!({
+            "format":1,"skills":{"platform":{"SKILL.md":body}},"servers":{},
+            "tags":{"Skill:platform":["infra"]}
+        }))
+        .unwrap()
+    };
+    let snap = f.lib.execute(Request::Import {
+        package: pack("one"),
+        version: 1,
+        group: "Platforms".into(),
+    })?;
+    let first = PathBuf::from(snap["imports"][0]["path"].as_str().unwrap());
+    let next = f.lib.execute(Request::Update {
+        version: 2,
+        source: first.clone(),
+        package: pack("two"),
+    })?;
+    let second = PathBuf::from(next["imports"][0]["path"].as_str().unwrap());
+    assert_ne!(first, second);
+    assert_eq!(
+        next["catalog"]["labels"][second.join("platform").to_str().unwrap()]["tags"],
+        json!(["infra"])
+    );
+    assert_eq!(fs::read_to_string(first.join("platform/SKILL.md"))?, "one");
+    fs::write(second.join("platform/SKILL.md"), "customized")?;
+    assert!(
+        f.lib
+            .execute(Request::Update {
+                version: 3,
+                source: second.clone(),
+                package: pack("three")
+            })
+            .is_err()
+    );
+    assert_eq!(
+        fs::read_to_string(second.join("platform/SKILL.md"))?,
+        "customized"
+    );
+    Ok(())
+}
+
+#[test]
+fn repeated_import_refuses_unreviewed_files() -> Result<()> {
+    let f = Fixture::new()?;
+    let import = |version| Request::Import {
+        package: serde_json::from_value(json!({
+            "format":1,"skills":{"tools":{"SKILL.md":"docs"}},"servers":{}
+        }))
+        .unwrap(),
+        group: "Tools".into(),
+        version,
+    };
+    f.lib.execute(import(1))?;
+    let snap = f.lib.execute(import(2))?;
+    let path = PathBuf::from(snap["imports"][0]["path"].as_str().unwrap()).join("tools/run.sh");
+    fs::write(&path, "added locally")?;
+    assert!(f.lib.execute(import(3)).is_err());
+    assert_eq!(fs::read_to_string(path)?, "added locally");
+    Ok(())
+}

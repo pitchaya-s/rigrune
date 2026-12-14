@@ -1,0 +1,37 @@
+name: rigrune
+arch: ${ARCH}
+platform: linux
+section: devel
+maintainer: RigRune contributors
+version: ${VERSION}
+homepage: https://github.com/pitchaya-s/rigrune
+license: MIT
+description: Desktop and command-line manager for coding agent configurations
+conflicts:
+  - rigrune-cli
+contents:
+  - src: target/release/rigrune
+    dst: /usr/bin/rigrune
+  - src: packaging/rigrune.desktop
+    dst: /usr/share/applications/rigrune.desktop
+  - src: icons/icon.png
+    dst: /usr/share/icons/hicolor/128x128/apps/rigrune.png
+  - src: LICENSE
+    dst: /usr/share/licenses/rigrune/LICENSE
+overrides:
+  deb:
+    depends:
+      - libwebkit2gtk-4.1-0
+      - libgtk-3-0t64 | libgtk-3-0
+      - libssl3t64 | libssl3
+      - xdg-utils
+      - openssh-client
+      - curl
+  rpm:
+    depends:
+      - webkit2gtk4.1
+      - gtk3
+      - openssl-libs
+      - xdg-utils
+      - openssh-clients
+      - curl

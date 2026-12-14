@@ -1,0 +1,171 @@
+//! One reviewed journal transaction per host. Different hosts can fail independently.
+use crate::{
+    State, Target,
+    deploy::{self, Action, Operation, Owned, Plan},
+    inventory::Inventory,
+};
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+};
+
+#[derive(Serialize, Deserialize)]
+pub struct Selection {
+    pub target: Target,
+    pub action: Action,
+    #[serde(default)]
+    pub adopt: bool,
+    pub exclude: Option<BTreeSet<String>>,
+}
+
+impl Operation {
+    fn destination(&self) -> &PathBuf {
+        match self {
+            Self::Adopt(p, _) | Self::Remember(p, _) | Self::Link(p, _) | Self::Remove(p) => p,
+            Self::Write { path, .. } => path,
+        }
+    }
+}
+
+pub fn plan(
+    home: &Path,
+    state: &State,
+    inv: &Inventory,
+    rows: &[Selection],
+    now: u64,
+) -> Result<Plan> {
+    ensure!(
+        (1..=64).contains(&rows.len()),
+        "Select 1 to 64 destinations"
+    );
+    let mut combined = Plan {
+        changes: vec![],
+        blocked: vec![],
+        operations: vec![],
+        next: state.assignments.clone(),
+        review: String::new(),
+    };
+    let mut digests = vec![];
+    let mut affected = BTreeMap::<PathBuf, Vec<(Action, BTreeSet<String>)>>::new();
+    let mut operations = BTreeMap::new();
+    for (i, row) in rows.iter().enumerate() {
+        let target = &row.target;
+        ensure!(
+            !rows[..i].iter().any(|s| s.target == *target),
+            "Duplicate assignment in review"
+        );
+        let before = state.assignments.iter().find(|a| a.target == *target);
+        if row.action == Action::Refresh {
+            ensure!(
+                before
+                    .context("Missing active assignment")?
+                    .expires
+                    .is_none_or(|t| t > now),
+                "Assignment expired. Refresh the machine"
+            );
+        }
+        let exclude = row.exclude.clone().unwrap_or_else(|| {
+            before
+                .map(|a| a.exclusions(&state.catalog))
+                .unwrap_or_default()
+        });
+        let plan = deploy::plan(
+            home,
+            state,
+            inv,
+            target.clone(),
+            row.action,
+            row.adopt,
+            &exclude,
+        )?;
+        let label = format!(
+            "{} · {} · {}",
+            target.group,
+            target.harness,
+            target.project.as_deref().unwrap_or(home).display()
+        );
+        combined.changes.push(format!("{:?} · {label}", row.action));
+        combined.changes.extend(plan.changes);
+        combined.blocked.extend(
+            plan.blocked
+                .into_iter()
+                .map(|msg| format!("{label} · {msg}")),
+        );
+        digests.push(plan.review);
+        let after = plan.next.into_iter().find(|a| a.target == *target);
+        let mut paths = BTreeMap::new();
+        for a in before.into_iter().chain(after.as_ref()) {
+            paths.extend(a.claims.clone());
+        }
+        for (path, ids) in paths {
+            affected.entry(path).or_default().push((row.action, ids));
+        }
+        combined.next.retain(|a| a.target != *target);
+        if let Some(a) = after {
+            combined.next.push(a);
+        }
+        for op in plan.operations {
+            let dest = op.destination().clone();
+            if let Some(prev) = operations.get(&dest) {
+                if !matches!((prev,&op),(Operation::Link(_,a),Operation::Link(_,b)) if a==b) {
+                    combined.blocked.push(format!(
+                        "Overlapping changes to {}. Review these destinations separately.",
+                        dest.display()
+                    ));
+                }
+            } else {
+                operations.insert(dest, op);
+            }
+        }
+    }
+    for (path, claims) in affected {
+        if claims.len() < 2 {
+            continue;
+        }
+        let same = claims.iter().all(|c| c == &claims[0]);
+        if !same
+            || claims[0].1.iter().any(|id| id.starts_with("mcp:"))
+            || claims[0].0 == Action::Refresh
+        {
+            combined.blocked.push(format!(
+                "Review overlapping assignments separately · {}",
+                path.display()
+            ));
+        } else if claims[0].0 == Action::Disable
+            && !combined.next.iter().any(|a| a.claims.contains_key(&path))
+        {
+            ensure!(
+                matches!(state.owned.get(&path), Some(Owned::Link(_))),
+                "Unexpected shared resource"
+            );
+            combined
+                .changes
+                .retain(|msg| msg != &format!("Shared · retain {}", path.display()));
+            combined
+                .changes
+                .push(format!("Remove last shared link · {}", path.display()));
+            operations.insert(path.clone(), Operation::Remove(path));
+        }
+    }
+    for op in operations.values() {
+        if let Operation::Link(_, src) = op
+            && operations.contains_key(src)
+        {
+            combined
+                .blocked
+                .push(format!("Source is also changing · {}", src.display()));
+        }
+    }
+    combined.operations = operations.into_values().collect();
+    combined.review = deploy::hash(serde_json::to_vec(&(
+        "batch",
+        state.version,
+        rows,
+        digests,
+        &combined.changes,
+        &combined.blocked,
+    ))?);
+    Ok(combined)
+}

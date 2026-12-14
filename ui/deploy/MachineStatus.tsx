@@ -1,0 +1,186 @@
+import { useState } from "react";
+import { Monitor, Server } from "lucide-react";
+import { call, type Machine } from "../lib/hosts";
+import {
+  label,
+  hostKey,
+  readStation,
+  cached,
+  rememberInventory,
+  forgetInventory,
+  type Station,
+} from "./stations";
+import { cn, danger, members, outline } from "../components/ui";
+import { card, lead } from "./styles";
+
+// Buttons on a machine card.
+const small = "min-h-8 text-[12.5px]";
+const button = cn(outline, small);
+
+type Props = {
+  all: Machine[];
+  stations: Station[];
+  run: (task: () => Promise<void>) => Promise<void>;
+  store: (station: Station) => void;
+  setReceipt: (text: string) => void;
+  reset: () => void;
+};
+export function MachineStatus({
+  all,
+  stations,
+  run,
+  store,
+  setReceipt,
+  reset,
+}: Props) {
+  const [offline, setOffline] = useState<Machine>();
+  const summary = offline && cached(offline);
+  const count = (n: number, one: string) =>
+    n + " " + (n === 1 ? one : one + "s");
+  return (
+    <>
+      <p className={lead}>
+        Recheck a change after losing the connection. If the result is unknown,
+        inspect History and rescan before retrying. Saved offline lists contain
+        resource names and assignment paths on this computer. They are read
+        only.
+      </p>
+      {all.map((m) => {
+        const station = stations.find((s) => s.machine.alias === m.alias);
+        const pending = Object.keys(localStorage).filter((k) =>
+          k.startsWith("pending:" + hostKey(m) + ":"),
+        );
+        return (
+          <section
+            key={m.alias}
+            className={cn(
+              card,
+              "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 px-4 py-3.5 max-[1180px]:grid-cols-[auto_minmax(0,1fr)]",
+            )}
+          >
+            <span className="grid size-9.5 place-items-center rounded-[9px] bg-bg text-muted">
+              {m.alias ? <Server /> : <Monitor />}
+            </span>
+            <div>
+              <b className="text-base">{label(m)}</b>
+              <p className="mt-0.5 mb-0 flex items-center gap-1.75">
+                <i
+                  className={cn(
+                    "size-1.75 flex-none rounded-full bg-line shadow-[0_0_0_1px_color-mix(in_srgb,var(--muted)_40%,transparent)]",
+                    station &&
+                      "bg-[#2fbf8f] shadow-[0_0_0_3px_color-mix(in_srgb,#2fbf8f_22%,transparent)]",
+                  )}
+                />
+                {station
+                  ? [
+                      count(station.data.inventory.items.length, "resource"),
+                      count(station.data.assignments.length, "assignment"),
+                      "scanned " +
+                        new Date(station.data.now * 1000).toLocaleString(),
+                    ].join(" · ")
+                  : "Not connected in this view"}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 max-[1180px]:col-start-2 max-[1180px]:justify-start">
+              <button
+                className={button}
+                onClick={() =>
+                  run(async () => {
+                    store(await readStation(m));
+                    reset();
+                  })
+                }
+              >
+                Rescan
+              </button>
+              {station && (
+                <button
+                  className={button}
+                  onClick={() =>
+                    run(async () => {
+                      rememberInventory(station);
+                      setOffline(m);
+                      setReceipt("Saved an offline list for " + label(m));
+                    })
+                  }
+                >
+                  Save offline list
+                </button>
+              )}
+              {cached(m) && (
+                <>
+                  <button className={button} onClick={() => setOffline(m)}>
+                    View offline
+                  </button>
+                  <button
+                    className={cn(danger, small)}
+                    onClick={() => {
+                      forgetInventory(m);
+                      setOffline(undefined);
+                      setReceipt("Removed list for " + label(m));
+                    }}
+                  >
+                    Forget list
+                  </button>
+                </>
+              )}
+              {pending.map((key) => {
+                const id = localStorage.getItem(key)!;
+                return (
+                  <button
+                    key={key}
+                    className={button}
+                    onClick={() =>
+                      run(async () => {
+                        const result = await call<{ status: string }>(m, {
+                          action: "outcome",
+                          id,
+                        });
+                        setReceipt(
+                          label(m) +
+                            " · " +
+                            result.status +
+                            " · " +
+                            id.slice(0, 12),
+                        );
+                        if (
+                          ["Applied", "Restored", "Unknown"].includes(
+                            result.status,
+                          )
+                        )
+                          localStorage.removeItem(key);
+                        store(await readStation(m));
+                      })
+                    }
+                  >
+                    Check outcome · {id.slice(0, 10)}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+      {offline && summary && (
+        <div className={card}>
+          <h3 className="mt-0">
+            Offline · {label(offline)} ·{" "}
+            {new Date(summary.time).toLocaleString()}
+          </h3>
+          {summary.active.map((t, i) => (
+            <p key={i} className="my-2">
+              {t}
+            </p>
+          ))}
+          <div className={cn(members, "mt-2.5")}>
+            {summary.resources.map((t, i) => (
+              <p key={i} className="mx-2.75 my-1">
+                {t}
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

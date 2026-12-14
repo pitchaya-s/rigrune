@@ -1,0 +1,313 @@
+import {
+  ExternalLink,
+  FileText,
+  Plus,
+  Folder,
+  Boxes,
+  X,
+  Tags,
+} from "lucide-react";
+import { type Open, type Navigate, short, all } from "../app/navigation";
+import {
+  type Snapshot,
+  type Resource,
+  type Labels,
+  type Assignment,
+  toggle,
+} from "../lib/types";
+import { type Machine } from "../lib/hosts";
+import { IconBox } from "./IconBox";
+import { HarnessLogo } from "../components/harnesses/HarnessLogo";
+import { suggested } from "./organization";
+import React from "react";
+import {
+  bareInput,
+  chip,
+  chips,
+  cn,
+  empty,
+  inputBox,
+  line,
+  outline,
+} from "../components/ui";
+
+// Paragraphs directly in the panel.
+const paragraph = "mt-2.5 mb-3.5";
+
+export function Inspector({
+  snapshot,
+  item,
+  setInspector,
+  open,
+  machine,
+  request,
+  setProblem,
+  labels,
+  setSelected,
+  navigate,
+  similar,
+  setFocus,
+  update,
+  active,
+}: {
+  snapshot: Snapshot;
+  item: Resource | undefined;
+  setInspector: (v: boolean) => void;
+  open: Open;
+  machine: Machine;
+  request: (payload: object) => Promise<unknown>;
+  setProblem: (s: string) => void;
+  labels: (id: string) => Labels;
+  setSelected: (ids: string[]) => void;
+  navigate: Navigate;
+  similar: Map<string, Resource[]>;
+  setFocus: (id: string) => void;
+  update: (
+    ids: string[],
+    edit: (l: Labels) => void,
+    after?: () => void,
+  ) => void;
+  active: (id: string) => Assignment[];
+}) {
+  const { catalog: c, home, memberships } = snapshot;
+  return (
+    <section className="overflow-auto border-l border-line px-5.5 pt-4 pb-8 [scrollbar-width:thin] max-[1150px]:p-3.75">
+      {item ? (
+        <React.Fragment key={item.id}>
+          <div className={line}>
+            <h3 className="m-0">Details</h3>
+            <button
+              aria-label="Hide inspector"
+              title="Hide details"
+              onClick={() => setInspector(false)}
+            >
+              <X />
+            </button>
+          </div>
+          <div className="mt-3.5 mb-1 flex items-center gap-3">
+            <IconBox
+              r={item}
+              className="size-10 rounded-xl [&_svg]:size-5.25"
+            />
+            <div>
+              <h2>{item.name}</h2>
+              <small className="mt-0.5 block">
+                {item.kind === "MCP" ? "MCP server" : item.kind} · {item.scope}
+              </small>
+            </div>
+          </div>
+          <p className={paragraph}>
+            {item.description || "No description in the skill header."}
+          </p>
+          <div className="flex flex-wrap items-center gap-2.25">
+            <button className={outline} onClick={() => open("editor")}>
+              <FileText />
+              Inspect file
+            </button>
+            {!machine.alias && (
+              <button
+                title="Open in external editor"
+                aria-label="Open in external editor"
+                onClick={() =>
+                  request({ action: "external", id: item.id }).catch((e) =>
+                    setProblem(String(e)),
+                  )
+                }
+              >
+                <ExternalLink />
+              </button>
+            )}
+          </div>
+          <h3>{item.scope} location</h3>
+          <code>{short(item.path, home)}</code>
+          {Object.entries(c.origins ?? {})
+            .filter(([dir]) => item.path.startsWith(dir + "/"))
+            .map(([dir, origin]) => (
+              <p key={dir} className={paragraph}>
+                Imported from {origin}
+              </p>
+            ))}
+          {!!item.links?.length && (
+            <>
+              <h3>Linked locations</h3>
+              {item.links.map((path) => (
+                <code key={path}>{short(path, home)}</code>
+              ))}
+            </>
+          )}
+          <h3>Potential readers</h3>
+          {Object.keys(item.locations ?? {}).length > 1 ? (
+            Object.entries(item.locations!).map(([place, names]) => (
+              <div key={place} className="mt-2 mb-3 text-sm">
+                <b className="mb-1.5 block font-[590] text-ink">
+                  {short(place, home)}
+                </b>
+                <Readers names={names} />
+              </div>
+            ))
+          ) : item.readers.length ? (
+            <Readers names={item.readers} />
+          ) : (
+            <p className={paragraph}>No harness reads this location.</p>
+          )}
+          <div className={cn(line, "mt-5.5 mb-2")}>
+            <h3 className="m-0">Collections</h3>
+            <button
+              className="p-1"
+              title="Edit collections"
+              aria-label="Edit collections"
+              onClick={() => {
+                setSelected([]);
+                open("organize");
+              }}
+            >
+              <Plus />
+            </button>
+          </div>
+          <div className={chips}>
+            {labels(item.id).groups.map((g) => (
+              <button
+                key={g}
+                className={chip}
+                title={memberships[g]?.[item.id]?.join(", ")}
+                onClick={() => navigate("group:" + g)}
+              >
+                <Folder />
+                {g}
+              </button>
+            ))}
+            {!labels(item.id).groups.length && (
+              <button
+                className={chip}
+                onClick={() => {
+                  setSelected([]);
+                  open("organize");
+                }}
+              >
+                Add to collection
+              </button>
+            )}
+          </div>
+          {similar.has(item.id) && (
+            <>
+              <h3>Similar names</h3>
+              {similar
+                .get(item.id)!
+                .filter((r) => r.id !== item.id)
+                .map((r) => (
+                  <button
+                    key={r.id}
+                    className="mb-1.5 block w-full p-0 hover:[&_code]:text-purple"
+                    onClick={() => {
+                      navigate(all);
+                      setFocus(r.id);
+                    }}
+                  >
+                    <code>{short(r.path, home)}</code>
+                  </button>
+                ))}
+            </>
+          )}
+          <h3>Tags</h3>
+          <div className={chips}>
+            {!labels(item.id).tags.length && (
+              <small className="py-0.5">No tags yet.</small>
+            )}
+            {labels(item.id).tags.map((t) => (
+              <button
+                key={t}
+                className={chip}
+                title="Remove tag"
+                aria-label={"Remove tag " + t}
+                onClick={() =>
+                  update([item.id], (l) => (l.tags = toggle(l.tags, t)))
+                }
+              >
+                {t}
+                <X />
+              </button>
+            ))}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const input = e.currentTarget.elements.namedItem(
+                "tag",
+              ) as HTMLInputElement;
+              const t = input.value.trim();
+              if (t)
+                update(
+                  [item.id],
+                  (l) => (l.tags = [...new Set([...l.tags, t])]),
+                );
+              input.value = "";
+            }}
+          >
+            <label className={cn(inputBox, "mt-2.25")}>
+              <Tags />
+              <input
+                className={bareInput}
+                name="tag"
+                maxLength={50}
+                aria-label="Add tag"
+                placeholder="Add tag and press Enter"
+              />
+            </label>
+          </form>
+          <div className={cn(chips, "mt-2.25")}>
+            {suggested(item)
+              .filter((t) => !labels(item.id).tags.includes(t))
+              .map((t) => (
+                <button
+                  key={t}
+                  className={cn(chip, "bg-bg text-muted")}
+                  onClick={() => update([item.id], (l) => l.tags.push(t))}
+                >
+                  + {t}
+                </button>
+              ))}
+          </div>
+          <h3>Assigned through</h3>
+          {active(item.id).map((a) => (
+            <p key={JSON.stringify(a.target)} className={paragraph}>
+              <b className="inline-flex min-w-0 items-center gap-1.75 align-top font-[590] text-ink">
+                <HarnessLogo name={a.target.harness} />
+                {a.target.group} · {a.target.harness}
+              </b>{" "}
+              · {a.target.project ? short(a.target.project, home) : "Home"}
+              <br />
+              {memberships[a.target.group]?.[item.id]?.join(", ") ||
+                "Retained until assignment update"}
+            </p>
+          ))}
+          {!active(item.id).length && (
+            <p className={paragraph}>
+              No RigRune assignments. External installations are unaffected.
+            </p>
+          )}
+        </React.Fragment>
+      ) : (
+        <div className={empty}>
+          <Boxes />
+          Select a resource to inspect it.
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Readers({ names }: { names: string[] }) {
+  return (
+    <ul className="mt-2 mb-3.5 flex list-none flex-wrap gap-1.5 p-0">
+      {names.map((name) => (
+        <li
+          key={name}
+          className="inline-flex items-center gap-1.5 rounded-full border border-line py-0.75 pr-2.25 pl-1.5 text-xs"
+        >
+          <HarnessLogo name={name} />
+          {name}
+        </li>
+      ))}
+    </ul>
+  );
+}

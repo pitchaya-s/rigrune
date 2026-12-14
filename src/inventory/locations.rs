@@ -1,0 +1,141 @@
+//! Resolve the skill directories and MCP files scanned in each scope.
+use super::{Inventory, harnesses, readers};
+use crate::Catalog;
+use anyhow::{Context, Result, ensure};
+use std::{collections::BTreeMap, path::Path};
+
+#[derive(Clone, Copy)]
+pub(super) enum Scope {
+    Home,
+    Project,
+    Source,
+}
+
+struct Locations {
+    roots: BTreeMap<&'static str, Vec<&'static str>>,
+    configs: Vec<(&'static str, &'static str, &'static str)>,
+}
+
+impl Locations {
+    fn for_scope(scope: Scope) -> Self {
+        let mut roots = BTreeMap::new();
+        let mut configs = vec![];
+        if matches!(scope, Scope::Source) {
+            roots.insert("", vec!["Local folder"]);
+            configs.push((".mcp.json", "Local folder", "mcpServers"));
+        } else {
+            let project = matches!(scope, Scope::Project);
+            for h in harnesses() {
+                let dir = if project { h.project } else { h.user };
+                roots.insert(dir, readers(dir, project));
+                if let Some(path) = if project { h.mcp_project } else { h.mcp_user }
+                    && matches!(h.name, "Cursor" | "Claude Code" | "Kiro")
+                {
+                    configs.push((path, h.name, "mcpServers"));
+                }
+            }
+            if !project {
+                for (dir, reader) in [
+                    (".codex/skills", "Codex"),
+                    (".kilocode/skills", "Kilo Code"),
+                    (".gemini/antigravity/skills", "Antigravity"),
+                    (".gemini/antigravity-cli/skills", "Antigravity"),
+                ] {
+                    roots.insert(dir, vec![reader]);
+                }
+                configs.extend([
+                    (".claude.json", "Claude Code", "mcpServers"),
+                    (".copilot/mcp-config.json", "Copilot CLI", "mcpServers"),
+                    (
+                        ".gemini/config/mcp_config.json",
+                        "Antigravity",
+                        "mcpServers",
+                    ),
+                ]);
+            } else {
+                configs.extend([
+                    (".github/mcp.json", "Copilot CLI", "mcpServers"),
+                    (".vscode/mcp.json", "Copilot · VS Code", "servers"),
+                ]);
+            }
+            configs.extend([
+                (".codex/config.toml", "Codex", "mcp_servers"),
+                (".gemini/settings.json", "Gemini CLI", "mcpServers"),
+                (
+                    if project {
+                        "opencode.json"
+                    } else {
+                        ".config/opencode/opencode.json"
+                    },
+                    "OpenCode",
+                    "mcp",
+                ),
+                (
+                    if project {
+                        "opencode.jsonc"
+                    } else {
+                        ".config/opencode/opencode.jsonc"
+                    },
+                    "OpenCode",
+                    "mcp",
+                ),
+                (
+                    if project {
+                        "kilo.jsonc"
+                    } else {
+                        ".config/kilo/kilo.jsonc"
+                    },
+                    "Kilo Code",
+                    "mcp",
+                ),
+                (
+                    if project {
+                        "kilo.json"
+                    } else {
+                        ".config/kilo/kilo.json"
+                    },
+                    "Kilo Code",
+                    "mcp",
+                ),
+            ]);
+        }
+        Self { roots, configs }
+    }
+}
+
+impl Inventory {
+    pub(super) fn inspect(&mut self, catalog: &Catalog, base: &Path, scope: Scope) -> Result<()> {
+        ensure!(
+            base.is_absolute() && base.canonicalize()? == base && base.is_dir(),
+            "use an existing physical directory"
+        );
+        let start = self.items.len();
+        let resolve = |rel: &str| catalog.resolve_path(base, !matches!(scope, Scope::Home), rel);
+        let Locations { roots, configs } = Locations::for_scope(scope);
+        if !matches!(scope, Scope::Source) {
+            crate::native::discover(self, catalog, base, matches!(scope, Scope::Project));
+        }
+        let (scope, location) = match scope {
+            Scope::Home => ("Home", "Home"),
+            Scope::Source => ("Source", "Source"),
+            Scope::Project => ("Project", base.to_str().context("Non UTF-8 project path")?),
+        };
+        for (dir, readers) in roots {
+            let root = resolve(dir);
+            if let Err(e) = self.skills(&root, scope, location, readers) {
+                self.warnings.push(format!("{} · {e}", root.display()));
+            }
+        }
+        for (file, h, key) in configs {
+            let path = resolve(file);
+            if let Err(e) = self.servers(&path, scope, h, key) {
+                self.warnings.push(format!("{} · {e}", path.display()));
+            }
+        }
+        for item in &mut self.items[start..] {
+            item.locations
+                .insert(location.to_owned(), item.readers.clone());
+        }
+        Ok(())
+    }
+}

@@ -1,0 +1,299 @@
+import type { ReactNode } from "react";
+import { Check, Moon, Sun, SunMoon } from "lucide-react";
+import { cn, line, seg, segButton } from "../components/ui";
+import { ViewToggle } from "../components/ViewToggle";
+import { themes, type Theme } from "../lib/theme";
+import { accents, fontSizes, sorts, usePreferences } from "./preferences";
+
+function Row({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        line,
+        "gap-5 border-b border-line py-5 short:py-3.5 last:border-0",
+      )}
+    >
+      <div className="flex-1">
+        <div className="font-[570]">{title}</div>
+        {description && <p className="mt-1 mb-0">{description}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Switch({
+  title,
+  description,
+  setting: [on, set],
+}: {
+  title: string;
+  description?: string;
+  setting: ReturnType<typeof usePreferences>["counts"];
+}) {
+  return (
+    <Row title={title} description={description}>
+      <button
+        role="switch"
+        aria-label={title}
+        aria-checked={on}
+        onClick={() => set(!on)}
+        className="h-5.5 w-9.5 shrink-0 justify-start rounded-full bg-muted p-0.75 hover:bg-muted aria-checked:bg-accent aria-checked:hover:bg-accent-hover"
+      >
+        <span
+          className={cn(
+            "size-4 rounded-full bg-white shadow-xs transition-transform",
+            on && "translate-x-4",
+          )}
+        />
+      </button>
+    </Row>
+  );
+}
+
+const schemes = {
+  system: ["System", SunMoon],
+  light: ["Light", Sun],
+  dark: ["Dark", Moon],
+} as const;
+const colors = {
+  Violet: "#6745cf",
+  Blue: "#285ccc",
+  Teal: "#08746e",
+  Rose: "#bc3465",
+};
+
+function Preview({ scheme }: { scheme: Theme }) {
+  const [name, Icon] = schemes[scheme];
+  const [theme, setTheme] = usePreferences().theme;
+  return (
+    <button
+      aria-pressed={theme === scheme}
+      onClick={() => setTheme(scheme)}
+      className="flex-col gap-2.5 rounded-xl border border-line p-1.5 pb-2.5 aria-pressed:border-purple aria-pressed:bg-pale aria-pressed:text-purple aria-pressed:ring-1 aria-pressed:ring-purple"
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "relative flex h-28 short:h-22 w-full rounded-sm border border-line",
+          scheme === "dark"
+            ? "bg-[#262838]"
+            : scheme === "light"
+              ? "bg-[#f7f8fb]"
+              : "bg-[linear-gradient(120deg,#f7f8fb_55%,#262838_55%)]",
+        )}
+      >
+        <span
+          className={cn(
+            "flex w-[28%] flex-col gap-2 p-2.5 pt-4",
+            scheme === "dark"
+              ? "bg-[#191a28] text-white"
+              : "bg-[#e9ebf4] text-[#747993]",
+          )}
+        >
+          <span className="h-1 rounded-sm bg-current/40" />
+          <span className="h-1 rounded-sm bg-accent" />
+          <span className="h-1 rounded-sm bg-current/40" />
+        </span>
+        <span className="flex flex-1 flex-col gap-2.5 p-3.5 short:p-2.5 short:gap-2">
+          <span className="h-2 w-1/2 rounded-sm bg-accent" />
+          {[1, 2, 3].map((n) => (
+            <span key={n} className="h-1.5 rounded-sm bg-[#969bb6]/40" />
+          ))}
+        </span>
+      </span>
+      <span className="flex items-center gap-1.5">
+        <Icon className="size-4" />
+        {name}
+      </span>
+    </button>
+  );
+}
+
+export function Appearance() {
+  const {
+    accent: [accent, setAccent],
+    reduceMotion,
+  } = usePreferences();
+  return (
+    <>
+      <h3>Theme</h3>
+      <div role="group" aria-label="Theme" className="grid grid-cols-3 gap-4">
+        {themes.map((s) => (
+          <Preview key={s} scheme={s} />
+        ))}
+      </div>
+      <p>System follows your computer’s light or dark mode.</p>
+      <Row title="Accent color" description={accent}>
+        <div role="group" aria-label="Accent color" className="flex gap-2.5">
+          {accents.map((color) => (
+            <button
+              key={color}
+              title={color}
+              aria-label={color}
+              aria-pressed={accent === color}
+              className="size-7.5 rounded-full p-0 text-white ring-offset-2 ring-offset-surface aria-pressed:ring-2 aria-pressed:ring-purple"
+              style={{ backgroundColor: colors[color] }}
+              onClick={() => setAccent(color)}
+            >
+              {accent === color && <Check />}
+            </button>
+          ))}
+        </div>
+      </Row>
+      <Switch
+        title="Reduce motion"
+        description="Minimize animations even when system motion is enabled."
+        setting={reduceMotion}
+      />
+    </>
+  );
+}
+
+export function Interface() {
+  const { counts, inspector, compact } = usePreferences();
+  return (
+    <>
+      <Switch
+        title="Sidebar counts"
+        description="Show resource totals beside views and collections."
+        setting={counts}
+      />
+      <Switch
+        title="Details panel"
+        description="Show details for the selected resource. Selecting a row also opens this panel."
+        setting={inspector}
+      />
+      <Switch
+        title="Compact library"
+        description="Reduce row spacing to fit more resources on screen."
+        setting={compact}
+      />
+      <h3>Keyboard shortcuts</h3>
+      {Object.entries({
+        Settings: "Ctrl + ,",
+        Search: "Ctrl + K",
+        Rescan: "F5",
+      }).map(([title, key]) => (
+        <div key={title} className={cn(line, "py-1.5 text-sm")}>
+          <span>{title}</span>
+          <kbd>{key}</kbd>
+        </div>
+      ))}
+    </>
+  );
+}
+
+export function EditorSettings() {
+  const {
+    wrap,
+    fontSize: [size, setSize],
+  } = usePreferences();
+  return (
+    <>
+      <Row title="Font size" description="Applied to the source editor.">
+        <div className={seg} role="group" aria-label="Font size">
+          {fontSizes.map((n) => (
+            <button
+              className={segButton}
+              key={n}
+              aria-pressed={size === n}
+              onClick={() => setSize(n)}
+            >
+              {n} px
+            </button>
+          ))}
+        </div>
+      </Row>
+      <Switch
+        title="Wrap long lines"
+        description="Keep long lines in view without changing the file."
+        setting={wrap}
+      />
+      <h3>Preview</h3>
+      <code
+        className={cn(
+          "overflow-auto p-4 leading-relaxed",
+          wrap ? "whitespace-pre-wrap" : "whitespace-pre",
+        )}
+        style={{ fontSize: size }}
+      >
+        <span className="text-purple"># Code review</span>
+        {
+          "\n\nReview the changes and summarize any issues with the project configuration."
+        }
+      </code>
+    </>
+  );
+}
+
+export function WorkspaceSettings() {
+  const {
+    deployView,
+    discoverView,
+    sort: [sort, setSort],
+    hideOwned,
+    grouping: [group, setGroup],
+  } = usePreferences();
+  return (
+    <>
+      <h3>Discover</h3>
+      <Row title="Marketplace layout">
+        <ViewToggle
+          label="Marketplace layout"
+          view={discoverView[0]}
+          onChange={discoverView[1]}
+        />
+      </Row>
+      <Row title="Sort results">
+        <select
+          aria-label="Sort results"
+          className="mt-0 w-44"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+        >
+          {sorts.map((s) => (
+            <option key={s.value} value={s.value}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </Row>
+      <Switch
+        title="Hide items in library"
+        description="Hide results that match a resource name in your library."
+        setting={hideOwned}
+      />
+      <h3>Deploy &amp; sync</h3>
+      <Row title="Deployment layout">
+        <ViewToggle
+          label="Deployment layout"
+          view={deployView[0]}
+          onChange={deployView[1]}
+        />
+      </Row>
+      <Row title="Group grid rows" description="For multiple destinations.">
+        <div className={seg} role="group" aria-label="Group grid rows">
+          {(["collection", "location"] as const).map((g) => (
+            <button
+              className={segButton}
+              key={g}
+              aria-pressed={group === g}
+              onClick={() => setGroup(g)}
+            >
+              By {g}
+            </button>
+          ))}
+        </div>
+      </Row>
+    </>
+  );
+}

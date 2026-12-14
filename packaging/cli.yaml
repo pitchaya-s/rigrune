@@ -1,0 +1,29 @@
+name: rigrune-cli
+arch: ${ARCH}
+platform: linux
+section: devel
+maintainer: RigRune contributors
+version: ${VERSION}
+homepage: https://github.com/pitchaya-s/rigrune
+license: MIT
+description: Headless configuration manager and SSH runner for coding agents
+conflicts:
+  - rigrune
+contents:
+  - src: target/release/rigrune-cli
+    dst: /usr/bin/rigrune
+  - src: LICENSE
+    dst: /usr/share/licenses/rigrune-cli/LICENSE
+overrides:
+  deb:
+    depends:
+      - libc6
+      - libgcc-s1
+      - openssh-client
+      - curl
+  rpm:
+    depends:
+      - glibc
+      - libgcc
+      - openssh-clients
+      - curl

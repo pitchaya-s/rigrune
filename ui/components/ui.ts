@@ -1,0 +1,118 @@
+import { twMerge } from "tailwind-merge";
+
+// Class lists shared by many components. Pass extra classes through `cn` so a
+// later class replaces an earlier one that sets the same property.
+export const cn = twMerge;
+
+// Buttons. Plain <button> elements get their base look from app.css.
+const action = "min-h-9 px-3.25 py-0 whitespace-nowrap font-[570] shadow-xs";
+export const primary = cn(
+  action,
+  "text-white bg-accent hover:bg-accent-hover disabled:hover:bg-accent",
+);
+export const outline = cn(
+  action,
+  "rounded-lg border border-line bg-surface hover:border-[color-mix(in_srgb,var(--line),var(--muted)_35%)] hover:bg-bg disabled:hover:bg-transparent",
+);
+export const danger = "hover:text-danger!";
+
+// A row of controls with space between its ends.
+export const line = "flex items-center justify-between gap-2.25";
+
+// Segmented control: a tray of buttons where the pressed one is raised.
+export const seg = "flex items-center gap-0.5 rounded-lg bg-bg p-0.75";
+export const segButton =
+  "h-7.25 px-3 py-0 text-xs text-muted hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_#16203922]";
+
+// Small uppercase heading, as used by <h3> and table heads.
+export const eyebrow =
+  "text-2xs font-[670] uppercase tracking-[1px] text-muted";
+
+// Floating menus.
+export const menuPanel =
+  "fixed z-50 max-w-80 rounded-xl border border-line bg-surface p-1.25 text-sm text-ink shadow-[0_10px_30px_#08082229,0_2px_6px_#08082214] animate-menu-in motion-reduce:animate-none";
+export const menuHeading =
+  "px-2.5 pt-1.5 pb-1 text-2xs font-semibold uppercase tracking-[0.03em] text-muted";
+export const menuRule = "-mx-1.25 my-1.25 border-0 border-t border-line";
+
+// A warning message.
+export const alert = "rounded-lg bg-warn-bg px-3.25 py-2.5 text-warn";
+
+// Form field label inside pages and dialogs.
+export const field = "my-3 block font-[550]";
+
+// Defaults for fields and text inside a page or dialog. `:where` keeps them
+// weaker than any class set on the element itself.
+const fields =
+  "[:where(&)_label]:my-3 [:where(&)_label]:block [:where(&)_label]:font-[550] [:where(&)_select]:mt-1.5";
+export const pageScope = cn(
+  fields,
+  "[:where(&)_fieldset]:m-0 [:where(&)_fieldset]:min-w-0 [:where(&)_p]:leading-[1.55]",
+);
+export const dialogScope = cn(fields, "[:where(&)_h3]:mt-5");
+
+// A status chip, coloured by what happened.
+const stateTones: Record<string, string> = {
+  "in-sync": "bg-mint text-green",
+  applied: "bg-mint text-green",
+  different: "bg-warn-bg text-warn",
+  conflict: "bg-warn-bg text-warn",
+  interrupted: "bg-warn-bg text-warn",
+  failed: "bg-warn-bg text-warn",
+  "left-changed": "bg-pale text-purple",
+  "right-changed": "bg-pale text-purple",
+  "left-only": "bg-pale text-purple",
+  "right-only": "bg-pale text-purple",
+  restored: "bg-pale text-purple",
+};
+export const state = (kind: string) =>
+  cn(
+    "inline-flex h-5.5 items-center rounded-sm bg-bg px-2 text-xs font-[550] whitespace-nowrap text-muted",
+    stateTones[kind],
+  );
+
+// A plain note, and the dashed box shown when there is nothing to list.
+export const change = "rounded-lg bg-bg px-3.25 py-2.5";
+export const placeholder =
+  "rounded-lg border border-dashed border-line bg-transparent px-4 py-6.5 text-center";
+
+// A centred message shown in place of an empty list.
+export const empty =
+  "mx-auto my-[10%] flex max-w-[370px] flex-col items-center p-5.5 text-center text-sm leading-[1.6] wrap-anywhere text-muted [&>svg]:m-3 [&>svg]:size-10.5 [&>svg]:text-purple";
+
+// A full-width row button in a list.
+export const option =
+  "w-full justify-start border-b border-line p-2.75 wrap-anywhere";
+
+// A search or tag box: the frame takes the focus ring, the input stays bare.
+export const inputBox =
+  "flex min-h-9 items-center gap-2.25 rounded-lg border border-line bg-bg px-2.75 text-muted focus-within:border-focus focus-within:bg-surface focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--focus)_24%,transparent)]";
+export const bareInput =
+  "min-h-0 border-0 bg-transparent px-0 py-1.75 text-ink focus-visible:outline-none";
+
+// Small rounded buttons for collections and tags.
+export const chips = "flex flex-wrap items-center gap-1.25";
+export const chip =
+  "rounded-sm border-0 bg-pale px-1.75 py-1 text-[11.5px] font-[510] wrap-anywhere text-purple hover:bg-[color-mix(in_srgb,var(--pale),var(--purple)_14%)] [&_svg]:size-3.25";
+
+// A scrolling list of checkbox rows.
+export const members = "max-h-47.5 overflow-auto text-sm text-muted";
+export const member =
+  "m-0 flex cursor-pointer items-center gap-2.25 rounded-sm px-2.75 py-1.75 text-sm leading-normal font-medium text-ink hover:bg-bg [&_input]:m-0 [&_input]:flex-none [&_input]:align-middle [&_small]:ml-auto [&_small]:whitespace-nowrap";
+// The heading of a collapsible member list. It stays in view while the list
+// scrolls.
+export const memberSummary =
+  "sticky top-0 z-1 bg-bg px-2.75 py-2.25 font-[550] text-ink hover:bg-[color-mix(in_srgb,var(--bg),var(--muted)_10%)] [[open]>&]:mb-1";
+
+// A checkbox that lets RigRune take over entries already at a destination.
+export const adopt =
+  "my-3 block text-sm leading-normal font-[450] text-muted [&_input]:mr-1.75 [&_input]:align-middle";
+
+// Page tabs: a heading on the left, underlined tab buttons on the right.
+export const tabs =
+  "mb-6 flex min-h-18 flex-wrap items-center gap-5 border-b border-line max-[1100px]:gap-2.5";
+export const tab =
+  "-mb-px self-stretch rounded-none border-b-2 border-transparent px-0.75 py-3 font-[570] text-muted hover:border-b-line hover:bg-transparent hover:text-ink aria-pressed:border-purple aria-pressed:text-purple [&_svg]:w-4";
+
+// "Back" links above a sub-view.
+export const goBack = "-mt-2 mr-0 mb-2.5 -ml-2 text-purple";

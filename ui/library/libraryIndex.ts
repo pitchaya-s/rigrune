@@ -1,0 +1,51 @@
+import { getLabels, type Snapshot, type Resource } from "../lib/types";
+import { matches, duplicateNames } from "./organization";
+import { all } from "../app/navigation";
+
+export function libraryIndex({
+  catalog: c,
+  memberships,
+  inventory: { items },
+  assignments,
+}: Snapshot) {
+  const effective = new Map<string, string[]>();
+  for (const [g, rows] of Object.entries(memberships)) {
+    for (const [id, reasons] of Object.entries(rows)) {
+      if (reasons.every((reason) => reason.startsWith("Included · " + g + "/")))
+        continue;
+      const groups = effective.get(id) ?? [];
+      groups.push(g);
+      effective.set(id, groups);
+    }
+  }
+  const labels = (id: string) => ({
+    ...getLabels(c, id),
+    groups: effective.get(id) ?? [],
+  });
+
+  const similar = duplicateNames(items);
+  const indexed = new Map<string, typeof assignments>();
+  for (const assignment of assignments)
+    for (const id of Object.values(assignment.claims).flat()) {
+      const list = indexed.get(id) ?? [];
+      list.push(assignment);
+      indexed.set(id, list);
+    }
+  const active = (id: string) => indexed.get(id) ?? [];
+  const inView = (r: Resource, v: string) => {
+    const m = labels(r.id);
+    if (v === "Similar names") return similar.has(r.id);
+    if (v.startsWith("saved:")) {
+      const saved = c.filters[v.slice(6)];
+      return !!saved && matches(r, getLabels(c, r.id), saved);
+    }
+    if (v.startsWith("group:")) return !!memberships[v.slice(6)]?.[r.id];
+    return (
+      v === all ||
+      (v === "Inbox" && !m.groups.length) ||
+      (v === "Favorites" && m.favorite) ||
+      (v === "Assigned" && active(r.id).length > 0)
+    );
+  };
+  return { active, labels, similar, inView };
+}

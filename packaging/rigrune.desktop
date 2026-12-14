@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=RigRune
+Comment=Organize agent skills, MCP servers and configuration
+Exec=rigrune
+Icon=rigrune
+Terminal=false
+Categories=Development;Utility;
+Keywords=Agents;Skills;MCP;Configuration;

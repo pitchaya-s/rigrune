@@ -1,0 +1,488 @@
+@layer theme, base, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source("../");
+
+/* Hover styles apply wherever a pointer hovers, as they did before Tailwind. */
+@custom-variant hover (&:hover);
+/* Windows too short for the full sidebar. */
+@custom-variant short (@media (max-height: 760px));
+/* Dark styles follow the theme chosen in the app; see lib/theme.ts. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* The root font size is 14px, so lengths are set in pixels rather than rems. */
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-black: #000;
+  --spacing: 4px;
+  --text-*: initial;
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 7px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-3xl: 14px;
+  --font-mono: ui-monospace, monospace;
+  --animate-rise: rise 0.16s ease-out;
+  --animate-menu-in: menu-in 0.09s ease-out;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+    }
+  }
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+}
+
+@theme inline {
+  --color-line: var(--line);
+  --color-muted: var(--muted);
+  --color-purple: var(--purple);
+  --color-pale: var(--pale);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-green: var(--green);
+  --color-mint: var(--mint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-focus: var(--focus);
+  --color-checked: var(--checked);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-danger: var(--danger);
+  --color-skill: var(--skill);
+  --color-skill-bg: var(--skill-bg);
+  --color-file: var(--file);
+  --color-file-bg: var(--file-bg);
+  --color-added: var(--added);
+  --color-added-bg: var(--added-bg);
+  --color-removed: var(--removed);
+  --color-removed-bg: var(--removed-bg);
+  --shadow-xs: var(--shadow);
+}
+
+/* Colours. data-theme on the root element picks the scheme; before the app
+   sets it, the window background follows the system. */
+@layer base {
+  :root {
+    font-family: "Inter Variable", sans-serif;
+    font-size: 14px;
+    color-scheme: light;
+    --line: #e8e8ef;
+    --muted: #626579;
+    --purple: #6342cb;
+    --pale: #f0ecff;
+    --bg: #f7f8fb;
+    --surface: #fff;
+    --ink: #272636;
+    --green: #08736d;
+    --mint: #e0f5ef;
+    --accent: #6745cf;
+    --accent-hover: #5739b8;
+    --focus: #8a6cf5;
+    --checked: #f7f5ff;
+    --warn: #954016;
+    --warn-bg: #fff0e5;
+    --danger: #c0362f;
+    --skill: #7653d4;
+    --skill-bg: #ede7ff;
+    --file: #ad6020;
+    --file-bg: #ffeedb;
+    --shadow: 0 1px 2px #1620390d;
+    --added: #165c32;
+    --added-bg: #dff6e6;
+    --removed: #98232d;
+    --removed-bg: #ffe5e5;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23626579' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    color: var(--ink);
+    background: var(--surface);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      color-scheme: dark;
+      background: #202130;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ink: #ebeaf5;
+    --surface: #202130;
+    --bg: #292b3b;
+    --line: #363849;
+    --muted: #b0b2c7;
+    --pale: #342f52;
+    --purple: #c2afff;
+    --mint: #183e3b;
+    --green: #66dcca;
+    --checked: #29273f;
+    --warn: #ffd8b9;
+    --warn-bg: #4a3023;
+    --danger: #ff8a80;
+    --skill: #c2afff;
+    --skill-bg: #342f52;
+    --file: #f3b47c;
+    --file-bg: #43301f;
+    --shadow: 0 1px 2px #0000002e;
+    --added: #a6ecc0;
+    --added-bg: #183a29;
+    --removed: #ffb4bb;
+    --removed-bg: #46202a;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23b0b2c7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+}
+
+/* Shared by the workspace and full-window settings navigation. */
+@layer base {
+  .sidebar {
+    background: #f6f7fb;
+    color: #47495e;
+    border-right: 1px solid var(--line);
+    --bg: #ebedf5;
+    --line: #e0e2ed;
+    --rail-accent: var(--purple);
+    --rail-selected: color-mix(in srgb, var(--accent) 11%, white);
+    --rail-machine: var(--surface);
+    --rail-machine-border: #dcdfea;
+    --rail-footer: var(--muted);
+  }
+
+  [data-theme="dark"] .sidebar {
+    background: #191a28;
+    color: #cdd0e0;
+    border-right-color: transparent;
+    --bg: #24263a;
+    --line: #2f3144;
+    --muted: #a4a7bf;
+    --ink: #fff;
+    --focus: #a993ff;
+    --warn: #ffb27a;
+    --rail-accent: var(--purple);
+    --rail-selected: color-mix(in srgb, var(--accent) 31%, #191a28);
+    --rail-machine: #212334;
+    --rail-machine-border: #34364a;
+    --rail-footer: #b9bcd0;
+  }
+}
+
+/* Element defaults. Components restyle elements with utility classes, which
+   always win over these. */
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+  }
+  button,
+  input,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-width: 0;
+    padding: 8px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    font-size: 13px;
+    font-weight: 530;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color 0.12s,
+      border-color 0.12s,
+      color 0.12s,
+      box-shadow 0.12s;
+  }
+  button:hover {
+    background: var(--bg);
+  }
+  :is(
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [role="listbox"]
+  ):focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  button:disabled:hover {
+    background: none;
+  }
+  [disabled] button:disabled,
+  [aria-busy="true"] {
+    cursor: progress;
+  }
+  svg {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.8;
+  }
+  small {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 450;
+  }
+  /* Long labels inside buttons end with an ellipsis. */
+  button span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  img {
+    width: 32px;
+    height: 32px;
+  }
+  h3 {
+    margin: 22px 0 8px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 670;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  input:not([type="checkbox"]),
+  select {
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface);
+    font-size: 13px;
+  }
+  input:not([type="checkbox"]):hover:not(:disabled, :focus),
+  select:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--line), var(--muted) 30%);
+  }
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    opacity: 0.65;
+    cursor: default;
+  }
+  input::placeholder {
+    color: var(--muted);
+  }
+  kbd {
+    padding: 2px 5px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--surface);
+    font-family: inherit;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  h1,
+  h2 {
+    margin: 0;
+    font-size: 23px;
+    font-weight: 680;
+    line-height: 1.25;
+    letter-spacing: -0.65px;
+    overflow-wrap: anywhere;
+  }
+  h2 {
+    font-size: 19px;
+    letter-spacing: -0.45px;
+  }
+  /* A count beside a heading. */
+  em {
+    margin-left: 9px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    vertical-align: middle;
+  }
+  input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  p,
+  code {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  code {
+    display: block;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--bg);
+    font-size: 12px;
+  }
+  code + code {
+    margin-top: 6px;
+  }
+  dialog {
+    width: min(480px, 90vw);
+    max-height: 84vh;
+    padding: 20px 24px 24px;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    color: inherit;
+    box-shadow:
+      0 24px 70px #11112833,
+      0 2px 8px #1111281a;
+    scrollbar-width: thin;
+  }
+  dialog[open] {
+    animation: var(--animate-rise);
+  }
+  dialog::backdrop {
+    background: #11132866;
+  }
+  textarea {
+    width: 100%;
+    height: 30vh;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--ink);
+    font:
+      12.5px/1.55 ui-monospace,
+      monospace;
+    resize: vertical;
+  }
+  /* Disclosure headings show a chevron that turns when open. */
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 7px;
+    list-style: none;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::before {
+    content: "";
+    flex: none;
+    width: 5px;
+    height: 5px;
+    margin: 0 3px 2px 2px;
+    border: solid currentColor;
+    border-width: 0 1.6px 1.6px 0;
+    transform: rotate(-45deg);
+    transition: transform 0.15s;
+  }
+  details[open] > summary::before {
+    transform: rotate(45deg) translate(-1px, -1px);
+  }
+  :where(details) > summary {
+    padding: 8px 0;
+    font-size: 13px;
+    font-weight: 550;
+  }
+  select {
+    padding-right: 32px;
+    background-color: var(--surface);
+    background-image: var(--chevron);
+    background-position: right 10px center;
+    background-repeat: no-repeat;
+    background-size: 14px 14px;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    dialog[open] {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* The code editor fills its frame. CodeMirror injects its own unlayered
+   styles, so these stay unlayered too. */
+.cm-editor {
+  height: 58vh;
+  font-family: monospace;
+  font-size: inherit;
+  line-height: 1.6;
+}
+.cm-scroller {
+  overflow: auto;
+}
+
+@layer base {
+  :root[data-accent="Blue"] {
+    --accent: #285ccc;
+    --accent-hover: #2049a4;
+    --focus: #528cff;
+  }
+  :root[data-accent="Teal"] {
+    --accent: #08746e;
+    --accent-hover: #055953;
+    --focus: #1eaaa0;
+  }
+  :root[data-accent="Rose"] {
+    --accent: #bc3465;
+    --accent-hover: #98234f;
+    --focus: #e36190;
+  }
+  :root:is([data-accent="Blue"], [data-accent="Teal"], [data-accent="Rose"]) {
+    --purple: var(--accent);
+    --pale: color-mix(in srgb, var(--accent) 10%, var(--surface));
+    --checked: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  }
+  :root[data-theme="dark"]:is(
+      [data-accent="Blue"],
+      [data-accent="Teal"],
+      [data-accent="Rose"]
+    ) {
+    --purple: color-mix(in srgb, var(--focus) 50%, white);
+    --pale: color-mix(in srgb, var(--accent) 28%, var(--surface));
+    --checked: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  }
+  :root[data-reduce-motion] * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

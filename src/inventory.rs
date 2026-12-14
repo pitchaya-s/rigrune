@@ -1,0 +1,213 @@
+//! Combine physical scans with managed resources and assignment visibility.
+mod config;
+mod harnesses;
+mod locations;
+mod skills;
+
+use crate::{Catalog, State, deploy::Owned};
+use anyhow::{Result, ensure};
+pub use config::{parse_config, read_text};
+pub use harnesses::{harnesses, readers};
+use locations::Scope;
+use serde::Serialize;
+use serde_json::Value;
+use skills::description;
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+
+#[derive(Serialize, Clone)]
+pub struct Resource {
+    pub id: String,
+    pub name: String,
+    pub kind: &'static str,
+    pub path: PathBuf,
+    pub links: Vec<PathBuf>,
+    pub locations: BTreeMap<String, Vec<&'static str>>,
+    pub readers: Vec<&'static str>,
+    pub scope: String,
+    pub description: String,
+    #[serde(skip)]
+    pub server: Option<Value>,
+}
+
+#[derive(Default, Serialize)]
+pub struct Inventory {
+    pub items: Vec<Resource>,
+    pub warnings: Vec<String>,
+    #[serde(skip)]
+    pending_links: BTreeMap<PathBuf, (String, Vec<&'static str>)>,
+}
+
+impl Resource {
+    fn add_location(&mut self, location: &str, readers: &[&'static str]) {
+        let names = self.locations.entry(location.to_owned()).or_default();
+        for &reader in readers {
+            if !names.contains(&reader) {
+                names.push(reader);
+            }
+            if !self.readers.contains(&reader) {
+                self.readers.push(reader);
+            }
+        }
+    }
+}
+
+impl Inventory {
+    pub fn single(item: Resource) -> Self {
+        Self {
+            items: vec![item],
+            ..Default::default()
+        }
+    }
+}
+
+fn collect(home: &Path, catalog: &Catalog) -> Inventory {
+    let mut inventory = Inventory::default();
+    for root in catalog.roots.values() {
+        if !crate::catalog::roots::available(root) {
+            inventory.warnings.push(format!(
+                "{} · custom root unavailable or linked",
+                root.display()
+            ));
+        }
+    }
+    let mut roots = vec![(home, Scope::Home)];
+    roots.extend(
+        catalog
+            .projects
+            .iter()
+            .map(|p| (p.as_path(), Scope::Project)),
+    );
+    roots.extend(catalog.sources.iter().map(|p| (p.as_path(), Scope::Source)));
+    for (base, scope) in roots {
+        if let Err(e) = inventory.inspect(catalog, base, scope) {
+            inventory.warnings.push(format!("{} · {e}", base.display()))
+        }
+    }
+    inventory.items.sort_by_key(|r| r.id.clone());
+    inventory.items.dedup_by(|a, b| a.id == b.id);
+    inventory.items.sort_by_key(|r| r.name.to_lowercase());
+    inventory
+}
+
+#[cfg(test)]
+pub fn scan(home: &Path, catalog: &Catalog) -> Inventory {
+    let mut inv = collect(home, catalog);
+    inv.resolve_links();
+    inv
+}
+
+pub fn scan_state(home: &Path, state: &State) -> Inventory {
+    let mut inv = collect(home, &state.catalog);
+    inv.items.retain(|i| {
+        !state.managed.contains_key(&i.path)
+            && match state.owned.get(&i.path) {
+                Some(Owned::Patch { entries, .. })
+                | Some(Owned::Native {
+                    imports: entries, ..
+                }) => !entries
+                    .values()
+                    .any(|name| i.kind == "MCP" && name == &i.name),
+                None => true,
+                _ => false,
+            }
+    });
+    for (path, receipt) in &state.owned {
+        if let Owned::Native {
+            entries, paused, ..
+        } = receipt
+        {
+            for (id, name) in entries {
+                if paused.contains(name) && !inv.items.iter().any(|r| &r.id == id) {
+                    inv.items.push(Resource {
+                        links: vec![],
+                        locations: BTreeMap::new(),
+                        id: id.clone(),
+                        name: name.clone(),
+                        kind: "MCP",
+                        path: path.clone(),
+                        readers: vec!["Library"],
+                        scope: "Paused".into(),
+                        description:
+                            "Disabled in this file. Re-enable the collection to restore this entry."
+                                .into(),
+                        server: Some(Value::Null),
+                    })
+                }
+            }
+        }
+    }
+    for (original, path) in &state.managed {
+        match read_text(&path.join("SKILL.md")) {
+            Ok(text) => inv.items.push(Resource {
+                links: vec![],
+                locations: BTreeMap::new(),
+                id: original.to_string_lossy().to_string(),
+                name: original
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string(),
+                kind: "Skill",
+                path: path.clone(),
+                scope: "Managed".into(),
+                readers: vec!["Library"],
+                description: description(&text),
+                server: None,
+            }),
+            Err(_) => inv
+                .warnings
+                .push(format!("Missing managed skill · {}", path.display())),
+        }
+    }
+    for item in &mut inv.items {
+        if item.locations.is_empty() {
+            item.locations
+                .insert(item.scope.clone(), item.readers.clone());
+        }
+    }
+    inv.resolve_links();
+    add_assignment_readers(&mut inv, state);
+    inv.items.sort_by_key(|i| i.name.to_lowercase());
+    inv
+}
+
+fn add_assignment_readers(inv: &mut Inventory, state: &State) {
+    // Pair each reader with its scope. A source assigned to two projects
+    // can have a different set of consumers in each.
+    let mut by_id = inv
+        .items
+        .iter_mut()
+        .map(|r| (r.id.clone(), r))
+        .collect::<BTreeMap<_, _>>();
+    let supported = harnesses();
+    for a in &state.assignments {
+        let Some(h) = supported.iter().find(|h| h.name == a.target.harness) else {
+            continue;
+        };
+        let location = a
+            .target
+            .project
+            .as_deref()
+            .and_then(Path::to_str)
+            .unwrap_or("Home");
+        for id in a.claims.values().flatten() {
+            if let Some(item) = by_id.get_mut(id) {
+                item.add_location(location, &[h.name]);
+                if item.kind == "MCP" && h.name == "Claude Code" && a.target.project.is_some() {
+                    item.add_location(location, &["Copilot CLI"]);
+                }
+            }
+        }
+    }
+}
+
+pub fn scan_source(path: &Path) -> Result<Inventory> {
+    let mut inv = Inventory::default();
+    inv.inspect(&Catalog::default(), path, Scope::Source)?;
+    inv.resolve_links();
+    ensure!(inv.warnings.is_empty(), "Source has scan warnings");
+    Ok(inv)
+}

@@ -1,0 +1,106 @@
+//! Collections, labels, saved filters and per-machine scan paths.
+mod composition;
+pub(crate) mod roots;
+
+use crate::State;
+use anyhow::{Result, ensure};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+};
+
+#[derive(Serialize, Deserialize, Default)]
+pub(crate) struct Labels {
+    pub(crate) groups: BTreeSet<String>,
+    pub(crate) tags: BTreeSet<String>,
+    pub(crate) favorite: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Filter {
+    pub(crate) query: String,
+    pub(crate) kind: String,
+    pub(crate) reader: String,
+    #[serde(default)]
+    pub(crate) location: String,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+pub(crate) struct Catalog {
+    #[serde(default)]
+    pub(crate) roots: BTreeMap<String, PathBuf>,
+    #[serde(default)]
+    pub(crate) recipes: BTreeMap<String, composition::Recipe>,
+    #[serde(default)]
+    pub(crate) filters: BTreeMap<String, Filter>,
+    pub(crate) groups: BTreeSet<String>,
+    pub(crate) labels: BTreeMap<String, Labels>,
+    pub(crate) projects: BTreeSet<PathBuf>,
+    pub(crate) sources: BTreeSet<PathBuf>,
+    #[serde(default)]
+    pub(crate) origins: BTreeMap<PathBuf, String>,
+}
+
+impl Catalog {
+    pub(crate) fn add_group(&mut self, group: &str) {
+        let mut name = String::new();
+        for segment in group.split('/') {
+            if !name.is_empty() {
+                name.push('/')
+            }
+            name.push_str(segment);
+            self.groups.insert(name.clone());
+        }
+    }
+
+    pub(crate) fn members<'a>(&'a self, group: &'a str) -> impl Iterator<Item = &'a String> {
+        let prefix = format!("{group}/");
+        self.labels.iter().filter_map(move |(id, meta)| {
+            meta.groups
+                .iter()
+                .any(|g| g == group || g.starts_with(&prefix))
+                .then_some(id)
+        })
+    }
+
+    pub fn validate(&self, home: &Path, state: &State) -> Result<()> {
+        self.validate_roots(home, state)?;
+        self.resolve(&crate::inventory::Inventory::default())?;
+        for group in &self.groups {
+            ensure!(
+                group.len() <= 180
+                    && group
+                        .split('/')
+                        .all(|part| !part.trim().is_empty() && part == part.trim()),
+                "Use a name or Parent/Child"
+            );
+        }
+        for label in self.labels.values() {
+            ensure!(label.groups.is_subset(&self.groups), "Unknown collection");
+        }
+        for root in self.projects.iter().chain(&self.sources) {
+            if !state.catalog.projects.contains(root) && !state.catalog.sources.contains(root) {
+                ensure!(
+                    root.is_absolute()
+                        && root.is_dir()
+                        && root.canonicalize()? == *root
+                        && root != home
+                        && root != Path::new("/"),
+                    "Choose an absolute physical directory other than home or /"
+                );
+            }
+        }
+        for a in &state.assignments {
+            ensure!(
+                self.groups.contains(&a.target.group)
+                    && a.target
+                        .project
+                        .as_ref()
+                        .is_none_or(|p| self.projects.contains(p)),
+                "Disable active assignments before removing their scope or collection"
+            );
+        }
+        Ok(())
+    }
+}

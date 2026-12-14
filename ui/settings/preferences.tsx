@@ -1,0 +1,102 @@
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  type ReactNode,
+} from "react";
+import { useView } from "../components/ViewToggle";
+import { useStored } from "../lib/stored";
+import { useTheme } from "../lib/theme";
+
+export const accents = ["Violet", "Blue", "Teal", "Rose"] as const;
+export const fontSizes = [12, 14, 16, 18] as const;
+export const sorts = [
+  { value: "", label: "Recommended" },
+  { value: "installs", label: "Most installs" },
+  { value: "name", label: "Name A–Z" },
+  { value: "publisher", label: "Publisher A–Z" },
+];
+
+function oneOf<T>(choices: readonly T[]) {
+  return (v: unknown): v is T => choices.includes(v as T);
+}
+
+function useFlag(key: string, initial: boolean) {
+  return useStored(key, initial, (v): v is boolean => typeof v === "boolean");
+}
+
+// Keep the original storage keys so toolbar choices survive upgrades.
+// Each control shares its state with the corresponding page, even when hidden.
+function useDevicePreferences() {
+  const theme = useTheme();
+  const accent = useStored("accent", "Violet", oneOf(accents));
+  const reduceMotion = useFlag("reduceMotion", false);
+  const inspector = useFlag("library:details", true);
+  const counts = useFlag("sidebar:counts", true);
+  const compact = useFlag("library:compact", false);
+  const wrap = useFlag("editor:wrap", true);
+  const fontSize = useStored("editor:fontSize", 14, oneOf(fontSizes));
+  const discoverView = useView("discover:view");
+  const deployView = useView("deploy:view");
+  const grouping = useStored(
+    "deploy:group",
+    "collection",
+    oneOf(["collection", "location"] as const),
+  );
+  const sort = useStored(
+    "discover:sort",
+    "",
+    oneOf(sorts.map((s) => s.value)),
+    "raw",
+  );
+  const hideOwned = useFlag("discover:hideOwned", false);
+  const [color] = accent;
+  const [reduced] = reduceMotion;
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.accent = color;
+    root.toggleAttribute("data-reduce-motion", reduced);
+  }, [color, reduced]);
+  const panelSettings = {
+    appearance: [theme, accent, reduceMotion],
+    interface: [counts, inspector, compact],
+    editor: [wrap, fontSize],
+    workspace: [discoverView, sort, hideOwned, deployView, grouping],
+  };
+  function resetPanel(panel: keyof typeof panelSettings) {
+    for (const [, , reset] of panelSettings[panel]) reset();
+  }
+  return {
+    resetPanel,
+    theme,
+    accent,
+    reduceMotion,
+    inspector,
+    counts,
+    compact,
+    wrap,
+    fontSize,
+    discoverView,
+    deployView,
+    grouping,
+    sort,
+    hideOwned,
+  };
+}
+
+const Preferences = createContext<ReturnType<
+  typeof useDevicePreferences
+> | null>(null);
+
+export function PreferencesProvider({ children }: { children: ReactNode }) {
+  const preferences = useDevicePreferences();
+  return (
+    <Preferences.Provider value={preferences}>{children}</Preferences.Provider>
+  );
+}
+
+export function usePreferences() {
+  const preferences = useContext(Preferences);
+  if (!preferences) throw Error("Missing PreferencesProvider");
+  return preferences;
+}

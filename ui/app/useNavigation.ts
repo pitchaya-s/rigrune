@@ -1,0 +1,86 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Page } from "./navigation";
+
+// Keep visited workspaces mounted when opening settings or switching pages.
+export function useNavigation({
+  busy,
+  ready,
+  load,
+  setProblem,
+}: {
+  busy: boolean;
+  ready: boolean;
+  load: () => Promise<void>;
+  setProblem: (message: string) => void;
+}) {
+  const [page, setPage] = useState<Page>("library");
+  const [visited, setVisited] = useState<Set<Page>>(new Set());
+  function changePage(next: Page) {
+    setVisited((prev) => new Set(prev).add(next));
+    setProblem("");
+    setSettings(undefined);
+    setPage(next);
+  }
+  const [settings, setSettings] = useState<"appearance" | "sources">();
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const showSettings = useCallback(
+    (start: "appearance" | "sources") => {
+      previousFocus.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      setProblem("");
+      setSettings(start);
+    },
+    [setProblem],
+  );
+  const closeSettings = useCallback(() => {
+    setSettings(undefined);
+    setProblem("");
+    requestAnimationFrame(() =>
+      previousFocus.current?.focus({ preventScroll: true }),
+    );
+  }, [setProblem]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
+      if (settings) {
+        if (e.key === "F5") e.preventDefault();
+        if (e.key === "Escape" && !busy) {
+          closeSettings();
+        }
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        if (ready && !busy) {
+          showSettings("appearance");
+        }
+      }
+      if ((e.metaKey || e.ctrlKey) && ["k", "f"].includes(e.key)) {
+        const input = Array.from(
+          document.querySelectorAll<HTMLInputElement>('input[type="search"]'),
+        ).find((el) => el.getClientRects().length && !el.disabled);
+        if (input) {
+          e.preventDefault();
+          input.focus();
+        }
+      }
+      if (e.key === "F5") {
+        e.preventDefault();
+        if (!busy) void load();
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [busy, ready, load, settings, showSettings, closeSettings]);
+  return {
+    page,
+    changePage,
+    visited,
+    setVisited,
+    settings,
+    showSettings,
+    closeSettings,
+  };
+}

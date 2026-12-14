@@ -1,0 +1,19 @@
+mod catalog;
+mod cli;
+mod deploy;
+mod inventory;
+mod library;
+mod mcp;
+mod native;
+mod package;
+
+use catalog::Catalog;
+use deploy::Target;
+use library::{Library, Request, State};
+
+fn main() -> anyhow::Result<()> {
+    cli::run()
+}
+
+#[cfg(test)]
+mod tests;

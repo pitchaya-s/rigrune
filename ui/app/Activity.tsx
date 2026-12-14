@@ -1,0 +1,106 @@
+import { type Modal } from "./navigation";
+import { type Snapshot } from "../lib/types";
+import { change, cn, outline, placeholder, state } from "../components/ui";
+
+export function Activity({
+  snapshot,
+  modal,
+  host,
+  busy,
+  load,
+  setModal,
+}: {
+  snapshot: Snapshot;
+  modal: Modal;
+  host: string;
+  busy: boolean;
+  load: (payload: object, after?: () => void) => void;
+  setModal: (m?: Modal) => void;
+}) {
+  const undo = snapshot.history?.restore;
+  const {
+    inventory: { warnings },
+  } = snapshot;
+  return (
+    <>
+      {modal === "history" && (
+        <>
+          <p className="mx-0 -mt-1.5 mb-0">{host}</p>
+          {undo ? (
+            <>
+              <h3>
+                {snapshot.history.pending
+                  ? "Interrupted operation"
+                  : "Latest reversible change"}
+              </h3>
+              <p>{undo.title}</p>
+              {undo.paths.map((path) => (
+                <code key={path}>{path}</code>
+              ))}
+              <p>
+                Restore the previous assignment and files. A conflicting edit
+                blocks this operation.
+              </p>
+              <button
+                className={cn(outline, "mt-3.5")}
+                disabled={busy}
+                onClick={() =>
+                  load({ action: "restore", id: undo.id }, () =>
+                    setModal(undefined),
+                  )
+                }
+              >
+                Restore previous state
+              </button>
+            </>
+          ) : (
+            <p className={cn(change, placeholder)}>No changes to restore.</p>
+          )}
+          {snapshot.history.events.length > 0 && <h3>Recent activity</h3>}
+          <ol className="m-0 list-none p-0">
+            {snapshot.history.events.map((e, i) => (
+              <li
+                key={i}
+                className="flex items-start gap-2.5 border-t border-line py-2.25 text-sm leading-[1.45] wrap-anywhere"
+              >
+                <span
+                  className={cn(
+                    state(e.status.toLowerCase()),
+                    "mt-px flex-none",
+                  )}
+                >
+                  {e.status}
+                </span>
+                <div>
+                  {e.title}
+                  <small className="mt-0.5 block">
+                    {new Date(e.time * 1000).toLocaleString()}
+                  </small>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+      {modal === "issues" && (
+        <>
+          {!warnings.length && (
+            <p className={cn(change, placeholder)}>
+              No problems reported in the checked locations.
+            </p>
+          )}
+          <ul className="m-0 list-none p-0">
+            {warnings.map((w, i) => (
+              <li
+                key={i}
+                className="mb-1.5 rounded-lg bg-warn-bg px-3 py-2.25 text-sm leading-normal wrap-anywhere text-warn"
+              >
+                {w}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}

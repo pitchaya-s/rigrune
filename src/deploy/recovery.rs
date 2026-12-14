@@ -1,0 +1,328 @@
+use crate::{
+    State,
+    deploy::{Assignment, Operation, Owned, Plan, directory, hash, matches_receipt},
+    library::persist,
+};
+use anyhow::{Context, Result, ensure};
+use rustix::fs::{RenameFlags, fsync, renameat_with};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Write,
+    os::unix::fs::{MetadataExt, symlink},
+    path::{Path, PathBuf},
+};
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Entry {
+    device: u64,
+    inode: u64,
+    content: Owned,
+}
+
+impl Entry {
+    fn read(path: &Path, content: Owned) -> Result<Self> {
+        let info = fs::symlink_metadata(path)?;
+        ensure!(
+            matches_receipt(path, &content),
+            "Changed before staging: {}",
+            path.display()
+        );
+        Ok(Self {
+            device: info.dev(),
+            inode: info.ino(),
+            content,
+        })
+    }
+    fn matches(expected: Option<&Self>, path: &Path) -> bool {
+        match fs::symlink_metadata(path) {
+            Ok(info) => expected.is_some_and(|e| {
+                info.dev() == e.device && info.ino() == e.inode && matches_receipt(path, &e.content)
+            }),
+            Err(err) => expected.is_none() && err.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Step {
+    live: PathBuf,
+    slot: PathBuf,
+    before: Option<Entry>,
+    after: Option<Entry>,
+}
+impl Step {
+    fn at(&self, after: bool) -> bool {
+        let (live, slot) = if after {
+            (&self.after, &self.before)
+        } else {
+            (&self.before, &self.after)
+        };
+        Entry::matches(live.as_ref(), &self.live) && Entry::matches(slot.as_ref(), &self.slot)
+    }
+    fn transition(&self, forward: bool) -> Result<()> {
+        let live = directory(self.live.parent().context("Invalid live destination")?)?;
+        let slot = directory(self.slot.parent().context("Invalid backup path")?)?;
+        let filename = self.live.file_name().context("Missing file name")?;
+        let backup = self.slot.file_name().context("Missing backup name")?;
+        ensure!(
+            self.at(!forward),
+            "Conflicting edit at {}",
+            self.live.display()
+        );
+        let flags = if self.before.is_some() && self.after.is_some() {
+            RenameFlags::EXCHANGE
+        } else {
+            RenameFlags::NOREPLACE
+        };
+        if forward == self.after.is_some() {
+            renameat_with(&slot, backup, &live, filename, flags)?;
+        } else {
+            renameat_with(&live, filename, &slot, backup, flags)?;
+        }
+        fsync(&live)?;
+        fsync(&slot)?;
+        ensure!(
+            self.at(forward),
+            "Verification failed for {}",
+            self.live.display()
+        );
+        Ok(())
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Record {
+    id: String,
+    title: String,
+    steps: Vec<Step>,
+    assignments: Vec<Assignment>,
+    owned: BTreeMap<PathBuf, Owned>,
+    managed: BTreeMap<PathBuf, PathBuf>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Journal {
+    pending: Option<Record>,
+    past: Vec<Record>,
+    events: Vec<Value>,
+}
+
+impl Journal {
+    pub fn pending(&self) -> bool {
+        self.pending.is_some()
+    }
+    pub fn summary(&self) -> Value {
+        let last = self.pending.as_ref().or_else(|| self.past.last());
+        json!({"pending":self.pending(),"events":self.events,
+            "restore":last.map(|r|json!({"id":r.id,"title":r.title,"paths":r.steps.iter().map(|s|&s.live).collect::<Vec<_>>() }))})
+    }
+    pub fn outcome(&self, id: &str) -> Value {
+        if self.pending.as_ref().is_some_and(|r| r.id == id) {
+            return json!({"id":id,"status":"Interrupted"});
+        }
+        if let Some(event) = self.events.iter().find(|e| e["id"] == id) {
+            return event.clone();
+        }
+        if self.past.iter().any(|r| r.id == id) {
+            return json!({"id":id,"status":"Applied"});
+        }
+        json!({"id":id,"status":"Unknown"})
+    }
+    fn log(&mut self, id: &str, title: &str, status: &str) {
+        let time = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        self.events.insert(
+            0,
+            json!({"id":id,"title":title,"status":status,"time":time}),
+        );
+        self.events.truncate(100);
+    }
+}
+
+pub fn restore(path: &Path, state: &mut State, id: &str) -> Result<()> {
+    let journal = &mut state.journal;
+    let interrupted = journal.pending.is_some();
+    let record = journal
+        .pending
+        .as_ref()
+        .or_else(|| journal.past.last())
+        .context("Nothing to restore")?
+        .clone();
+    ensure!(
+        id == record.id,
+        "History changed. Refresh before restoring."
+    );
+    for s in &record.steps {
+        ensure!(
+            s.at(true) || (interrupted && s.at(false)),
+            "Restore blocked. Changed file or backup for {}",
+            s.live.display()
+        );
+    }
+    if !interrupted {
+        journal.past.pop();
+        journal.pending = Some(record.clone());
+        persist(path, state)?;
+    }
+    for s in record.steps.iter().rev() {
+        if !s.at(false) {
+            s.transition(false)?
+        }
+    }
+    for assignment in &record.assignments {
+        state.catalog.groups.insert(assignment.target.group.clone());
+        if let Some(project) = &assignment.target.project {
+            state.catalog.projects.insert(project.clone());
+        }
+    }
+    state.assignments = record.assignments;
+    state.owned = record.owned;
+    state.managed = record.managed;
+    state.journal.pending = None;
+    state.journal.log(&record.id, &record.title, "Restored");
+    persist(path, state)
+}
+
+fn body_digest(path: &Path) -> Result<Option<Owned>> {
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    Ok(Some(Owned::Document(hash(crate::inventory::read_text(
+        path,
+    )?))))
+}
+pub fn apply(
+    path: &Path,
+    state: &mut State,
+    plan: Plan,
+    review: &str,
+    title: String,
+) -> Result<()> {
+    ensure!(plan.blocked.is_empty(), "Resolve blocked changes first");
+    ensure!(review == plan.review, "Stale review. Preview again.");
+    let root = path.parent().context("Library path missing")?;
+    let backups = root.join("backups");
+    directory(&backups)?;
+    let area = tempfile::Builder::new()
+        .prefix("run-")
+        .tempdir_in(&backups)?;
+    let mut record = Record {
+        id: review.into(),
+        title,
+        steps: vec![],
+        assignments: state.assignments.clone(),
+        owned: state.owned.clone(),
+        managed: state.managed.clone(),
+    };
+    let mut owned = state.owned.clone();
+    let mut managed = state.managed.clone();
+    for (index, op) in plan.operations.into_iter().enumerate() {
+        let mut slot = area.path().join(index.to_string());
+        let (live, before, after) = match op {
+            Operation::Remember(path, value) => {
+                ensure!(matches_receipt(&path, &value), "Native file changed");
+                owned.insert(path, value);
+                continue;
+            }
+            Operation::Link(live, source) => {
+                symlink(&source, &slot)?;
+                let receipt = Owned::Link(source);
+                owned.insert(live.clone(), receipt.clone());
+                (live, None, Some(receipt))
+            }
+            Operation::Write {
+                path: live,
+                expected,
+                body,
+                after,
+            } => {
+                if let Some(text) = body {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    let mut file = fs::OpenOptions::new()
+                        .create_new(true)
+                        .write(true)
+                        .mode(0o600)
+                        .open(&slot)?;
+                    file.write_all(text.as_bytes())?;
+                    if expected.is_some() {
+                        crate::mcp::writable(&live)?;
+                        file.set_permissions(fs::metadata(&live)?.permissions())?;
+                    }
+                    file.sync_all()?;
+                }
+                let before = expected.map(Owned::Document);
+                if let Some(mut value) = after {
+                    if let Owned::Native { baseline, .. } = &mut value
+                        && baseline.is_none()
+                        && let Some(Owned::Document(digest)) = &before
+                    {
+                        *baseline = Some((slot.clone(), digest.clone()))
+                    }
+                    owned.insert(live.clone(), value);
+                } else {
+                    owned.remove(&live);
+                }
+                let staged = body_digest(&slot)?;
+                (live, before, staged)
+            }
+            Operation::Remove(live) => {
+                let before = owned.remove(&live).context("Ownership missing")?;
+                (live, Some(before), None)
+            }
+            Operation::Adopt(live, digest) => {
+                let name = live.file_name().context("Missing skill name")?;
+                let shelf = root
+                    .join("skills")
+                    .join(hash(live.as_os_str().as_encoded_bytes()))
+                    .join(area.path().file_name().unwrap());
+                directory(&shelf)?;
+                slot = shelf.join(name);
+                ensure!(
+                    fs::symlink_metadata(&slot).is_err(),
+                    "Library name conflict"
+                );
+                symlink(&slot, &slot)?;
+                let receipt = Owned::Link(slot.clone());
+                managed.insert(live.clone(), slot.clone());
+                owned.insert(live.clone(), receipt.clone());
+                (live, Some(Owned::Folder(digest)), Some(receipt))
+            }
+        };
+        let parent = live.parent().context("Invalid destination")?;
+        let parent_dir = directory(parent)?;
+        ensure!(
+            rustix::fs::fstat(&parent_dir)?.st_dev == fs::metadata(&backups)?.dev(),
+            "Target and library must share a filesystem for atomic recovery"
+        );
+        let before = before.map(|value| Entry::read(&live, value)).transpose()?;
+        let after = after.map(|value| Entry::read(&slot, value)).transpose()?;
+        let step = Step {
+            live,
+            slot,
+            before,
+            after,
+        };
+        ensure!(step.at(false), "Destination changed since review");
+        fsync(directory(step.slot.parent().unwrap())?)?;
+        record.steps.push(step);
+    }
+    let _ = area.keep();
+    state.journal.pending = Some(record.clone());
+    persist(path, state)?;
+    for step in &record.steps {
+        step.transition(true)
+            .context("Change interrupted. Open History and restore before retrying")?;
+    }
+    state.owned = owned;
+    state.managed = managed;
+    state.assignments = plan.next;
+    state.journal.pending = None;
+    state.journal.log(&record.id, &record.title, "Applied");
+    state.journal.past.push(record);
+    persist(path, state)
+}

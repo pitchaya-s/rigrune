@@ -1,0 +1,12 @@
+/target/
+/dist/
+/node_modules/
+/gen/schemas/
+*.log
+.env
+.env.*
+!.env.example
+*.local
+.DS_Store
+.idea/
+.vscode/
