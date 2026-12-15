@@ -1,3 +1,4 @@
+import { SelectField } from "../components/FilterMenu";
 import { CollectionFolder } from "../components/CollectionFolder";
 import { MemberIcon } from "../components/resources/ResourceIcon";
 import { useHarnesses, usePreferences } from "../settings/preferences";
@@ -1249,21 +1250,22 @@ export function DeploymentGrid({
                         })}
                       </b>
                       {active ? (
-                        <select
-                          className="mt-0 min-h-8 w-auto max-w-62.5 py-1 text-xs"
-                          aria-label="Assignment action"
+                        <SelectField
+                          label="Assignment action"
+                          className="h-8 w-auto max-w-62.5 text-xs"
                           value={row.action}
-                          onChange={(e) =>
+                          onChange={(next) =>
                             update(key, {
                               ...row,
-                              action: e.target.value as Row["action"],
+                              action: next as Row["action"],
                               adopt: false,
                             })
                           }
-                        >
-                          <option value="disable">Disable</option>
-                          <option value="refresh">Update</option>
-                        </select>
+                          options={[
+                            { value: "disable", label: "Disable" },
+                            { value: "refresh", label: "Update" },
+                          ]}
+                        />
                       ) : (
                         <span className="inline-flex h-6 items-center rounded-sm bg-pale px-2 text-xs font-semibold text-purple">
                           Enable

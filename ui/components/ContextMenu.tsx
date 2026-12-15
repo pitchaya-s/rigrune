@@ -179,6 +179,6 @@ export function ContextMenu({ label, at, items, onClose }: Props) {
         );
       })}
     </div>,
-    document.body,
+    opener.current?.closest("dialog") ?? document.body,
   );
 }

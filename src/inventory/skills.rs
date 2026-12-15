@@ -7,23 +7,28 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(super) fn description(text: &str) -> String {
+fn field<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     let mut lines = text.lines();
-    if lines.next().map(str::trim) != Some("---") {
-        return String::new();
+    if lines.next()?.trim() != "---" {
+        return None;
     }
     lines
         .take(80)
         .take_while(|s| s.trim() != "---")
-        .find_map(|line| line.strip_prefix("description:"))
-        .map(|s| {
-            s.trim()
-                .trim_matches(['\'', '"'])
-                .chars()
-                .take(400)
-                .collect()
-        })
+        .find_map(|line| line.strip_prefix(key))
+        .map(|s| s.trim().trim_matches(['\'', '"']))
+}
+
+pub(crate) fn declared_name(text: &str) -> Option<&str> {
+    field(text, "name:").filter(|s| !s.is_empty() && s.len() <= 200)
+}
+
+pub(super) fn description(text: &str) -> String {
+    field(text, "description:")
         .unwrap_or_default()
+        .chars()
+        .take(400)
+        .collect()
 }
 
 impl Inventory {
@@ -89,6 +94,11 @@ impl Inventory {
                 .context("missing name")?
                 .to_string_lossy()
                 .to_string();
+            if let Some(alias) = declared_name(&text)
+                && alias != name
+            {
+                self.declared_names.insert(id.clone(), alias.to_owned());
+            }
             self.items.push(Resource {
                 links: vec![],
                 locations: BTreeMap::new(),

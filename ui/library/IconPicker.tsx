@@ -1,3 +1,4 @@
+import { SelectField } from "../components/FilterMenu";
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 import { ColorChoices } from "../components/resources/ColorChoices";
@@ -107,20 +108,21 @@ export function IconPicker({
               }}
               className="min-w-0 flex-1"
             />
-            <select
-              aria-label="Icon library"
-              className="w-32"
+            <SelectField
+              label="Icon library"
+              className="w-36"
               value={source}
-              onChange={(e) => {
+              onChange={(next) => {
                 setPage(0);
-                setSource(e.target.value);
+                setSource(next);
               }}
-            >
-              <option value="">All libraries</option>
-              <option>Simple Icons</option>
-              <option>Lucide</option>
-              <option>Lobe</option>
-            </select>
+              options={[
+                { value: "", label: "All libraries" },
+                "Simple Icons",
+                "Lucide",
+                "Lobe",
+              ]}
+            />
           </div>
           <button
             className="my-3 w-full justify-start aria-pressed:bg-pale aria-pressed:text-purple"

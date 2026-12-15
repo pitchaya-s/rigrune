@@ -6,6 +6,10 @@ use serde_json::Value;
 use std::{collections::BTreeMap, fs, io::Read, path::Path};
 
 pub fn read_text(path: &Path) -> Result<String> {
+    Ok(String::from_utf8(read_bytes(path)?)?)
+}
+
+pub(crate) fn read_bytes(path: &Path) -> Result<Vec<u8>> {
     ensure!(
         fs::symlink_metadata(path)?.is_file(),
         "expected a regular file"
@@ -17,8 +21,8 @@ pub fn read_text(path: &Path) -> Result<String> {
     )?;
     let file = fs::File::from(fd);
     ensure!(file.metadata()?.is_file(), "unsupported file");
-    let mut text = String::new();
-    file.take(2_000_001).read_to_string(&mut text)?;
+    let mut text = Vec::new();
+    file.take(2_000_001).read_to_end(&mut text)?;
     ensure!(text.len() <= 2_000_000, "file exceeds 2 MB");
     Ok(text)
 }

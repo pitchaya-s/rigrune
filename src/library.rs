@@ -38,12 +38,42 @@ impl Library {
 
     pub(crate) fn execute(&self, request: Request) -> Result<Value> {
         match request {
-            Request::Search { query, mcp } => return discovery::search(&query, mcp),
+            Request::Search {
+                query,
+                mcp,
+                source,
+                page,
+            } => return discovery::search(&query, mcp, source.as_deref(), page),
             Request::Browse {
                 repo,
                 revision,
                 paths,
-            } => return discovery::browse(&repo, revision, paths),
+                name,
+                file,
+            } => return discovery::browse(&repo, revision, paths, name, file),
+            Request::Install {
+                version,
+                group,
+                source,
+                repo,
+                revision,
+                paths,
+                name,
+            } => {
+                let package = discovery::download(&repo, revision, paths, name)?;
+                return self.execute(match source {
+                    Some(source) => Request::Update {
+                        version,
+                        source,
+                        package,
+                    },
+                    None => Request::Import {
+                        version,
+                        group,
+                        package,
+                    },
+                });
+            }
             _ => (),
         }
         // Network lookups above never need the local library lock.
@@ -108,7 +138,9 @@ impl Session<'_> {
         let root = &self.library.root;
         let state = &self.store.state;
         match request {
-            Request::Browse { .. } | Request::Search { .. } => unreachable!(),
+            Request::Install { .. } | Request::Browse { .. } | Request::Search { .. } => {
+                unreachable!()
+            }
             Request::Scan => return self.snapshot(),
             Request::Outcome { id } => return Ok(state.journal.outcome(&id)),
             Request::Restore { id } => {

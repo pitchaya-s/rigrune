@@ -198,7 +198,7 @@ export function Settings({
                     "Choose which harnesses appear in Readers and Deploy on this device. Drag rows or use the arrows to change their order.",
                   interface: "Customize the sidebar and library layout.",
                   workspace:
-                    "Set the views and filters for Discover and Deploy & sync.",
+                    "Choose online search sources and customize views for Discover and Deploy & sync.",
                   editor:
                     "Choose how source files appear in the built-in editor.",
                   machines: "Select a machine to open its library.",

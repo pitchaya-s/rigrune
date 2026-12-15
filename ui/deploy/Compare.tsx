@@ -1,3 +1,4 @@
+import { SelectField } from "../components/FilterMenu";
 import { useState } from "react";
 import { diffLines } from "diff";
 import { call, checkSnapshot } from "../lib/hosts";
@@ -232,21 +233,19 @@ export function Compare({ stations, setBusy, changed }: Props) {
             <span className="text-muted" aria-hidden="true">
               ⇄
             </span>
-            <select
-              className="m-0 w-auto min-w-45"
-              aria-label="Compare with"
-              value={peer}
-              onChange={(e) => {
-                setPeer(Number(e.target.value));
+            <SelectField
+              label="Compare with"
+              className="w-auto min-w-45"
+              value={String(peer)}
+              onChange={(next) => {
+                setPeer(Number(next));
                 setPair(undefined);
               }}
-            >
-              {stations.slice(1).map((s, i) => (
-                <option key={i} value={i + 1}>
-                  {label(s.machine)}
-                </option>
-              ))}
-            </select>
+              options={stations.slice(1).map((s, i) => ({
+                value: String(i + 1),
+                label: label(s.machine),
+              }))}
+            />
             <button className={outline} onClick={() => run(compare)}>
               Compare now
             </button>

@@ -36,9 +36,25 @@ pub(crate) enum Request {
     },
     Search {
         query: String,
+        #[serde(default)]
         mcp: bool,
+        source: Option<String>,
+        #[serde(default)]
+        page: u32,
+    },
+    Install {
+        version: u64,
+        group: String,
+        source: Option<PathBuf>,
+        name: Option<String>,
+        repo: String,
+        revision: Option<String>,
+        #[serde(default)]
+        paths: BTreeSet<String>,
     },
     Browse {
+        name: Option<String>,
+        file: Option<String>,
         repo: String,
         revision: Option<String>,
         #[serde(default)]

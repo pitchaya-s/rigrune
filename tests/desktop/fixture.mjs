@@ -42,6 +42,18 @@ export async function desktop(t) {
   const page = await browser.newPage();
   page.setDefaultTimeout(10000);
   await page.exposeFunction("execute", ({ request, host }) => {
+    // Discover loads both registries on entry. Keep desktop tests offline.
+    if (request.action === "search") {
+      if (request.source) return { source: request.source, results: [] };
+      return {
+        results: request.mcp
+          ? [
+              { name: "context7", url: "https://context7.example/mcp" },
+              { name: "figma", url: "https://figma.example/mcp" },
+            ]
+          : [{ name: "react-testing", repo: "tests/skills", installs: 321 }],
+      };
+    }
     const data = (host ? right : left).execute(request);
     if (host && request.action === "batch" && request.review)
       throw Error("Dropped response");
@@ -75,4 +87,9 @@ export async function desktop(t) {
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   return { left, right, page, click };
+}
+
+export async function chooseOption(page, label, option) {
+  await page.getByRole("combobox", { name: label, exact: true }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
 }

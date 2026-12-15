@@ -28,6 +28,10 @@ pub type Files = BTreeMap<String, String>;
 pub struct Package {
     pub format: u8,
     pub skills: BTreeMap<String, Files>,
+    // Only populated by a verified GitHub download. Never accept opaque files
+    // from portable collection JSON or send them across the desktop/SSH bridge.
+    #[serde(skip)]
+    assets: BTreeMap<String, Vec<u8>>,
     pub servers: BTreeMap<String, Value>,
     #[serde(default)]
     pub tags: BTreeMap<String, BTreeSet<String>>,
@@ -61,6 +65,23 @@ pub fn safe_path(path: &str) -> bool {
 }
 
 pub fn collect(root: &Path, rel: &Path, files: &mut Files, limit: &mut usize) -> Result<()> {
+    visit_files(root, rel, &mut |key, path| {
+        ensure!(files.len() < 512, "Too many files for a portable skill");
+        let text =
+            read_text(path).context("Only UTF-8 resources under 2 MB per file can be shared")?;
+        *limit = limit
+            .checked_sub(text.len() + key.len())
+            .context("Bundle exceeds 6 MiB")?;
+        files.insert(key.into(), text);
+        Ok(())
+    })
+}
+
+fn visit_files(
+    root: &Path,
+    rel: &Path,
+    visit: &mut impl FnMut(&str, &Path) -> Result<()>,
+) -> Result<()> {
     for e in fs::read_dir(root.join(rel))? {
         let e = e?;
         let file = rel.join(e.file_name());
@@ -71,18 +92,10 @@ pub fn collect(root: &Path, rel: &Path, files: &mut Files, limit: &mut usize) ->
         );
         let ty = e.file_type()?;
         if ty.is_dir() {
-            collect(root, &file, files, limit)?
+            visit_files(root, &file, visit)?
         } else {
-            ensure!(
-                ty.is_file() && files.len() < 512,
-                "Only regular skill files are portable"
-            );
-            let text = read_text(&e.path())
-                .context("Only UTF-8 resources under 2 MB per file can be shared")?;
-            *limit = limit
-                .checked_sub(text.len() + key.len())
-                .context("Bundle exceeds 6 MiB")?;
-            files.insert(key.into(), text);
+            ensure!(ty.is_file(), "Expected a regular skill file");
+            visit(key, &e.path())?;
         }
     }
     Ok(())
@@ -119,7 +132,26 @@ impl Package {
             data.len() <= 8_000_000,
             "Serialized collection exceeds 8 MB"
         );
-        Ok(deploy::hash(data))
+        if self.assets.is_empty() {
+            return Ok(deploy::hash(data));
+        }
+        let mut hashes = BTreeMap::new();
+        for (key, bytes) in &self.assets {
+            let (skill, path) = key.split_once('/').context("Invalid asset path")?;
+            ensure!(
+                safe_path(path)
+                    && self
+                        .skills
+                        .get(skill)
+                        .is_some_and(|files| !files.contains_key(path)),
+                "Invalid or duplicate asset"
+            );
+            hashes.insert(key, deploy::hash(bytes));
+        }
+        Ok(deploy::hash(serde_json::to_vec(&(
+            deploy::hash(data),
+            hashes,
+        ))?))
     }
 
     pub fn export(ids: &BTreeSet<String>, inv: &Inventory, catalog: &Catalog) -> Result<Self> {
@@ -162,7 +194,12 @@ impl Package {
         Ok(pack)
     }
 
-    pub fn install(&self, root: &Path, catalog: &mut Catalog, group: &str) -> Result<()> {
+    fn install(
+        &self,
+        root: &Path,
+        catalog: &mut Catalog,
+        group: &str,
+    ) -> Result<std::path::PathBuf> {
         let digest = self.check()?;
         ensure!(
             group.len() <= 180 && group.split('/').all(|s| !s.is_empty() && s == s.trim()),
@@ -173,22 +210,25 @@ impl Package {
         ensure!(store.canonicalize()? == store, "Linked library folder");
         let dest = store.join(&digest);
         let temp = tempfile::tempdir_in(&store)?;
-        let mut output = BTreeMap::new();
+        let mut output = self
+            .assets
+            .iter()
+            .map(|(key, data)| (key.clone(), data.as_slice()))
+            .collect::<BTreeMap<_, _>>();
         let mut tags = BTreeMap::new();
         for (name, files) in &self.skills {
             for (path, text) in files {
-                output.insert(format!("{name}/{path}"), text.clone());
+                output.insert(format!("{name}/{path}"), text.as_bytes());
             }
             tags.insert(
                 dest.join(name).to_string_lossy().to_string(),
                 format!("Skill:{name}"),
             );
         }
+        let servers;
         if !self.servers.is_empty() {
-            output.insert(
-                ".mcp.json".into(),
-                serde_json::to_string_pretty(&json!({"mcpServers":self.servers}))?,
-            );
+            servers = serde_json::to_vec_pretty(&json!({"mcpServers":self.servers}))?;
+            output.insert(".mcp.json".into(), &servers);
             for name in self.servers.keys() {
                 tags.insert(
                     format!("mcp:{}/.mcp.json#{name}", dest.display()),
@@ -210,7 +250,7 @@ impl Package {
                 let file = temp.path().join(path);
                 fs::create_dir_all(file.parent().unwrap())?;
                 let mut handle = fs::File::create_new(file)?;
-                handle.write_all(text.as_bytes())?;
+                handle.write_all(text)?;
                 handle.sync_all()?;
             }
             fs::rename(temp.path(), &dest)?;
@@ -218,7 +258,7 @@ impl Package {
         catalog.sources.insert(dest.clone());
         if let Some(origin) = &self.origin {
             ensure!(origin.len() < 400, "Invalid source");
-            catalog.origins.insert(dest, origin.clone());
+            catalog.origins.insert(dest.clone(), origin.clone());
         }
         catalog.add_group(group);
         for (id, key) in tags {
@@ -228,7 +268,7 @@ impl Package {
                 meta.tags.extend(tags.iter().cloned())
             }
         }
-        Ok(())
+        Ok(dest)
     }
 }
 

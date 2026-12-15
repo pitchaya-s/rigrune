@@ -1,5 +1,5 @@
 //! Track installed revisions and preserve local catalog metadata on update.
-use super::{Files, Package, collect};
+use super::{Package, visit_files};
 use crate::{deploy, inventory::read_text};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -20,17 +20,23 @@ pub struct Imported {
 pub(super) fn manifest(dir: &Path) -> Result<BTreeMap<String, String>> {
     ensure!(dir.canonicalize()? == dir, "Linked library path");
     let mut hashes = BTreeMap::new();
-    let mut remaining = 8_000_000;
+    let mut remaining = 64usize * 1024 * 1024;
     for e in fs::read_dir(dir)? {
         let e = e?;
         let path = e.path();
         let name = e.file_name().into_string().ok().context("Invalid name")?;
         if e.file_type()?.is_dir() {
-            let mut files = Files::new();
-            collect(&path, Path::new(""), &mut files, &mut remaining)?;
-            for (key, value) in files {
-                hashes.insert(format!("{name}/{key}"), deploy::hash(value));
-            }
+            let mut count = 0;
+            visit_files(&path, Path::new(""), &mut |key, file| {
+                count += 1;
+                ensure!(count <= 4096, "Too many imported files");
+                let bytes = crate::inventory::read_bytes(file)?;
+                remaining = remaining
+                    .checked_sub(bytes.len())
+                    .context("Import exceeds 64 MiB")?;
+                hashes.insert(format!("{name}/{key}"), deploy::hash(bytes));
+                Ok(())
+            })?;
         } else {
             ensure!(
                 e.file_type()?.is_file() && name == ".mcp.json",
@@ -48,8 +54,7 @@ pub fn record(
     group: &str,
     state: &mut crate::State,
 ) -> Result<std::path::PathBuf> {
-    let dir = root.join("bundles").join(pack.check()?);
-    pack.install(root, &mut state.catalog, group)?;
+    let dir = pack.install(root, &mut state.catalog, group)?;
     let fingerprint = deploy::hash(serde_json::to_vec(&manifest(&dir)?)?);
     state.imported.insert(
         dir.clone(),

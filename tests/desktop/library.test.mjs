@@ -2,14 +2,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { desktop } from "./fixture.mjs";
+import { chooseOption, desktop } from "./fixture.mjs";
 
 test("collection merge, divergence and recovery after a lost deployment reply", async (t) => {
   const { page, left, right, click } = await desktop(t);
   await page.locator("aside button").filter({ hasText: "Review" }).click();
   await page.getByTitle("Share collection").click();
   await click("Review and share");
-  await page.getByLabel("Destination").selectOption("lab");
+  const destination = page.getByRole("combobox", { name: "Destination" });
+  await destination.click();
+  await page.getByRole("listbox", { name: "Destination" }).waitFor();
+  await destination.press("Escape");
+  assert.equal(await page.getByRole("listbox").count(), 0);
+  assert.equal(await destination.innerText(), "This computer");
+  await destination.press("End");
+  await destination.press("Enter");
+  await destination.getByText("lab", { exact: true }).waitFor();
   await click("Review merge on lab");
   await page.getByText(/Reuse Skill:alpha/).waitFor();
   await click("Merge collection");
@@ -115,7 +123,7 @@ test("the icon picker pages and filters local library artwork", async (t) => {
   await click("Change resource icon");
   await click("Next icons");
   await page.getByRole("button", { name: "Previous icons" }).click();
-  await page.getByLabel("Icon library").selectOption("Lobe");
+  await chooseOption(page, "Icon library", "Lobe");
   await page.getByLabel("Search icons").fill("Claude color");
   await click("Claude color");
   const image = row.locator('[data-resource-icon="claude-color"] img');
@@ -127,7 +135,7 @@ test("the icon picker pages and filters local library artwork", async (t) => {
     }),
   );
   await click("Change resource icon");
-  await page.getByLabel("Icon library").selectOption("Lucide");
+  await chooseOption(page, "Icon library", "Lucide");
   await page.getByLabel("Search icons").fill("telescope");
   await click("Telescope");
   await row

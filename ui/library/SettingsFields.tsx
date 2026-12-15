@@ -1,3 +1,4 @@
+import { SelectField } from "../components/FilterMenu";
 import { alert } from "../components/ui";
 
 export type Setting = {
@@ -32,14 +33,20 @@ export function SettingsFields({ fields, changes, change }: Props) {
           <label key={key}>
             {label} · {key}
             {choices.length ? (
-              <select value={selected} onChange={(e) => update(e.target.value)}>
-                {!choices.includes(original) && (
-                  <option value={original}>{original || "Unset"}</option>
-                )}
-                {choices.map((option) => (
-                  <option key={option}>{option}</option>
-                ))}
-              </select>
+              <SelectField
+                label={`${label} · ${key}`}
+                className="mt-1.5"
+                value={selected}
+                onChange={update}
+                options={
+                  choices.includes(original)
+                    ? choices
+                    : [
+                        { value: original, label: original || "Unset" },
+                        ...choices,
+                      ]
+                }
+              />
             ) : (
               <input
                 value={selected}

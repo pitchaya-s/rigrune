@@ -59,7 +59,11 @@ export type Snapshot = {
   version: number;
   catalog: Catalog;
   memberships: Record<string, Record<string, string[]>>;
-  inventory: { items: Resource[]; warnings: string[] };
+  inventory: {
+    items: Resource[];
+    warnings: string[];
+    declared_names?: Record<string, string>;
+  };
   assignments: Assignment[];
   rootChoices: string[];
   rootReaders?: Record<string, string[]>;

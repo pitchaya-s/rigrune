@@ -5,112 +5,12 @@ export type Entry = {
   installs?: number;
   url?: string;
   title?: string;
+  sources?: string[];
   topic?: string;
+  reason?: string;
   path?: string;
+  revision?: string;
 };
-
-// Public source references only. A repository is resolved to a commit on demand.
-const anthropic = "anthropics/skills";
-const vercel = "vercel-labs/agent-skills";
-export const featured: Entry[] = [
-  {
-    name: "frontend-design",
-    title: "Frontend design",
-    topic: "Design",
-    repo: anthropic,
-    description:
-      "Build distinctive interfaces with attention to typography, layout and motion.",
-  },
-  {
-    name: "context7",
-    title: "Context7",
-    topic: "Documentation",
-    url: "https://mcp.context7.com/mcp",
-    description:
-      "Look up current library documentation and version-specific code examples.",
-  },
-  {
-    name: "react-best-practices",
-    title: "React best practices",
-    topic: "Development",
-    repo: vercel,
-    description:
-      "Review React and Next.js code for rendering, data fetching and bundle performance.",
-  },
-  {
-    name: "figma",
-    title: "Figma",
-    topic: "Design",
-    url: "https://mcp.figma.com/mcp",
-    description:
-      "Bring design context, component details and screenshots from Figma into your workflow.",
-  },
-  {
-    name: "webapp-testing",
-    title: "Web app testing",
-    topic: "Testing",
-    repo: anthropic,
-    description:
-      "Exercise local web apps with Playwright and inspect screenshots and browser logs.",
-  },
-  {
-    name: "supabase-postgres-best-practices",
-    title: "Postgres best practices",
-    topic: "Development",
-    repo: "supabase/agent-skills",
-    description:
-      "Check schema design, indexing choices and query performance in PostgreSQL.",
-  },
-  {
-    name: "notion",
-    title: "Notion",
-    topic: "Productivity",
-    url: "https://mcp.notion.com/mcp",
-    description:
-      "Search and update pages and databases in a connected Notion workspace.",
-  },
-  {
-    name: "gh-fix-ci",
-    title: "Fix GitHub CI",
-    topic: "Testing",
-    repo: "openai/skills",
-    path: "skills/.curated/gh-fix-ci",
-    description:
-      "Investigate failed GitHub Actions checks and prepare a repair plan.",
-  },
-  {
-    name: "mcp-builder",
-    title: "MCP builder",
-    topic: "Development",
-    repo: anthropic,
-    description:
-      "Design and evaluate an MCP server that exposes tools for an external service.",
-  },
-  {
-    name: "cloudflare-docs",
-    title: "Cloudflare docs",
-    topic: "Documentation",
-    url: "https://docs.mcp.cloudflare.com/mcp",
-    description:
-      "Find Cloudflare product documentation and examples for Workers and other services.",
-  },
-  {
-    name: "doc-coauthoring",
-    title: "Document coauthoring",
-    topic: "Productivity",
-    repo: anthropic,
-    description:
-      "Turn notes and feedback into structured proposals, specs and decision documents.",
-  },
-  {
-    name: "web-design-guidelines",
-    title: "Web design guidelines",
-    topic: "Design",
-    repo: vercel,
-    description:
-      "Review interfaces for accessibility, interaction patterns and visual consistency.",
-  },
-];
 
 export function serverName(entry: Entry) {
   const parts = entry.name.split("/");
@@ -127,4 +27,75 @@ export function publisher(entry: Entry) {
   } catch {
     return entry.name.split("/")[0];
   }
+}
+
+export function repositoryEntries(
+  repo: string,
+  revision: string,
+  paths: string[],
+): Entry[] {
+  return paths.map((path) => ({
+    repo,
+    revision,
+    path,
+    name: (path === "." ? repo : path).split("/").at(-1)!,
+    description: path === "." ? "Repository root" : path,
+  }));
+}
+
+export function similarSkills(entry: Entry, matches: Entry[], limit: number) {
+  const terms = (e: Entry) =>
+    new Set(
+      e.name
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter(
+          (word) =>
+            word.length > 1 &&
+            !["skill", "skills", "agent", "agents"].includes(word),
+        ),
+    );
+  const keywords = terms(entry);
+  return matches
+    .filter((item) => item.repo && item.repo !== entry.repo)
+    .map((item) => ({
+      item,
+      score:
+        Number(!!entry.topic && entry.topic === item.topic) +
+        [...terms(item)].filter((word) => keywords.has(word)).length,
+    }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ item }) => item);
+}
+
+// Interleave pages so smaller directories also appear near the top. The
+// same published skill can be indexed by name alone or by GitHub folder.
+export function mergeResults(previous: Entry[], pages: Entry[][]) {
+  const found = new Map<string, Entry>();
+  function add(entry: Entry) {
+    const key = JSON.stringify([
+      entry.repo?.toLowerCase(),
+      entry.name,
+      entry.url,
+    ]);
+    const old = found.get(key);
+    if (!old) {
+      found.set(key, entry);
+      return;
+    }
+    found.set(key, {
+      ...old,
+      path: old.path ?? entry.path,
+      description: old.description || entry.description,
+      installs: old.installs ?? entry.installs,
+      sources: [...new Set([...(old.sources ?? []), ...(entry.sources ?? [])])],
+    });
+  }
+  previous.forEach(add);
+  const length = Math.max(0, ...pages.map((page) => page.length));
+  for (let i = 0; i < length; i++)
+    for (const page of pages) if (page[i]) add(page[i]);
+  return [...found.values()];
 }

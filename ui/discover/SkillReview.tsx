@@ -1,0 +1,268 @@
+import { SelectField } from "../components/FilterMenu";
+import { useEffect, useState } from "react";
+import { ArrowLeft, Download, FileText, RefreshCw } from "lucide-react";
+import { call, type Machine } from "../lib/hosts";
+import { alert, change, cn, goBack, line, primary } from "../components/ui";
+import { ViewToggle } from "../components/ViewToggle";
+import { usePreferences } from "../settings/preferences";
+import { Cards, type CardActions } from "./Marketplace";
+import { repositoryEntries, similarSkills, type Entry } from "./catalog";
+
+export type Selection = {
+  entry: Entry;
+  matches: Entry[];
+  paths?: string[];
+  update?: string;
+};
+type Preview = {
+  path: string;
+  revision: string;
+  paths: string[];
+  files: string[];
+  document: string | null;
+};
+
+export function SkillReview({
+  machine,
+  selection,
+  back,
+  actions,
+  controls,
+  save,
+  canSave,
+}: {
+  machine: Machine;
+  selection: Selection;
+  back: () => void;
+  actions: CardActions;
+  controls: React.ReactNode;
+  save: (entry: Entry) => void;
+  canSave: boolean;
+}) {
+  const { entry, matches, paths, update } = selection;
+  const {
+    discoverView: [view, setView],
+    relatedCount: [limit],
+  } = usePreferences();
+  const [expanded, setExpanded] = useState(false);
+  const [path, setPath] = useState(entry.path);
+  const [file, setFile] = useState("SKILL.md");
+  const [result, setResult] = useState<Preview>();
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [attempt, retry] = useState(0);
+  const repo = entry.repo!;
+  const revision = entry.revision;
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    setError("");
+    call<Preview>(machine, {
+      action: "browse",
+      repo,
+      revision,
+      name: entry.name,
+      paths: path ? [path] : [],
+    })
+      .then((data) => {
+        if (!data.path || !Array.isArray(data.files))
+          throw new Error(
+            "Update RigRune on the source machine to review individual skills.",
+          );
+        if (current) setResult(data);
+      })
+      .catch((e) => {
+        if (current) setError(String(e).replace(/^(Error: )+/, ""));
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [machine, repo, revision, entry.name, path, attempt]);
+  const otherPaths = result?.paths.filter((p) => p !== result.path) ?? [];
+  const siblings = result
+    ? repositoryEntries(
+        repo,
+        result.revision,
+        expanded ? otherPaths : otherPaths.slice(0, limit),
+      )
+    : [];
+  const similar = similarSkills(entry, matches, limit);
+  return (
+    <>
+      <button className={goBack} onClick={back}>
+        <ArrowLeft /> Back to results
+      </button>
+      <div className={cn(line, "mt-4 flex-wrap")}>
+        <div className="min-w-0 wrap-anywhere">
+          <h2>
+            {paths && paths.length > 1
+              ? `${paths.length} skills`
+              : (entry.title ?? entry.name)}
+          </h2>
+          <small>
+            {repo}
+            {result && (
+              <>
+                {" "}
+                · {result.path} · {result.revision.slice(0, 10)}
+              </>
+            )}
+          </small>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          {controls}
+          <button
+            className={primary}
+            disabled={!result || loading || !canSave}
+            onClick={() =>
+              result &&
+              save({ ...entry, revision: result.revision, path: result.path })
+            }
+          >
+            <Download />
+            {update ? "Update" : "Install"}
+          </button>
+        </div>
+      </div>
+      {loading && (
+        <p role="status" className={cn(change, "flex gap-2 items-center")}>
+          <RefreshCw className="animate-spin" />
+          Loading skill…
+        </p>
+      )}
+      {error && (
+        <div role="alert" className={cn(alert, line)}>
+          {error}
+          <button onClick={() => retry(attempt + 1)}>Retry</button>
+        </div>
+      )}
+      {paths && paths.length > 1 && (
+        <label>
+          Skill folder
+          <SelectField
+            label="Skill folder"
+            className="mt-1.5"
+            value={path ?? paths[0]}
+            options={paths}
+            onChange={(next) => {
+              setPath(next);
+              setFile("SKILL.md");
+              setResult(undefined);
+            }}
+          />
+        </label>
+      )}
+      {result && (
+        <>
+          <div className="mt-5 overflow-hidden rounded-2xl border border-line">
+            <div className="flex gap-2 items-center border-b border-line bg-bg px-4 py-2">
+              <FileText className="shrink-0 text-muted" />
+              <SelectField
+                label="Skill file"
+                className="max-w-[560px] min-w-0"
+                value={file}
+                onChange={setFile}
+                options={result.files}
+              />
+              <small className="ml-auto whitespace-nowrap">
+                {result.files.length.toLocaleString()}{" "}
+                {result.files.length === 1 ? "file" : "files"}
+              </small>
+            </div>
+            <Document
+              key={file}
+              machine={machine}
+              entry={entry}
+              preview={result}
+              file={file}
+            />
+          </div>
+          <p className="text-sm text-muted">
+            {update
+              ? "Updates keep local tags and memberships. Local edits or active assignments block replacement."
+              : "Install saves all files in the selected skills to your library. Activation is separate."}
+          </p>
+        </>
+      )}
+      {!paths && (siblings.length > 0 || similar.length > 0) && (
+        <div className="mt-7">
+          <div className={cn(line, "mb-4 flex-wrap")}>
+            <h2 className="text-[17px]">
+              {siblings.length ? "From the same repo" : "Similar skills"}
+              <em>
+                {siblings.length < otherPaths.length
+                  ? `${siblings.length} of ${otherPaths.length}`
+                  : siblings.length || similar.length}
+              </em>
+            </h2>
+            {otherPaths.length > limit && (
+              <button
+                className="text-purple"
+                aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? "Show fewer" : "See all from this repo"}
+              </button>
+            )}
+            <ViewToggle view={view} onChange={setView} className="ml-auto" />
+          </div>
+          {siblings.length > 0 && <Cards {...actions} entries={siblings} />}
+          {siblings.length > 0 && similar.length > 0 && (
+            <h2 className="mb-4 mt-7 text-[17px]">
+              Similar skills<em>{similar.length}</em>
+            </h2>
+          )}
+          {similar.length > 0 && <Cards {...actions} entries={similar} />}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Document({
+  machine,
+  entry,
+  preview,
+  file,
+}: {
+  machine: Machine;
+  entry: Entry;
+  preview: Preview;
+  file: string;
+}) {
+  const [text, setText] = useState<string | null>(
+    file === "SKILL.md" ? preview.document : "Loading file…",
+  );
+  useEffect(() => {
+    if (file === "SKILL.md") return;
+    let current = true;
+    call<Preview>(machine, {
+      action: "browse",
+      repo: entry.repo,
+      revision: preview.revision,
+      name: entry.name,
+      paths: [preview.path],
+      file,
+    })
+      .then((data) => {
+        if (current) setText(data.document);
+      })
+      .catch((e) => {
+        if (current) setText(String(e));
+      });
+    return () => {
+      current = false;
+    };
+  }, [machine, entry, preview, file]);
+  return (
+    <pre
+      tabIndex={0}
+      className="m-0 max-h-[45vh] overflow-auto p-5 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere"
+    >
+      {text ?? "Binary file · included with installation"}
+    </pre>
+  );
+}

@@ -1,3 +1,5 @@
+import { SelectField } from "../components/FilterMenu";
+import { CollectionField } from "../components/CollectionChoice";
 import { useState } from "react";
 import { ArrowLeft, Download } from "lucide-react";
 import type { Machine } from "../lib/hosts";
@@ -60,51 +62,46 @@ export function CollectionReview({
         onChange={(e) => setReview(e.target.value)}
       />
       <div className={line}>
-        <label className="flex-1">
+        <label className="min-w-0 flex-1">
           Destination
-          <select
-            value={target}
-            disabled={!!plan}
-            onChange={(e) => changeDestination(e.target.value)}
-          >
-            {machines.map((m) => (
-              <option key={m.alias} value={m.alias}>
-                {label(m.alias)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex-1">
-          Collection
-          <input
+          <SelectField
+            label="Destination"
             className="mt-1.5"
-            list="collections"
-            disabled={!!prior || !!plan}
-            value={group}
-            onChange={(e) => setGroup(e.target.value)}
+            value={target}
+            onChange={changeDestination}
+            options={machines.map(({ alias }) => ({
+              value: alias,
+              label: label(alias),
+            }))}
+            disabled={!!plan}
           />
         </label>
-        <datalist id="collections">
-          {destination.catalog.groups.map((g) => (
-            <option key={g}>{g}</option>
-          ))}
-        </datalist>
+        <div className="flex-1 min-w-0 font-[550]">
+          <CollectionField
+            catalog={destination.catalog}
+            disabled={!!prior || !!plan}
+            value={group}
+            choose={setGroup}
+          />
+        </div>
       </div>
       {destination.imports?.length > 0 && (
         <label>
           Existing import
-          <select
+          <SelectField
+            label="Existing import"
+            className="mt-1.5"
             disabled={!!plan}
             value={prior}
-            onChange={(e) => setPrior(e.target.value)}
-          >
-            <option value="">Add a separate revision</option>
-            {destination.imports.map((r) => (
-              <option value={r.path} key={r.path}>
-                Update {r.group} · {r.origin || r.path.slice(-10)}
-              </option>
-            ))}
-          </select>
+            onChange={setPrior}
+            options={[
+              { value: "", label: "Add a separate revision" },
+              ...destination.imports.map((r) => ({
+                value: r.path,
+                label: `Update ${r.group} · ${r.origin || r.path.slice(-10)}`,
+              })),
+            ]}
+          />
         </label>
       )}
       {prior && (

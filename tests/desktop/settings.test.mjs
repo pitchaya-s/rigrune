@@ -8,7 +8,7 @@ import {
   readFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { desktop } from "./fixture.mjs";
+import { chooseOption, desktop } from "./fixture.mjs";
 
 test("device preferences update the library and editor across reloads", async (t) => {
   const { page, click } = await desktop(t);
@@ -93,10 +93,13 @@ test("workspace preferences stay synchronized with open pages and legacy choices
       .getAttribute("aria-pressed"),
     "true",
   );
-  assert.equal(await page.getByLabel("Sort results").inputValue(), "publisher");
+  assert.equal(
+    await page.getByRole("combobox", { name: "Sort results" }).innerText(),
+    "Publisher A–Z",
+  );
   await views.first().getByRole("button", { name: "Grid" }).click();
   await views.last().getByRole("button", { name: "List" }).click();
-  await page.getByLabel("Sort results").selectOption("name");
+  await chooseOption(page, "Sort results", "Name A–Z");
   await click("Back");
   const pressed = page
     .locator("main:visible")
@@ -134,7 +137,7 @@ test("projects, resource folders and home mappings only change the selected mach
   assert.ok(catalog(right).projects.includes(extra));
   await click("Stop indexing ~/extra");
   await click("Home directories");
-  await page.getByLabel("Default directory").selectOption(".codex");
+  await chooseOption(page, "Default directory", "~/.codex");
   await page.getByLabel("Custom directory").fill("~/extra");
   await click("Use custom directory");
   await settings.getByText(/Custom home directories · 1/).waitFor();
@@ -250,11 +253,12 @@ test("hiding an active harness leaves the installation and assignment intact", a
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
   await click("Manage activation");
   const harness = page.getByRole("combobox", { name: "Harness" });
-  assert.deepEqual(await harness.locator("option").allTextContents(), [
+  await harness.click();
+  assert.deepEqual(await page.getByRole("option").allTextContents(), [
     "Kiro",
     "Grok",
   ]);
-  await harness.selectOption("Grok");
+  await page.getByRole("option", { name: "Grok" }).click();
   await click("Review activation");
   await click("Enable collection");
   await page.getByText("Updated Review on This computer.").waitFor();

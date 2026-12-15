@@ -1,3 +1,4 @@
+import { SelectField } from "../components/FilterMenu";
 import { useHarnesses } from "./preferences";
 import { useState } from "react";
 import { type CatalogSettings, expandPath } from "./Paths";
@@ -29,21 +30,20 @@ export function RootMappings({ snapshot, save, busy }: CatalogSettings) {
       </p>
       <label>
         Default directory
-        <select
+        <SelectField
+          label="Default directory"
+          className="mt-1.5"
           disabled={busy}
           value={key}
-          onChange={(e) => {
-            select(e.target.value);
-            setCustom(roots[e.target.value] ?? "");
+          onChange={(next) => {
+            select(next);
+            setCustom(roots[next] ?? "");
           }}
-        >
-          {rootChoices.map((dir) => (
-            <option key={dir} value={dir}>
-              ~/{dir}
-              {roots[dir] ? " · " + roots[dir] : ""}
-            </option>
-          ))}
-        </select>
+          options={rootChoices.map((dir) => ({
+            value: dir,
+            label: "~/" + dir + (roots[dir] ? " · " + roots[dir] : ""),
+          }))}
+        />
       </label>
       <label>
         Custom directory

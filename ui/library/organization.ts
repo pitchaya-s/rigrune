@@ -38,8 +38,8 @@ function topics(r: Resource, tags: string[]) {
     return [];
   });
 }
-export function suggested(r: Resource) {
-  return topics(r, []).map((match) => match.topic);
+export function suggested(r: Resource, tags: string[] = []) {
+  return topics(r, tags).map((match) => match.topic);
 }
 export type Filter = {
   query: string;

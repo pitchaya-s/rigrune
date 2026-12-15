@@ -64,6 +64,16 @@ function useDevicePreferences() {
     "raw",
   );
   const hideOwned = useFlag("discover:hideOwned", false);
+  const relatedCount = useStored<number>(
+    "discover:relatedCount",
+    6,
+    (v): v is number =>
+      typeof v === "number" && Number.isSafeInteger(v) && v > 0,
+  );
+  const searchSkills = useFlag("discover:skills.sh", true);
+  const searchSkillsMp = useFlag("discover:skillsmp", true);
+  const searchAgentSkills = useFlag("discover:agentskills", true);
+  const searchMcp = useFlag("discover:mcpRegistry", true);
   const [color] = accent;
   const [reduced] = reduceMotion;
   useLayoutEffect(() => {
@@ -76,7 +86,18 @@ function useDevicePreferences() {
     appearance: [theme, accent, reduceMotion],
     interface: [counts, inspector, compact, iconColors],
     editor: [wrap, fontSize],
-    workspace: [discoverView, sort, hideOwned, deployView, grouping],
+    workspace: [
+      discoverView,
+      sort,
+      hideOwned,
+      relatedCount,
+      searchSkills,
+      searchSkillsMp,
+      searchAgentSkills,
+      searchMcp,
+      deployView,
+      grouping,
+    ],
   };
   function resetPanel(panel: keyof typeof panelSettings) {
     for (const [, , reset] of panelSettings[panel]) reset();
@@ -99,6 +120,11 @@ function useDevicePreferences() {
     grouping,
     sort,
     hideOwned,
+    relatedCount,
+    searchSkills,
+    searchSkillsMp,
+    searchAgentSkills,
+    searchMcp,
   };
 }
 

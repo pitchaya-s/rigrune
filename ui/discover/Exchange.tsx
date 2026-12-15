@@ -1,5 +1,7 @@
+import { SelectField } from "../components/FilterMenu";
+import { CollectionField } from "../components/CollectionChoice";
 import { CollectionReview } from "./CollectionReview";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,8 +10,11 @@ import {
   FileJson,
   RefreshCw,
 } from "lucide-react";
-import { Marketplace } from "./Marketplace";
-import { serverName, type Entry } from "./catalog";
+import { SkillReview, type Selection } from "./SkillReview";
+import { ViewToggle } from "../components/ViewToggle";
+import { usePreferences } from "../settings/preferences";
+import { Cards, Marketplace } from "./Marketplace";
+import { repositoryEntries, serverName, type Entry } from "./catalog";
 import { call, checkSnapshot, local, type Machine } from "../lib/hosts";
 import { toggle, type Snapshot } from "../lib/types";
 import {
@@ -27,6 +32,7 @@ import {
 
 // Each source shows a narrow panel below the tabs.
 const panel = "max-w-[850px] [&>h2+p]:mx-0 [&>h2+p]:mt-1 [&>h2+p]:mb-3";
+const status = "sticky top-2 z-10 shadow-xs";
 const panelButton = "flex-none whitespace-nowrap";
 
 type Tree = { paths: string[]; revision: string };
@@ -44,7 +50,7 @@ type Input = {
   collection: string;
   sharing: boolean;
   setWorking?: (busy: boolean) => void;
-  done: (snapshot: Snapshot, group: string) => void;
+  done: (snapshot: Snapshot, group: string, stay?: boolean) => void;
 };
 const sources = ["Browse", "GitHub", "Import JSON", "Updates"];
 const icons = [Compass, FolderGit2, FileJson, RefreshCw];
@@ -68,7 +74,16 @@ export function Exchange({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [target, setTarget] = useState(machine.alias);
-  const [filter, setFilter] = useState("");
+  const [selection, setSelection] = useState<Selection>();
+  const {
+    discoverView: [view, setView],
+  } = usePreferences();
+  const panelRef = useRef<HTMLFieldSetElement>(null);
+  const scroll = useRef(0);
+  useLayoutEffect(() => {
+    const main = panelRef.current?.closest("main");
+    if (main) main.scrollTop = selection ? 0 : scroll.current;
+  }, [selection]);
   const [prior, setPrior] = useState("");
   const [remoteSnapshot, setRemoteSnapshot] = useState<Snapshot>();
   const [sent, setSent] = useState("");
@@ -82,7 +97,7 @@ export function Exchange({
     try {
       await f();
     } catch (e) {
-      setMessage(String(e));
+      setMessage(String(e).replace(/^(Error: )+/, ""));
     } finally {
       setWorking?.(false);
       setBusy(false);
@@ -95,19 +110,18 @@ export function Exchange({
   const check = (entry: Snapshot["imports"][number]) =>
     withProgress(async () => {
       const repo = entry.origin!.split("@")[0];
-      const result = await call<{ package: Pack }>(machine, {
-        action: "browse",
-        repo,
-        paths: entry.paths,
-      });
-      if (result.package.origin === entry.origin) {
+      const result = await call<Tree>(machine, { action: "browse", repo });
+      if (repo + "@" + result.revision === entry.origin) {
         setSent("Already at the latest commit.");
         return;
       }
-      setTarget(machine.alias);
+      openSkill(
+        repositoryEntries(repo, result.revision, entry.paths)[0],
+        [],
+        entry.paths,
+        entry.path,
+      );
       setGroup(entry.group);
-      stage(result.package);
-      setPrior(entry.path);
     });
   const changeDestination = (alias: string) =>
     withProgress(async () => {
@@ -121,16 +135,81 @@ export function Exchange({
     });
   const destination = target === machine.alias ? snapshot : remoteSnapshot!;
 
-  const remote = (entry: Entry) => {
-    const name = serverName(entry);
-    stage({
-      format: 1,
-      origin: "MCP registry / " + entry.name,
-      skills: {},
-      servers: { [name]: { type: "http", url: entry.url } },
-    });
+  const remote = (entry: Entry): Pack => ({
+    format: 1,
+    origin: "MCP registry / " + entry.name,
+    skills: {},
+    servers: { [serverName(entry)]: { type: "http", url: entry.url } },
+  });
+  const openSkill = (
+    entry: Entry,
+    matches: Entry[] = [],
+    paths?: string[],
+    update?: string,
+  ) => {
+    if (!selection) {
+      scroll.current = panelRef.current?.closest("main")?.scrollTop ?? 0;
+      setTarget(machine.alias);
+      setGroup(collection || "Imported");
+    }
+    setMessage("");
+    setSent("");
+    setSelection({ entry, matches, paths, update });
   };
-  const browse = (value: string, entry?: Entry) =>
+  const alias = selection ? target : machine.alias;
+  const folder = selection ? group : collection || "Imported";
+  const install = (entry: Entry, selected?: Selection, installGroup = folder) =>
+    withProgress(async () => {
+      const dest = machines.find((m) => m.alias === alias)!;
+      const version = (selection ? destination : snapshot).version;
+      const next = checkSnapshot(
+        await call<Snapshot>(
+          dest,
+          entry.repo
+            ? {
+                action: "install",
+                repo: entry.repo,
+                name: entry.name,
+                revision: entry.revision,
+                paths: selected?.paths ?? (entry.path ? [entry.path] : []),
+                source: selected?.update,
+                version,
+                group: installGroup,
+              }
+            : {
+                action: "import",
+                package: remote(entry),
+                version,
+                group: installGroup,
+              },
+        ),
+      );
+      if (alias === machine.alias) done(next, installGroup, true);
+      else setRemoteSnapshot(next);
+      if (selected) setSelection(undefined);
+      const what =
+        selected?.paths && selected.paths.length > 1
+          ? selected.paths.length + " skills"
+          : (entry.title ?? entry.name);
+      setSent(
+        (selected?.update ? "Updated " : "Installed ") +
+          what +
+          " in " +
+          installGroup +
+          " on " +
+          label(alias) +
+          ".",
+      );
+    });
+  const actions = {
+    inventory: (selection ? destination : snapshot).inventory,
+    catalog: (selection ? destination : snapshot).catalog,
+    installTarget: { group: folder, machine: label(alias) },
+    choose: (entry: Entry) => openSkill(entry, selection?.matches),
+    install: (entry: Entry, chosen?: string) =>
+      install(entry, undefined, chosen),
+  };
+  const browse = (value: string) =>
     withProgress(async () => {
       const repo = value
         .trim()
@@ -140,13 +219,7 @@ export function Exchange({
       const tree = await call<Tree>(machine, { action: "browse", repo });
       setTree(tree);
       setRepo(repo);
-      const match =
-        entry &&
-        tree.paths.filter((p) =>
-          entry.path ? p === entry.path : p.split("/").at(-1) === entry.name,
-        );
-      setPaths(match?.length === 1 ? match : []);
-      setFilter("");
+      setPaths([]);
     });
   const preview = (save: (plan: import("../lib/types").Plan) => void) =>
     withProgress(async () => {
@@ -187,6 +260,7 @@ export function Exchange({
     });
   return (
     <fieldset
+      ref={panelRef}
       disabled={busy}
       className={cn(
         "min-w-0 border-0 p-0",
@@ -196,7 +270,8 @@ export function Exchange({
       {!sharing && (
         <div className={tabs}>
           <h1 className="mr-auto">Discover</h1>
-          {!tree &&
+          {!selection &&
+            !tree &&
             !review &&
             sources.map((t, i) => {
               const Icon = icons[i];
@@ -221,34 +296,85 @@ export function Exchange({
         </div>
       )}
       {busy && (
-        <p role="status" className={cn(change, "flex items-center gap-2.25")}>
+        <p
+          role="status"
+          className={cn(status, change, "flex items-center gap-2.25")}
+        >
           <RefreshCw className="size-3.75 animate-spin text-purple" />
-          Working on {label(machine.alias)}…
+          Working on {label(alias)}…
         </p>
       )}
       {message && (
-        <p role="alert" className={alert}>
+        <p role="alert" className={cn(status, alert, line)}>
           {message}
+          <button onClick={() => setMessage("")}>Dismiss</button>
         </p>
       )}
       {sent && (
-        <p role="status" className={change}>
+        <p role="status" className={cn(status, change, line)}>
           {sent}
+          <button onClick={() => setSent("")}>Dismiss</button>
         </p>
       )}
       {!sharing && (
-        <div hidden={!!tree || !!review || source !== sources[0]}>
+        <div
+          hidden={!!selection || !!tree || !!review || source !== sources[0]}
+        >
           <Marketplace
             machine={machine}
-            items={snapshot.inventory.items}
+            {...actions}
+            inventory={snapshot.inventory}
             catalog={snapshot.catalog}
-            choose={(entry) =>
-              entry.repo ? browse(entry.repo, entry) : remote(entry)
+            choose={(entry, matches) =>
+              entry.repo ? openSkill(entry, matches) : stage(remote(entry))
             }
           />
         </div>
       )}
-      {review ? (
+      {selection ? (
+        <SkillReview
+          key={JSON.stringify(selection.entry)}
+          machine={machine}
+          selection={selection}
+          actions={actions}
+          back={() => {
+            setSelection(undefined);
+            setMessage("");
+          }}
+          save={(entry) => install(entry, selection)}
+          canSave={!!group.trim()}
+          controls={
+            selection.update ? (
+              <small>
+                {group} · {label(target)}
+              </small>
+            ) : (
+              <>
+                <label className="m-0 w-44 min-w-0 text-xs">
+                  Destination
+                  <SelectField
+                    label="Destination"
+                    className="mt-1.5"
+                    value={target}
+                    onChange={changeDestination}
+                    options={machines.map(({ alias }) => ({
+                      value: alias,
+                      label: label(alias),
+                    }))}
+                  />
+                </label>
+                <div className="w-44 text-xs">
+                  <CollectionField
+                    catalog={destination.catalog}
+                    value={group}
+                    choose={setGroup}
+                  />
+                </div>
+              </>
+            )
+          }
+        />
+      ) : review ? (
         <>
           <CollectionReview
             review={review}
@@ -294,69 +420,45 @@ export function Exchange({
           </button>
         </>
       ) : tree ? (
-        <div className={panel}>
-          <button
-            className={cn(goBack, panelButton)}
-            onClick={() => setTree(undefined)}
-          >
-            <ArrowLeft />
-            Back to results
+        <div>
+          <button className={goBack} onClick={() => setTree(undefined)}>
+            <ArrowLeft /> Back to GitHub
           </button>
-          <h2 className="mt-4.5">{repo}</h2>
+          <div className={cn(line, "my-4 flex-wrap")}>
+            <h2>
+              {repo}
+              <em>{tree.paths.length}</em>
+            </h2>
+            <small>Commit {tree.revision.slice(0, 10)}</small>
+            <ViewToggle view={view} onChange={setView} className="ml-auto" />
+            <button
+              className={primary}
+              disabled={!paths.length}
+              onClick={() =>
+                openSkill(
+                  repositoryEntries(repo, tree.revision, paths)[0],
+                  [],
+                  paths,
+                )
+              }
+            >
+              Review {paths.length} {paths.length === 1 ? "skill" : "skills"}
+              <ArrowRight />
+            </button>
+          </div>
           {!tree.paths.length && (
             <p className={change}>
               No SKILL.md files found in this repository.
             </p>
           )}
-          <p>
-            {tree.paths.length} {tree.paths.length === 1 ? "skill" : "skills"} ·
-            commit {tree.revision.slice(0, 10)}
-          </p>
-          <input
-            type="search"
-            aria-label="Filter skill folders"
-            placeholder="Filter skill folders"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+          <Cards
+            {...actions}
+            entries={repositoryEntries(repo, tree.revision, tree.paths)}
+            selection={{
+              paths,
+              toggle: (path) => setPaths(toggle(paths, path)),
+            }}
           />
-          <div className="mt-3 max-h-[40vh] overflow-auto rounded-xl border border-line">
-            {tree.paths
-              .filter((p) => p.toLowerCase().includes(filter.toLowerCase()))
-              .map((path) => (
-                <label
-                  key={path}
-                  className="m-0 flex flex-1 cursor-pointer items-center gap-2.5 border-b border-line px-3 py-2.25 text-sm font-medium wrap-anywhere last:border-b-0 hover:bg-bg has-checked:bg-checked hover:has-checked:bg-bg"
-                >
-                  <input
-                    type="checkbox"
-                    checked={paths.includes(path)}
-                    onChange={() => setPaths(toggle(paths, path))}
-                  />
-                  {path}
-                </label>
-              ))}
-          </div>
-          <button
-            className={cn(primary, panelButton, "mt-4")}
-            disabled={!paths.length}
-            onClick={() =>
-              withProgress(async () =>
-                stage(
-                  (
-                    await call<{ package: Pack }>(machine, {
-                      action: "browse",
-                      repo,
-                      revision: tree.revision,
-                      paths,
-                    })
-                  ).package,
-                ),
-              )
-            }
-          >
-            Review {paths.length} {paths.length === 1 ? "skill" : "skills"}
-            <ArrowRight />
-          </button>
         </div>
       ) : (
         <div className={panel}>

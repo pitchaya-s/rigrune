@@ -2443,6 +2443,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "jsonc-parser",
+ "percent-encoding",
  "rustix",
  "serde",
  "serde_json",

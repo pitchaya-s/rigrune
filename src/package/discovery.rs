@@ -1,11 +1,12 @@
-use crate::package::{Files, Package, safe_path};
+use crate::package::{Package, safe_path};
 use anyhow::{Context, Result, ensure};
 use flate2::read::GzDecoder;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     io::Read,
     process::{Command, Stdio},
+    sync::{Arc, Mutex},
 };
 
 fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
@@ -46,7 +47,7 @@ fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-pub fn search(query: &str, mcp: bool) -> Result<Value> {
+pub fn search(query: &str, mcp: bool, source: Option<&str>, page: u32) -> Result<Value> {
     ensure!(
         (2..=96).contains(&query.len()),
         "Enter a search term between 2 and 96 bytes"
@@ -55,10 +56,26 @@ pub fn search(query: &str, mcp: bool) -> Result<Value> {
         .bytes()
         .map(|c| format!("%{c:02X}"))
         .collect::<String>();
+    if let Some(source) = source {
+        ensure!(!mcp && page <= 10_000, "Invalid search options");
+        let url = match source {
+            "skillsmp" => format!(
+                "https://skillsmp.com/api/v1/skills/search?q={q}&limit=50&page={}",
+                page + 1
+            ),
+            "agentskills" => format!(
+                "https://www.agentskills.in/api/skills?search={q}&limit=100&offset={}",
+                page * 100
+            ),
+            _ => anyhow::bail!("Unknown skill source"),
+        };
+        let doc: Value = serde_json::from_slice(&fetch(&url, 3_000_000)?)?;
+        return directory(source, page, &doc);
+    }
     let url = if mcp {
-        format!("https://registry.modelcontextprotocol.io/v0.1/servers?search={q}&limit=30")
+        format!("https://registry.modelcontextprotocol.io/v0.1/servers?search={q}&limit=100")
     } else {
-        format!("https://skills.sh/api/search?q={q}&limit=30")
+        format!("https://skills.sh/api/search?q={q}&limit=200")
     };
     let doc: Value = serde_json::from_slice(&fetch(&url, 3_000_000)?)?;
     let mut results = Vec::new();
@@ -90,97 +107,611 @@ pub fn search(query: &str, mcp: bool) -> Result<Value> {
     Ok(json!({"results":results}))
 }
 
+// Directory URLs identify folders only. Always read the actual files from
+// GitHub through the same revision and archive checks as manual browsing.
+fn indexed_skill(item: &Value) -> Option<Value> {
+    let name = item["name"].as_str()?.trim();
+    if name.is_empty() || name.len() > 256 || name.chars().any(char::is_control) {
+        return None;
+    }
+    let url = item["githubUrl"]
+        .as_str()?
+        .strip_prefix("https://github.com/")?
+        .trim_end_matches('/');
+    let (repo, location) = url.split_once("/tree/")?;
+    if !valid_repo(repo) {
+        return None;
+    }
+    let (branch, folder) = location.split_once('/').unwrap_or((location, "."));
+    if branch.is_empty() {
+        return None;
+    }
+    let decoded = percent_encoding::percent_decode_str(folder)
+        .decode_utf8()
+        .ok()?;
+    let path = decoded.strip_suffix("/SKILL.md").unwrap_or(&decoded);
+    if !valid_folder(path) {
+        return None;
+    }
+    let mut result = json!({"name":name,"repo":repo,"path":path});
+    if let Some(text) = item["description"].as_str() {
+        result["description"] = json!(text.chars().take(600).collect::<String>());
+    }
+    Some(result)
+}
+
+fn directory(source: &str, page: u32, doc: &Value) -> Result<Value> {
+    let data = if source == "skillsmp" {
+        &doc["data"]
+    } else {
+        doc
+    };
+    let skills = data["skills"]
+        .as_array()
+        .context("Invalid skill directory response")?;
+    let more = if source == "skillsmp" {
+        data["pagination"]["hasNext"] == true
+    } else {
+        data["total"]
+            .as_u64()
+            .is_some_and(|n| n > u64::from(page) * 100 + skills.len() as u64)
+    };
+    let results = skills.iter().filter_map(indexed_skill).collect::<Vec<_>>();
+    Ok(json!({"source":source,"results":results,"more":more && !skills.is_empty()}))
+}
+
+fn encode_path(key: &str) -> String {
+    key.bytes()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || b"/-._".contains(&c) {
+                (c as char).to_string()
+            } else {
+                format!("%{c:02X}")
+            }
+        })
+        .collect::<String>()
+}
+
+fn valid_folder(path: &str) -> bool {
+    path == "."
+        || (path.len() <= 4096
+            && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
+            && !path.contains('\\')
+            && !path.chars().any(char::is_control))
+}
+
+fn skill_text(text: Option<&str>) -> Result<&str> {
+    let text = text.context("SKILL.md must be UTF-8 text")?;
+    // Some directories retain the old SKILL.md as a redirect after a move.
+    ensure!(
+        !(text.contains("archived copy of this skill")
+            && text.contains("not an installable skill")),
+        "This listing points to an archived skill. Search for another source."
+    );
+    Ok(text)
+}
+
 fn valid_repo(repo: &str) -> bool {
     repo.split('/').count() == 2 && repo.split('/').all(crate::deploy::valid_name)
 }
 
-pub fn browse(repo: &str, revision: Option<String>, paths: BTreeSet<String>) -> Result<Value> {
-    ensure!(valid_repo(repo), "Use a GitHub owner/repository pair");
-    let rev = match revision {
-        Some(rev) => rev,
-        None => {
-            let info: Value = serde_json::from_slice(&fetch(
-                &format!("https://api.github.com/repos/{repo}/commits/HEAD"),
-                5_000_000,
-            )?)?;
-            info["sha"].as_str().context("Missing commit")?.to_owned()
+fn valid_revision(rev: &str) -> bool {
+    rev.len() == 40 && rev.bytes().all(|c| c.is_ascii_hexdigit())
+}
+
+fn folder(path: &str, repo: &str) -> String {
+    let path = if path == "." { repo } else { path };
+    path.rsplit('/').next().unwrap().to_owned()
+}
+
+// The fast path holds just a Git tree. An archive supplies the same index
+// plus file contents for installation or resolving nonstandard folder names.
+#[derive(Default)]
+struct Repository {
+    repo: String,
+    revision: String,
+    paths: BTreeSet<String>,
+    files: BTreeMap<String, Option<u64>>,
+    contents: BTreeMap<String, Vec<u8>>,
+}
+
+impl Repository {
+    fn add(&mut self, path: String, size: Option<u64>) -> Result<()> {
+        ensure!(
+            path.len() < 4096 && self.files.len() < 40_000,
+            "Repository is too large"
+        );
+        if size.is_some() {
+            if path == "SKILL.md" {
+                self.paths.insert(".".into());
+            } else if let Some(dir) = path.strip_suffix("/SKILL.md") {
+                self.paths.insert(dir.into());
+            }
         }
-    };
-    ensure!(
-        rev.len() == 40 && rev.bytes().all(|c| c.is_ascii_hexdigit()),
-        "Invalid Git revision"
-    );
-    let body = fetch(
-        &format!("https://codeload.github.com/{repo}/tar.gz/{rev}"),
-        32 * 1024 * 1024,
-    )?;
-    let mut archive = tar::Archive::new(GzDecoder::new(body.as_slice()).take(96 * 1024 * 1024));
-    let mut found = BTreeSet::new();
-    let mut pack = Package {
-        format: 1,
-        origin: Some(format!("{repo}@{rev}")),
-        paths: paths.clone(),
-        ..Default::default()
-    };
-    let mut remaining = 6_000_000u64;
-    for (i, file) in archive.entries()?.enumerate() {
-        ensure!(i < 40_000, "Repository contains too many files");
-        let mut file = file?;
-        if file.header().entry_type().is_dir() {
-            continue;
+        ensure!(self.files.insert(path, size).is_none(), "Duplicate file");
+        Ok(())
+    }
+
+    // If the recursive index is truncated, GitHub can still return one
+    // complete folder. Resolve HEAD first because the folder SHA is a tree,
+    // not the commit needed for raw file reads and subsequent updates.
+    fn tree(repo: &str, rev: &str, folder: Option<&str>) -> Result<Self> {
+        ensure!(
+            valid_repo(repo) && (rev == "HEAD" || valid_revision(rev)),
+            "Invalid GitHub reference"
+        );
+        let base = format!("https://api.github.com/repos/{repo}");
+        let mut revision = rev.to_owned();
+        let mut prefix = String::new();
+        let mut reference = revision.clone();
+        if let Some(path) = folder {
+            ensure!(valid_folder(path) && path != ".", "Invalid skill folder");
+            if rev == "HEAD" {
+                let commit: Value =
+                    serde_json::from_slice(&fetch(&format!("{base}/commits/HEAD"), 3_000_000)?)?;
+                revision = commit["sha"].as_str().context("Missing commit")?.to_owned();
+                ensure!(valid_revision(&revision), "Invalid GitHub commit");
+            }
+            reference = format!("{revision}:{}", encode_path(path));
+            prefix = format!("{path}/");
         }
-        let full = file
-            .path()?
-            .to_str()
-            .context("Unsupported path encoding")?
-            .to_owned();
-        let Some((_, rel)) = full.split_once('/') else {
-            continue;
+        let url = format!("{base}/git/trees/{reference}?recursive=1");
+        let doc: Value = serde_json::from_slice(&fetch(&url, 12_000_000)?)?;
+        let sha = doc["sha"].as_str().context("Missing Git tree hash")?;
+        ensure!(
+            valid_revision(sha) && doc["truncated"] == false,
+            "Incomplete Git tree"
+        );
+        if folder.is_none() {
+            ensure!(rev == "HEAD" || sha == rev, "Git revision mismatch");
+            revision = sha.into();
+        }
+        let mut tree = Self {
+            repo: repo.into(),
+            revision,
+            ..Default::default()
         };
-        if let Some(dir) = rel.strip_suffix("/SKILL.md") {
-            found.insert(dir.to_owned());
-        } else if rel == "SKILL.md" {
-            found.insert(".".into());
-        }
-        for dir in &paths {
-            let sub = if dir == "." {
-                rel
-            } else if let Some(path) = rel.strip_prefix(&format!("{dir}/")) {
-                path
-            } else {
+        for entry in doc["tree"].as_array().context("Missing Git tree")? {
+            if entry["type"] == "tree" {
                 continue;
-            };
-            ensure!(
-                file.header().entry_type().is_file() && safe_path(sub),
-                "Selected skill contains a link or unsafe file"
-            );
-            ensure!(file.size() <= 2_000_000, "Skill file exceeds 2 MB");
-            remaining = remaining
-                .checked_sub(file.size())
-                .context("Select fewer resources")?;
-            let name = if dir == "." {
-                repo.rsplit('/').next().unwrap()
-            } else {
-                dir.rsplit('/').next().unwrap()
-            };
-            let mut text = String::new();
-            file.read_to_string(&mut text)
-                .context("Only text-based skills can be imported")?;
-            let files: &mut Files = pack.skills.entry(name.into()).or_default();
-            ensure!(
-                files.insert(sub.to_owned(), text).is_none(),
-                "Overlapping paths or duplicate names"
-            );
-            break;
+            }
+            let regular = matches!(entry["mode"].as_str(), Some("100644" | "100755"));
+            tree.add(
+                prefix.clone() + entry["path"].as_str().context("Missing path")?,
+                entry["size"].as_u64().filter(|_| regular),
+            )?;
         }
+        Ok(tree)
     }
+
+    fn unpack(repo: &str, rev: &str, body: &[u8]) -> Result<Self> {
+        let mut archive = tar::Archive::new(GzDecoder::new(body).take(96 * 1024 * 1024));
+        let mut tree = Self {
+            repo: repo.into(),
+            ..Default::default()
+        };
+        let mut remaining = 96u64 * 1024 * 1024;
+        for (i, entry) in archive.entries()?.enumerate() {
+            ensure!(i < 40_000, "Repository contains too many files");
+            let mut file = entry?;
+            let ty = file.header().entry_type();
+            if i == 0 && ty.is_pax_global_extensions() {
+                // git archive records the resolved commit in the global PAX header.
+                for field in file.pax_extensions()?.context("Missing archive metadata")? {
+                    let field = field?;
+                    if field.key()? == "comment" {
+                        tree.revision = field.value()?.to_owned();
+                    }
+                }
+                continue;
+            }
+            if ty.is_dir() {
+                continue;
+            }
+            let full = file.path()?;
+            let (_, rel) = full
+                .to_str()
+                .context("Unsupported path encoding")?
+                .split_once('/')
+                .context("Invalid repository path")?;
+            let path = rel.to_owned();
+            tree.add(path.clone(), ty.is_file().then_some(file.size()))?;
+            if ty.is_file() && file.size() <= 2_000_000 {
+                remaining = remaining
+                    .checked_sub(file.size())
+                    .context("Repository is too large")?;
+                let mut bytes = Vec::new();
+                file.read_to_end(&mut bytes)?;
+                ensure!(bytes.len() as u64 == file.size(), "Incomplete archive");
+                tree.contents.insert(path, bytes);
+            }
+        }
+        ensure!(
+            archive.into_inner().limit() > 0,
+            "Repository exceeds 96 MiB"
+        );
+        ensure!(
+            valid_revision(&tree.revision) && (rev == "HEAD" || rev == tree.revision),
+            "Archive commit mismatch"
+        );
+        Ok(tree)
+    }
+
+    fn read(&self, path: &str, file: &str) -> Result<Vec<u8>> {
+        let key = if path == "." {
+            file.into()
+        } else {
+            format!("{path}/{file}")
+        };
+        ensure!(
+            matches!(self.files.get(&key), Some(Some(0..=2_000_000))),
+            "Missing, linked or oversized file"
+        );
+        if let Some(data) = self.contents.get(&key) {
+            return Ok(data.clone());
+        }
+        let encoded = encode_path(&key);
+        fetch(
+            &format!(
+                "https://raw.githubusercontent.com/{}/{}/{encoded}",
+                self.repo, self.revision
+            ),
+            2_000_000,
+        )
+    }
+
+    fn exact(&self, name: &str) -> Option<&String> {
+        let mut matches = self.paths.iter().filter(|p| folder(p, &self.repo) == name);
+        let first = matches.next()?;
+        matches.next().is_none().then_some(first)
+    }
+
+    // A single candidate only needs one raw document read. When several
+    // folders could match, inspect their declarations in the pinned archive.
+    fn resolve(&self, name: &str) -> Result<(String, Option<Vec<u8>>)> {
+        if let Some(path) = self.exact(name) {
+            return Ok((path.clone(), None));
+        }
+        let mut found = None;
+        for path in &self.paths {
+            let key = if path == "." {
+                "SKILL.md".into()
+            } else {
+                format!("{path}/SKILL.md")
+            };
+            let doc = if self.contents.is_empty() {
+                ensure!(self.paths.len() == 1, "Need skill metadata");
+                self.read(path, "SKILL.md")?
+            } else {
+                let Some(bytes) = self.contents.get(&key) else {
+                    continue;
+                };
+                bytes.clone()
+            };
+            if std::str::from_utf8(&doc)
+                .ok()
+                .and_then(crate::inventory::declared_name)
+                == Some(name)
+            {
+                ensure!(
+                    found.is_none(),
+                    "Multiple skills named {name}. Choose a folder in GitHub."
+                );
+                found = Some((path.clone(), Some(doc)));
+            }
+        }
+        found.with_context(|| {
+            format!(
+                "No current skill named {name} in {}. The search index may be out of date.",
+                self.repo
+            )
+        })
+    }
+
+    // A nested SKILL.md starts a separate skill, including in root-level repositories.
+    fn members<'a>(&'a self, path: &str) -> impl Iterator<Item = (&'a str, Option<u64>)> {
+        let prefix = if path == "." {
+            String::new()
+        } else {
+            format!("{path}/")
+        };
+        self.files.iter().filter_map(move |(key, size)| {
+            let sub = key.strip_prefix(&prefix)?;
+            if sub
+                .match_indices('/')
+                .any(|(i, _)| self.paths.contains(&key[..prefix.len() + i]))
+            {
+                return None;
+            }
+            Some((sub, *size))
+        })
+    }
+
+    fn preview(
+        &self,
+        name: Option<&str>,
+        paths: &BTreeSet<String>,
+        file: Option<&str>,
+    ) -> Result<Value> {
+        let mut result = json!({"revision":self.revision,"paths":self.paths});
+        let Some(name) = name else { return Ok(result) };
+        let (path, document) = match paths.first() {
+            Some(path) => (path.clone(), None),
+            None => self.resolve(name)?,
+        };
+        ensure!(
+            self.paths.contains(&path),
+            "Skill is missing at this revision"
+        );
+        let file = file.unwrap_or("SKILL.md");
+        let files = self.members(&path).map(|(key, _)| key).collect::<Vec<_>>();
+        ensure!(files.contains(&file), "Unknown skill file");
+        let bytes = match document {
+            Some(doc) if file == "SKILL.md" => doc,
+            _ => self.read(&path, file)?,
+        };
+        let text = std::str::from_utf8(&bytes)
+            .ok()
+            .filter(|s| !s.contains('\0'));
+        if file == "SKILL.md" {
+            skill_text(text)?;
+        }
+        result["path"] = json!(path);
+        result["files"] = json!(files);
+        result["document"] = json!(text);
+        Ok(result)
+    }
+
+    fn package(&self, paths: BTreeSet<String>) -> Result<Package> {
+        ensure!(
+            !paths.is_empty() && paths.is_subset(&self.paths),
+            "Invalid skill selection"
+        );
+        let mut pack = Package {
+            format: 1,
+            origin: Some(format!("{}@{}", self.repo, self.revision)),
+            paths,
+            ..Default::default()
+        };
+        const TOTAL_LIMIT: u64 = 64 * 1024 * 1024;
+        const PORTABLE_LIMIT: u64 = 6 * 1024 * 1024;
+        let mut remaining = TOTAL_LIMIT;
+        let mut count = 0;
+        for dir in &pack.paths {
+            let name = folder(dir, &self.repo);
+            let mut files = BTreeMap::new();
+            for (sub, size) in self.members(dir) {
+                ensure!(
+                    safe_path(sub) && size.is_some(),
+                    "Selected skill contains a link or unsafe file: {sub}"
+                );
+                count += 1;
+                ensure!(count <= 4096, "Too many skill files");
+                remaining = remaining
+                    .checked_sub(size.unwrap())
+                    .context("Selection exceeds 64 MiB")?;
+                let bytes = self.read(dir, sub)?;
+                let text = std::str::from_utf8(&bytes)
+                    .ok()
+                    .filter(|s| !s.contains('\0'));
+                if sub == "SKILL.md" {
+                    files.insert(sub.into(), skill_text(text)?.to_owned());
+                } else if let Some(text) = text
+                    && files.len() < 511
+                    && remaining >= TOTAL_LIMIT - PORTABLE_LIMIT
+                {
+                    // Preserve the existing portable format for small text skills.
+                    files.insert(sub.into(), text.to_owned());
+                } else {
+                    pack.assets.insert(format!("{name}/{sub}"), bytes);
+                }
+            }
+            ensure!(
+                pack.skills.insert(name, files).is_none(),
+                "Duplicate skill name"
+            );
+        }
+        Ok(pack)
+    }
+}
+
+// Keep at most the most recent revision in this process. Never reuse HEAD
+// for update checks. A reviewed commit can always be fetched again over SSH.
+static CACHE: Mutex<Option<Arc<Repository>>> = Mutex::new(None);
+fn repository(repo: &str, rev: &str, full: bool) -> Result<Arc<Repository>> {
+    ensure!(valid_repo(repo), "Use a GitHub owner/repository pair");
+    ensure!(rev == "HEAD" || valid_revision(rev), "Invalid Git revision");
+    if let Some(tree) = CACHE.lock().unwrap().as_ref()
+        && tree.repo == repo
+        && tree.revision == rev
+        && (!full || !tree.contents.is_empty())
+    {
+        return Ok(tree.clone());
+    }
+    let tree = if full {
+        let body = fetch(
+            &format!("https://codeload.github.com/{repo}/tar.gz/{rev}"),
+            32 * 1024 * 1024,
+        )?;
+        Repository::unpack(repo, rev, &body)?
+    } else {
+        Repository::tree(repo, rev, None)?
+    };
+    let tree = Arc::new(tree);
+    *CACHE.lock().unwrap() = Some(tree.clone());
+    Ok(tree)
+}
+
+pub fn download(
+    repo: &str,
+    revision: Option<String>,
+    mut paths: BTreeSet<String>,
+    name: Option<String>,
+) -> Result<Package> {
+    let rev = revision.as_deref().unwrap_or("HEAD");
+    // A small skill in a very large repository does not need a full archive.
+    // Bound the number of raw requests for larger, asset-heavy skills.
+    if paths.len() == 1
+        && let Some(path) = paths.first()
+        && path != "."
+        && let Ok(tree) = Repository::tree(repo, rev, Some(path))
+        && tree.members(path).take(7).count() <= 6
+    {
+        return tree.package(paths);
+    }
+    let tree = repository(repo, rev, true)?;
     if paths.is_empty() {
-        return Ok(json!({"revision":rev,"paths":found}));
+        paths.insert(tree.resolve(&name.context("Choose a skill")?)?.0);
     }
-    ensure!(
-        paths.is_subset(&found) && pack.skills.len() == paths.len(),
-        "Invalid or duplicate skill selection"
-    );
-    pack.check()?;
-    Ok(json!({"package":pack}))
+    tree.package(paths)
+}
+
+pub fn browse(
+    repo: &str,
+    revision: Option<String>,
+    paths: BTreeSet<String>,
+    name: Option<String>,
+    file: Option<String>,
+) -> Result<Value> {
+    let rev = revision.as_deref().unwrap_or("HEAD");
+    if name.is_none() && !paths.is_empty() {
+        let tree = repository(repo, rev, true)?;
+        let pack = tree.package(paths)?;
+        pack.check()?;
+        if pack.assets.is_empty() {
+            return Ok(json!({"package":pack}));
+        }
+        return Ok(
+            json!({"revision":tree.revision,"paths":pack.paths,"skills":pack.skills,"assets":pack.assets.keys().collect::<Vec<_>>()}),
+        );
+    }
+    let tree = repository(repo, rev, false)
+        .or_else(|error| match paths.first() {
+            Some(path) if path != "." => Repository::tree(repo, rev, Some(path)).map(Arc::new),
+            _ => Err(error),
+        })
+        .or_else(|_| repository(repo, rev, true))?;
+    let tree = if let Some(name) = name.as_deref()
+        && paths.is_empty()
+        && tree.paths.len() > 1
+        && tree.exact(name).is_none()
+    {
+        repository(repo, &tree.revision, true)?
+    } else {
+        tree
+    };
+    tree.preview(name.as_deref(), &paths, file.as_deref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn directories_keep_github_paths_and_page_independently() -> Result<()> {
+        let item = json!({"name":"panel","description":"Make panels","githubUrl":"https://github.com/Org/Tools/tree/main/.agents/skills/panel%20ui"});
+        let items = json!([item,{"name":"unsafe","githubUrl":"https://github.com/org/tools/tree/main/%2E%2E/file"},{"name":"external","githubUrl":"https://github.com.example/org/tools/tree/main/folder"}]);
+        let mp = directory(
+            "skillsmp",
+            0,
+            &json!({"data":{"skills":items,"pagination":{"hasNext":true}}}),
+        )?;
+        let agent = directory("agentskills", 1, &json!({"skills":items,"total":103}))?;
+        assert_eq!(
+            mp["results"],
+            json!([{"name":"panel","repo":"Org/Tools","path":".agents/skills/panel ui","description":"Make panels"}])
+        );
+        assert_eq!(mp["results"], agent["results"]);
+        assert_eq!(mp["more"], true);
+        assert_eq!(agent["more"], false);
+        assert!(directory("skillsmp", 0, &json!({"success":false})).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn archived_placeholders_cannot_be_installed() -> Result<()> {
+        let tree=fixture(&[("frontend/SKILL.md", b"This page used to hold an archived copy of this skill. It is not an installable skill.")])?;
+        let paths = BTreeSet::from(["frontend".into()]);
+        assert!(tree.preview(Some("frontend"), &paths, None).is_err());
+        assert!(tree.package(paths).is_err());
+        Ok(())
+    }
+
+    fn fixture(entries: &[(&str, &[u8])]) -> Result<Repository> {
+        let mut tree = Repository {
+            repo: "example/tools".into(),
+            revision: "a".repeat(40),
+            ..Default::default()
+        };
+        for &(key, body) in entries {
+            tree.add(key.into(), Some(body.len() as u64))?;
+            tree.contents.insert(key.into(), body.to_vec());
+        }
+        Ok(tree)
+    }
+
+    #[test]
+    fn review_matches_frontmatter_and_keeps_binary_assets_out_of_json() -> Result<()> {
+        let doc = b"---\nname: 'design-taste-frontend'\n---\nDesign";
+        let data = b"\x89PNG\x00\xff";
+        let mut tree = fixture(&[
+            ("skills/taste-skill/SKILL.md", doc),
+            ("skills/taste-skill/assets/image.png", data),
+            ("skills/taste-skill/sub/SKILL.md", b"Nested"),
+            ("other/SKILL.md", b"Sibling"),
+        ])?;
+        let name = "design-taste-frontend";
+        let preview = tree.preview(Some(name), &BTreeSet::new(), None)?;
+        assert_eq!(preview["path"], "skills/taste-skill");
+        assert_eq!(preview["files"], json!(["SKILL.md", "assets/image.png"]));
+        assert_eq!(preview["document"], std::str::from_utf8(doc)?);
+        let paths = BTreeSet::from(["skills/taste-skill".into()]);
+        assert!(tree.preview(Some(name), &paths, Some("assets/image.png"))?["document"].is_null());
+        assert!(tree.resolve("removed").is_err());
+        let root = tempfile::tempdir()?;
+        let mut state = crate::State::default();
+        let pack = tree.package(paths.clone())?;
+        let dir = crate::package::record(root.path(), &pack, "Test", &mut state)?;
+        assert_eq!(fs::read(dir.join("taste-skill/assets/image.png"))?, data);
+        assert!(!dir.join("other").exists());
+        assert!(!dir.join("taste-skill/sub").exists());
+        assert_eq!(state.imported[&dir].paths, paths);
+        let inventory = crate::inventory::scan_source(&dir)?;
+        assert_eq!(inventory.declared_names[&inventory.items[0].id], name);
+        assert_eq!(
+            crate::package::record(root.path(), &pack, "Test", &mut state)?,
+            dir
+        );
+        tree.contents.insert(
+            "skills/taste-skill/assets/image.png".into(),
+            b"\xffchanged".to_vec(),
+        );
+        let changed = tree.package(paths)?;
+        assert_ne!(pack.check()?, changed.check()?);
+        fs::write(dir.join("taste-skill/assets/image.png"), b"\xffedited")?;
+        assert!(crate::package::update(root.path(), &dir, changed, &mut state).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn root_skill_isolated_from_nested_skills_and_invalid_selections_rejected() -> Result<()> {
+        let mut tree = fixture(&[
+            ("SKILL.md", b"---\nname: custom\n---"),
+            ("child/SKILL.md", b"---\nname: custom\n---"),
+            ("broken/SKILL.md", b"\xff"),
+            ("unsafe/SKILL.md", b"test"),
+            ("unsafe/.env", b"private"),
+        ])?;
+        assert!(tree.resolve("custom").is_err());
+        assert_eq!(tree.resolve("tools")?.0, ".");
+        let pack = tree.package(BTreeSet::from([".".into()]))?;
+        assert_eq!(pack.skills["tools"].len(), 1);
+        for path in ["broken", "unsafe", "unknown"] {
+            assert!(tree.package(BTreeSet::from([path.into()])).is_err());
+        }
+        tree.add("child/link".into(), None)?;
+        assert!(tree.package(BTreeSet::from(["child".into()])).is_err());
+        Ok(())
+    }
 }

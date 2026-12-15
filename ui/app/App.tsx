@@ -560,8 +560,9 @@ export function App() {
             collection={group}
             sharing={false}
             setWorking={setBusy}
-            done={(data, g) => {
+            done={(data, g, stay) => {
               setSnapshot(checkSnapshot(data));
+              if (stay) return;
               navigate(g ? "group:" + g : all);
               setVisited((prev) => {
                 const next = new Set(prev);

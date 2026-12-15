@@ -31,13 +31,13 @@
   --radius-2xl: 12px;
   --radius-3xl: 14px;
   --font-mono: ui-monospace, monospace;
-  --animate-rise: rise 0.16s ease-out;
+  --animate-dialog-in: dialog-in 0.16s ease-out;
   --animate-menu-in: menu-in 0.09s ease-out;
 
-  @keyframes rise {
+  /* A transform here would also move fixed menus opened during the fade. */
+  @keyframes dialog-in {
     from {
       opacity: 0;
-      transform: translateY(6px) scale(0.985);
     }
   }
   @keyframes menu-in {
@@ -108,7 +108,6 @@
     --added-bg: #dff6e6;
     --removed: #98232d;
     --removed-bg: #ffe5e5;
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23626579' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     color: var(--ink);
     background: var(--surface);
   }
@@ -142,7 +141,6 @@
     --added-bg: #183a29;
     --removed: #ffb4bb;
     --removed-bg: #46202a;
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23b0b2c7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
 }
 
@@ -189,8 +187,7 @@
     margin: 0;
   }
   button,
-  input,
-  select {
+  input {
     font: inherit;
     color: inherit;
   }
@@ -217,14 +214,7 @@
   button:hover {
     background: var(--bg);
   }
-  :is(
-    button,
-    input,
-    select,
-    textarea,
-    summary,
-    [role="listbox"]
-  ):focus-visible {
+  :is(button, input, textarea, summary, [role="listbox"]):focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
   }
@@ -268,8 +258,7 @@
     letter-spacing: 1px;
     text-transform: uppercase;
   }
-  input:not([type="checkbox"]),
-  select {
+  input:not([type="checkbox"]) {
     width: 100%;
     min-width: 0;
     min-height: 36px;
@@ -279,12 +268,10 @@
     background: var(--surface);
     font-size: 13px;
   }
-  input:not([type="checkbox"]):hover:not(:disabled, :focus),
-  select:hover:not(:disabled) {
+  input:not([type="checkbox"]):hover:not(:disabled, :focus) {
     border-color: color-mix(in srgb, var(--line), var(--muted) 30%);
   }
   input:disabled,
-  select:disabled,
   textarea:disabled {
     opacity: 0.65;
     cursor: default;
@@ -367,7 +354,7 @@
     scrollbar-width: thin;
   }
   dialog[open] {
-    animation: var(--animate-rise);
+    animation: var(--animate-dialog-in);
   }
   dialog::backdrop {
     background: #11132866;
@@ -415,18 +402,6 @@
     padding: 8px 0;
     font-size: 13px;
     font-weight: 550;
-  }
-  select {
-    padding-right: 32px;
-    background-color: var(--surface);
-    background-image: var(--chevron);
-    background-position: right 10px center;
-    background-repeat: no-repeat;
-    background-size: 14px 14px;
-    text-overflow: ellipsis;
-    cursor: pointer;
-    -webkit-appearance: none;
-    appearance: none;
   }
   @media (prefers-reduced-motion: reduce) {
     *,

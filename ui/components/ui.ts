@@ -44,7 +44,7 @@ export const field = "my-3 block font-[550]";
 // Defaults for fields and text inside a page or dialog. `:where` keeps them
 // weaker than any class set on the element itself.
 const fields =
-  "[:where(&)_label]:my-3 [:where(&)_label]:block [:where(&)_label]:font-[550] [:where(&)_select]:mt-1.5";
+  "[:where(&)_label]:my-3 [:where(&)_label]:block [:where(&)_label]:font-[550]";
 export const pageScope = cn(
   fields,
   "[:where(&)_fieldset]:m-0 [:where(&)_fieldset]:min-w-0 [:where(&)_p]:leading-[1.55]",

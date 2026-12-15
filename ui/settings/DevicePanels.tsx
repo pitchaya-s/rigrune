@@ -1,6 +1,7 @@
+import { SelectField } from "../components/FilterMenu";
 import { IconColorSettings } from "./IconColors";
 import { SwitchButton } from "../components/SwitchButton";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, Moon, Sun, SunMoon } from "lucide-react";
 import { cn, line, seg, segButton } from "../components/ui";
 import { ViewToggle } from "../components/ViewToggle";
@@ -226,11 +227,17 @@ export function EditorSettings() {
 }
 
 export function WorkspaceSettings() {
+  const [draft, setDraft] = useState<string>();
   const {
     deployView,
     discoverView,
     sort: [sort, setSort],
     hideOwned,
+    relatedCount: [count, setCount],
+    searchSkills,
+    searchSkillsMp,
+    searchAgentSkills,
+    searchMcp,
     grouping: [group, setGroup],
   } = usePreferences();
   return (
@@ -244,23 +251,58 @@ export function WorkspaceSettings() {
         />
       </Row>
       <Row title="Sort results">
-        <select
-          aria-label="Sort results"
-          className="mt-0 w-44"
+        <SelectField
+          label="Sort results"
+          className="w-44"
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
-        >
-          {sorts.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </select>
+          onChange={setSort}
+          options={sorts}
+        />
+      </Row>
+      <Row
+        title="Related skills per section"
+        description="Sets the preview size for “From the same repo” and “Similar skills”."
+      >
+        <input
+          className="w-24"
+          aria-label="Related skills per section"
+          type="number"
+          min={1}
+          step={1}
+          value={draft ?? count}
+          onChange={({ currentTarget }) => {
+            setDraft(currentTarget.value);
+            const n = currentTarget.valueAsNumber;
+            if (Number.isSafeInteger(n) && n > 0) setCount(n);
+          }}
+          onBlur={() => setDraft(undefined)}
+        />
       </Row>
       <Switch
         title="Hide items in library"
         description="Hide results that match a resource name in your library."
         setting={hideOwned}
+      />
+      <h3>Discover search sources</h3>
+      <Switch
+        title="skills.sh"
+        description="Search for skills hosted on GitHub."
+        setting={searchSkills}
+      />
+      <Switch
+        title="SkillsMP"
+        description="Search GitHub skill folders indexed by SkillsMP."
+        setting={searchSkillsMp}
+      />
+      <Switch
+        title="AgentSkills.in"
+        description="Include skills from the Agent Skills directory."
+        setting={searchAgentSkills}
+      />
+      <Switch
+        title="MCP Registry"
+        description="Search for MCP servers in the public registry."
+        setting={searchMcp}
       />
       <h3>Deploy &amp; sync</h3>
       <Row title="Deployment layout">

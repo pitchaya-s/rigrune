@@ -1,3 +1,4 @@
+import { SelectField } from "../components/FilterMenu";
 import { MemberIcon } from "../components/resources/ResourceIcon";
 import { useHarnesses } from "../settings/preferences";
 import { useState } from "react";
@@ -303,37 +304,32 @@ export function Activation({
           <div className="grid grid-cols-2 gap-3">
             <label className={destination}>
               Harness
-              <span className="relative mt-1.5 block">
-                <HarnessLogo
-                  name={harness}
-                  className="pointer-events-none absolute top-1/2 left-2.75 -translate-y-1/2"
-                />
-                <select
-                  className="mt-0 pl-8.75"
-                  value={harness}
-                  onChange={(e) =>
-                    select({ ...target, harness: e.target.value })
-                  }
-                >
-                  {harnesses.map((h) => (
-                    <option key={h.name}>{h.name}</option>
-                  ))}
-                </select>
-              </span>
+              <SelectField
+                label="Harness"
+                className="mt-1.5"
+                value={harness}
+                onChange={(next) => select({ ...target, harness: next })}
+                options={harnesses.map(({ name }) => ({
+                  value: name,
+                  label: name,
+                  icon: <HarnessLogo name={name} />,
+                }))}
+              />
             </label>
             <label className={destination}>
               Scope
-              <select
+              <SelectField
+                label="Scope"
+                className="mt-1.5"
                 value={project || ""}
-                onChange={(e) =>
-                  select({ ...target, project: e.target.value || null })
+                onChange={(next) =>
+                  select({ ...target, project: next || null })
                 }
-              >
-                <option value="">Home · all projects</option>
-                {catalog.projects.map((v) => (
-                  <option key={v}>{v}</option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Home · all projects" },
+                  ...catalog.projects,
+                ]}
+              />
             </label>
           </div>
           <dl className="my-3.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-1.5 rounded-lg bg-bg px-3 py-2.5 text-xs [&_dd]:m-0 [&_dd]:font-mono [&_dd]:wrap-anywhere [&_dt]:font-[550] [&_dt]:text-muted">
@@ -353,19 +349,22 @@ export function Activation({
           {!active && (
             <label>
               Duration
-              <select
-                value={minutes}
-                onChange={(e) => {
-                  setMinutes(Number(e.target.value));
+              <SelectField
+                label="Duration"
+                className="mt-1.5"
+                value={String(minutes)}
+                onChange={(next) => {
+                  setMinutes(Number(next));
                   setAdopt(false);
                 }}
-              >
-                <option value={0}>Persistent</option>
-                <option value={15}>15 minutes</option>
-                <option value={60}>1 hour</option>
-                <option value={240}>4 hours</option>
-                <option value={1440}>1 day</option>
-              </select>
+                options={[
+                  { value: "0", label: "Persistent" },
+                  { value: "15", label: "15 minutes" },
+                  { value: "60", label: "1 hour" },
+                  { value: "240", label: "4 hours" },
+                  { value: "1440", label: "1 day" },
+                ]}
+              />
             </label>
           )}
           {minutes > 0 && (

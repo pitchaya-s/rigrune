@@ -6,12 +6,14 @@ mod skills;
 
 use crate::{Catalog, State, deploy::Owned};
 use anyhow::{Result, ensure};
+pub(crate) use config::read_bytes;
 pub use config::{parse_config, read_text};
 pub use harnesses::{harnesses, readers};
 use locations::Scope;
 pub use locations::home_readers;
 use serde::Serialize;
 use serde_json::Value;
+pub(crate) use skills::declared_name;
 use skills::description;
 use std::{
     collections::BTreeMap,
@@ -36,6 +38,9 @@ pub struct Resource {
 #[derive(Default, Serialize)]
 pub struct Inventory {
     pub items: Vec<Resource>,
+    // Discover indexes frontmatter names. Deployment follows folder names.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub declared_names: BTreeMap<String, String>,
     pub warnings: Vec<String>,
     #[serde(skip)]
     pending_links: BTreeMap<PathBuf, (String, Vec<&'static str>)>,

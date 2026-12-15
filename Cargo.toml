@@ -11,6 +11,7 @@ desktop = ["dep:tauri", "dep:tauri-build", "tauri/custom-protocol"]
 [dependencies]
 anyhow = "1"
 flate2 = "1"
+percent-encoding = "2"
 tar = "0.4"
 getrandom = "0.4"
 wait-timeout = "0.2"

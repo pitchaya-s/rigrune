@@ -2,12 +2,14 @@ import { Check, ChevronDown, type LucideIcon } from "lucide-react";
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { cn } from "./ui";
+import { createPortal } from "react-dom";
+import { cn, menuPanel } from "./ui";
 
 type Choice = { value: string; label: string; icon?: ReactNode };
 type Props = {
@@ -19,7 +21,25 @@ type Props = {
   onChange: (next: string) => void;
 };
 
-// Keep focus on the control so Tab leaves the toolbar in its usual order.
+export function SelectField({
+  options,
+  ...props
+}: Omit<Props, "icon" | "options"> & {
+  options: (Choice | string)[];
+  className?: string;
+}) {
+  return (
+    <FilterMenu
+      {...props}
+      field
+      options={options.map((option) =>
+        typeof option === "string" ? { value: option, label: option } : option,
+      )}
+    />
+  );
+}
+
+// Keep focus on the control so Tab follows the normal form or toolbar order.
 export function FilterMenu({
   label,
   icon: Icon,
@@ -27,39 +47,88 @@ export function FilterMenu({
   options,
   disabled,
   onChange,
-}: Props) {
+  field,
+  className,
+}: Props & { field?: boolean; className?: string }) {
   const id = useId();
   const active = Math.max(
     0,
     options.findIndex((o) => o.value === value),
   );
   const [cursor, setCursor] = useState<number>();
-  const open = cursor !== undefined && !disabled;
+  const open = cursor !== undefined && !disabled && options.length > 0;
   const index = Math.min(cursor ?? active, options.length - 1);
-  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const typing = useRef({ text: "", time: 0 });
   useEffect(() => {
     if (!open) return;
-    function outside(e: PointerEvent) {
-      if (!root.current?.contains(e.target as Node)) setCursor(undefined);
+    function close() {
+      setCursor(undefined);
     }
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
+    function outside(e: Event) {
+      const target = e.target as Node;
+      if (!trigger.current?.contains(target) && !list.current?.contains(target))
+        close();
+    }
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("resize", close);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("blur", close);
+    };
   }, [open]);
-  useEffect(() => {
-    if (open)
-      document
-        .getElementById(id + "-" + index)
-        ?.scrollIntoView({ block: "nearest" });
-  }, [open, id, index]);
+
+  // Escape scrolling panels and open above the field when space is tight.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const button = trigger.current!;
+    const menu = list.current!;
+    function position(event?: Event) {
+      if (event && !(event.target as Node).contains(button)) return;
+      const box = button.getBoundingClientRect();
+      if (box.bottom < 0 || box.top > innerHeight) {
+        setCursor(undefined);
+        return;
+      }
+      const below = innerHeight - box.bottom - 12;
+      const above = box.top - 12;
+      menu.style.minWidth =
+        Math.min(innerWidth - 12, Math.max(box.width, 172)) + "px";
+      const up = below < Math.min(300, menu.scrollHeight + 2) && above > below;
+      const left = Icon ? box.right - menu.offsetWidth : box.left;
+      menu.style.left =
+        Math.max(6, Math.min(left, innerWidth - menu.offsetWidth - 6)) + "px";
+      menu.style.maxHeight = Math.min(300, up ? above : below) + "px";
+      menu.style.top =
+        (up ? box.top - menu.offsetHeight - 6 : box.bottom + 6) + "px";
+    }
+    position();
+    document.addEventListener("scroll", position, true);
+    return () => document.removeEventListener("scroll", position, true);
+  }, [open, Icon, options.length]);
+  useLayoutEffect(() => {
+    // Scroll only the list. scrollIntoView can move a containing dialog.
+    const menu = list.current;
+    if (!open || !menu) return;
+    const option = menu.children[index] as HTMLElement;
+    const top = option.offsetTop;
+    const bottom = top + option.offsetHeight;
+    if (top < menu.scrollTop) menu.scrollTop = top;
+    else if (bottom > menu.scrollTop + menu.clientHeight)
+      menu.scrollTop = bottom - menu.clientHeight;
+  }, [open, index]);
   function select(i: number) {
-    onChange(options[i].value);
+    if (options[i].value !== value) onChange(options[i].value);
     setCursor(undefined);
   }
   function keys(e: KeyboardEvent<HTMLButtonElement>) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     switch (e.key) {
       case "Escape":
+        if (!open) return;
         setCursor(undefined);
         break;
       case "ArrowDown":
@@ -93,65 +162,78 @@ export function FilterMenu({
       }
     }
     e.preventDefault();
+    e.stopPropagation();
   }
   return (
-    <div ref={root} className="relative min-w-0 max-w-[165px]">
+    <>
       <button
+        ref={trigger}
         type="button"
         data-selected={!!value}
         role="combobox"
         aria-label={label}
         aria-haspopup="listbox"
-        disabled={disabled}
+        disabled={disabled || !options.length}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         aria-activedescendant={open ? id + "-" + index : undefined}
         onKeyDown={keys}
-        onBlur={() => setCursor(undefined)}
+        onBlur={() => {
+          typing.current.text = "";
+          setCursor(undefined);
+        }}
         onClick={(e) => {
           e.currentTarget.focus();
           setCursor(open ? undefined : active);
         }}
         className={cn(
-          "h-8.75 max-w-full gap-1.75 rounded-lg border border-line bg-surface px-2.5 py-0 text-xs whitespace-nowrap text-ink hover:border-purple aria-expanded:border-purple disabled:cursor-default [&_svg]:w-3.75 [&_svg]:text-muted [&_svg:last-child]:w-3.5",
+          "h-8.75 max-w-[165px] gap-1.75 rounded-lg border border-line bg-surface px-2.5 py-0 text-xs whitespace-nowrap text-ink hover:border-purple aria-expanded:border-purple disabled:cursor-default [&_svg]:w-3.75 [&_svg]:text-muted [&_svg:last-child]:w-3.5",
           // Without an icon the menu sits inside a segmented control.
-          !Icon &&
+          !field &&
+            !Icon &&
             "h-7.25 max-w-[122px] border-0 bg-transparent px-2 text-muted aria-expanded:bg-surface aria-expanded:text-ink data-[selected=true]:bg-surface data-[selected=true]:text-ink",
+          field &&
+            "h-9 w-full max-w-full justify-start gap-2 text-sm font-normal hover:bg-surface [&>span]:flex-1",
+          className,
         )}
       >
-        {options[active].icon ?? (Icon && <Icon />)}
-        <span>{options[active].label}</span>
+        {options[active]?.icon ?? (Icon && <Icon />)}
+        <span>{options[active]?.label ?? "No options"}</span>
         <ChevronDown />
       </button>
-      {open && (
-        <div
-          role="listbox"
-          id={id}
-          aria-label={label}
-          onMouseDown={(e) => e.preventDefault()}
-          className={cn(
-            "absolute top-[calc(100%+6px)] right-0 z-10 max-h-[min(275px,37vh)] w-max min-w-[max(100%,172px)] max-w-[min(310px,40vw)] overflow-auto rounded-xl border border-line bg-surface p-1.25 text-sm text-ink shadow-[0_8px_28px_#08082224,0_2px_5px_#08082212]",
-            !Icon && "right-auto left-0",
-          )}
-        >
-          {options.map(({ label: caption, value: key, icon }, i) => (
-            <div
-              key={key}
-              role="option"
-              aria-selected={i === active}
-              id={id + "-" + i}
-              data-focused={i === index}
-              onClick={() => select(i)}
-              onMouseMove={() => setCursor(i)}
-              className="flex cursor-pointer items-center gap-2.25 rounded-sm px-2.5 py-2 wrap-anywhere aria-selected:bg-pale aria-selected:font-[570] aria-selected:text-purple aria-[selected=false]:data-[focused=true]:bg-bg"
-            >
-              {icon}
-              <span className="flex-1">{caption}</span>
-              {i === active && <Check className="ml-1.25 w-3.75" />}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+      {open &&
+        createPortal(
+          <div
+            ref={list}
+            role="listbox"
+            id={id}
+            aria-label={label}
+            onMouseDown={(e) => e.preventDefault()}
+            className={cn(
+              menuPanel,
+              "top-0 left-0 max-h-75 w-max max-w-[min(480px,100vw-12px)] overflow-auto overscroll-contain",
+            )}
+          >
+            {options.map(({ label: caption, value: key, icon }, i) => (
+              <div
+                key={key}
+                role="option"
+                aria-selected={i === active}
+                id={id + "-" + i}
+                data-focused={i === index}
+                onClick={() => select(i)}
+                onMouseMove={() => setCursor(i)}
+                className="flex cursor-pointer items-center gap-2.25 rounded-sm px-2.5 py-2 wrap-anywhere aria-selected:bg-pale aria-selected:font-[570] aria-selected:text-purple aria-[selected=false]:data-[focused=true]:bg-bg"
+              >
+                {icon}
+                <span className="flex-1">{caption}</span>
+                {i === active && <Check className="ml-1.25 w-3.75" />}
+              </div>
+            ))}
+          </div>,
+          // Modal dialogs keep everything outside their subtree inert.
+          trigger.current?.closest("dialog") ?? document.body,
+        )}
+    </>
   );
 }
