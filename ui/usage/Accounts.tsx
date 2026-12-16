@@ -1,0 +1,271 @@
+import { Pencil } from "lucide-react";
+import { useState } from "react";
+import { SelectField } from "../components/FilterMenu";
+import { HarnessLogo } from "../components/harnesses/HarnessLogo";
+import { cn, placeholder, primary, state } from "../components/ui";
+import type { AccountRowData } from "./data";
+import { HarnessFilter, Limits, panel } from "./UsageComponents";
+
+function labelKey(a: AccountRowData, legacy = false) {
+  const name = a.name?.trim().toLowerCase();
+  return name && !legacy
+    ? "account:identity-label:" +
+        JSON.stringify([a.tool, name, a.plan?.toLowerCase()])
+    : "account:label:" + JSON.stringify([a.host, a.tool, a.name]);
+}
+function savedLabel(a: AccountRowData) {
+  try {
+    const value = JSON.parse(
+      localStorage.getItem(labelKey(a)) ??
+        localStorage.getItem(labelKey(a, true)) ??
+        '""',
+    );
+    return typeof value === "string" ? value : "";
+  } catch {
+    return "";
+  }
+}
+export function AccountList({
+  items,
+  now,
+  threshold,
+  harnesses,
+}: {
+  items: AccountRowData[];
+  now: number;
+  threshold: number;
+  harnesses: string[];
+}) {
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const [tool, setTool] = useState("");
+  const [order, setOrder] = useState("Default order");
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  const label = (a: AccountRowData) => labels[labelKey(a)] ?? savedLabel(a);
+  const name = (a: AccountRowData) => label(a) || a.name || a.method || a.title;
+  const quota = (a: AccountRowData) =>
+    Math.max(-1, ...(a.limits ?? []).map((v) => v.percent));
+  const reset = (a: AccountRowData) =>
+    Math.min(
+      Infinity,
+      ...(a.limits ?? []).flatMap((v) =>
+        v.reset && v.reset * 1000 > now ? [v.reset] : [],
+      ),
+    );
+  const search = query.trim().toLowerCase();
+  const visible = items.filter((a) => {
+    if (tool && !a.harnesses.includes(tool)) return false;
+    if (status === "Active" && !a.activeHarnesses.length) return false;
+    if (status === "Saved only" && a.activeHarnesses.length) return false;
+    if (status === "With quota" && !a.limits?.length) return false;
+    return [name(a), a.name, a.title, a.plan, ...a.harnesses].some((v) =>
+      v?.toLowerCase().includes(search),
+    );
+  });
+  if (order === "Name A–Z")
+    visible.sort((a, b) => name(a).localeCompare(name(b)));
+  if (order === "Provider A–Z")
+    visible.sort((a, b) => a.title.localeCompare(b.title));
+  if (order === "Highest usage") visible.sort((a, b) => quota(b) - quota(a));
+  if (order === "Next reset") visible.sort((a, b) => reset(a) - reset(b));
+  function clear() {
+    setQuery("");
+    setStatus("");
+    setTool("");
+  }
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          aria-label="Search accounts"
+          placeholder="Search accounts…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="min-w-40 flex-1 basis-48"
+        />
+        <HarnessFilter
+          label="Account harness"
+          harnesses={harnesses}
+          value={tool}
+          onChange={setTool}
+        />
+        <SelectField
+          label="Account status"
+          className="w-36"
+          options={[
+            { value: "", label: "All statuses" },
+            "Active",
+            "Saved only",
+            "With quota",
+          ]}
+          value={status}
+          onChange={setStatus}
+        />
+        <SelectField
+          label="Sort accounts"
+          className="w-40"
+          options={[
+            "Default order",
+            "Name A–Z",
+            "Provider A–Z",
+            "Highest usage",
+            "Next reset",
+          ]}
+          value={order}
+          onChange={setOrder}
+        />
+        {(tool || query || status) && (
+          <button className="text-sm text-purple" onClick={clear}>
+            Clear filters
+          </button>
+        )}
+      </div>
+      {visible.length ? (
+        <ul aria-label="Accounts" className="m-0 grid list-none gap-3 p-0">
+          {visible.map((a) => (
+            <li key={labelKey(a)} className={cn(panel, "@container")}>
+              <AccountRow
+                a={a}
+                threshold={threshold}
+                now={now}
+                label={label(a)}
+                onSave={(value) => {
+                  const key = labelKey(a);
+                  setLabels((old) => ({ ...old, [key]: value }));
+                  try {
+                    localStorage.setItem(key, JSON.stringify(value));
+                  } catch {
+                    /* Retain the label in this view. */
+                  }
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={placeholder}>
+          {items.length
+            ? "No accounts match these filters."
+            : "No accounts found for enabled harnesses."}
+        </p>
+      )}
+    </>
+  );
+}
+export function AccountRow({
+  label,
+  onSave,
+  a,
+  now,
+  threshold,
+  attached,
+}: {
+  attached?: string;
+  label?: string;
+  onSave?: (value: string) => void;
+  a: AccountRowData;
+  now: number;
+  threshold: number;
+}) {
+  const displayName = (label ?? savedLabel(a)) || a.name || a.method || "";
+  const [draft, setDraft] = useState<string>();
+  return (
+    <section className="grid items-center gap-5 @2xl:grid-cols-[minmax(min(21rem,50%),1fr)_minmax(0,1.6fr)]">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="flex items-center gap-2 text-md">
+            <HarnessLogo name={a.title} className="size-5" />
+            {a.title}
+            {a.plan && " · " + a.plan}
+          </h2>
+          {attached && a.activeHarnesses.includes(attached) && (
+            <span className={cn(state("in-sync"), "rounded-full")}>Active</span>
+          )}
+          {!attached && (
+            <div
+              className={cn(
+                state(a.activeHarnesses.length ? "in-sync" : "unknown"),
+                "shrink-0 gap-1.5 rounded-full",
+              )}
+            >
+              <span>{a.activeHarnesses.length ? "Active in" : "Saved in"}</span>
+              {(a.activeHarnesses.length ? a.activeHarnesses : a.harnesses).map(
+                (name) => (
+                  <span
+                    key={name}
+                    role="img"
+                    aria-label={name}
+                    title={name}
+                    className="inline-flex text-ink"
+                  >
+                    <HarnessLogo name={name} className="size-3.5" />
+                  </span>
+                ),
+              )}
+            </div>
+          )}
+        </div>
+        {draft === undefined ? (
+          <div className="mt-1 flex min-h-7 items-center gap-2 text-sm">
+            <span
+              title={displayName}
+              className={displayName ? "truncate font-medium" : "text-muted"}
+            >
+              {displayName || (attached ? "" : "Add label")}
+            </span>
+            {!attached && (
+              <button
+                aria-label="Edit account label"
+                title="Edit account label"
+                className="size-7 rounded-lg p-1 text-muted hover:bg-bg hover:text-purple"
+                onClick={() => setDraft(displayName)}
+              >
+                <Pencil className="size-3.5" />
+              </button>
+            )}
+          </div>
+        ) : (
+          <form
+            className="mt-2 flex flex-wrap items-center gap-2 text-sm"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const value = draft.trim();
+              onSave?.(value === (a.name || a.method) ? "" : value);
+              setDraft(undefined);
+            }}
+          >
+            <input
+              autoFocus
+              aria-label={"Label for " + a.tool}
+              placeholder={a.name || a.method || "Account label"}
+              className="min-w-0 flex-1 basis-32"
+              maxLength={Math.max(50, displayName.length)}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setDraft(undefined);
+              }}
+            />
+            <button type="submit" className={primary}>
+              Save
+            </button>
+            <button type="button" onClick={() => setDraft(undefined)}>
+              Cancel
+            </button>
+          </form>
+        )}
+        {!attached && (a.hosts.length > 1 || a.host) && (
+          <small>{a.hosts.map((host) => host || "Local").join(" · ")}</small>
+        )}
+      </div>
+      {a.limits?.length ? (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-5 [&>div]:mt-0">
+          <Limits a={a} now={now} threshold={threshold} />
+        </div>
+      ) : (
+        <small>Quota unavailable</small>
+      )}
+    </section>
+  );
+}

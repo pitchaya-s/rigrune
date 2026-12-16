@@ -6,6 +6,7 @@ import {
   Copy,
   History,
   Compass,
+  ChartNoAxesCombined,
   Star,
   List,
   Inbox,
@@ -103,6 +104,13 @@ export function Sidebar({
         >
           <Compass />
           Discover
+        </button>
+        <button
+          className={navItem}
+          aria-current={page === "usage" ? "page" : undefined}
+          onClick={() => changePage("usage")}
+        >
+          <ChartNoAxesCombined /> Usage &amp; accounts
         </button>
         <button
           className={navItem}

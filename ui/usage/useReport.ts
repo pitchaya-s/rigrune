@@ -1,0 +1,83 @@
+import { useEffect, useState } from "react";
+import { call, type Machine } from "../lib/hosts";
+
+export const scope = (a: Machine) => a.alias || "This computer";
+export function useReport<T extends { tool: string; host: string }>(
+  action: string,
+  machines: Machine[],
+  refresh: number,
+  harnesses: string[],
+) {
+  const [data, setData] = useState<{
+    items: T[];
+    errors: string[];
+    pending: boolean;
+  }>({ items: [], errors: [], pending: true });
+  const key = JSON.stringify({ machines, harnesses });
+  useEffect(() => {
+    let live = true;
+    setData({ items: [], errors: [], pending: true });
+    const {
+      machines: targets,
+      harnesses: enabled,
+    }: { machines: Machine[]; harnesses: string[] } = JSON.parse(key);
+    // A terminal-based quota check can take seconds. Keep linked
+    // accounts together and avoid extra SSH connections for remote hosts.
+    const jobs = targets.flatMap((machine) => {
+      const groups =
+        action === "accounts" && !machine.alias
+          ? [
+              enabled.filter((t) => t !== "Kiro" && t !== "Claude Code"),
+              enabled.filter((t) => t === "Claude Code"),
+              enabled.filter((t) => t === "Kiro"),
+            ]
+          : [enabled];
+      return groups
+        .filter((tools) => tools.length)
+        .map((tools) => ({ machine, tools }));
+    });
+    let remaining = jobs.length;
+    const collected: T[] = [];
+    const errors: string[] = [];
+    if (!remaining) setData({ items: [], errors: [], pending: false });
+    for (const { machine, tools } of jobs) {
+      void call<{ accounts?: T[]; rows?: T[]; skipped?: number }>(machine, {
+        action,
+        harnesses: tools,
+      })
+        .then((result) => {
+          const rows = result.accounts ?? result.rows;
+          if (!rows) throw new Error("Update RigRune on " + scope(machine));
+          for (const item of rows) {
+            const tool =
+              item.tool === "Copilot CLI" ? "GitHub Copilot" : item.tool;
+            if (tools.includes(tool))
+              collected.push({ ...item, tool, host: machine.alias });
+          }
+          if (result.skipped)
+            errors.push(
+              scope(machine) +
+                " · " +
+                result.skipped +
+                " usage files unavailable.",
+            );
+        })
+        .catch((e) => errors.push(scope(machine) + " · " + String(e)))
+        .finally(() => {
+          if (!live) return;
+          remaining--;
+          const items = [...collected].sort(
+            (a, b) =>
+              enabled.indexOf(a.tool) - enabled.indexOf(b.tool) ||
+              targets.findIndex((m) => m.alias === a.host) -
+                targets.findIndex((m) => m.alias === b.host),
+          );
+          setData({ items, errors: [...errors], pending: remaining > 0 });
+        });
+    }
+    return () => {
+      live = false;
+    };
+  }, [action, key, refresh]);
+  return data;
+}

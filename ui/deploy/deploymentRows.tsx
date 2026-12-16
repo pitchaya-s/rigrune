@@ -1,0 +1,486 @@
+import {
+  Check,
+  CornerDownRight,
+  FolderCode,
+  House,
+  Monitor,
+  Plus,
+  RefreshCw,
+  Server,
+} from "lucide-react";
+import type { RefObject } from "react";
+import { type ReactNode } from "react";
+import { CollectionFolder } from "../components/CollectionFolder";
+import { cn } from "../components/ui";
+import { type Machine } from "../lib/hosts";
+import { type Assignment, type Target } from "../lib/types";
+import {
+  describe,
+  where,
+  type Locations,
+  type Place,
+} from "./DeploymentLocations";
+import { staging } from "./StagedChanges";
+import { label, rowKey, type Row, type Station } from "./stations";
+import { rowHead, tone as toneClass } from "./styles";
+
+// Nearest parent first: "A/B/C" gives "A/B", then "A".
+const parents = (group: string) =>
+  group
+    .split("/")
+    .slice(1)
+    .map((_, i) =>
+      group
+        .split("/")
+        .slice(0, i + 1)
+        .join("/"),
+    )
+    .reverse();
+
+// Grid cells. A cell is on, changed, off or staged; a cell another location
+// already provides shows where it comes from.
+const gridCell = "border-b border-line bg-surface p-1 text-left";
+const unavailable =
+  "border-b border-line bg-transparent bg-[image:repeating-linear-gradient(135deg,transparent_0_8px,color-mix(in_srgb,var(--line)_60%,transparent)_8px_9px)] p-1 text-left text-muted italic";
+const cellButton =
+  "relative h-8 min-h-8 w-full gap-1.25 border border-transparent px-2 py-0 text-xs whitespace-nowrap [scroll-margin-block:56px_96px] [&_svg]:size-3.5";
+const cellStates: Record<string, string> = {
+  Off: "bg-transparent text-muted hover:border-line hover:bg-bg focus-visible:border-line focus-visible:bg-bg hover:after:content-['+'] focus-visible:after:content-['+'] after:text-[16px] after:font-normal",
+  Enabled: "bg-mint text-green hover:border-current",
+  Changed: "bg-warn-bg text-warn hover:border-current",
+};
+const stagedOn =
+  "border-[1.5px] border-dashed border-purple bg-pale text-purple";
+const stagedOff =
+  "border-[1.5px] border-dashed border-danger bg-removed-bg text-danger";
+const viaCell =
+  "relative box-border flex h-8 w-0 min-w-full items-center justify-center gap-1.25 rounded-md border border-dashed border-line px-1.5 text-xs whitespace-nowrap text-muted [scroll-margin-block:56px_96px] [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_svg]:size-3.25";
+const legendKey =
+  "relative inline-flex h-5 w-7.5 items-center justify-center rounded-sm border border-transparent p-0 [&_svg]:size-3";
+// Rows keep clear of the sticky header and the staged-changes tray when
+// scrolled into view.
+const row = "[scroll-margin-block:56px_96px]";
+// The first column is as wide as its labels need.
+const gridRowHead = cn(
+  rowHead,
+  "z-1 max-w-none min-w-0 py-2 whitespace-nowrap",
+);
+const groupHead = cn(
+  gridRowHead,
+  "static bg-bg [tbody+tbody_&]:border-t [&>div]:sticky [&>div]:left-3.5 [&>div]:w-max",
+);
+const labelCount = "m-0 inline font-medium wrap-anywhere text-muted";
+export function buildDeploymentRows({
+  stations,
+  locations,
+  columns,
+  hiddenGroups,
+  setHiddenGroups,
+  query,
+  onlyActive,
+  draft,
+  initial,
+  grouping,
+  stacked,
+  current,
+  enabled,
+}: {
+  stations: Station[];
+  locations: Locations;
+  columns: { name: string }[];
+  hiddenGroups: string[];
+  setHiddenGroups: (groups: string[]) => void;
+  query: string;
+  onlyActive: boolean;
+  draft: Record<string, Row>;
+  initial: string;
+  grouping: string;
+  stacked: boolean;
+  current: RefObject<HTMLTableRowElement | null>;
+  enabled: (name: string) => boolean;
+}) {
+  const { shown, multi, tone } = locations;
+  const index = new Map<string, Assignment>();
+  for (const s of stations)
+    for (const a of s.data.assignments)
+      index.set(rowKey(s.machine, a.target), a);
+  const on = (m: Machine, target: Target) => {
+    const key = rowKey(m, target);
+    const staged = draft[key]?.action;
+    return staged === "enable" || (index.has(key) && staged !== "disable");
+  };
+  // A harness reads Home in every project, and a collection includes its
+  // nested collections, so either can already provide a cell.
+  function coveredBy(p: Place, group: string, harness: string) {
+    const m = p.station.machine;
+    const parent = parents(group).find((g) =>
+      on(m, { group: g, project: p.project, harness }),
+    );
+    if (parent) return parent.split("/").at(-1)!;
+    if (
+      p.project !== null &&
+      [group, ...parents(group)].some((g) =>
+        on(m, { group: g, project: null, harness }),
+      )
+    )
+      return "Home";
+    return "";
+  }
+
+  const inUse = new Set(
+    stations.flatMap((s) => s.data.assignments.map((a) => a.target.harness)),
+  );
+  const groups = [
+    ...new Set(shown.flatMap((p) => p.station.data.catalog.groups)),
+  ].sort();
+  const visibleGroups = groups.filter((g) => !hiddenGroups.includes(g));
+  const q = query.trim().toLowerCase();
+  const listed = visibleGroups.filter(
+    (g) =>
+      g.toLowerCase().includes(q) &&
+      (!onlyActive ||
+        shown.some((p) =>
+          columns.some(({ name: harness }) => {
+            const key = rowKey(p.station.machine, {
+              group: g,
+              project: p.project,
+              harness,
+            });
+            return index.has(key) || !!draft[key];
+          }),
+        )),
+  );
+  // Cells register what selecting them stages, so a drag can reuse it.
+  const stageable = new Map<string, Row>();
+  const targets = new Map<
+    string,
+    { station: Station; target: Target; active: boolean }
+  >();
+  function cell(p: Place, group: string, harness: string) {
+    const { station, project } = p;
+    const { machine, data } = station;
+    if (!data.harnesses.some((h) => h.name === harness))
+      return (
+        <td key={harness} className={unavailable}>
+          Unavailable
+        </td>
+      );
+    const members = data.memberships[group];
+    const target = { group, project, harness };
+    const key = rowKey(machine, target);
+    const active = index.get(key);
+    const claim = new Set(Object.values(active?.claims ?? {}).flat());
+    const excluded =
+      active?.excluded ??
+      (active ? Object.keys(members).filter((id) => !claim.has(id)) : []);
+    const expected = Object.keys(members).filter(
+      (id) => !excluded.includes(id),
+    );
+    const pending =
+      active &&
+      (active.copyUpdates?.length ||
+        expected.length !== claim.size ||
+        expected.some((id) => !claim.has(id)));
+    const staged = draft[key]?.action;
+    const state = pending ? "Changed" : active ? "Enabled" : "Off";
+    const name = [group, describe(p), harness];
+    const via = !active && !staged ? coveredBy(p, group, harness) : "";
+    targets.set(key, { station, target, active: !!active });
+    if (via)
+      return (
+        <td key={harness} className={gridCell} data-harness={harness}>
+          <span
+            className={viaCell}
+            role="img"
+            data-key={key}
+            aria-label={[...name, "Provided by " + via].join(" · ")}
+            title={"Provided by " + via + ". Change it there."}
+          >
+            <CornerDownRight />
+            <span>{via}</span>
+          </span>
+        </td>
+      );
+    stageable.set(key, {
+      station,
+      target,
+      action: active ? (pending ? "refresh" : "disable") : "enable",
+      adopt: false,
+      exclude: excluded,
+    });
+    const status = staged ? staging[staged] : state;
+    return (
+      <td key={harness} className={gridCell} data-harness={harness}>
+        <button
+          className={cn(
+            cellButton,
+            staged
+              ? staged === "disable"
+                ? stagedOff
+                : stagedOn
+              : cellStates[state],
+          )}
+          data-key={key}
+          aria-pressed={!!staged}
+          aria-label={[...name, status].join(" · ")}
+          title={
+            staged
+              ? "Staged · select again to unstage"
+              : active
+                ? pending
+                  ? "Changes available · stage an update"
+                  : "Enabled · stage deactivation"
+                : "Stage activation"
+          }
+        >
+          {staged === "enable" && (
+            <>
+              <Plus />
+              On
+            </>
+          )}
+          {staged === "disable" && <s>Off</s>}
+          {staged === "refresh" && (
+            <>
+              <RefreshCw />
+              Update
+            </>
+          )}
+          {!staged && state === "Enabled" && <Check />}
+          {!staged && state === "Changed" && <RefreshCw />}
+        </button>
+      </td>
+    );
+  }
+  const cells = (p: Place, group: string) =>
+    p.station.data.memberships[group] ? (
+      columns.map(({ name }) => cell(p, group, name))
+    ) : (
+      <td colSpan={columns.length} className={unavailable}>
+        Not in {label(p.station.machine)}'s library
+      </td>
+    );
+
+  function catalogFor(group: string) {
+    return shown.find((p) => p.station.data.memberships[group])?.station.data
+      .catalog;
+  }
+  function collection(group: string, place?: Place) {
+    const parts = group.split("/");
+    const members = shown
+      .map((p) => p.station.data.memberships[group])
+      .find(Boolean);
+    return (
+      <div
+        className="flex flex-col items-start gap-0.5"
+        style={{ paddingLeft: (parts.length - 1) * 16 }}
+      >
+        <span title={group} className="flex items-center gap-2">
+          <CollectionFolder
+            name={group}
+            catalog={place?.station.data.catalog ?? catalogFor(group)}
+            className="size-4"
+          />
+          <b className="max-w-70 overflow-hidden text-ellipsis">
+            {parts.at(-1)}
+          </b>
+          {members && (
+            <small className={labelCount}>{Object.keys(members).length}</small>
+          )}
+        </span>
+      </div>
+    );
+  }
+  // A location label names its machine in that machine's colour. In the grid,
+  // long paths are cut short, and row labels stack when the table would
+  // otherwise scroll sideways. Group rows also count active assignments.
+  function place(p: Place, use: "row" | "group" | "list") {
+    const { machine, data } = p.station;
+    const n = data.assignments.filter(
+      (a) => enabled(a.target.harness) && a.target.project === p.project,
+    );
+    return (
+      <div
+        className={cn(
+          "flex items-center gap-x-3 gap-y-0.5 [&>span]:inline-flex [&>span]:min-w-0 [&>span]:items-center [&>span]:gap-1.5",
+          use === "row" && stacked && "flex-col items-start",
+          toneClass(tone(machine)),
+        )}
+      >
+        <span className="text-[12.5px] font-semibold text-(--tone)">
+          {machine.alias ? (
+            <Server className="size-3.5" />
+          ) : (
+            <Monitor className="size-3.5" />
+          )}
+          {label(machine)}
+        </span>
+        <span title={p.project ?? data.home}>
+          {p.project ? (
+            <FolderCode className="size-3.75 text-muted" />
+          ) : (
+            <House className="size-3.75 text-muted" />
+          )}
+          <span
+            className={
+              use !== "list" ? "max-w-70 overflow-hidden text-ellipsis" : ""
+            }
+          >
+            {where(p)}
+          </span>
+        </span>
+        {use === "group" && (
+          <small className={labelCount}>{n.length} active</small>
+        )}
+      </div>
+    );
+  }
+
+  // The row of the collection opened from the library is marked.
+  const mark = (g: string) =>
+    g === initial && "shadow-[inset_3px_0_var(--purple)]";
+  let body: ReactNode;
+  if (!listed.length)
+    body = (
+      <tbody>
+        <tr>
+          <td colSpan={columns.length + 1} className={unavailable}>
+            {!groups.length ? (
+              "Create a collection in the library, or connect a machine that has collections."
+            ) : visibleGroups.length ? (
+              "No collections match."
+            ) : (
+              <>
+                All collections here are hidden.{" "}
+                <button
+                  className="w-auto min-h-0 gap-1.25 border-0 bg-transparent p-0 [font-size:inherit] whitespace-nowrap text-purple hover:underline"
+                  onClick={() => setHiddenGroups([])}
+                >
+                  Show all collections
+                </button>
+              </>
+            )}
+          </td>
+        </tr>
+      </tbody>
+    );
+  else if (!multi)
+    body = (
+      <tbody>
+        {listed.map((g) => (
+          <tr
+            key={g}
+            data-group={g}
+            ref={g === initial ? current : undefined}
+            className={row}
+          >
+            <th scope="row" className={cn(gridRowHead, mark(g))}>
+              {collection(g)}
+            </th>
+            {cells(shown[0], g)}
+          </tr>
+        ))}
+      </tbody>
+    );
+  else if (grouping === "collection")
+    body = listed.map((g) => (
+      <tbody key={g}>
+        <tr
+          className={row}
+          data-group={g}
+          ref={g === initial ? current : undefined}
+        >
+          <th
+            scope="rowgroup"
+            colSpan={columns.length + 1}
+            className={cn(groupHead, mark(g))}
+          >
+            {collection(g)}
+          </th>
+        </tr>
+        {shown.map((p) => (
+          <tr key={p.key} className={row} data-group={g} data-place={p.key}>
+            <th scope="row" className={gridRowHead}>
+              {place(p, "row")}
+            </th>
+            {cells(p, g)}
+          </tr>
+        ))}
+      </tbody>
+    ));
+  else
+    body = shown.map((p) => (
+      <tbody key={p.key}>
+        <tr className={row} data-place={p.key}>
+          <th
+            scope="rowgroup"
+            colSpan={columns.length + 1}
+            className={groupHead}
+          >
+            {place(p, "group")}
+          </th>
+        </tr>
+        {listed.map((g) => (
+          <tr key={g} className={row} data-group={g} data-place={p.key}>
+            <th scope="row" className={cn(gridRowHead, mark(g))}>
+              {collection(g, p)}
+            </th>
+            {cells(p, g)}
+          </tr>
+        ))}
+      </tbody>
+    ));
+
+  return {
+    index,
+    inUse,
+    groups,
+    visibleGroups,
+    q,
+    listed,
+    stageable,
+    targets,
+    catalogFor,
+    place,
+    body,
+  };
+}
+export type DeploymentRows = ReturnType<typeof buildDeploymentRows>;
+export function GridLegend() {
+  return (
+    <div
+      className="mx-0.5 mt-2.5 mb-0 flex flex-wrap gap-x-4.5 gap-y-1.5 text-xs text-muted [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.75"
+      aria-hidden="true"
+    >
+      <span>
+        <i className={cn(legendKey, "bg-mint text-green")}>
+          <Check />
+        </i>
+        On
+      </span>
+      <span>
+        <i className={cn(legendKey, "bg-warn-bg text-warn")}>
+          <RefreshCw />
+        </i>
+        Update available
+      </span>
+      <span>
+        <i
+          className={cn(
+            legendKey,
+            "gap-1.25 border-dashed border-line text-xs whitespace-nowrap text-muted",
+          )}
+        >
+          <CornerDownRight />
+        </i>
+        Provided by Home or a parent
+      </span>
+      <span>
+        <i className={cn(legendKey, stagedOn)}>
+          <Plus />
+        </i>
+        Staged
+      </span>
+    </div>
+  );
+}

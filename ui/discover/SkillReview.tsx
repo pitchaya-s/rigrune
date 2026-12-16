@@ -5,7 +5,7 @@ import { call, type Machine } from "../lib/hosts";
 import { alert, change, cn, goBack, line, primary } from "../components/ui";
 import { ViewToggle } from "../components/ViewToggle";
 import { usePreferences } from "../settings/preferences";
-import { Cards, type CardActions } from "./Marketplace";
+import { Cards, type CardActions } from "./MarketplaceCards";
 import { repositoryEntries, similarSkills, type Entry } from "./catalog";
 
 export type Selection = {

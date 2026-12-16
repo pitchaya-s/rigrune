@@ -5,6 +5,16 @@ use std::{collections::BTreeSet, path::PathBuf};
 #[serde(tag = "action", rename_all = "lowercase")]
 pub(crate) enum Request {
     Expire,
+    Usage {
+        harnesses: Option<Vec<String>>,
+    },
+    Accounts {
+        harnesses: Option<Vec<String>>,
+    },
+    AccountAction {
+        provider: String,
+        operation: String,
+    },
     Batch {
         version: u64,
         rows: Vec<crate::deploy::batch::Selection>,

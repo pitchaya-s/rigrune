@@ -1,0 +1,205 @@
+export type Counters = {
+  input: number;
+  output: number;
+  cached: number;
+  reasoning: number;
+  cost: number;
+};
+export type Row = {
+  day: string;
+  tool: string;
+  session: string;
+  model: string;
+  project: string;
+  tokens: Counters;
+  host: string;
+};
+export type Account = {
+  tool: string;
+  name?: string;
+  plan?: string;
+  method?: string;
+  connected?: boolean;
+  installed?: boolean;
+  saved?: boolean;
+  actions?: string[];
+  providers?: string[];
+  sharesCodexAccount?: boolean;
+  sharesAntigravityAccount?: boolean;
+  limits?: {
+    percent: number;
+    minutes?: number;
+    reset?: number;
+    label?: string;
+    detail?: string;
+    resetLabel?: string;
+  }[];
+  host: string;
+};
+export type Prices = Record<
+  string,
+  { input: number; output: number; cached: number }
+>;
+export const total = (t: Counters) => t.input + t.output;
+export const compact = (n: number) =>
+  n.toLocaleString("en", { notation: "compact", maximumFractionDigits: 2 });
+export const money = (n: number) =>
+  n.toLocaleString("en", { style: "currency", currency: "USD" });
+export function group(
+  rows: Row[],
+  key: (row: Row) => string,
+  prices: Prices = {},
+) {
+  const groups = new Map<
+    string,
+    Counters & { sessions: Set<string>; priced: number }
+  >();
+  for (const r of rows) {
+    const label = key(r) || "Unknown";
+    const t = groups.get(label) ?? {
+      input: 0,
+      output: 0,
+      cached: 0,
+      reasoning: 0,
+      cost: 0,
+      sessions: new Set<string>(),
+      priced: 0,
+    };
+    const u = r.tokens;
+    t.sessions.add(JSON.stringify([r.host, r.tool, r.session]));
+    t.input += u.input;
+    t.output += u.output;
+    t.cached += u.cached;
+    t.reasoning += u.reasoning;
+    const p = prices[r.model];
+    if (u.cost > 0) {
+      t.cost += u.cost;
+      t.priced += total(u);
+    } else if (p && (p.input || p.output || p.cached)) {
+      t.cost +=
+        (Math.max(0, u.input - u.cached) * p.input +
+          u.cached * p.cached +
+          u.output * p.output) /
+        1e6;
+      t.priced +=
+        (p.input ? Math.max(0, u.input - u.cached) : 0) +
+        (p.cached ? u.cached : 0) +
+        (p.output ? u.output : 0);
+    }
+    groups.set(label, t);
+  }
+  return [...groups.entries()].sort((a, b) => total(b[1]) - total(a[1]));
+}
+export function days(range: string, now: number) {
+  const today = new Date(now);
+  const count =
+    range === "Month to date"
+      ? today.getUTCDate()
+      : range === "Today"
+        ? 1
+        : range === "Last 7 days"
+          ? 7
+          : 30;
+  return Array.from({ length: count }, (_, i) =>
+    new Date(now - (count - i - 1) * 86400000).toISOString().slice(0, 10),
+  );
+}
+
+export function accountRows(items: Account[]) {
+  const migrated = new Set(
+    items
+      .filter(
+        (a) =>
+          a.tool === "Gemini CLI" &&
+          a.sharesAntigravityAccount &&
+          items.some(
+            (other) =>
+              other.host === a.host &&
+              other.tool === "Antigravity" &&
+              other.connected,
+          ),
+      )
+      .map((a) => a.host),
+  );
+  const linked = new Set(
+    items
+      .filter(
+        (a) =>
+          a.tool === "OpenCode" &&
+          a.sharesCodexAccount &&
+          a.providers?.includes("OpenAI") &&
+          items.some(
+            (c) => c.host === a.host && c.tool === "Codex" && c.connected,
+          ),
+      )
+      .map((a) => a.host),
+  );
+  const rows = items
+    .filter(
+      (a) =>
+        !(a.tool === "Gemini CLI" && migrated.has(a.host)) &&
+        a.tool !== "OpenCode" &&
+        a.connected !== false &&
+        (a.name || a.connected || a.limits?.length),
+    )
+    .map((a) => ({
+      ...a,
+      hosts: [a.host],
+      activeHarnesses: a.connected
+        ? a.tool === "Codex" && linked.has(a.host)
+          ? ["Codex", "OpenCode"]
+          : [a.tool]
+        : ([] as string[]),
+      harnesses:
+        a.tool === "Antigravity" && migrated.has(a.host)
+          ? ["Antigravity", "Gemini CLI"]
+          : linked.has(a.host) && a.tool === "Codex"
+            ? ["Codex", "OpenCode"]
+            : [a.tool],
+      title:
+        a.tool === "Codex"
+          ? "OpenAI"
+          : a.tool === "Claude Code"
+            ? "Anthropic"
+            : a.tool === "Gemini CLI" || a.tool === "Antigravity"
+              ? "Google"
+              : a.tool,
+    }));
+  const merged = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) {
+    const name = row.name?.trim().toLowerCase();
+    const key = JSON.stringify([
+      row.tool,
+      name,
+      row.plan?.toLowerCase(),
+      name ? null : row.host,
+    ]);
+    const existing = merged.get(key);
+    if (!existing) {
+      merged.set(key, row);
+      continue;
+    }
+    existing.hosts.push(row.host);
+    existing.activeHarnesses = [
+      ...new Set([...existing.activeHarnesses, ...row.activeHarnesses]),
+    ];
+    existing.harnesses = [
+      ...new Set([...existing.harnesses, ...row.harnesses]),
+    ];
+    // Shared quota snapshots are never additive. Keep the higher reading for each window.
+    const limits = [...(existing.limits ?? [])];
+    row.limits?.forEach((limit, index) => {
+      const i = limits.findIndex(
+        (v, j) =>
+          v.label === limit.label &&
+          v.minutes === limit.minutes &&
+          (v.label || v.minutes || j === index),
+      );
+      if (i < 0) limits.push(limit);
+      else if (limit.percent > limits[i].percent) limits[i] = limit;
+    });
+    existing.limits = limits;
+  }
+  return [...merged.values()];
+}
+export type AccountRowData = ReturnType<typeof accountRows>[number];

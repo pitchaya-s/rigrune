@@ -1,3 +1,6 @@
+import codex from "@lobehub/icons-static-svg/icons/codex-color.svg";
+import anthropic from "@lobehub/icons-static-svg/icons/anthropic.svg";
+import google from "@lobehub/icons-static-svg/icons/google-color.svg";
 import amp from "@lobehub/icons-static-svg/icons/amp-color.svg";
 import antigravity from "@lobehub/icons-static-svg/icons/antigravity-color.svg";
 import claude from "@lobehub/icons-static-svg/icons/claude-color.svg";
@@ -11,6 +14,7 @@ import hermes from "@lobehub/icons-static-svg/icons/hermesagent.svg";
 import openclaw from "@lobehub/icons-static-svg/icons/openclaw-color.svg";
 import kiloCode from "@lobehub/icons-static-svg/icons/kilocode.svg";
 import kiro from "@lobehub/icons-static-svg/icons/kiro-color.svg";
+import openrouter from "@lobehub/icons-static-svg/icons/openrouter.svg";
 import openai from "@lobehub/icons-static-svg/icons/openai.svg";
 import opencode from "@lobehub/icons-static-svg/icons/opencode.svg";
 import pi from "@lobehub/icons-static-svg/icons/pi.svg";
@@ -22,11 +26,15 @@ const logos: Record<
   string,
   { src: string; mono?: boolean; background?: string }
 > = {
+  Anthropic: { src: anthropic, mono: true },
+  Google: { src: google },
+  OpenRouter: { src: openrouter, mono: true },
+  OpenAI: { src: openai, mono: true },
   Amp: { src: amp },
   Antigravity: { src: antigravity },
   "Claude Code": { src: claude },
   Cline: { src: cline, mono: true, background: "bg-[#323B43] text-white" },
-  Codex: { src: openai, mono: true },
+  Codex: { src: codex },
   "Copilot CLI": { src: copilot, mono: true },
   Cursor: { src: cursor, mono: true },
   "Gemini CLI": { src: geminiCli },

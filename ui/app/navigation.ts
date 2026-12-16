@@ -1,4 +1,4 @@
-export type Page = "library" | "discover" | "deploy";
+export type Page = "library" | "discover" | "deploy" | "usage";
 export type Modal =
   | "editor"
   | "share"

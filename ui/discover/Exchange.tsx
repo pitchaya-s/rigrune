@@ -13,7 +13,8 @@ import {
 import { SkillReview, type Selection } from "./SkillReview";
 import { ViewToggle } from "../components/ViewToggle";
 import { usePreferences } from "../settings/preferences";
-import { Cards, Marketplace } from "./Marketplace";
+import { Cards } from "./MarketplaceCards";
+import { Marketplace } from "./Marketplace";
 import { repositoryEntries, serverName, type Entry } from "./catalog";
 import { call, checkSnapshot, local, type Machine } from "../lib/hosts";
 import { toggle, type Snapshot } from "../lib/types";

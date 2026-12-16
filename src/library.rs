@@ -1,8 +1,10 @@
 //! Shared entry point for the desktop, CLI and SSH worker.
+mod accounts;
 mod assignments;
 mod request;
 mod snapshot;
 mod storage;
+mod usage;
 
 use crate::{
     deploy::{self, recovery},
@@ -38,6 +40,14 @@ impl Library {
 
     pub(crate) fn execute(&self, request: Request) -> Result<Value> {
         match request {
+            Request::Usage { harnesses } => return usage::report(&self.home, harnesses.as_deref()),
+            Request::Accounts { harnesses } => {
+                return accounts::report(&self.home, harnesses.as_deref());
+            }
+            Request::AccountAction {
+                provider,
+                operation,
+            } => return accounts::manage(&self.home, &provider, &operation),
             Request::Search {
                 query,
                 mcp,
@@ -138,7 +148,12 @@ impl Session<'_> {
         let root = &self.library.root;
         let state = &self.store.state;
         match request {
-            Request::Install { .. } | Request::Browse { .. } | Request::Search { .. } => {
+            Request::Usage { .. }
+            | Request::Accounts { .. }
+            | Request::AccountAction { .. }
+            | Request::Install { .. }
+            | Request::Browse { .. }
+            | Request::Search { .. } => {
                 unreachable!()
             }
             Request::Scan => return self.snapshot(),

@@ -48,7 +48,8 @@ export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
         </button>
       </div>
       <p className="mb-4 text-sm">
-        Hiding a harness leaves its files and active deployments in place.
+        Hidden harnesses are excluded from Usage &amp; accounts. Their files and
+        active deployments stay in place.
       </p>
       <ol className="m-0 list-none divide-y divide-line rounded-xl border border-line p-0">
         {names.map((name, i) => {

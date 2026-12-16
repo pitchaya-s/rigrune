@@ -138,8 +138,11 @@ pub fn send(host: &str, identity: Option<String>, request: Request) -> Result<Va
 fn respond(library: Library, frame: Frame) -> Result<Value> {
     ensure!(frame.protocol == PROTOCOL, "Protocol mismatch");
     ensure!(
-        !matches!(frame.request, Request::External { .. }),
-        "External editors require a local desktop"
+        !matches!(
+            frame.request,
+            Request::External { .. } | Request::AccountAction { .. }
+        ),
+        "Account actions and external editors require a local desktop"
     );
     let root = &library.root;
     use std::os::unix::fs::DirBuilderExt;
