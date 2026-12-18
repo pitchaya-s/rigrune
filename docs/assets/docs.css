@@ -1,17 +1,86 @@
-:root {
-  --md-text-font: Inter, system-ui, sans-serif;
-  --md-code-font: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+/* The app's typefaces, served from this site (SIL OFL 1.1, see fonts/OFL.txt). */
+@font-face {
+  font-family: "Red Hat Text";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url(fonts/red-hat-text-latin-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
+@font-face {
+  font-family: "Red Hat Text";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url(fonts/red-hat-text-latin-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "Red Hat Text";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url(fonts/red-hat-text-latin-ext-wght-italic.woff2) format("woff2-variations");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "Red Hat Text";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url(fonts/red-hat-text-latin-wght-italic.woff2) format("woff2-variations");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "Red Hat Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url(fonts/red-hat-mono-latin-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "Red Hat Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url(fonts/red-hat-mono-latin-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+:root {
+  --md-text-font: "Red Hat Text";
+  --md-code-font: "Red Hat Mono";
+}
+/* Matches the app: graphite neutrals with a verdigris accent (ui/styles/app.css). */
 [data-md-color-scheme="default"] {
-  --md-primary-fg-color: #6042d4;
-  --md-accent-fg-color: #5432c7;
-  --md-typeset-a-color: #5a3acd;
+  --md-primary-fg-color: #1d6a5d;
+  --md-primary-fg-color--light: #2b8a79;
+  --md-primary-fg-color--dark: #145449;
+  --md-primary-bg-color: #fff;
+  --md-accent-fg-color: #145449;
+  --md-accent-fg-color--transparent: #1d6a5d1a;
+  --md-accent-bg-color: #fff;
+  --md-typeset-a-color: #17675a;
+  --md-default-fg-color: #1c2321;
+  --rr-button: #1d6a5d;
+  --rr-button-hover: #145449;
+  --rr-shadow: #1c232114;
 }
 [data-md-color-scheme="slate"] {
-  --md-primary-fg-color: #292342;
-  --md-accent-fg-color: #c3b5ff;
-  --md-typeset-a-color: #b5a3ff;
-  --md-default-bg-color: #191925;
+  --md-hue: 160;
+  --md-primary-fg-color: #151918;
+  --md-primary-fg-color--light: #222927;
+  --md-primary-fg-color--dark: #101413;
+  --md-primary-bg-color: #e3e8e6;
+  --md-accent-fg-color: #9adccb;
+  --md-accent-fg-color--transparent: #78cfba1f;
+  --md-accent-bg-color: #10201c;
+  --md-typeset-a-color: #78cfba;
+  --md-default-bg-color: #1a1f1e;
+  --md-code-bg-color: #222927;
+  --rr-button: #237a6b;
+  --rr-button-hover: #2b8a79;
+  --rr-shadow: #00000040;
 }
 .md-header__button.md-logo img { filter: brightness(0) invert(1); }
 .md-header { box-shadow: none; }
@@ -20,8 +89,10 @@
 .md-typeset .grid.cards > ul > li,
 .md-typeset .md-button,
 .md-typeset pre > code { border-radius: .5rem; }
-.md-typeset .md-button--primary { background: #6042d4; border-color: #6042d4; color: white; }
+.md-typeset .md-button { color: var(--md-typeset-a-color); }
+.md-typeset .md-button--primary { background: var(--rr-button); border-color: var(--rr-button); color: #fff; }
+.md-typeset .md-button--primary:is(:hover, :focus) { background: var(--rr-button-hover); border-color: var(--rr-button-hover); color: #fff; }
 .md-typeset .md-button { padding: .48em 1em; margin: .2em .3em .2em 0; }
 .md-typeset .grid.cards .twemoji { color: var(--md-typeset-a-color); }
-.md-typeset .preview { display: block; margin-inline: auto; border: 1px solid var(--md-default-fg-color--lightest); border-radius: .65rem; box-shadow: 0 .6rem 1.6rem #271f5a12; }
+.md-typeset .preview { display: block; margin-inline: auto; border: 1px solid var(--md-default-fg-color--lightest); border-radius: .65rem; box-shadow: 0 .6rem 1.6rem var(--rr-shadow); }
 .md-typeset .intro { font-size: 1.12em; max-width: 48em; }

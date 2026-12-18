@@ -27,3 +27,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Red Hat Text and Red Hat Mono
+
+The desktop app bundles these typefaces from the `@fontsource-variable/red-hat-text` and `@fontsource-variable/red-hat-mono` packages, and the documentation site serves copies from `docs/assets/fonts`. Both are Copyright 2024 The Red Hat Project Authors and licensed under the SIL Open Font License, Version 1.1. The full licence is in [`docs/assets/fonts/OFL.txt`](docs/assets/fonts/OFL.txt).
