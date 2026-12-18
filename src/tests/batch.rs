@@ -15,7 +15,7 @@ fn batch(
 #[test]
 fn shared_paths_across_harnesses_use_one_transaction_and_one_outcome() -> Result<()> {
     let f = Fixture::new()?;
-    let hosts = ["Codex", "Goose", "Claude Code"];
+    let hosts = ["Codex", "Antigravity", "Claude Code"];
     let plan = batch(&f, &hosts, "enable", 1, None)?;
     assert_eq!(plan["blocked"], json!([]));
     let id = plan["review"].as_str().unwrap();
@@ -60,7 +60,7 @@ fn a_blocked_batch_never_applies_the_other_rows() -> Result<()> {
 fn copies_are_shared_until_the_last_assignment_is_disabled() -> Result<()> {
     let f = Fixture::new()?;
     f.change_catalog(|c| c.copy_deployments = true)?;
-    let hosts = ["Codex", "Goose"];
+    let hosts = ["Codex", "Antigravity"];
     let plan = batch(&f, &hosts, "enable", 2, None)?;
     let snap = batch(&f, &hosts, "enable", 2, plan["review"].as_str())?;
     let version = snap["version"].as_u64().unwrap();

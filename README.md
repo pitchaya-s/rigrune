@@ -28,9 +28,9 @@ Everything is also available from the `rigrune` command line.
 
 ## Harnesses
 
-**Supported:** Claude Code, Codex, Cursor, Gemini CLI, OpenCode.
+Antigravity, Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, Grok, Kilo Code, Kiro and OpenCode.
 
-**Experimental:** Amp, Antigravity, Cline, GitHub Copilot, Goose, Grok, Hermes, Kilo Code, Kiro, OpenClaw, Pi, Windsurf. These follow each tool's published formats but are checked less closely. [Report a break](https://github.com/pitchaya-s/rigrune/issues/new?template=harness.yml).
+Harnesses change their file layouts and log formats without notice. If one stops working after an update, [report it](https://github.com/pitchaya-s/rigrune/issues/new?template=harness.yml).
 
 ## Install
 

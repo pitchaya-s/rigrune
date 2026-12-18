@@ -105,9 +105,6 @@ export function HarnessBox({
             </div>
           )}
         </div>
-        {tool === "Windsurf" && (
-          <small>Manage sign-in and usage in Windsurf.</small>
-        )}
         {tool === "Cursor" && !canManage && a.name && (
           <small>Manage sign-in in Cursor.</small>
         )}

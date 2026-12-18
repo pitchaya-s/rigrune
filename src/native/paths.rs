@@ -9,17 +9,8 @@ use std::{
 type Native = (&'static str, &'static str, &'static str, &'static str);
 // Home path, project path, kind, reader. Empty entries have no shared equivalent.
 const FILES: &[Native] = &[
-    (".hermes/SOUL.md", ".hermes.md", "Instructions", "Hermes"),
-    ("", "AGENTS.md", "Instructions", "Hermes"),
-    (
-        ".openclaw/workspace/AGENTS.md",
-        "AGENTS.md",
-        "Instructions",
-        "OpenClaw",
-    ),
     (".grok/AGENTS.md", "AGENTS.md", "Instructions", "Grok"),
     ("", "CLAUDE.md", "Instructions", "Grok"),
-    ("", "CLAUDE.md", "Instructions", "Hermes"),
     (".grok/config.toml", ".grok/config.toml", "Settings", "Grok"),
     (".codex/AGENTS.md", "AGENTS.md", "Instructions", "Codex"),
     (

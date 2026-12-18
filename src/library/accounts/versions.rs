@@ -29,21 +29,7 @@ fn probe(home: &Path, bin: &Path, args: &[&str]) -> Option<String> {
     child.wait().ok()?.success().then_some(text)
 }
 
-fn installed(home: &Path, bin: &Path, tool: &str) -> Option<Version> {
-    // The Hermes wrapper's --version can fetch upstream Git history.
-    if tool == "hermes" && bin == home.join(".local/bin/hermes") {
-        let path = home.join(".hermes/hermes-agent/pyproject.toml");
-        if let Ok(raw) = crate::inventory::read_text(&path)
-            && let Ok(project) = raw.parse::<toml::Value>()
-            && project
-                .get("project")
-                .and_then(|p| p.get("name"))
-                .and_then(|x| x.as_str())
-                == Some("hermes-agent")
-        {
-            return Version::parse(project["project"].get("version")?.as_str()?).ok();
-        }
-    }
+fn installed(home: &Path, bin: &Path) -> Option<Version> {
     let text = probe(home, bin, &["--version"])?;
     parse(text.lines().next()?)
 }
@@ -56,10 +42,6 @@ fn package(tool: &str) -> Option<&'static str> {
         "opencode" => "opencode-ai",
         "copilot" => "@github/copilot",
         "kilo" => "@kilocode/cli",
-        "openclaw" => "openclaw",
-        "pi" => "@mariozechner/pi-coding-agent",
-        "cline" => "cline",
-        "amp" => "@sourcegraph/amp",
         _ => return None,
     })
 }
@@ -67,6 +49,22 @@ fn registry(url: &str, key: &str) -> Option<Version> {
     let raw = crate::package::discovery::fetch(url, 1024 * 1024).ok()?;
     let data: Value = serde_json::from_slice(&raw).ok()?;
     parse(data[key].as_str()?)
+}
+
+// `kiro-cli update --check` reports either "You are on the current version
+// (3.12.1)" or the available upgrade after an arrow.
+fn kiro_latest(text: &str, current: &Version) -> Option<Version> {
+    if let Some((_, next)) = text.split_once('→') {
+        return parse(next);
+    }
+    let text = text.to_lowercase();
+    (text.contains("you are on the current version") || text.contains("up to date"))
+        .then(|| current.clone())
+}
+
+fn grok_latest(json: &str) -> Option<Version> {
+    let data: Value = serde_json::from_str(json).ok()?;
+    parse(data["latestVersion"].as_str()?)
 }
 
 fn latest(home: &Path, bin: &Path, tool: &str, current: &Version) -> Option<Version> {
@@ -95,27 +93,8 @@ fn latest(home: &Path, bin: &Path, tool: &str, current: &Version) -> Option<Vers
                 "version",
             )
         }
-        "kiro-cli" => {
-            let text = probe(home, bin, &["update", "--check"])?;
-            if text.to_lowercase().contains("up to date") {
-                Some(current.clone())
-            } else {
-                parse(text.split_once('→')?.1)
-            }
-        }
-        "grok" => {
-            let data: Value =
-                serde_json::from_str(&probe(home, bin, &["update", "--check", "--json"])?).ok()?;
-            parse(data["latestVersion"].as_str()?)
-        }
-        "hermes" => registry(
-            "https://api.github.com/repos/NousResearch/hermes-agent/releases/latest",
-            "tag_name",
-        ),
-        "goose" => registry(
-            "https://api.github.com/repos/block/goose/releases/latest",
-            "tag_name",
-        ),
+        "kiro-cli" => kiro_latest(&probe(home, bin, &["update", "--check"])?, current),
+        "grok" => grok_latest(&probe(home, bin, &["update", "--check", "--json"])?),
         _ => None,
     }
 }
@@ -144,7 +123,7 @@ pub(in crate::library) fn report(home: &Path, enabled: &[String], check: bool) -
             .map(|&(label, tool)| {
                 scope.spawn(move || {
                     let bin = binary(home, tool)?;
-                    let version = installed(home, &bin, tool)?;
+                    let version = installed(home, &bin)?;
                     let mut result = json!({"tool":label,"version":version.to_string()});
                     if check && let Some(next) = latest(home, &bin, tool, &version) {
                         result["latest"] = json!(next.to_string());
@@ -180,7 +159,7 @@ pub(in crate::library) fn upgrade(
     let action = updater(&bin, tool).context("Use the original installer for this harness")?;
     let lock = std::fs::File::open(&bin)?;
     lock.try_lock().context("An upgrade is already running")?;
-    let current = installed(home, &bin, tool).context("Cannot confirm installed version")?;
+    let current = installed(home, &bin).context("Cannot confirm installed version")?;
     ensure!(
         current.to_string() == expected,
         "Version changed. Check for updates again."
@@ -199,8 +178,8 @@ pub(in crate::library) fn upgrade(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()?;
-    let updated = installed(home, &bin, tool)
-        .context("Cannot verify the new version. Check your installation.")?;
+    let updated =
+        installed(home, &bin).context("Cannot verify the new version. Check your installation.")?;
     ensure!(
         ok.success() && updated.cmp_precedence(&current).is_gt(),
         "No upgrade confirmed. Run {tool} {action} manually or use your package manager."
@@ -213,11 +192,29 @@ fn version_output_is_parsed_without_transcripts() {
     for (raw, v) in [
         ("codex-cli 0.177.3", "0.177.3"),
         ("GitHub Copilot CLI 1.0.126.", "1.0.126"),
-        ("Hermes Agent v0.20.6 (2026.8.27)", "0.20.6"),
+        ("Kiro CLI v0.20.6 (2026.8.27)", "0.20.6"),
         ("2.1.341 (Claude Code)", "2.1.341"),
         ("v1.2.3-beta.4", "1.2.3-beta.4"),
     ] {
         assert_eq!(parse(raw).unwrap().to_string(), v);
     }
     assert!(parse("invalid output").is_none());
+}
+
+#[test]
+fn kiro_and_grok_update_checks_report_the_latest_release() {
+    let current = Version::new(3, 12, 1);
+    let latest = |text| kiro_latest(text, &current).map(|v| v.to_string());
+    assert_eq!(
+        latest("Checking for updates...\nYou are on the current version (3.12.1)").as_deref(),
+        Some("3.12.1")
+    );
+    assert_eq!(
+        latest("Update available: 3.12.1 → 3.13.0").as_deref(),
+        Some("3.13.0")
+    );
+    assert_eq!(latest("Checking for updates..."), None);
+    let grok = r#"{"currentVersion":"1.0.50","latestVersion":"1.0.112","updateAvailable":true}"#;
+    assert_eq!(grok_latest(grok).unwrap().to_string(), "1.0.112");
+    assert!(grok_latest(r#"{"error":"offline"}"#).is_none());
 }

@@ -65,13 +65,8 @@ fn home_and_project_writers_round_trip_every_advertised_target() -> Result<()> {
 fn discovers_harness_specific_and_shared_skill_directories() -> Result<()> {
     let f = Fixture::new()?;
     for (root, dir) in [
-        (&f.lib.home, ".hermes/skills/productivity/notes"),
-        (&f.lib.home, ".openclaw/workspace/skills/mail"),
-        (&f.lib.home, ".openclaw/skills/managed"),
         (&f.lib.home, ".grok/skills/build"),
         (&f.lib.home, ".agents/skills/personal"),
-        (&f.project, ".hermes/skills/tasks"),
-        (&f.project, "skills/team"),
         (&f.project, ".grok/skills/check"),
         (&f.project, ".agents/skills/shared"),
     ] {
@@ -88,21 +83,14 @@ fn discovers_harness_specific_and_shared_skill_directories() -> Result<()> {
             .find(|item| item["name"] == name)
             .unwrap()["readers"]
     };
-    for (name, harness) in [
-        ("notes", "Hermes"),
-        ("tasks", "Hermes"),
-        ("mail", "OpenClaw"),
-        ("team", "OpenClaw"),
-        ("managed", "OpenClaw"),
-        ("build", "Grok"),
-        ("check", "Grok"),
-    ] {
+    for (name, harness) in [("build", "Grok"), ("check", "Grok")] {
         assert_eq!(readers(name), &json!([harness]));
     }
     let shared = readers("shared").as_array().unwrap();
     let personal = readers("personal").as_array().unwrap();
-    assert!(shared.contains(&json!("OpenClaw")) && personal.contains(&json!("OpenClaw")));
-    assert!(shared.contains(&json!("Hermes")) && !personal.contains(&json!("Hermes")));
+    for harness in ["Codex", "GitHub Copilot", "Gemini CLI"] {
+        assert!(shared.contains(&json!(harness)) && personal.contains(&json!(harness)));
+    }
     assert!(personal.contains(&json!("Grok")) && !shared.contains(&json!("Grok")));
     Ok(())
 }

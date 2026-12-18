@@ -19,13 +19,7 @@ pub const CHOICES: &[&str] = &[
     ".config/kilo",
     ".kilocode",
     ".cursor",
-    ".codeium/windsurf",
-    ".cline",
-    ".pi/agent",
-    ".hermes",
-    ".openclaw",
     ".grok",
-    ".config/agents",
 ];
 
 pub fn available(root: &Path) -> bool {

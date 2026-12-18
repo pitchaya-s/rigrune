@@ -16,7 +16,7 @@ use std::{
     thread,
 };
 
-pub(crate) const TOOLS: [(&str, &str); 17] = [
+pub(crate) const TOOLS: [(&str, &str); 10] = [
     ("Codex", "codex"),
     ("Claude Code", "claude"),
     ("Gemini CLI", "gemini"),
@@ -26,13 +26,6 @@ pub(crate) const TOOLS: [(&str, &str); 17] = [
     ("Antigravity", "agy"),
     ("Kilo Code", "kilo"),
     ("Cursor", "cursor-agent"),
-    ("Windsurf", "windsurf"),
-    ("Cline", "cline"),
-    ("Pi", "pi"),
-    ("Amp", "amp"),
-    ("Goose", "goose"),
-    ("Hermes", "hermes"),
-    ("OpenClaw", "openclaw"),
     ("Grok", "grok"),
 ];
 pub(crate) fn binary(home: &Path, name: &str) -> Option<PathBuf> {
@@ -45,7 +38,6 @@ pub(crate) fn binary(home: &Path, name: &str) -> Option<PathBuf> {
                 ".npm-global/bin",
                 ".opencode/bin",
                 ".kilo/bin",
-                ".amp/bin",
                 ".claude/local",
                 ".bun/bin",
                 ".volta/bin",
@@ -130,16 +122,19 @@ fn status(bin: &Path, home: &Path, name: &str, limits: bool) -> Result<Value> {
         .args(args)
         .stderr(Stdio::piped())
         .output()?;
-    let d: Value = serde_json::from_slice(&output.stdout)?;
-    let mut info = if name == "claude" {
-        json!({"name":d["email"],"connected":d["loggedIn"],"method":d["authMethod"],"plan":d["subscriptionType"]})
-    } else {
-        json!({"name":d["email"],"connected":d["email"].is_string(),"method":d["provider"]})
-    };
+    let mut info = identity(name, &serde_json::from_slice(&output.stdout)?);
     if limits && info["connected"] == true {
         terminal::add_limits(&mut info, bin, home, name);
     }
     Ok(info)
+}
+// Keep only the identity fields of `claude auth status` and `kiro-cli whoami`.
+fn identity(name: &str, d: &Value) -> Value {
+    if name == "claude" {
+        json!({"name":d["email"],"connected":d["loggedIn"],"method":d["authMethod"],"plan":d["subscriptionType"]})
+    } else {
+        json!({"name":d["email"],"connected":d["email"].is_string(),"method":d["provider"]})
+    }
 }
 // Compare only the account identifiers. Never include them in the report.
 fn same_openai_account(codex: &Path, opencode: &Path) -> Option<bool> {
@@ -215,7 +210,7 @@ pub(super) fn report(root: &Path, home: &Path, harnesses: Option<&[String]>) -> 
                         .as_deref()
                         .context("CLI unavailable")
                         .and_then(|bin| status(bin, &home, name, true)),
-                    _ => extra::status(bin.as_deref(), &home, name),
+                    _ => extra::status(&home, name),
                 }
                 .unwrap_or_else(|_| json!({}));
                 info["installed"] = json!(bin.is_some());
@@ -280,15 +275,11 @@ pub(super) fn report(root: &Path, home: &Path, harnesses: Option<&[String]>) -> 
 }
 fn arguments(name: &str, operation: &str) -> Option<&'static [&'static str]> {
     Some(match (name, operation) {
-        ("codex" | "kiro-cli" | "agy" | "grok" | "amp" | "cursor-agent", "login") => &["login"],
-        ("codex" | "kiro-cli" | "agy" | "grok" | "amp" | "cursor-agent", "logout") => &["logout"],
+        ("codex" | "kiro-cli" | "agy" | "grok" | "cursor-agent", "login") => &["login"],
+        ("codex" | "kiro-cli" | "agy" | "grok" | "cursor-agent", "logout") => &["logout"],
         ("claude" | "opencode" | "kilo", "login") => &["auth", "login"],
         ("claude" | "opencode" | "kilo", "logout") => &["auth", "logout"],
-        ("gemini" | "copilot" | "pi", "manage") => &[],
-        ("goose", "manage") => &["configure"],
-        ("cline", "manage") => &["auth"],
-        ("hermes", "manage") => &["model"],
-        ("openclaw", "manage") => &["models", "auth", "add"],
+        ("gemini" | "copilot", "manage") => &[],
         _ => return None,
     })
 }
@@ -406,7 +397,21 @@ mod identity_tests {
         for h in settings {
             assert!(names.contains(&h.name), "{}", h.name)
         }
-        assert!(arguments("windsurf", "login").is_none());
+        assert!(arguments("cursor-agent", "manage").is_none());
+    }
+    #[test]
+    fn claude_and_kiro_report_only_identity_fields() {
+        let kiro = json!({"accountType":"SocialGitHub","provider":"GitHub","email":"me@example.test","token":"hidden"});
+        assert_eq!(
+            identity("kiro-cli", &kiro),
+            json!({"name":"me@example.test","connected":true,"method":"GitHub"})
+        );
+        assert_eq!(identity("kiro-cli", &json!({}))["connected"], false);
+        let claude = json!({"loggedIn":true,"email":"me@example.test","authMethod":"claude.ai","subscriptionType":"max","orgId":"hidden"});
+        assert_eq!(
+            identity("claude", &claude),
+            json!({"name":"me@example.test","connected":true,"method":"claude.ai","plan":"max"})
+        );
     }
     #[test]
     fn only_link_matching_oauth_accounts() {

@@ -37,8 +37,6 @@ impl Locations {
             if !project {
                 for (dir, reader) in [
                     (".codex/skills", "Codex"),
-                    (".openclaw/workspace/skills", "OpenClaw"),
-                    (".openclaw/workspace/.agents/skills", "OpenClaw"),
                     (".kilocode/skills", "Kilo Code"),
                     (".gemini/antigravity/skills", "Antigravity"),
                     (".gemini/antigravity-cli/skills", "Antigravity"),

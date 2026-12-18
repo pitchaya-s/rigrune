@@ -87,8 +87,8 @@ test("usage separates account actions, machine scope, token categories and prici
   for (const name of ["Daily tokens", "By harness", "Token breakdown"])
     await page.getByRole("heading", { name, exact: true }).waitFor();
 
-  await chooseOption(page, "Harness filter", "Windsurf");
-  await page.getByText(/Windsurf token history/).waitFor();
+  await chooseOption(page, "Harness filter", "Cursor");
+  await page.getByText(/No synced Cursor usage found/).waitFor();
   await chooseOption(page, "Harness filter", "All harnesses");
   await click("Budgets");
   await page.getByLabel("Budget in USD").fill("1");

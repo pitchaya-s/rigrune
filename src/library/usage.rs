@@ -317,15 +317,7 @@ pub(super) fn report(home: &Path, harnesses: Option<&[String]>) -> Result<Value>
         (".gemini/antigravity-cli/brain", "Antigravity"),
         (".copilot/session-state", "GitHub Copilot"),
         (".kiro/sessions", "Kiro"),
-        (".pi/agent/sessions", "Pi"),
-        (".openclaw/agents", "OpenClaw"),
         (".grok/logs", "Grok"),
-        (".local/share/amp/threads", "Amp"),
-        (".cline/data/sessions", "Cline"),
-        (
-            ".config/Code/User/globalStorage/saoudrizwan.claude-dev/tasks",
-            "Cline",
-        ),
         (".config/tokscale/cursor-cache", "Cursor"),
     ] {
         if enabled(tool) {
@@ -336,8 +328,6 @@ pub(super) fn report(home: &Path, harnesses: Option<&[String]>) -> Result<Value>
         (".local/share/opencode/opencode.db", "OpenCode"),
         (".local/share/kilo/kilo.db", "Kilo Code"),
         (".local/share/kiro-cli/data.sqlite3", "Kiro"),
-        (".hermes/state.db", "Hermes"),
-        (".local/share/goose/sessions/sessions.db", "Goose"),
     ] {
         let db = home.join(dir);
         if !enabled(tool) || !db.is_file() || db.is_symlink() {

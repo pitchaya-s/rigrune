@@ -73,7 +73,6 @@ export type Snapshot = {
     project: string;
     mcp_user: string | null;
     mcp_project: string | null;
-    support?: "supported" | "experimental";
   }[];
   home: string;
 };

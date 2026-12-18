@@ -5,11 +5,6 @@ import type { Task, Controls } from "./AccountActions";
 import { providers, type Account } from "./data";
 import { usePreferences } from "../settings/preferences";
 const hints: Record<string, string> = {
-  Pi: "Use /login or /logout to manage a provider.",
-  Hermes: "Choose an inference provider and configure your account.",
-  OpenClaw: "Follow the provider authentication prompts.",
-  Goose: "Choose a provider in the configuration menu.",
-  Cline: "Choose a provider and complete authentication.",
   "GitHub Copilot": "Use /user in Copilot to switch or remove accounts.",
   "Gemini CLI": "Use /auth in Gemini to choose your sign-in method.",
 };

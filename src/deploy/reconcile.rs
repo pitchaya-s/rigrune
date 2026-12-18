@@ -35,22 +35,6 @@ impl Planner<'_> {
                 readers(self.skills, self.project).join(", ")
             ));
         }
-        if self.project
-            && assignment
-                .claims
-                .keys()
-                .any(|path| path.starts_with(&skill_root))
-        {
-            match self.skills {
-                ".hermes/skills" => self.plan.changes.push(
-                    "Hermes requires a trusted Git project. Review the project before running hermes skills trust.".into()
-                ),
-                "skills" if !self.state.catalog.copy_deployments => self.plan.changes.push(
-                    "OpenClaw links outside the workspace skills directory require approval in skills.load.allowSymlinkTargets.".into()
-                ),
-                _ => (),
-            }
-        }
         if self.project && paths.iter().any(|path| path.ends_with(".mcp.json")) {
             self.plan.changes.push(
                 "Possible readers of .mcp.json · Claude Code, Copilot CLI and Grok in trusted workspaces"

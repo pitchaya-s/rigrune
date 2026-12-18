@@ -193,20 +193,23 @@ test("reader icons and collection labels fill the space as the divider moves", a
     .filter({ hasText: "shared" });
   const icons = row.locator(":scope > div").first();
   const chips = row.locator(":scope > div").last();
-  await icons.locator("small").waitFor();
+  await row.waitFor();
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await chips.locator(":scope > span").count(), 3);
   const divider = page.getByRole("separator", { name: "Resize Readers" });
   const box = await divider.boundingBox();
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2;
+  // All seven readers fit by default. Narrow the column until they overflow.
   await page.mouse.move(x, y);
   await page.mouse.down();
+  await page.mouse.move(x - 60, y, { steps: 5 });
+  await icons.locator("small").waitFor();
   await page.mouse.move(x + 120, y, { steps: 5 });
   await icons.locator("small").waitFor({ state: "hidden" });
   await chips.locator("small").waitFor();
   assert.ok((await chips.locator(":scope > span").count()) < 3);
-  await page.mouse.move(x, y, { steps: 5 });
+  await page.mouse.move(x - 60, y, { steps: 5 });
   await page.mouse.up();
   await icons.locator("small").waitFor();
   await chips.locator("small").waitFor({ state: "hidden" });

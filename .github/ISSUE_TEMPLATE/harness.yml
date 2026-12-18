@@ -7,23 +7,16 @@ body:
     attributes:
       label: Harness
       options:
+        - Antigravity
         - Claude Code
         - Codex
         - Cursor
         - Gemini CLI
-        - OpenCode
-        - Amp
-        - Antigravity
-        - Cline
         - GitHub Copilot
-        - Goose
         - Grok
-        - Hermes
         - Kilo Code
         - Kiro
-        - OpenClaw
-        - Pi
-        - Windsurf
+        - OpenCode
     validations:
       required: true
   - type: input

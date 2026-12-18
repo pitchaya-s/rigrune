@@ -51,30 +51,18 @@ impl Inventory {
         if root.join("SKILL.md").is_file() {
             paths.push(root.to_owned())
         } else {
-            // Hermes also groups skills by category. Share the scan limit
-            // across categories and never descend through a symlink.
-            let mut folders = vec![root.to_owned()];
+            // Never descend through a symlink.
             let mut remaining = 5000;
-            while let Some(folder) = folders.pop() {
-                for entry in fs::read_dir(&folder)? {
-                    ensure!(remaining > 0, "folder exceeds 5,000 entries");
-                    remaining -= 1;
-                    let entry = entry?;
-                    let kind = entry.file_type()?;
-                    if kind.is_symlink() {
-                        self.pending_links
-                            .insert(entry.path(), (location.to_owned(), readers.clone()));
-                    } else if kind.is_dir() {
-                        if folder == root
-                            && readers == ["Hermes"]
-                            && !entry.file_name().as_encoded_bytes().starts_with(b".")
-                            && !entry.path().join("SKILL.md").exists()
-                        {
-                            folders.push(entry.path());
-                        } else {
-                            paths.push(entry.path());
-                        }
-                    }
+            for entry in fs::read_dir(root)? {
+                ensure!(remaining > 0, "folder exceeds 5,000 entries");
+                remaining -= 1;
+                let entry = entry?;
+                let kind = entry.file_type()?;
+                if kind.is_symlink() {
+                    self.pending_links
+                        .insert(entry.path(), (location.to_owned(), readers.clone()));
+                } else if kind.is_dir() {
+                    paths.push(entry.path());
                 }
             }
         }

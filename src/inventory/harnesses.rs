@@ -6,20 +6,6 @@ pub struct Harness {
     pub project: &'static str,
     pub mcp_user: Option<&'static str>,
     pub mcp_project: Option<&'static str>,
-    /// "supported" or "experimental". See `SUPPORTED`.
-    pub support: &'static str,
-}
-
-/// Harnesses whose file locations and formats the tests cover and whose
-/// breakages are fixed first. The others work, but their
-/// formats change often and are checked less closely.
-pub const SUPPORTED: [&str; 5] = ["Claude Code", "Codex", "Cursor", "Gemini CLI", "OpenCode"];
-pub fn support(name: &str) -> &'static str {
-    if SUPPORTED.contains(&name) {
-        "supported"
-    } else {
-        "experimental"
-    }
 }
 
 pub fn harnesses() -> Vec<Harness> {
@@ -89,19 +75,6 @@ pub fn harnesses() -> Vec<Harness> {
             Some(".cursor/mcp.json"),
         ),
         (
-            "Windsurf",
-            ".codeium/windsurf/skills",
-            ".windsurf/skills",
-            None,
-            None,
-        ),
-        ("Cline", ".cline/skills", ".cline/skills", None, None),
-        ("Pi", ".pi/agent/skills", ".pi/skills", None, None),
-        ("Amp", ".config/agents/skills", shared, None, None),
-        ("Goose", shared, shared, None, None),
-        ("Hermes", ".hermes/skills", ".hermes/skills", None, None),
-        ("OpenClaw", ".openclaw/skills", "skills", None, None),
-        (
             "Grok",
             ".grok/skills",
             ".grok/skills",
@@ -116,7 +89,6 @@ pub fn harnesses() -> Vec<Harness> {
         project,
         mcp_user,
         mcp_project,
-        support: support(name),
     })
     .collect()
 }
@@ -134,16 +106,18 @@ pub fn readers(path: &str, project: bool) -> Vec<&'static str> {
         .map(|h| h.name)
         .collect();
     match path {
-        ".agents/skills" => names.extend([
-            "GitHub Copilot",
-            "Kiro",
-            "Gemini CLI",
-            "OpenCode",
-            "Kilo Code",
-            "Cline",
-            "OpenClaw",
-            if project { "Hermes" } else { "Grok" },
-        ]),
+        ".agents/skills" => {
+            names.extend([
+                "GitHub Copilot",
+                "Kiro",
+                "Gemini CLI",
+                "OpenCode",
+                "Kilo Code",
+            ]);
+            if !project {
+                names.push("Grok")
+            }
+        }
         ".claude/skills" => {
             names.extend(["OpenCode", "Kilo Code", "Grok"]);
             if project {

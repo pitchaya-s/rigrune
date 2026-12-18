@@ -200,30 +200,31 @@ test("harness selection and order persist across Readers, filters and Deploy", a
   await page.getByText("Review deployments").waitFor();
   await click("Settings");
   await click("Harnesses");
-  await click("Show only OpenClaw");
+  await click("Show only Kilo Code");
   const toggle = (name) => page.getByRole("switch", { name, exact: true });
-  assert.equal(await toggle("OpenClaw").isDisabled(), true);
-  await toggle("Hermes").click();
+  assert.equal(await toggle("Kilo Code").isDisabled(), true);
+  await toggle("Antigravity").click();
   await toggle("Grok").click();
-  await click("Move Grok up");
+  // Gemini CLI and Cursor are hidden between Kilo Code and Grok.
+  for (let i = 0; i < 3; i++) await click("Move Grok up");
   await click("Back");
   const columns = () =>
     page
       .locator("table:not(.table-fixed) thead th[data-harness]")
       .evaluateAll((els) => els.map((el) => el.dataset.harness));
-  assert.deepEqual(await columns(), ["Hermes", "Grok", "OpenClaw"]);
+  assert.deepEqual(await columns(), ["Antigravity", "Grok", "Kilo Code"]);
   assert.equal(await page.getByText("Review deployments").count(), 0);
   await page.getByRole("button", { name: /^All resources/ }).click();
   await page.reload();
   await page
-    .locator('main [draggable=true] [title="Grok, OpenClaw"]')
+    .locator('main [draggable=true] [title="Grok, Kilo Code"]')
     .waitFor();
   assert.equal(await page.locator("main [draggable=true]").count(), 1);
   await page.getByRole("combobox", { name: "Filter by reader" }).click();
   assert.deepEqual(await page.getByRole("option").allTextContents(), [
     "All readers",
     "Grok",
-    "OpenClaw",
+    "Kilo Code",
   ]);
   await page.getByRole("option", { name: "Grok" }).click();
   await click("Settings");
@@ -235,7 +236,7 @@ test("harness selection and order persist across Readers, filters and Deploy", a
     "All readers",
   );
   await click("Deploy & sync");
-  assert.deepEqual(await columns(), ["Hermes", "OpenClaw"]);
+  assert.deepEqual(await columns(), ["Antigravity", "Kilo Code"]);
   await click("Settings");
   await click("Harnesses");
   await click("Reset panel");

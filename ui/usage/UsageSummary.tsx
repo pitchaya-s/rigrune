@@ -44,11 +44,9 @@ export function UsageSummary({
   if (!sum)
     return (
       <p className={placeholder}>
-        {tool === "Windsurf"
-          ? "Windsurf token history is unavailable locally. Check usage in Windsurf."
-          : tool === "Cursor"
-            ? "No synced Cursor usage found. RigRune reads the local Tokscale usage.json cache."
-            : "No recorded usage for this period. Try a longer date range."}
+        {tool === "Cursor"
+          ? "No synced Cursor usage found. RigRune reads the local Tokscale usage.json cache."
+          : "No recorded usage for this period. Try a longer date range."}
       </p>
     );
   return (
