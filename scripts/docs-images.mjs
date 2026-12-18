@@ -93,8 +93,15 @@ try {
   await click("Back to selection");
   await click("Machines");
   await click("Add machine");
-  await page.getByLabel("SSH alias or hostname").fill("staging");
+  await page.getByLabel("Address").fill("dev@staging");
   await capture("machines", page.getByRole("dialog"));
+  await click("Pairing code");
+  await page
+    .getByLabel("Pairing code")
+    .fill(
+      "RR1-AVoXwN5aF8DeAwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4_wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vAAWA2RldgwxOTIuMTY4LjEuMjAHc3RhZ2luZwAzAAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+    );
+  await capture("pairing", page.getByRole("dialog"));
   await click("Cancel");
   await page.evaluate(() => {
     const invoke = window.__TAURI_INTERNALS__.invoke;

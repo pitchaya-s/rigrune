@@ -1,3 +1,4 @@
+use super::pairing::{self, Admission, Handshake};
 use crate::{Library, Request};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -19,9 +20,11 @@ struct Frame {
     protocol: u8,
     identity: Option<String>,
     request: Request,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pairing: Option<Handshake>,
 }
 
-fn alias_ok(alias: &str) -> bool {
+pub(super) fn alias_ok(alias: &str) -> bool {
     alias.len() <= 253
         && alias
             .as_bytes()
@@ -32,57 +35,52 @@ fn alias_ok(alias: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
 }
 
-fn exchange(mut cmd: Command, input: Vec<u8>, timeout: Duration) -> Result<Value> {
-    ensure!(input.len() <= MAX, "Request exceeds 16 MiB");
-    let mut child = cmd
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()?;
-    let mut stdin = child.stdin.take().context("No input stream")?;
-    let stdout = child.stdout.take().context("No output stream")?;
-    let writer = thread::spawn(move || stdin.write_all(&input));
-    let reader = thread::spawn(move || {
-        let mut reply = Vec::new();
-        stdout
-            .take(MAX as u64 + 1)
-            .read_to_end(&mut reply)
-            .map(|_| reply)
-    });
-    let Some(status) = child.wait_timeout(timeout)? else {
-        let _ = child.kill();
-        let _ = child.wait();
-        bail!("SSH timeout. A change may have completed. Refresh before retrying.")
-    };
-    ensure!(
-        status.success(),
-        "Connection failed. Verify the SSH alias, host key, login and remote RigRune installation. Refresh before retrying a change."
-    );
-    writer
-        .join()
-        .map_err(|_| anyhow::anyhow!("Could not send request"))??;
-    let reply = reader
-        .join()
-        .map_err(|_| anyhow::anyhow!("Could not read response"))??;
-    ensure!(reply.len() <= MAX, "Response exceeds 16 MiB");
-    serde_json::from_slice(&reply).context("Invalid response from remote RigRune")
+/// A plain explanation of an OpenSSH error, when it is a common one.
+pub(super) fn explain(stderr: &str, host: &str, paired: bool) -> Option<String> {
+    let has = |s: &str| stderr.contains(s);
+    Some(
+        if has("IDENTIFICATION HAS CHANGED") || has("Host key verification failed") {
+            format!(
+                "{host}'s host key doesn't match the one saved earlier. If the machine was reinstalled, remove the old key with ssh-keygen -R and add it again."
+            )
+        } else if has("Permission denied") && paired {
+            format!(
+                "{host} no longer accepts this computer. The pairing may have ended, or its code was already used. Run rigrune pair on {host} and pair again."
+            )
+        } else if has("Permission denied") {
+            format!(
+                "{host} didn't accept the sign-in. Pair with a code instead, or add your SSH key to {host} with ssh-copy-id."
+            )
+        } else if has("Could not resolve hostname") {
+            format!("Couldn't find {host}. Check the address.")
+        } else if has("Connection refused") {
+            format!(
+                "{host} isn't accepting SSH connections. Check that its SSH server is running and the port is right."
+            )
+        } else if has("timed out") || has("No route to host") || has("Network is unreachable") {
+            format!(
+                "Couldn't reach {host}. Check that it's on and on a network this computer can reach."
+            )
+        } else {
+            return None;
+        },
+    )
 }
 
-pub fn send(host: &str, identity: Option<String>, request: Request) -> Result<Value> {
+/// OpenSSH set up to reach `alias`, ready for the remote command. Options in
+/// `first` take precedence, because OpenSSH keeps the first value it reads.
+pub(super) fn ssh(alias: &str, first: &[String]) -> Result<Command> {
     ensure!(
-        alias_ok(host),
+        alias_ok(alias),
         "Use a hostname or SSH alias. Set user and port in OpenSSH configuration."
     );
-    if !matches!(request, Request::Scan) {
-        ensure!(
-            identity.is_some(),
-            "Inspect this host before making changes. Supply --identity from scan."
-        )
-    }
     let mut ssh = Command::new(crate::system::tool("ssh"));
     if let Some(config) = std::env::var_os("RIGRUNE_SSH_CONFIG") {
         ssh.arg("-F").arg(config);
+    } else if let Some(profile) = super::machines::profile(alias)? {
+        ssh.arg("-F").arg(profile.config);
     }
+    ssh.args(first);
     ssh.args([
         "-T",
         "-a",
@@ -97,20 +95,105 @@ pub fn send(host: &str, identity: Option<String>, request: Request) -> Result<Va
         "-oConnectTimeout=8",
         "-oRemoteCommand=none",
         "--",
-        host,
-        "rigrune serve-stdio",
+        alias,
     ]);
+    Ok(ssh)
+}
+
+fn exchange(
+    host: &str,
+    label: &str,
+    mut cmd: Command,
+    input: Vec<u8>,
+    timeout: Duration,
+) -> Result<Value> {
+    ensure!(input.len() <= MAX, "Request exceeds 16 MiB");
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut stdin = child.stdin.take().context("No input stream")?;
+    let stdout = child.stdout.take().context("No output stream")?;
+    let stderr = child.stderr.take().context("No error stream")?;
+    let writer = thread::spawn(move || stdin.write_all(&input));
+    let reader = thread::spawn(move || {
+        let mut reply = Vec::new();
+        stdout
+            .take(MAX as u64 + 1)
+            .read_to_end(&mut reply)
+            .map(|_| reply)
+    });
+    let errors = thread::spawn(move || {
+        let mut text = Vec::new();
+        let _ = stderr.take(64 * 1024).read_to_end(&mut text);
+        String::from_utf8_lossy(&text).into_owned()
+    });
+    let Some(status) = child.wait_timeout(timeout)? else {
+        let _ = child.kill();
+        let _ = child.wait();
+        bail!("SSH timeout. A change may have completed. Refresh before retrying.")
+    };
+    if !status.success() {
+        let stderr = errors.join().unwrap_or_default();
+        if let Some(reason) = explain(&stderr, label, super::machines::kind(host) == "paired") {
+            bail!("{reason}")
+        }
+        bail!(
+            "Connection failed. Verify the SSH alias, host key, login and remote RigRune installation. Refresh before retrying a change."
+        )
+    }
+    writer
+        .join()
+        .map_err(|_| anyhow::anyhow!("Could not send request"))??;
+    let reply = reader
+        .join()
+        .map_err(|_| anyhow::anyhow!("Could not read response"))??;
+    ensure!(reply.len() <= MAX, "Response exceeds 16 MiB");
+    serde_json::from_slice(&reply).context("Invalid response from remote RigRune")
+}
+
+pub fn send(host: &str, identity: Option<String>, request: Request) -> Result<Value> {
+    handshake(host, host, identity, request, None)
+}
+
+/// Send a request, along with a pairing step when one is due. `label`
+/// names the machine in connection errors.
+pub(super) fn handshake(
+    host: &str,
+    label: &str,
+    identity: Option<String>,
+    request: Request,
+    pairing: Option<Handshake>,
+) -> Result<Value> {
+    if !matches!(request, Request::Scan) {
+        ensure!(
+            identity.is_some(),
+            "Inspect this host before making changes. Supply --identity from scan."
+        )
+    }
+    let mut ssh = ssh(host, &[])?;
+    let program = super::machines::profile(host)?
+        .map(|p| p.program)
+        .unwrap_or_else(|| "rigrune".into());
+    ssh.arg(format!(
+        "{} serve-stdio",
+        super::machines::shell_word(&program)
+    ));
     let timeout = Duration::from_secs(if matches!(request, Request::Upgrade { .. }) {
         300
     } else {
         45
     });
     let mut reply = exchange(
+        host,
+        label,
         ssh,
         serde_json::to_vec(&Frame {
             protocol: PROTOCOL,
             identity: identity.clone(),
             request,
+            pairing,
         })?,
         timeout,
     )?;
@@ -153,6 +236,17 @@ fn respond(library: Library, frame: Frame) -> Result<Value> {
         }
         _ => {}
     }
+    let id = installation(&library)?;
+    ensure!(
+        frame.identity.as_ref() == Some(&id)
+            || (frame.identity.is_none() && matches!(frame.request, Request::Scan)),
+        "Installation identity mismatch. Verify the destination."
+    );
+    let result = library.execute(frame.request)?;
+    Ok(json!({"protocol":PROTOCOL,"identity":id,"result":result}))
+}
+
+fn installation(library: &Library) -> Result<String> {
     let root = &library.root;
     use std::os::unix::fs::DirBuilderExt;
     fs::DirBuilder::new()
@@ -168,20 +262,24 @@ fn respond(library: Library, frame: Frame) -> Result<Value> {
         file.as_file().sync_all()?;
         file.persist_noclobber(&path)?;
     }
-    let id = crate::inventory::read_text(&path)?;
-    ensure!(
-        frame.identity.as_ref() == Some(&id)
-            || (frame.identity.is_none() && matches!(frame.request, Request::Scan)),
-        "Installation identity mismatch. Verify the destination."
-    );
-    let result = library.execute(frame.request)?;
-    Ok(json!({"protocol":PROTOCOL,"identity":id,"result":result}))
+    crate::inventory::read_text(&path)
 }
 
-pub fn serve() -> Result<()> {
-    let frame = serde_json::from_reader(std::io::stdin().take(MAX as u64))?;
-    let response = respond(Library::local()?, frame)
-        .unwrap_or_else(|e| json!({"protocol":PROTOCOL,"error":format!("{e:#}")}));
+/// Answer one request on stdin. `paired` names the pairing whose key the
+/// connection used, when OpenSSH started this as a forced command.
+pub fn serve(paired: Option<String>) -> Result<()> {
+    let frame: Frame = serde_json::from_reader(std::io::stdin().take(MAX as u64))?;
+    let response = (|| {
+        let library = Library::local()?;
+        if let Some(id) = &paired
+            && pairing::admit(&library, id, frame.pairing.as_ref())? == Admission::Forgotten
+        {
+            let id = installation(&library)?;
+            return Ok(json!({"protocol":PROTOCOL,"identity":id,"result":{"forgotten":true}}));
+        }
+        respond(library, frame)
+    })()
+    .unwrap_or_else(|e: anyhow::Error| json!({"protocol":PROTOCOL,"error":format!("{e:#}")}));
     println!("{response}");
     Ok(())
 }

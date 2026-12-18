@@ -48,7 +48,7 @@ If the terminal says **READ ONLY**, stop the session with **Ctrl+C** and run `./
 
 ## SSH reports a missing command or an unconfirmed change
 
-Run `ssh lab 'rigrune --version'` with your alias and compare it to `rigrune --version`. Ensure the remote non-interactive PATH includes the binary. If a reply was lost during deployment, [check the outcome](deploy.md#recover-after-an-interruption) before submitting it again.
+Compare the versions with `rigrune machine status lab` and `rigrune --version`. For a machine added by address, `rigrune machine update lab` installs the latest version there. If you connect through your own SSH alias, make sure a non-interactive shell there can find `rigrune`. If a reply was lost during deployment, [check the outcome](deploy.md#recover-after-an-interruption) before submitting it again.
 
 ## What should I include in a bug report?
 

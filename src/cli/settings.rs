@@ -1,6 +1,6 @@
 use super::{client::*, *};
 use crate::library::accounts::TOOLS;
-use anyhow::{Context, ensure};
+use anyhow::{Context, bail, ensure};
 use serde_json::json;
 
 #[derive(Subcommand)]
@@ -18,9 +18,27 @@ pub(super) enum DeviceCommand {
     Budget(Budget),
     /// List trusted SSH machines
     Machines,
-    /// Inspect and remember an SSH alias or forget its saved identity
+    /// Add, update or forget a machine
     #[command(subcommand)]
     Machine(Machine),
+    /// Let another computer manage this one. Prints a one-time code
+    Pair {
+        /// The address the other computer should use, if not the one shown
+        #[arg(long)]
+        address: Option<String>,
+        /// The SSH server's port, if not the one shown
+        #[arg(long)]
+        port: Option<u16>,
+        /// The SSH server's public host key, if it isn't in /etc/ssh
+        #[arg(long, value_name = "FILE")]
+        host_key: Option<std::path::PathBuf>,
+        /// List computers paired with this one
+        #[arg(long, conflicts_with_all = ["address", "port", "host_key", "revoke"])]
+        list: bool,
+        /// Stop a paired computer from connecting
+        #[arg(long, value_name = "ID")]
+        revoke: Option<String>,
+    },
 }
 #[derive(Subcommand)]
 pub(super) enum Preference {
@@ -77,7 +95,27 @@ pub(super) enum Budget {
 #[derive(Subcommand)]
 pub(super) enum Machine {
     List,
+    /// Add a machine you can sign in to with SSH, such as dev@build-server:2222
     Add {
+        address: String,
+        /// What to call the machine. Defaults to its host name
+        #[arg(long)]
+        name: Option<String>,
+        /// Trust the host key with this fingerprint without asking
+        #[arg(long, value_name = "SHA256:…")]
+        fingerprint: Option<String>,
+        /// Install or update RigRune there with Cargo when needed
+        #[arg(long)]
+        install: bool,
+    },
+    /// Add a machine with the code `rigrune pair` printed on it
+    Pair {
+        code: String,
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Install the latest RigRune with Cargo on a machine added by address
+    Update {
         alias: String,
     },
     Remove {
@@ -210,14 +248,25 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
             if let DeviceCommand::Machine(op) = cmd {
                 match op {
                     Machine::List => {}
-                    Machine::Add { alias } => {
+                    Machine::Add {
+                        address,
+                        name,
+                        fingerprint,
+                        install,
+                    } => return add(c, &address, name.as_deref(), fingerprint, install),
+                    Machine::Pair { code, name } => {
+                        return c.print(&machines::pair(&code, name.as_deref())?);
+                    }
+                    Machine::Update { alias } => {
                         ensure!(
-                            !machines.iter().any(|m| m["alias"] == alias),
-                            "Machine already registered"
+                            machines.iter().any(|m| m["alias"] == alias),
+                            "Unknown machine"
                         );
-                        let scan = remote::send(&alias, None, Request::Scan)?;
-                        machines.push(json!({"alias":alias,"identity":scan["identity"]}));
-                        set("machines", json!(machines))?;
+                        eprintln!(
+                            "Running {} on {alias}. This can take several minutes.",
+                            machines::INSTALL
+                        );
+                        return c.print(&machines::install(&alias, None)?);
                     }
                     Machine::Remove { alias } => {
                         ensure!(
@@ -235,8 +284,17 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
                                 set(key, Value::Null)?;
                             }
                         }
+                        let identity = machines
+                            .iter()
+                            .find(|m| m["alias"] == alias)
+                            .map(|m| text(&m["identity"]).to_owned());
                         machines.retain(|m| m["alias"] != alias);
                         set("machines", json!(machines))?;
+                        if machines::forget(&alias, identity)?["revoked"] == false {
+                            eprintln!(
+                                "Couldn't reach {alias} to end the pairing. Run rigrune pair --list there and revoke this computer."
+                            );
+                        }
                     }
                     Machine::Offline { ref alias }
                     | Machine::Clear { ref alias }
@@ -288,8 +346,109 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
                     }
                 }
             }
-            json!(machines)
+            json!(
+                machines
+                    .iter()
+                    .map(|m| {
+                        let mut m = m.clone();
+                        m["connection"] = json!(machines::kind(text(&m["alias"])));
+                        m
+                    })
+                    .collect::<Vec<_>>()
+            )
+        }
+        DeviceCommand::Pair {
+            address,
+            port,
+            host_key,
+            list,
+            revoke,
+        } => {
+            let library = Library::local()?;
+            if list {
+                pairing::list(&library)?
+            } else if let Some(id) = revoke {
+                pairing::revoke(&library, &id)?;
+                json!({"revoked":id})
+            } else {
+                let code = pairing::create(&library, address, port, host_key)?;
+                if c.json {
+                    return c.print(&code);
+                }
+                return write_line(format!(
+                    "Pairing code for {}. It works once, within {} minutes.\n\n{}\n\nOn the other computer, open RigRune, choose Add machine, then Pairing code, and paste it. Or run:\n\nrigrune machine pair {}",
+                    code["address"].as_str().unwrap_or_default(),
+                    code["expires"],
+                    code["code"].as_str().unwrap_or_default(),
+                    code["code"].as_str().unwrap_or_default(),
+                ));
+            }
         }
     };
     c.print(&display)
+}
+
+/// Check an address, confirm a new host key and RigRune's version, then add
+/// the machine.
+fn add(
+    c: &Client,
+    address: &str,
+    name: Option<&str>,
+    fingerprint: Option<String>,
+    install: bool,
+) -> Result<()> {
+    let check = machines::probe(address, name)?;
+    let alias = text(&check["alias"]).to_owned();
+    let added = confirm(c, &check, fingerprint, install);
+    if added.is_err() {
+        // Keep nothing for a machine that wasn't added.
+        let _ = machines::forget(&alias, None);
+    }
+    added
+}
+
+fn confirm(c: &Client, check: &Value, fingerprint: Option<String>, install: bool) -> Result<()> {
+    use std::io::{BufRead, IsTerminal};
+    let alias = text(&check["alias"]).to_owned();
+    let seen = check["fingerprint"].as_str();
+    if let Some(seen) = seen
+        && fingerprint.as_deref() != Some(seen)
+    {
+        let kind = text(&check["keyType"]);
+        ensure!(
+            fingerprint.is_none() && std::io::stdin().is_terminal(),
+            "{alias} has an unfamiliar {kind} host key {seen}. If it's the right one, run again with --fingerprint {seen}"
+        );
+        eprint!(
+            "First connection to {}. Its {kind} host key is\n  {seen}\nTrust it? [y/N] ",
+            text(&check["address"])
+        );
+        let mut answer = String::new();
+        std::io::stdin().lock().read_line(&mut answer)?;
+        ensure!(
+            answer.trim().eq_ignore_ascii_case("y"),
+            "Not connected to {alias}"
+        );
+    }
+    let current = text(&check["current"]);
+    let version = check["version"].as_str();
+    if version.is_none_or(|v| v != current) {
+        if install {
+            eprintln!(
+                "Running {} on {alias}. This can take several minutes.",
+                machines::INSTALL
+            );
+            machines::install(&alias, seen)?;
+        } else if let Some(version) = version {
+            eprintln!(
+                "{alias} runs RigRune {version} and this computer runs {current}. Run rigrune machine update {alias} if they can't work together."
+            );
+        } else {
+            bail!(
+                "RigRune isn't installed on {alias}. Install it there, or run again with --install to run: {}",
+                machines::INSTALL
+            );
+        }
+    }
+    c.print(&machines::connect(&alias, seen)?)
 }

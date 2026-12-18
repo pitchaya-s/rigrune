@@ -336,7 +336,7 @@ test("settings match workspace spacing and opens Add machine in a dialog", async
   await click("Machines");
   const dialog = page.getByRole("dialog", { name: "Add machine" });
   await click("Add machine");
-  const input = dialog.getByLabel("SSH alias or hostname");
+  const input = dialog.getByLabel("Address");
   await input.fill("lab");
   await dialog.getByRole("alert").waitFor();
   await page.keyboard.press("Escape");
@@ -365,7 +365,7 @@ test("Add machine works across Deploy, Compare, Machines and the sidebar", async
       await click("Cancel");
       continue;
     }
-    await dialog.getByLabel("SSH alias or hostname").fill("staging");
+    await dialog.getByLabel("Address").fill("staging");
     await dialog.getByRole("button", { name: "Connect", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
     await page
@@ -427,6 +427,69 @@ test("icon color defaults and independent resource overrides persist and reset",
     ),
     1,
   );
+test("Add machine confirms a new host key, installs RigRune and pairs with a code", async (t) => {
+  const { page, click, setups } = await desktop(t);
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = (command, params) =>
+      params.request.operation === "probe"
+        ? Promise.resolve({
+            alias: "build",
+            address: params.request.address,
+            fingerprint: "SHA256:k3yPr1nt",
+            keyType: "ED25519",
+            installed: false,
+            version: null,
+            current: "1.0.0",
+            install: "cargo install rigrune",
+          })
+        : invoke(command, params);
+  });
+  const dialog = page.getByRole("dialog", { name: "Add machine" });
+  await click("Machine: This computer");
+  await click("Add machine");
+  await dialog.getByLabel("Address").fill("dev@build:2222");
+  await dialog.getByRole("button", { name: "Connect and switch" }).click();
+  await dialog.getByText("SHA256:k3yPr1nt").waitFor();
+  await dialog.getByText("RigRune isn’t installed").waitFor();
+  // Going back forgets the check; checking again shows the same review.
+  await dialog.getByRole("button", { name: "Back" }).click();
+  await dialog.getByRole("button", { name: "Connect and switch" }).click();
+  await dialog.getByRole("button", { name: "Install and connect" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Machine: build" }).waitFor();
+  assert.deepEqual(
+    setups.map((s) => [s.operation, s.alias ?? s.address, s.fingerprint]),
+    [
+      ["forget", "build", undefined],
+      ["install", "build", "SHA256:k3yPr1nt"],
+      ["connect", "build", "SHA256:k3yPr1nt"],
+    ],
+  );
+
+  setups.length = 0;
+  await click("Machine: build");
+  await click("Add machine");
+  await dialog.getByRole("button", { name: "Pairing code" }).click();
+  await dialog.getByLabel("Pairing code").fill("RR1-example");
+  await dialog.getByLabel(/^Name/).fill("box");
+  await dialog.getByRole("button", { name: "Connect and switch" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Machine: box" }).waitFor();
+  assert.deepEqual(setups, [
+    { action: "machine", operation: "pair", code: "RR1-example", name: "box" },
+  ]);
+
+  await click("Machine: box");
+  await click("Forget build");
+  assert.deepEqual(setups.at(-1), {
+    action: "machine",
+    operation: "forget",
+    alias: "build",
+    identity: "a".repeat(64),
+  });
+});
+
   assert.equal(
     await page.locator('dialog [data-icon-color="#ac2266"]').count(),
     1,

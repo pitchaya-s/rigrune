@@ -1,5 +1,11 @@
 import { storeDevice } from "../lib/devicePreferences";
-import { hostKey, call, checkSnapshot, type Machine } from "../lib/hosts";
+import {
+  hostKey,
+  call,
+  checkSnapshot,
+  local,
+  type Machine,
+} from "../lib/hosts";
 import type { Snapshot, Target } from "../lib/types";
 export type Station = { machine: Machine; data: Snapshot };
 export function label(m: Machine) {
@@ -74,6 +80,13 @@ export function forgetInventory(m: Machine) {
 }
 
 export function forgetMachine(m: Machine) {
+  // Delete RigRune's connection settings and end a pairing, if any.
+  void call(local, {
+    action: "machine",
+    operation: "forget",
+    alias: m.alias,
+    identity: m.identity ?? null,
+  }).catch(() => {});
   forgetInventory(m);
   const id = hostKey(m);
   for (const key of Object.keys(localStorage)) {

@@ -10,6 +10,7 @@ desktop = ["dep:tauri", "dep:tauri-build", "tauri/custom-protocol"]
 
 [dependencies]
 anyhow = "1"
+base64 = { version = "0.23", default-features = false, features = ["std"] }
 flate2 = "1"
 percent-encoding = "2"
 tar = "0.4"

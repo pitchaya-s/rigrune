@@ -26,6 +26,8 @@ pub(crate) enum Request {
         latest: String,
     },
     SignIn(super::accounts::signin::Request),
+    /// Add or remove a machine. Runs on this computer only.
+    Machine(MachineSetup),
     AccountAction {
         provider: String,
         operation: String,
@@ -131,5 +133,33 @@ pub(crate) enum Request {
         exclude: BTreeSet<String>,
         enable: bool,
         review: Option<String>,
+    },
+}
+
+/// Steps for adding and removing machines.
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "operation", rename_all = "lowercase")]
+pub(crate) enum MachineSetup {
+    /// Check an address: its host key, if new, and its RigRune version
+    Probe {
+        address: String,
+        name: Option<String>,
+    },
+    /// Install or update RigRune with Cargo over SSH
+    Install {
+        alias: String,
+        fingerprint: Option<String>,
+    },
+    /// Trust the checked host key and add the machine
+    Connect {
+        alias: String,
+        fingerprint: Option<String>,
+    },
+    /// Add a machine with a code from `rigrune pair`
+    Pair { code: String, name: Option<String> },
+    /// Delete RigRune's settings for a machine and end its pairing
+    Forget {
+        alias: String,
+        identity: Option<String>,
     },
 }

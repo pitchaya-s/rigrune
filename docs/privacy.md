@@ -34,4 +34,4 @@ Usage and account limits come from files and commands of the harnesses on your m
 
 ## Remote machines
 
-Commands for a registered SSH machine run through your own `ssh` client and configuration. RigRune starts `rigrune serve-stdio` on the remote machine and exchanges requests over that connection. Nothing goes through a RigRune server.
+Commands for another machine run through your own `ssh` client. A machine added by address signs in with your SSH keys and configuration. A paired machine signs in with a key RigRune created for it, which that machine only lets run RigRune. RigRune starts `rigrune serve-stdio` on the remote machine and exchanges requests over that connection. Nothing goes through a RigRune server.

@@ -275,3 +275,38 @@ esac"#,
     let saved = r.run(&["accounts", "claude", "--status", "saved"]);
     assert_eq!(saved["accounts"][0]["name"], "second@example.test");
 }
+
+#[test]
+fn pairing_codes_and_addresses_are_checked_before_connecting() {
+    let r = Rig::new();
+    assert_eq!(r.run(&["pair", "--list"]), json!([]));
+    for (args, message) in [
+        (
+            &["machine", "pair", "RR1-nonsense"][..],
+            "isn't a complete pairing code",
+        ),
+        (
+            &["machine", "pair", "ssh dev@lab"][..],
+            "isn't a complete pairing code",
+        ),
+        (
+            &["machine", "add", "dev@-oProxyCommand=x"][..],
+            "Enter an address like",
+        ),
+        (
+            &["machine", "add", "dev@lab:http"][..],
+            "Enter an address like",
+        ),
+        (
+            &["pair", "--revoke", "0123456789abcdef"][..],
+            "No pairing with ID",
+        ),
+    ] {
+        let out = r.call(args, "");
+        assert!(!out.status.success(), "{args:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains(message), "{args:?}: {stderr}");
+    }
+    assert_eq!(r.run(&["machines"]), json!([]));
+    assert!(!r.0.path().join(".ssh").exists());
+}

@@ -12,7 +12,7 @@ rigrune switch --help
 | Global flag | Purpose |
 | --- | --- |
 | `--json` | Emit compact JSON for scripts. |
-| `--ssh ALIAS` | Run a supported command through a trusted SSH alias. |
+| `--ssh NAME` | Run a supported command on an added machine or a trusted SSH alias. |
 | `--identity ID` | Supply the expected remote installation ID when it is not already registered. |
 
 Uppercase names in the guides are placeholders. Quote paths and collection names containing spaces. Use `rigrune harnesses` for the available tool aliases.
@@ -28,7 +28,7 @@ Uppercase names in the guides are placeholders. Quote paths and collection names
 | [Deploy collections](deploy.md) | `deployment`, `assignments`, `switch`, `batch`, `expire` |
 | Check or reverse a change | `history`, `outcome`, `restore` |
 | Transfer individual resources | `export`, `import`, `update` |
-| [Compare and transfer collections](machines.md) | `machines`, `machine`, `digests`, `compare`, `pack`, `merge` |
+| [Add machines, compare and transfer collections](machines.md) | `machines`, `machine`, `pair`, `digests`, `compare`, `pack`, `merge` |
 | [Report identities and usage](usage.md) | `accounts`, `usage`, `budget` |
 | [Manage sign-ins](accounts.md) | `account` |
 | [Check harness versions](versions.md) | `versions`, `upgrade` |

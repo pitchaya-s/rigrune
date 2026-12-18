@@ -2,6 +2,8 @@ mod accounts;
 mod client;
 mod discover;
 mod identities;
+mod machines;
+mod pairing;
 mod remote;
 mod reports;
 mod settings;
@@ -19,7 +21,10 @@ use std::{
 };
 fn dispatch(request: Request, host: Option<String>, identity: Option<String>) -> Result<Value> {
     match host {
-        None => Library::local()?.execute(request),
+        None => match request {
+            Request::Machine(setup) => machines::setup(setup),
+            request => Library::local()?.execute(request),
+        },
         Some(host) => remote::send(&host, identity, request),
     }
 }
@@ -70,7 +75,10 @@ enum Command {
     #[command(flatten)]
     Settings(settings::DeviceCommand),
     #[command(hide = true)]
-    ServeStdio,
+    ServeStdio {
+        #[arg(long)]
+        paired: Option<String>,
+    },
     #[command(hide = true)]
     LoginWorker,
     /// Disable assignments whose time limit has elapsed on this machine
@@ -129,7 +137,7 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::Settings(cmd)) => return settings::run(&client()?, cmd),
         Some(Command::Expire) => Request::Expire,
         Some(Command::LoginWorker) => return crate::library::accounts::signin::worker(),
-        Some(Command::ServeStdio) => return remote::serve(),
+        Some(Command::ServeStdio { paired }) => return remote::serve(paired),
         Some(Command::Scan) => Request::Scan,
         Some(Command::Pack { group }) => Request::Pack { group },
         Some(Command::Merge { group, apply }) => Request::Merge {

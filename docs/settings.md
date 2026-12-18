@@ -9,7 +9,7 @@ Press **Ctrl+,** to open Settings. Check the destination shown in the panel befo
 | Harnesses | Which harnesses appear and their order |
 | Editor | Source font size and line wrapping |
 | Workspace | Discover directories, related skills, result sorting, deployment layout and saved account switching |
-| Machines | Registered SSH aliases |
+| Machines | Machines added by address or pairing code |
 | Deployment | Links or copies for future deployments |
 | Projects | Project roots on the selected machine |
 | Resource folders | Extra scan locations |

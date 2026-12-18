@@ -12,12 +12,12 @@ use crate::{
     inventory, native,
     package::{self, discovery},
 };
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use storage::LockedLibrary;
 
-pub(crate) use request::Request;
+pub(crate) use request::{MachineSetup, Request};
 pub(crate) use storage::{State, persist};
 
 pub(crate) struct Library {
@@ -56,6 +56,7 @@ impl Library {
                 latest,
             } => return accounts::versions::upgrade(&self.home, &tool, &installed, &latest),
             Request::SignIn(request) => return accounts::signin::request(request),
+            Request::Machine(_) => bail!("Add and remove machines from this computer"),
             Request::AccountAction {
                 provider,
                 operation,
@@ -177,6 +178,7 @@ impl Session<'_> {
             | Request::Accounts { .. }
             | Request::AccountAction { .. }
             | Request::SignIn(_)
+            | Request::Machine(_)
             | Request::Versions { .. }
             | Request::Upgrade { .. }
             | Request::Install { .. }

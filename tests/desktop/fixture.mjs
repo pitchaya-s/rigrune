@@ -45,7 +45,32 @@ export async function desktop(t) {
 
   const page = await browser.newPage();
   page.setDefaultTimeout(10000);
+  // Machine setup would open SSH connections. Record it and answer as a
+  // reachable machine that already runs RigRune.
+  const setups = [];
   await page.exposeFunction("execute", ({ request, host }) => {
+    if (request.action === "machine") {
+      setups.push(request);
+      const identity = "a".repeat(64);
+      if (request.operation === "probe") {
+        const host = request.address.split("@").pop().split(":")[0];
+        return {
+          alias: request.name || host,
+          address: request.address,
+          fingerprint: null,
+          keyType: null,
+          installed: true,
+          version: "1.0.0",
+          current: "1.0.0",
+          install: "cargo install rigrune",
+        };
+      }
+      if (request.operation === "pair")
+        return { alias: request.name || "paired-box", identity };
+      if (request.operation === "connect")
+        return { alias: request.alias, identity };
+      return {};
+    }
     // Discover loads both registries on entry. Keep desktop tests offline.
     if (request.action === "search") {
       if (request.source) return { source: request.source, results: [] };
@@ -90,7 +115,7 @@ export async function desktop(t) {
   });
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
-  return { left, right, page, click };
+  return { left, right, page, click, setups };
 }
 
 export async function chooseOption(page, label, option) {

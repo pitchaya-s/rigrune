@@ -1,29 +1,65 @@
 # Remote machines
 
-RigRune calls the CLI on the destination through OpenSSH. The remote user owns the library, deployment paths and sign-ins there.
+RigRune runs the CLI on another Linux machine through OpenSSH. The account you connect as owns the library, deployment paths and sign-ins there.
 
-## Connect a laptop
+## Add a machine
 
-Install matching RigRune builds on both machines. Create an OpenSSH alias such as `lab` in your local SSH configuration. Confirm that the alias reaches the intended host and that a non-interactive shell can find RigRune.
+Install RigRune on the other machine first. Then open **Settings → Machines → Add machine** and choose how to connect.
+
+=== "Address"
+
+    Use an address when you can already sign in to the machine over SSH with a key.
+
+    Enter it as `build-server`, `dev@10.0.0.5` or `dev@build-server:2222`. A host from your SSH configuration works too. RigRune signs in with your SSH keys and reads your SSH configuration, so jump hosts and other settings still apply.
+
+    On the first connection, RigRune shows the machine's host key fingerprint. Before you trust it, check that it matches what the machine reports:
+
+    ```bash
+    ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+    ```
+
+    If RigRune is missing there, or runs a different version, RigRune can install or update it over SSH with Cargo. The machine needs a recent Rust toolchain for that.
+
+    From the terminal:
+
+    ```bash
+    rigrune machine add dev@build-server:2222
+    rigrune machine update build-server
+    ```
+
+    ![Add machine dialog with the example address dev@staging](assets/machines-light.png#only-light){ .preview loading=lazy }
+    ![Add machine dialog with the example address dev@staging](assets/machines-dark.png#only-dark){ .preview loading=lazy }
+
+=== "Pairing code"
+
+    Use a pairing code when you can open a terminal on the other machine but haven't set up SSH keys. The machine still needs a running SSH server.
+
+    On the other machine, run:
+
+    ```bash
+    rigrune pair
+    ```
+
+    Paste the code it prints into **Add machine → Pairing code**, or run `rigrune machine pair CODE` on this computer. A code works once, within ten minutes. It carries the machine's address and host key, so there's no fingerprint to check. If this computer should use another address, create the code with `rigrune pair --address HOST --port PORT`.
+
+    Pairing adds a key to `~/.ssh/authorized_keys` on the other machine. The key can only run RigRune, and the code's key is replaced by one that never leaves this computer. Because the key can't run other commands, update RigRune on a paired machine yourself. To see or remove paired computers, run these on the other machine:
+
+    ```bash
+    rigrune pair --list
+    rigrune pair --revoke ID
+    ```
+
+    ![Pairing code tab of the Add machine dialog](assets/pairing-light.png#only-light){ .preview loading=lazy }
+    ![Pairing code tab of the Add machine dialog](assets/pairing-dark.png#only-dark){ .preview loading=lazy }
+
+RigRune keeps each machine's address, host key and pairing key in its own data folder, not in `~/.ssh`. Use the machine's name with other commands:
 
 ```bash
-ssh lab 'rigrune --version'
+rigrune machine status build-server
+rigrune --ssh build-server list
 ```
 
-Open **Settings → Machines → Add machine** and enter the alias. Alternatively, register it from the terminal.
-
-```bash
-rigrune machine add lab
-rigrune machine status lab
-rigrune --ssh lab list
-```
-
-![Add machine dialog with the example SSH alias staging](assets/machines-light.png#only-light){ .preview loading=lazy }
-![Add machine dialog with the example SSH alias staging](assets/machines-dark.png#only-dark){ .preview loading=lazy }
-
-Enter the alias alone, such as `staging` here or `lab` in the commands above. Put custom ports, usernames and identity files in your OpenSSH configuration.
-
-RigRune remembers the installation identity. If it changes, check the host, account and installation before replacing the registration. Removing a registration with `rigrune machine remove lab` leaves the remote files in place.
+RigRune remembers each machine's installation identity. If it changes, check the host, account and installation before adding the machine again. Forgetting a machine, or running `rigrune machine remove NAME`, deletes RigRune's settings for it and removes a paired machine's key from that machine. Files on the machine stay in place.
 
 ## Compare libraries
 
