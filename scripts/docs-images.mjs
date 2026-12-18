@@ -1,0 +1,243 @@
+// Run after npm run build and cargo build. All CLI state lives in the test fixture.
+import { desktop } from "../tests/desktop/fixture.mjs";
+import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+
+const cleanup = [];
+const { left, page, click } = await desktop({ after: (f) => cleanup.push(f) });
+async function capture(name, target = page) {
+  await page.mouse.move(0, 0);
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.waitForFunction(
+      (theme) => document.documentElement.dataset.theme === theme,
+      colorScheme,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    const height = { quickstart: 450, deploy: 520, settings: 595 }[name];
+    const clip = height
+      ? { ...(await target.boundingBox()), height }
+      : undefined;
+    await (clip ? page : target).screenshot({
+      clip,
+      path: `docs/assets/${name}-${colorScheme}.png`,
+      animations: "disabled",
+    });
+  }
+  console.log(name);
+}
+try {
+  await page.setViewportSize({ width: 1160, height: 740 });
+  const { catalog, version } = left.execute({ action: "scan" });
+  rmSync(left.home + "/.kiro/skills/alpha", { recursive: true });
+  catalog.groups = [];
+  catalog.labels = {};
+  left.execute({ action: "save", catalog, version });
+  await page.reload();
+  await page.getByText("Start with a skill folder").waitFor();
+  await capture("install", page.locator("main:visible"));
+  catalog.groups = ["Review demo", "Frontend", "Release"];
+  const source = left.home + "/skills";
+  const skills = [
+    ["review-notes", "Review demo", "skills"],
+    ["accessibility-audit", "Frontend", ".kiro/skills"],
+    ["browser-testing", "Frontend", ".agents/skills"],
+    ["changelog", "Release", ".claude/skills"],
+    ["design-tokens", "Frontend", ".kiro/skills"],
+    ["release-notes", "Release", ".agents/skills"],
+    ["visual-regression", "Frontend", ".agents/skills"],
+  ];
+  catalog.sources = [source];
+  for (const [name, group, folder] of skills) {
+    const path = left.home + "/" + folder + "/" + name;
+    mkdirSync(path, { recursive: true });
+    writeFileSync(
+      path + "/SKILL.md",
+      `---\nname: ${name}\ndescription: ${name === "review-notes" ? "Summarize code review findings before a handoff." : "Project checks for " + name}\n---\n`,
+    );
+    catalog.labels[path] = {
+      groups: [group],
+      tags: [],
+      favorite: name === "review-notes",
+    };
+  }
+  left.execute({
+    action: "save",
+    catalog,
+    version: left.execute({ action: "scan" }).version,
+  });
+  await page.reload();
+  await page
+    .getByText("accessibility-audit", { exact: true })
+    .first()
+    .waitFor();
+  await click("Hide inspector");
+  await capture("index");
+  await page.locator("aside").getByTitle("Frontend", { exact: true }).click();
+  await page.getByText("browser-testing", { exact: true }).first().click();
+  await capture("library");
+  await page.keyboard.press("Control+,");
+  await page.getByRole("combobox", { name: "UI size" }).waitFor();
+  await capture("settings", page.locator("main:visible"));
+  await click("Back");
+  await click("Deploy & sync");
+  await click("Review demo · This computer · Home · Codex · Off");
+  await capture("deploy", page.locator("main:visible"));
+  await click("Review 1 destination");
+  await page.getByText("Review deployments").waitFor();
+  await page
+    .getByText(/Live link/)
+    .first()
+    .waitFor();
+  await capture("quickstart", page.locator("main:visible"));
+  await click("Back to selection");
+  await click("Machines");
+  await click("Add machine");
+  await page.getByLabel("SSH alias or hostname").fill("staging");
+  await capture("machines", page.getByRole("dialog"));
+  await click("Cancel");
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, params) => {
+      const r = params.request;
+      if (r.action === "search") {
+        const results = [
+          "frontend-testing",
+          "frontend-layout",
+          "frontend-a11y",
+          "frontend-performance",
+          "frontend-forms",
+          "frontend-tokens",
+        ].map((name, i) => ({
+          name,
+          repo: [
+            "studio/web",
+            "studio/web",
+            "example/checks",
+            "example/checks",
+            "studio/web",
+            "example/design",
+          ][i],
+          path: "skills/" + name,
+          installs: 2600 - i * 320,
+        }));
+        return { source: r.source, results: r.mcp ? [] : results };
+      }
+      if (r.action === "accounts")
+        return {
+          accounts: [
+            {
+              tool: "Codex",
+              name: "alex@example.test",
+              plan: "Plus",
+              connected: true,
+              canPark: true,
+              actions: ["login", "logout"],
+              savedAccounts: [{ name: "work@example.test" }],
+              limits: [{ minutes: 300, percent: 34 }],
+            },
+            {
+              tool: "Claude Code",
+              name: "studio@example.test",
+              connected: true,
+              plan: "Pro",
+              actions: ["login", "logout"],
+            },
+            {
+              tool: "GitHub Copilot",
+              connected: true,
+              name: "alex-studio",
+              plan: "Pro",
+              actions: ["manage"],
+            },
+            {
+              tool: "OpenCode",
+              providers: ["OpenAI", "Google"],
+              sharesCodexAccount: true,
+            },
+            { tool: "Antigravity", name: "alex@example.test", connected: true },
+          ],
+        };
+      if (r.action === "usage")
+        return {
+          rows: [18, 42, 28, 61, 34, 50, 38].flatMap((n, i) =>
+            ["Codex", "Claude Code"].map((tool, j) => ({
+              day: new Date(Date.now() - (6 - i) * 86400000)
+                .toISOString()
+                .slice(0, 10),
+              tool,
+              session: "session-" + i,
+              project: "studio",
+              model: j ? "sonnet" : "gpt",
+              tokens: {
+                input: n * (j ? 400 : 900),
+                output: n * 100,
+                cached: n * 50,
+                reasoning: n * 10,
+                cost: 0,
+              },
+            })),
+          ),
+        };
+      if (r.action === "versions")
+        return {
+          versions: [
+            {
+              tool: "Codex",
+              version: "1.3.0",
+              latest: "1.4.0",
+              available: r.check,
+              command: "codex update",
+            },
+            { tool: "Claude Code", version: "2.1.0", latest: "2.1.0" },
+          ],
+        };
+      const result = await invoke(cmd, params);
+      if (r.action === "scan")
+        result.inventory.warnings = [
+          "~/skills/layout/SKILL.md: Permission denied (os error 13)",
+        ];
+      return result;
+    };
+  });
+  await click("Discover");
+  await page.getByLabel("Search marketplace").fill("frontend");
+  await click("Search online");
+  await page
+    .getByText("frontend-performance", { exact: true })
+    .first()
+    .waitFor();
+  await capture("discover");
+  await click("Usage & accounts");
+  await page.getByText("Codex", { exact: true }).first().waitFor();
+  await capture("usage");
+  await click("Accounts");
+  await page.getByText("studio@example.test").first().waitFor();
+  await capture("accounts");
+  await page.getByRole("switch", { name: "Show harness details" }).click();
+  await click("Check for updates");
+  await page.getByText("Upgrade to 1.4.0").waitFor();
+  await capture("versions");
+  await page.getByRole("button", { name: /^All resources/ }).click();
+  await click("Rescan");
+  await page.locator('[title="Scan notices"] small').waitFor();
+  await page.locator('[title="Scan notices"]').click();
+  await capture("troubleshooting", page.getByRole("dialog"));
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  const output = execFileSync("target/debug/rigrune", ["switch", "--help"], {
+    encoding: "utf8",
+    env: { HOME: left.home },
+  });
+  await page.evaluate((text) => {
+    const terminal = document.createElement("pre");
+    terminal.id = "terminal";
+    terminal.style.cssText =
+      "position:fixed;inset:0 auto auto 0;z-index:99999;margin:0;padding:30px;font:16px/1.5 monospace;background:var(--surface);color:var(--ink);width:max-content;white-space:pre;";
+    terminal.textContent = "$ rigrune switch --help\n\n" + text.trim();
+    document.body.append(terminal);
+  }, output);
+  await capture("commands", page.locator("#terminal"));
+} finally {
+  for (const f of cleanup) await f();
+}

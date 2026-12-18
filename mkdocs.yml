@@ -1,0 +1,74 @@
+site_name: RigRune
+site_url: https://pitchaya-s.github.io/rigrune/
+site_description: Manage coding agent skills, MCP servers, accounts and deployments on Linux.
+repo_url: https://github.com/pitchaya-s/rigrune
+repo_name: pitchaya-s/rigrune
+edit_uri: edit/main/docs/
+strict: true
+theme:
+  name: material
+  logo: assets/rune.svg
+  favicon: assets/rune.svg
+  font: false
+  features:
+    - navigation.sections
+    - navigation.footer
+    - navigation.top
+    - navigation.indexes
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+    - content.tabs.link
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      toggle:
+        icon: material/weather-night
+        name: Use dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Use light mode
+plugins:
+  - search
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+extra_css:
+  - assets/docs.css
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
+nav:
+  - Home: index.md
+  - Get started:
+      - Installation: install.md
+      - Your first deployment: quickstart.md
+  - Manage resources:
+      - Library and collections: library.md
+      - Discover and install: discover.md
+      - Deploy and recover: deploy.md
+      - Remote machines: machines.md
+  - Manage harnesses:
+      - Accounts and sign-in: accounts.md
+      - Usage and budgets: usage.md
+      - Versions and upgrades: versions.md
+  - Reference:
+      - Command line: commands.md
+      - Settings and shortcuts: settings.md
+      - Troubleshooting: troubleshooting.md

@@ -1,0 +1,42 @@
+# Troubleshooting
+
+## My skill is missing
+
+Check the selected machine, clear search and scope filters, then press **F5**. Look in **Scan notices**. Verify that the skill folder contains a readable `SKILL.md` and that its parent is in [Resource folders](library.md#choose-what-to-scan).
+
+![Scan notices reporting permission denied for a sample SKILL.md](assets/troubleshooting-light.png#only-light){ .preview loading=lazy }
+![Scan notices reporting permission denied for a sample SKILL.md](assets/troubleshooting-dark.png#only-dark){ .preview loading=lazy }
+
+The example shows a file RigRune could not read. Check the path as the same Linux user who runs RigRune. Verify that the file is readable and that each parent directory permits access. Then rescan.
+
+## A repository fails to import
+
+Browse the repository and select the exact folder containing the skill. The skill manifest must be UTF-8 text. If a repository contains several skills, inspect the selected folder instead of treating the entire repository as one skill.
+
+## Search returns fewer items than expected
+
+Check [enabled sources](discover.md#pick-search-sources) and **Hide items in library**. Search one directory at a time and inspect any source errors. For SkillsMP and AgentSkills.in, try a second page. In the CLI, a search without a source queries enabled skill directories. Use `--mcp` for MCP servers.
+
+## My deployed skill is out of date
+
+Check whether it is a copy or a live link. For copies or changed collection memberships, [refresh the assignment](deploy.md#refresh-an-assignment). For links, verify the target path and whether the harness has reloaded its skills.
+
+## Sign-in opens the wrong account
+
+Check the selected machine, then verify the identity under **Show harness details**. Close running sessions and reopen the harness. Check for a custom configuration directory or a separate IDE login. For interrupted changes, follow [switch recovery](accounts.md#recover-an-interrupted-switch).
+
+## A signed-in account has no limit
+
+Check whether the provider exposes quota windows for that harness. A provider name or local token count cannot establish the balance. See [Usage and budgets](usage.md).
+
+## The browser refuses a change
+
+If the terminal says **READ ONLY**, stop the session with **Ctrl+C** and run `./start` to enable changes. Open the new local URL. An old tab can hold an expired session key.
+
+## SSH reports a missing command or an unconfirmed change
+
+Run `ssh lab 'rigrune --version'` with your alias and compare it to `rigrune --version`. Ensure the remote non-interactive PATH includes the binary. If a reply was lost during deployment, [check the outcome](deploy.md#recover-after-an-interruption) before submitting it again.
+
+## What should I include in a bug report?
+
+Include the RigRune version, Linux distribution, interface, affected harness version, steps and sanitized error text. Redact account names, private paths and hostnames. Keep login codes, browser session URLs, sign-in files and raw scan output private.
