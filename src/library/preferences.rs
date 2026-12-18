@@ -11,13 +11,13 @@ fn valid(key: &str, v: &Value) -> bool {
     match key {
         "theme" => choice(&["light", "dark", "system"]),
         "accent" => choice(&["Blue", "Rose", "Violet", "Teal"]),
+        "motion" => choice(&["system", "off", "subtle", "full"]),
         "editor:fontSize" => matches!(v.as_u64(), Some(12 | 14 | 16 | 18)),
         "discover:sort" => choice(&["", "name", "publisher", "installs"]),
         "discover:view" | "deploy:view" => choice(&["grid", "list"]),
         "deploy:group" => choice(&["collection", "location"]),
         "discover:relatedCount" => v.as_u64().is_some_and(|n| n > 0 && n <= 9007199254740991),
-        "reduceMotion"
-        | "sidebar:counts"
+        "sidebar:counts"
         | "editor:wrap"
         | "library:details"
         | "library:compact"

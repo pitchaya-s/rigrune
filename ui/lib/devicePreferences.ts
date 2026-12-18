@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 // then let the shared per-device file win on each launch.
 const synced = "rigrune:preference-keys";
 const shared =
-  /^(theme$|accent$|reduceMotion$|machines$|resource:icon-colors-by-type$|library:|sidebar:|editor:|discover:|deploy:|harness:|usage:|accounts:|account:|baseline:|offline:|pending:)/;
+  /^(theme$|accent$|motion$|machines$|resource:icon-colors-by-type$|library:|sidebar:|editor:|discover:|deploy:|harness:|usage:|accounts:|account:|baseline:|offline:|pending:)/;
 let ready = false;
 let queue = Promise.resolve();
 const known = new Set<string>();

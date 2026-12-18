@@ -10,8 +10,16 @@ import {
 import { join } from "node:path";
 import { chooseOption, desktop } from "./fixture.mjs";
 
+// Buttons inside a labelled group, such as Theme or Motion in Appearance.
+const chooser = (page) => (group, name) =>
+  page
+    .getByRole("group", { name: group })
+    .getByRole("button", { name, exact: true })
+    .click();
+
 test("device preferences update the library and editor across reloads", async (t) => {
   const { page, click } = await desktop(t);
+  const choose = chooser(page);
   await page.setViewportSize({ width: 980, height: 630 });
   const row = page.locator("main [draggable=true]").first();
   const height = (await row.boundingBox()).height;
@@ -23,7 +31,7 @@ test("device preferences update the library and editor across reloads", async (t
   await click("Dark");
   await click("Teal");
   const toggle = (name) => page.getByRole("switch", { name }).click();
-  await toggle("Reduce motion");
+  await choose("Motion", "Off");
   await click("Interface");
   await toggle("Compact library");
   await toggle("Details panel");
@@ -54,9 +62,7 @@ test("device preferences update the library and editor across reloads", async (t
   );
   assert.equal(
     await page
-      .locator(
-        'html[data-theme="dark"][data-accent="Teal"][data-reduce-motion]',
-      )
+      .locator('html[data-theme="dark"][data-accent="Teal"][data-motion="off"]')
       .count(),
     1,
   );
@@ -179,9 +185,52 @@ test("the workspace and settings sidebars follow the same theme", async (t) => {
   await click("Back");
   assert.equal(await background(), dark);
   await click("Settings");
-  await click("System");
+  await chooser(page)("Theme", "System");
   await click("Back");
   assert.equal(await background(), light);
+});
+
+test("motion levels keep spinners turning and System follows the desktop", async (t) => {
+  const { page, click } = await desktop(t);
+  const choose = chooser(page);
+  const level = () =>
+    page.evaluate(() => document.documentElement.dataset.motion);
+  // A loading icon, and a button whose hover colour would fade.
+  const motion = () =>
+    page.evaluate(() => {
+      const icon = document.querySelector("main svg");
+      icon.classList.add("animate-spin");
+      const spin = getComputedStyle(icon).animationIterationCount;
+      icon.classList.remove("animate-spin");
+      const fade = getComputedStyle(document.querySelector("main button"));
+      return { spin, fade: fade.transitionDuration.split(",")[0] };
+    });
+  assert.equal(await level(), "full");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(
+    () => document.documentElement.dataset.motion === "off",
+  );
+  assert.deepEqual(await motion(), { spin: "infinite", fade: "1e-05s" });
+  await click("Settings");
+  await choose("Motion", "Subtle");
+  assert.equal(await level(), "subtle");
+  await choose("Motion", "Full");
+  assert.equal(await level(), "full");
+  const dialog = page.locator("dialog[open]");
+  await click("Back");
+  await click("Save filter");
+  assert.equal(
+    await dialog.evaluate((d) => getComputedStyle(d).animationName),
+    "dialog-rise",
+  );
+  await page.keyboard.press("Escape");
+  await click("Settings");
+  await choose("Motion", "Off");
+  await click("Back");
+  assert.deepEqual(await motion(), { spin: "infinite", fade: "1e-05s" });
+  await page.reload();
+  await page.getByRole("button", { name: "Save filter" }).waitFor();
+  assert.equal(await level(), "off");
 });
 
 test("harness selection and order persist across Readers, filters and Deploy", async (t) => {
@@ -378,55 +427,6 @@ test("Add machine works across Deploy, Compare, Machines and the sidebar", async
   }
 });
 
-test("icon color defaults and independent resource overrides persist and reset", async (t) => {
-  const { page, click } = await desktop(t);
-  const row = page.locator("main [draggable=true]").first();
-  const icon = row.locator("[data-resource-icon]");
-  const color = async (expected) => {
-    await row.locator('[data-icon-color="' + expected + '"]').waitFor();
-  };
-  const preview = page.locator(
-    '[data-page="settings"] main [data-resource-icon="skill"]',
-  );
-  const settings = async () => {
-    await page.keyboard.press("Control+,");
-    await click("Interface");
-  };
-  await settings();
-  await page
-    .getByRole("group", { name: "Skills color" })
-    .getByRole("button", { name: "Blue" })
-    .click();
-  assert.equal(await preview.getAttribute("data-icon-color"), "#2864bf");
-  await click("Back");
-  await color("#2864bf");
-  await click("Discover");
-  await page
-    .locator(
-      'main:visible [data-resource-icon="react"][data-icon-color="#2864bf"]',
-    )
-    .waitFor();
-  assert.equal(
-    await page
-      .locator('main:visible [data-resource-icon="figma"]')
-      .getAttribute("data-icon-color"),
-    null,
-  );
-  await page.locator("aside").getByTitle("Review", { exact: true }).click();
-  await page.reload();
-  await color("#2864bf");
-  await row.click();
-  await click("Change resource icon");
-  await page.getByLabel("Custom icon color").fill("#ac2266");
-  const options = page.locator(
-    "dialog button[aria-pressed] [data-resource-icon]",
-  );
-  assert.equal(
-    await options.evaluateAll(
-      (els) => new Set(els.map((el) => getComputedStyle(el).color)).size,
-    ),
-    1,
-  );
 test("Add machine confirms a new host key, installs RigRune and pairs with a code", async (t) => {
   const { page, click, setups } = await desktop(t);
   await page.evaluate(() => {
@@ -490,6 +490,55 @@ test("Add machine confirms a new host key, installs RigRune and pairs with a cod
   });
 });
 
+test("icon color defaults and independent resource overrides persist and reset", async (t) => {
+  const { page, click } = await desktop(t);
+  const row = page.locator("main [draggable=true]").first();
+  const icon = row.locator("[data-resource-icon]");
+  const color = async (expected) => {
+    await row.locator('[data-icon-color="' + expected + '"]').waitFor();
+  };
+  const preview = page.locator(
+    '[data-page="settings"] main [data-resource-icon="skill"]',
+  );
+  const settings = async () => {
+    await page.keyboard.press("Control+,");
+    await click("Interface");
+  };
+  await settings();
+  await page
+    .getByRole("group", { name: "Skills color" })
+    .getByRole("button", { name: "Blue" })
+    .click();
+  assert.equal(await preview.getAttribute("data-icon-color"), "#2864bf");
+  await click("Back");
+  await color("#2864bf");
+  await click("Discover");
+  await page
+    .locator(
+      'main:visible [data-resource-icon="react"][data-icon-color="#2864bf"]',
+    )
+    .waitFor();
+  assert.equal(
+    await page
+      .locator('main:visible [data-resource-icon="figma"]')
+      .getAttribute("data-icon-color"),
+    null,
+  );
+  await page.locator("aside").getByTitle("Review", { exact: true }).click();
+  await page.reload();
+  await color("#2864bf");
+  await row.click();
+  await click("Change resource icon");
+  await page.getByLabel("Custom icon color").fill("#ac2266");
+  const options = page.locator(
+    "dialog button[aria-pressed] [data-resource-icon]",
+  );
+  assert.equal(
+    await options.evaluateAll(
+      (els) => new Set(els.map((el) => getComputedStyle(el).color)).size,
+    ),
+    1,
+  );
   assert.equal(
     await page.locator('dialog [data-icon-color="#ac2266"]').count(),
     1,

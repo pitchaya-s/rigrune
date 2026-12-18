@@ -4,7 +4,7 @@ Press **Ctrl+,** to open Settings. Check the destination shown in the panel befo
 
 | Panel | What you can change |
 | --- | --- |
-| Appearance | Theme, accent, reduced motion and UI size |
+| Appearance | Theme, UI size, accent and motion |
 | Interface | Sidebar totals, library density, details panel and resource icons |
 | Harnesses | Which harnesses appear and their order |
 | Editor | Source font size and line wrapping |
@@ -20,10 +20,19 @@ Choose **Appearance → UI size**. The options are 80%, 90%, 100% (default), 110
 
 UI size stays in the local GUI. To enlarge only source text, use **Editor → Font size** instead. **Reset panel** restores all settings in the current panel.
 
-![Appearance panel showing System, Light and Dark themes and UI size at 100 percent](assets/settings-light.png#only-light){ .preview loading=lazy }
-![Appearance panel showing System, Light and Dark themes and UI size at 100 percent](assets/settings-dark.png#only-dark){ .preview loading=lazy }
+![Appearance panel showing System, Light and Dark themes, UI size at 100 percent, accent colors and motion levels](assets/settings-light.png#only-light){ .preview loading=lazy }
+![Appearance panel showing System, Light and Dark themes, UI size at 100 percent, accent colors and motion levels](assets/settings-dark.png#only-dark){ .preview loading=lazy }
 
 Choose **System** to follow your desktop’s color scheme. **Light** and **Dark** stay fixed when the desktop theme changes. The theme button in this documentation changes the examples independently.
+
+**Motion** sets how much the interface moves:
+
+| Level | What moves |
+| --- | --- |
+| Off | Nothing. Loading spinners still turn, so you can tell RigRune is working. |
+| Subtle | Dialogs and menus fade in, and buttons fade their color on hover. |
+| Full | Dialogs rise, menus grow from their button, pages and the details panel slide into place, opened sections unfold, new messages rise in and usage meters fill. |
+| System | Full, or Off when your desktop asks for less animation. This is the default. |
 
 ## Choose harnesses
 

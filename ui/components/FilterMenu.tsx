@@ -121,6 +121,8 @@ export function FilterMenu({
       menu.style.maxHeight = Math.min(300, up ? above : below) + "px";
       menu.style.top =
         (up ? box.top - menu.offsetHeight - 6 : box.bottom + 6) + "px";
+      menu.style.transformOrigin =
+        (up ? "bottom " : "top ") + (Icon ? "right" : "left");
     }
     position();
     document.addEventListener("scroll", position, true);

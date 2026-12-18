@@ -64,7 +64,7 @@ export function Inspector({
 }) {
   const { catalog: c, home, memberships } = snapshot;
   return (
-    <section className="overflow-auto border-l border-line px-5.5 pt-4 pb-8 [scrollbar-width:thin] max-[1150px]:p-3.75">
+    <section className="overflow-auto border-l border-line px-5.5 pt-4 pb-8 [scrollbar-width:thin] max-[1150px]:p-3.75 motion-full:animate-panel-in motion-full:*:animate-content-in">
       {item ? (
         <React.Fragment key={item.id}>
           <div className={line}>

@@ -29,7 +29,7 @@ export const eyebrow = "text-xs font-[640] text-muted";
 
 // Floating menus.
 export const menuPanel =
-  "fixed z-50 max-w-80 rounded-xl border border-line bg-surface p-1.25 text-sm text-ink shadow-[0_10px_30px_#08082229,0_2px_6px_#08082214] animate-menu-in motion-reduce:animate-none";
+  "fixed z-50 max-w-80 rounded-xl border border-line bg-surface p-1.25 text-sm text-ink shadow-[0_10px_30px_#08082229,0_2px_6px_#08082214] origin-top-left animate-menu-in motion-full:animate-menu-grow";
 export const menuHeading = "px-2.5 pt-1.5 pb-1 text-xs font-[640] text-muted";
 export const menuRule = "-mx-1.25 my-1.25 border-0 border-t border-line";
 

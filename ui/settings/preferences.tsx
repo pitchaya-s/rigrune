@@ -13,6 +13,7 @@ import { useView } from "../components/ViewToggle";
 import { harnessLayout } from "../lib/harnesses";
 import type { Snapshot } from "../lib/types";
 import { isStrings, useStored } from "../lib/stored";
+import { useMotion } from "../lib/motion";
 import { useTheme } from "../lib/theme";
 
 export const accents = ["Teal", "Violet", "Blue", "Rose"] as const;
@@ -51,7 +52,7 @@ function useDevicePreferences() {
     isIconColors,
   );
   const accent = useStored("accent", "Teal", oneOf(accents));
-  const reduceMotion = useFlag("reduceMotion", false);
+  const motion = useMotion();
   const inspector = useFlag("library:details", true);
   const counts = useFlag("sidebar:counts", true);
   const compact = useFlag("library:compact", false);
@@ -87,15 +88,12 @@ function useDevicePreferences() {
   const searchMcp = useFlag("discover:mcpRegistry", true);
   const accountSwitching = useFlag("accounts:switching", true);
   const [color] = accent;
-  const [reduced] = reduceMotion;
   useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset.accent = color;
-    root.toggleAttribute("data-reduce-motion", reduced);
-  }, [color, reduced]);
+    document.documentElement.dataset.accent = color;
+  }, [color]);
   const panelSettings = {
     harnesses: [hiddenHarnesses, harnessOrder],
-    appearance: [theme, accent, uiScale, reduceMotion],
+    appearance: [theme, accent, uiScale, motion],
     interface: [counts, inspector, compact, iconColors],
     editor: [wrap, fontSize],
     workspace: [
@@ -125,7 +123,7 @@ function useDevicePreferences() {
     theme,
     uiScale,
     accent,
-    reduceMotion,
+    motion,
     inspector,
     counts,
     compact,

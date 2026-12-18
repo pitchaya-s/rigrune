@@ -9,6 +9,8 @@
 @custom-variant short (@media (max-height: 760px));
 /* Dark styles follow the theme chosen in the app; see lib/theme.ts. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* Movement shown only at the Full motion level; see lib/motion.ts. */
+@custom-variant motion-full (&:where([data-motion="full"] *));
 
 /* The root font size is 14px, so lengths are set in pixels rather than rems. */
 @theme {
@@ -32,20 +34,71 @@
   --radius-2xl: 8px;
   --radius-3xl: 10px;
   --font-mono: "Red Hat Mono Variable", ui-monospace, monospace;
-  --animate-dialog-in: dialog-in 0.16s ease-out;
   --animate-menu-in: menu-in 0.09s ease-out;
+  /* Full motion. Entrances start quickly and settle gently. */
+  --animate-menu-grow: menu-grow 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-page-in: rise 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-panel-in: panel-in 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-content-in: fade-in 0.18s ease-out;
+  --animate-meter-fill: meter-fill 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-tick: tick 0.26s cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* A transform here would also move fixed menus opened during the fade. */
-  @keyframes dialog-in {
-    from {
-      opacity: 0;
-    }
-  }
   @keyframes menu-in {
     from {
       opacity: 0;
       transform: translateY(-3px);
     }
+  }
+  /* Menus grow from the edge nearest their button. */
+  @keyframes menu-grow {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+  }
+  @keyframes meter-fill {
+    from {
+      width: 0;
+    }
+  }
+  /* A changed count drops into place. */
+  @keyframes tick {
+    from {
+      opacity: 0;
+      transform: translateY(-0.4em);
+    }
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* Dialogs move by their offset: a transform would also shift fixed menus
+   opened inside them during the animation. */
+@keyframes dialog-rise {
+  from {
+    opacity: 0;
+    top: 16px;
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
   }
 }
 
@@ -383,8 +436,9 @@
       0 2px 8px color-mix(in srgb, var(--shade) 10%, transparent);
     scrollbar-width: thin;
   }
-  dialog[open] {
-    animation: var(--animate-dialog-in);
+  dialog[open],
+  dialog[open]::backdrop {
+    animation: fade-in 0.16s ease-out;
   }
   dialog::backdrop {
     background: var(--scrim);
@@ -431,13 +485,15 @@
     font-size: 13px;
     font-weight: 550;
   }
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    dialog[open] {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-    }
+  /* Full motion: what opens moves into place, so it is clear what changed. */
+  [data-motion="full"] dialog[open] {
+    animation: dialog-rise 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  [data-motion="full"] details[open] > :not(summary) {
+    animation: unfold 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  [data-motion="full"] :is([role="status"], [role="alert"]) {
+    animation: rise 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
 }
 
@@ -487,7 +543,10 @@
     --pale: color-mix(in srgb, var(--accent) 28%, var(--surface));
     --checked: color-mix(in srgb, var(--accent) 16%, var(--surface));
   }
-  :root[data-reduce-motion] * {
+  /* Motion off: nothing moves, but spinners keep turning so loading still
+     shows. The tiny duration still fires end events that code may await. */
+  [data-motion="off"] :not(.animate-spin),
+  [data-motion="off"] dialog::backdrop {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

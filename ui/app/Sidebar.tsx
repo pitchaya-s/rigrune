@@ -14,7 +14,6 @@ import {
   FolderPlus,
   LayoutGrid,
   ChevronRight,
-  ChevronDown,
   AlertTriangle,
   Link2,
   Settings,
@@ -222,7 +221,12 @@ export function Sidebar({
                     aria-expanded={!collapsed.includes(g)}
                     onClick={() => setCollapsed(toggle(collapsed, g))}
                   >
-                    {collapsed.includes(g) ? <ChevronRight /> : <ChevronDown />}
+                    <ChevronRight
+                      className={cn(
+                        "[transition:rotate_0.15s]",
+                        !collapsed.includes(g) && "rotate-90",
+                      )}
+                    />
                   </button>
                 ) : (
                   <span className="w-3.5 flex-none" />

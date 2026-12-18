@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Check, Moon, Sun, SunMoon } from "lucide-react";
 import { cn, line, seg, segButton } from "../components/ui";
 import { ViewToggle } from "../components/ViewToggle";
+import { motionLevels, type Motion } from "../lib/motion";
 import { themes, type Theme } from "../lib/theme";
 import {
   accents,
@@ -117,11 +118,18 @@ function Preview({ scheme }: { scheme: Theme }) {
   );
 }
 
+const motionNotes: Record<Motion, string> = {
+  system: "Follows your desktop: Full, or Off when it asks for less animation.",
+  off: "Nothing moves. Loading spinners still turn.",
+  subtle: "Quick fades on dialogs, menus and hover.",
+  full: "Dialogs, menus, pages and panels move into place as they open.",
+};
+
 export function Appearance() {
   const {
     accent: [accent, setAccent],
     uiScale: [size, setSize],
-    reduceMotion,
+    motion: [level, setLevel],
   } = usePreferences();
   return (
     <>
@@ -166,11 +174,20 @@ export function Appearance() {
           ))}
         </div>
       </Row>
-      <Switch
-        title="Reduce motion"
-        description="Minimize animations even when system motion is enabled."
-        setting={reduceMotion}
-      />
+      <Row title="Motion" description={motionNotes[level]}>
+        <div role="group" aria-label="Motion" className={seg}>
+          {motionLevels.map((m) => (
+            <button
+              key={m}
+              aria-pressed={level === m}
+              className={segButton}
+              onClick={() => setLevel(m)}
+            >
+              {m[0].toUpperCase() + m.slice(1)}
+            </button>
+          ))}
+        </div>
+      </Row>
     </>
   );
 }

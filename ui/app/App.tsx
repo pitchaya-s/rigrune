@@ -26,7 +26,10 @@ import { useLibraryWorkspace } from "./useLibraryWorkspace";
 import { useNavigation } from "./useNavigation";
 
 // Discover and Deploy scroll as whole pages beside the sidebar.
-const pageClass = cn(workspacePage, "col-[2/-1] row-[1/-1]");
+const pageClass = cn(
+  workspacePage,
+  "col-[2/-1] row-[1/-1] motion-full:animate-page-in",
+);
 export function App() {
   const library = useLibrary();
   const {

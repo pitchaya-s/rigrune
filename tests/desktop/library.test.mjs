@@ -62,11 +62,12 @@ test("library and deployment controls pass automated accessibility checks", asyn
   const { page, click } = await desktop(t);
   const check = async () => {
     const issues = await page.evaluate(async () => {
-      // Let colour transitions from a theme switch settle before auditing.
+      // Let colour changes and entrances settle before auditing. Spinners
+      // never finish, so skip them.
       await Promise.all(
         document
           .getAnimations()
-          .filter((a) => a instanceof CSSTransition)
+          .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
           .map((a) => a.finished.catch(() => {})),
       );
       const result = await window.axe.run(document, {

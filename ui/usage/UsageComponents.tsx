@@ -51,7 +51,7 @@ export function Meter({
       <div
         style={{ width: Math.max(0, Math.min(percent, 100)) + "%" }}
         className={cn(
-          "h-full rounded-full bg-accent",
+          "h-full rounded-full bg-accent motion-full:animate-meter-fill motion-full:transition-[width] motion-full:duration-500",
           threshold !== undefined && percent >= threshold && "bg-warn",
           threshold !== undefined && percent >= 100 && "bg-danger",
         )}

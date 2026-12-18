@@ -163,7 +163,11 @@ export function Settings({
           {link("roots")}
         </nav>
       </aside>
-      <main key={panel} aria-label={panels[panel][0]} className={workspacePage}>
+      <main
+        key={panel}
+        aria-label={panels[panel][0]}
+        className={cn(workspacePage, "motion-full:animate-page-in")}
+      >
         <div className="mx-auto max-w-[1580px]">
           <header className={cn(tabs, "mb-4 justify-between")}>
             <h1>{panels[panel][0]}</h1>

@@ -107,7 +107,7 @@ export function LibraryPage({
           Add folder
         </button>
       </header>
-      <main className="flex min-w-0 flex-col">
+      <main className="flex min-w-0 flex-col motion-full:animate-page-in">
         <LibraryToolbar
           snapshot={snapshot}
           group={group}

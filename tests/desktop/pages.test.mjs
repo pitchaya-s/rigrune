@@ -193,7 +193,10 @@ test("theme changes in Settings follow the system or remember an override", asyn
   await page.locator("main [draggable=true]").first().waitFor();
   await theme("dark");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "System", exact: true }).click();
+  await page
+    .getByRole("group", { name: "Theme" })
+    .getByRole("button", { name: "System", exact: true })
+    .click();
   await theme("light");
   await page.emulateMedia({ colorScheme: "dark" });
   await theme("dark");

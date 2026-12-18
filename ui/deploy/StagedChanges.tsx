@@ -44,7 +44,10 @@ export function StagedChanges({
       )}
     >
       <h2 className="m-0 flex items-center gap-2 text-md">
-        Staged changes<em>{rows.length}</em>
+        Staged changes
+        <em key={rows.length} className="inline-block motion-full:animate-tick">
+          {rows.length}
+        </em>
       </h2>
       <span className="min-w-0 flex-[1_1_200px] overflow-hidden text-[12.5px] text-ellipsis whitespace-nowrap text-muted">
         {rows.length
