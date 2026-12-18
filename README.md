@@ -46,6 +46,8 @@ rigrune
 
 For the CLI only, run `cargo install --locked --path .` instead.
 
+Sign in with the [GitHub CLI](https://cli.github.com/) (`gh auth login`) or set `GH_TOKEN` so Discover isn't limited to 60 GitHub requests an hour. RigRune uses the token you already have and never stores it. See [Connect GitHub](docs/install.md#connect-github-recommended).
+
 ## Documentation
 
 Read the guides at [pitchaya-s.github.io/rigrune](https://pitchaya-s.github.io/rigrune/), starting with [your first deployment](docs/quickstart.md). The [command reference](docs/commands.md) lists every CLI command.

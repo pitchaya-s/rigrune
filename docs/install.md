@@ -44,6 +44,27 @@ RigRune runs on Linux. There are no prebuilt downloads yet, so you build it from
 
     The script builds a CLI package and a desktop package for each format. Install one with your distribution's tools, for example `sudo apt install ./target/packages/rigrune_*.deb`.
 
+## Connect GitHub (recommended)
+
+Discover reads skills straight from GitHub. Without a token, GitHub allows 60 API requests an hour from your IP address, and browsing a few large repositories can use them up. With a token the limit is 5,000 an hour.
+
+RigRune doesn't need a token of its own. It uses the first one it finds:
+
+1. The `GH_TOKEN` environment variable
+2. The `GITHUB_TOKEN` environment variable
+3. Your [GitHub CLI](https://cli.github.com/) sign-in
+
+The GitHub CLI is the simplest option, and it also works for the desktop app when you start it from the applications menu, where variables set in your shell profile don't apply.
+
+```bash
+gh auth login
+gh auth status
+```
+
+To use a variable instead, create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) with read-only access to public repositories, and export it as `GH_TOKEN`. For an [SSH machine](machines.md), set this up on that machine, because Discover runs there.
+
+RigRune sends the token only to `api.github.com` and never stores it. See [Network and privacy](privacy.md#github-token).
+
 ## Check what RigRune found
 
 Open **All resources**. An empty library is expected if the configured folders contain no supported resources. Open **Settings → Harnesses** to choose which tools appear. Enabling a harness does not install it.

@@ -48,6 +48,8 @@ rigrune imports
 
 Use the same `--revision` on browse and install to select a specific commit. Omitting `--group` uses **Imported**.
 
+Browsing and installing call the GitHub API. Sign in with `gh auth login` or set `GH_TOKEN` first, or GitHub stops answering after 60 requests an hour. See [Connect GitHub](install.md#connect-github-recommended).
+
 ## Add an MCP server
 
 Check who operates the endpoint and what project data the server will receive. Replace the example URL with the provider's HTTPS endpoint.

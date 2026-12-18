@@ -17,6 +17,17 @@ Browse the repository and select the exact folder containing the skill. The skil
 
 Check [enabled sources](discover.md#pick-search-sources) and **Hide items in library**. Search one directory at a time and inspect any source errors. For SkillsMP and AgentSkills.in, try a second page. In the CLI, a search without a source queries enabled skill directories. Use `--mcp` for MCP servers.
 
+## GitHub rate limit reached
+
+GitHub allows 60 unauthenticated API requests an hour, and browsing large repositories uses them quickly. Sign in with the GitHub CLI or set `GH_TOKEN`, then retry. See [Connect GitHub](install.md#connect-github-recommended).
+
+```bash
+gh auth login
+gh auth status
+```
+
+If you're already signed in, check the selected machine. On an SSH machine, the token must be available there. A desktop app started from the applications menu doesn't see `GH_TOKEN` from your shell profile, but it does find your GitHub CLI sign-in.
+
 ## My deployed skill is out of date
 
 Check whether it is a copy or a live link. For copies or changed collection memberships, [refresh the assignment](deploy.md#refresh-an-assignment). For links, verify the target path and whether the harness has reloaded its skills.
@@ -28,6 +39,8 @@ Check the selected machine, then verify the identity under **Show harness detail
 ## A signed-in account has no limit
 
 Check whether the provider exposes quota windows for that harness. A provider name or local token count cannot establish the balance. See [Usage and budgets](usage.md).
+
+Claude Code shows its quota only inside a folder you have trusted. RigRune reads it from the first trusted project it finds, with Claude's customizations turned off. If you have never trusted one, the account says so. Open Claude Code in any project, accept the trust prompt, then refresh.
 
 ## The browser refuses a change
 
