@@ -62,4 +62,4 @@ Run from the repository root. Each guide uses Material’s `#only-light` and `#o
 
 ## Publish the documentation
 
-From an up-to-date `main` checkout with the documentation environment active, run `mkdocs gh-deploy --strict`. This builds the site and pushes the generated files to the `gh-pages` branch. GitHub Pages serves its root directory.
+[Publish documentation](.github/workflows/docs.yml) builds MkDocs in strict mode and deploys to GitHub Pages when changes to `docs/`, `mkdocs.yml`, `requirements-docs.txt` or the workflow reach `main`. To redeploy manually, choose **Actions → Publish documentation → Run workflow** and select `main`.
