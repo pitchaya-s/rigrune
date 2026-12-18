@@ -21,6 +21,28 @@ async function discover(t) {
         ...Array.from({ length: 7 }, (_, i) => "skills/extra-" + i),
       ];
       if (r.action === "search" && r.source && r.query === "frontend") {
+        if (r.source === "aitmpl" || r.source === "claudeskills")
+          return Promise.resolve({
+            source: r.source,
+            results: [
+              r.source === "aitmpl"
+                ? {
+                    name: "ui-reviewer",
+                    repo: "agents/collection",
+                    path: "agents/ui-reviewer.md",
+                    kind: "Agent",
+                    installs: 50,
+                    description: "Reviews UI changes",
+                  }
+                : {
+                    name: "ship-ui",
+                    title: "Ship UI",
+                    repo: "agents/collection",
+                    path: "commands/ship-ui.md",
+                    kind: "Command",
+                  },
+            ],
+          });
         if (r.source === "skillsmp")
           return Promise.resolve({
             source: r.source,
@@ -71,6 +93,30 @@ async function discover(t) {
                 })),
               ],
         });
+      // Agents and commands are single Markdown files.
+      const kindOf = (path) =>
+        path.startsWith("agents/")
+          ? "Agent"
+          : path.startsWith("commands/")
+            ? "Command"
+            : undefined;
+      if (r.action === "browse" && kindOf(r.paths?.[0] ?? "")) {
+        const path = r.paths[0];
+        const file = path.split("/").pop();
+        return Promise.resolve({
+          revision,
+          paths: ["agents/ui-reviewer.md", "commands/ship-ui.md"],
+          kinds: {
+            "agents/ui-reviewer.md": "Agent",
+            "commands/ship-ui.md": "Command",
+          },
+          path,
+          kind: kindOf(path),
+          files: [file],
+          code: kindOf(path) === "Command" ? [file] : [],
+          document: "Instructions for " + path,
+        });
+      }
       if (r.action === "browse") {
         const path = r.paths?.[0] ?? paths[0];
         return Promise.resolve({
@@ -82,6 +128,15 @@ async function discover(t) {
         });
       }
       const selected = r.paths.length ? r.paths : ["skills/" + r.name];
+      const files = (kind) =>
+        Object.fromEntries(
+          selected
+            .filter((path) => kindOf(path) === kind)
+            .map((path) => [
+              path.split("/").pop(),
+              "---\ndescription: Test\n---\nTest",
+            ]),
+        );
       return invoke(command, {
         ...params,
         request: {
@@ -93,11 +148,12 @@ async function discover(t) {
             origin: r.repo + "@" + revision,
             paths: selected,
             skills: Object.fromEntries(
-              selected.map((path) => [
-                path.split("/").pop(),
-                { "SKILL.md": "Test" },
-              ]),
+              selected
+                .filter((path) => !kindOf(path))
+                .map((path) => [path.split("/").pop(), { "SKILL.md": "Test" }]),
             ),
+            agents: files("Agent"),
+            commands: files("Command"),
             servers: {},
           },
         },
@@ -198,17 +254,23 @@ test("Workspace source switches control online requests and persist until reset"
   await click("Back");
   await click("Search online");
   await page.getByRole("button", { name: "Review frontend-one" }).waitFor();
-  assert.deepEqual(await requests(), [false, "skillsmp", "agentskills"]);
+  const first = [false, "skillsmp", "agentskills", "aitmpl", "claudeskills"];
+  assert.deepEqual(await requests(), first);
 
   await settings();
-  await source("skills.sh").click();
-  await source("SkillsMP").click();
-  await source("AgentSkills.in").click();
-  await source("MCP Registry").click();
+  for (const name of [
+    "skills.sh",
+    "SkillsMP",
+    "AgentSkills.in",
+    "aitmpl.com",
+    "claudeskills.info",
+    "MCP Registry",
+  ])
+    await source(name).click();
   await click("Back");
   await click("Search online");
   await page.getByText("0 servers from MCP Registry").waitFor();
-  assert.deepEqual(await requests(), [false, "skillsmp", "agentskills", true]);
+  assert.deepEqual(await requests(), [...first, true]);
 
   await settings();
   await source("MCP Registry").click();
@@ -219,24 +281,22 @@ test("Workspace source switches control online requests and persist until reset"
   await page.getByText(/Enable a search source/).waitFor();
   assert.equal(await page.getByRole("article").count(), 0);
   assert.ok(await page.getByLabel("Search marketplace").isDisabled());
-  assert.deepEqual(await requests(), [false, "skillsmp", "agentskills", true]);
+  assert.deepEqual(await requests(), [...first, true]);
 
   await page.reload();
   await settings();
-  for (const name of [
+  const all = [
     "skills.sh",
     "SkillsMP",
     "AgentSkills.in",
+    "aitmpl.com",
+    "claudeskills.info",
     "MCP Registry",
-  ])
+  ];
+  for (const name of all)
     assert.equal(await source(name).getAttribute("aria-checked"), "false");
   await click("Reset panel");
-  for (const name of [
-    "skills.sh",
-    "SkillsMP",
-    "AgentSkills.in",
-    "MCP Registry",
-  ])
+  for (const name of all)
     assert.equal(await source(name).getAttribute("aria-checked"), "true");
 });
 
@@ -263,6 +323,13 @@ test("recommendations refresh only enabled sources and skip installed names", as
       source: "agentskills",
       page: 0,
     },
+    ...["aitmpl", "claudeskills"].map((source) => ({
+      action: "search",
+      query: "review",
+      mcp: false,
+      source,
+      page: 0,
+    })),
   ]);
   await click("Install react-testing");
   await page.getByText(/Installed react-testing/).waitFor();
@@ -377,7 +444,7 @@ test("directory search merges duplicates, pages independently and installs by fo
     .getByTitle("AgentSkills.in, SkillsMP", { exact: true })
     .waitFor();
   assert.equal(await widget.count(), 1);
-  await page.getByRole("button", { name: /Load more skills/ }).click();
+  await page.getByRole("button", { name: /Load more results/ }).click();
   await page.getByRole("button", { name: "Review next-design" }).waitFor();
   assert.equal(await widget.count(), 1);
   await click("Review ui-widget");
@@ -396,9 +463,14 @@ test("an individual directory can search alone and a failed source leaves other 
     page.getByRole("switch", { name, exact: true }).click();
   await click("Settings");
   await click("Workspace");
-  await toggle("skills.sh");
-  await toggle("MCP Registry");
-  await toggle("SkillsMP");
+  for (const name of [
+    "skills.sh",
+    "MCP Registry",
+    "SkillsMP",
+    "aitmpl.com",
+    "claudeskills.info",
+  ])
+    await toggle(name);
   await click("Back");
   await page.getByLabel("Search marketplace").fill("frontend");
   await click("Search online");
@@ -426,4 +498,56 @@ test("an individual directory can search alone and a failed source leaves other 
   await click("Search online");
   await page.getByText("Couldn’t search SkillsMP: Rate limited").waitFor();
   await page.getByRole("button", { name: "Review new-panel" }).waitFor();
+});
+
+test("agents and commands are found, reviewed and installed as single files", async (t) => {
+  const { page, click, left } = await discover(t);
+  await page.getByLabel("Search marketplace").fill("frontend");
+  await click("Search online");
+  await page.getByRole("button", { name: "Review ui-reviewer" }).waitFor();
+  const types = page.getByRole("group", { name: "Filter by type" });
+  const pressed = async () =>
+    (await types.getByRole("button", { pressed: true }).allInnerTexts()).map(
+      (text) => text.trim(),
+    );
+  await click("Agents");
+  const cards = page.getByRole("article");
+  assert.equal(await cards.count(), 1);
+  await cards.getByText("Agent", { exact: true }).waitFor();
+  // Types combine: agents and commands together, then commands alone.
+  await click("Commands");
+  assert.equal(await cards.count(), 2);
+  assert.deepEqual(await pressed(), ["Agents", "Commands"]);
+  await click("Agents");
+  await page.getByRole("button", { name: "Review Ship UI" }).waitFor();
+  assert.equal(await cards.count(), 1);
+  assert.deepEqual(await pressed(), ["Commands"]);
+
+  await click("Review Ship UI");
+  await page.getByText("Instructions for commands/ship-ui.md").waitFor();
+  await page
+    .getByText("This command runs shell commands when you use it")
+    .waitFor();
+  await page.getByRole("heading", { name: /From the same repo/ }).waitFor();
+  await page.getByRole("button", { name: "Review ui-reviewer" }).waitFor();
+  await click("Back to results");
+
+  await click("Commands");
+  assert.deepEqual(await pressed(), ["All types"]);
+  await click("Agents");
+  await click("Review ui-reviewer");
+  await page.getByText("Instructions for agents/ui-reviewer.md").waitFor();
+  await page.getByText(/Install saves this agent to your library/).waitFor();
+  assert.equal(
+    await page.getByText("This command runs shell commands").count(),
+    0,
+  );
+  await click("Install");
+  await page.getByText(/Installed ui-reviewer/).waitFor();
+  const scan = left.execute({ action: "scan" });
+  const agent = scan.inventory.items.find((i) => i.kind === "Agent");
+  assert.equal(agent.name, "ui-reviewer.md");
+  assert.deepEqual(scan.imports[0].paths, ["agents/ui-reviewer.md"]);
+  // Install returns to the agent results, now matched to the library.
+  await cards.getByText("Name in library").waitFor();
 });

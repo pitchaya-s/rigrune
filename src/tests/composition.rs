@@ -47,3 +47,26 @@ fn nesting_and_references_cannot_form_a_cycle() -> Result<()> {
     assert_eq!(f.lib.execute(Request::Scan)?["version"], 1);
     Ok(())
 }
+
+#[test]
+fn a_saved_filter_can_match_several_kinds() -> Result<()> {
+    let f = Fixture::new()?;
+    f.change_catalog(|c| {
+        for (name, kind) in [("Skills", "Skill"), ("Both", "Skill,MCP")] {
+            c.groups.insert(name.into());
+            c.filters.insert(
+                name.into(),
+                serde_json::from_value(json!({"kind":kind,"query":"","reader":"Local folder"}))
+                    .unwrap(),
+            );
+            c.recipes.insert(
+                name.into(),
+                serde_json::from_value(json!({"filters":[name]})).unwrap(),
+            );
+        }
+    })?;
+    let s = f.lib.execute(Request::Scan)?;
+    assert_eq!(s["memberships"]["Skills"].as_object().unwrap().len(), 1);
+    assert_eq!(s["memberships"]["Both"].as_object().unwrap().len(), 2);
+    Ok(())
+}

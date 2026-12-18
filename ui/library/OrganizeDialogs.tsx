@@ -13,7 +13,7 @@ import {
   belongs,
 } from "../lib/types";
 
-import { suggested } from "./organization";
+import { kindField, kindLabels, suggested } from "./organization";
 
 import { Composition } from "./Composition";
 import { cn, option, outline, primary } from "../components/ui";
@@ -29,7 +29,7 @@ export function OrganizeDialogs({
   save,
   setModal,
   filter,
-  kind,
+  kinds,
   location,
   query,
   setProblem,
@@ -54,7 +54,7 @@ export function OrganizeDialogs({
   save: (edit: (c: Catalog) => void, after?: () => void) => void;
   setModal: (m?: Modal) => void;
   filter: string;
-  kind: string;
+  kinds: string[];
   location: string;
   query: string;
   setProblem: (s: string) => void;
@@ -240,7 +240,12 @@ export function OrganizeDialogs({
             }
             save(
               (d) => {
-                d.filters[key] = { query, reader: filter, kind, location };
+                d.filters[key] = {
+                  query,
+                  reader: filter,
+                  kind: kindField(kinds),
+                  location,
+                };
               },
               () => {
                 navigate("saved:" + key);
@@ -253,7 +258,9 @@ export function OrganizeDialogs({
             Saves the current view:{" "}
             {[
               location || "All scopes",
-              kind === "All" ? "All types" : kind,
+              kinds.length
+                ? kinds.map((k) => kindLabels[k] ?? k).join(", ")
+                : "All types",
               filter || "All readers",
               query ? "“" + query + "”" : "Any text",
             ].join(" · ")}

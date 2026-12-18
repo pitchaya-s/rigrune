@@ -89,7 +89,8 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
         .filter(|i| i.path.starts_with(source))
         .collect::<Vec<_>>();
     ensure!(
-        entries.len() == pack.skills.len() + pack.servers.len(),
+        entries.len()
+            == pack.skills.len() + pack.servers.len() + pack.agents.len() + pack.commands.len(),
         "Resources changed. Save as a separate collection."
     );
     for r in &entries {
@@ -102,10 +103,11 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
             "Disable assignments using this source before replacing it."
         );
         ensure!(
-            if r.kind == "MCP" {
-                pack.servers.contains_key(&r.name)
-            } else {
-                pack.skills.contains_key(&r.name)
+            match r.kind {
+                "MCP" => pack.servers.contains_key(&r.name),
+                "Agent" => pack.agents.contains_key(&r.name),
+                "Command" => pack.commands.contains_key(&r.name),
+                _ => pack.skills.contains_key(&r.name),
             },
             "Resource names changed. Save separately."
         );

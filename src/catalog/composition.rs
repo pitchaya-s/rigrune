@@ -21,7 +21,8 @@ pub type Memberships = BTreeMap<String, BTreeMap<String, BTreeSet<String>>>;
 
 impl Filter {
     fn accepts(&self, r: &Resource, meta: &Labels) -> bool {
-        if self.kind != "All" && self.kind != r.kind {
+        // "All", or kinds separated by commas.
+        if self.kind != "All" && !self.kind.split(',').any(|kind| kind == r.kind) {
             return false;
         }
         let readers = if self.location.is_empty() {

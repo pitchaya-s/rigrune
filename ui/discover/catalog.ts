@@ -10,7 +10,39 @@ export type Entry = {
   reason?: string;
   path?: string;
   revision?: string;
+  /** Set for agents and commands. Skills have a repo and no kind. */
+  kind?: "Agent" | "Command";
 };
+
+export type EntryKind = "Skill" | "Agent" | "Command" | "MCP";
+export const kindNames: Record<EntryKind, string> = {
+  Skill: "Skill",
+  Agent: "Agent",
+  Command: "Command",
+  MCP: "MCP server",
+};
+export function entryKind(entry: Entry): EntryKind {
+  return entry.kind ?? (entry.repo ? "Skill" : "MCP");
+}
+export type Kinds = Record<string, "Agent" | "Command">;
+/** What a set of repository paths holds: skills, agents, commands or items. */
+export function pathsNoun(paths: string[], kinds: Kinds = {}) {
+  const found = new Set(paths.map((p) => kinds[p] ?? "Skill"));
+  return found.size === 1
+    ? [...found][0].toLowerCase() + (paths.length === 1 ? "" : "s")
+    : paths.length === 1
+      ? "item"
+      : "items";
+}
+/** The name a library gives an installed entry. */
+export function libraryName(entry: Entry) {
+  const kind = entryKind(entry);
+  return kind === "MCP"
+    ? serverName(entry)
+    : kind === "Skill"
+      ? entry.name
+      : entry.name + ".md";
+}
 
 export function serverName(entry: Entry) {
   const parts = entry.name.split("/");
@@ -33,14 +65,20 @@ export function repositoryEntries(
   repo: string,
   revision: string,
   paths: string[],
+  kinds: Kinds = {},
 ): Entry[] {
-  return paths.map((path) => ({
-    repo,
-    revision,
-    path,
-    name: (path === "." ? repo : path).split("/").at(-1)!,
-    description: path === "." ? "Repository root" : path,
-  }));
+  return paths.map((path) => {
+    const name = (path === "." ? repo : path).split("/").at(-1)!;
+    const kind = kinds[path];
+    return {
+      repo,
+      revision,
+      path,
+      ...(kind && { kind }),
+      name: kind ? name.replace(/\.md$/, "") : name,
+      description: path === "." ? "Repository root" : path,
+    };
+  });
 }
 
 export function similarSkills(entry: Entry, matches: Entry[], limit: number) {
@@ -52,12 +90,24 @@ export function similarSkills(entry: Entry, matches: Entry[], limit: number) {
         .filter(
           (word) =>
             word.length > 1 &&
-            !["skill", "skills", "agent", "agents"].includes(word),
+            ![
+              "skill",
+              "skills",
+              "agent",
+              "agents",
+              "command",
+              "commands",
+            ].includes(word),
         ),
     );
   const keywords = terms(entry);
   return matches
-    .filter((item) => item.repo && item.repo !== entry.repo)
+    .filter(
+      (item) =>
+        item.repo &&
+        item.repo !== entry.repo &&
+        entryKind(item) === entryKind(entry),
+    )
     .map((item) => ({
       item,
       score:
@@ -77,6 +127,7 @@ export function mergeResults(previous: Entry[], pages: Entry[][]) {
   function add(entry: Entry) {
     const key = JSON.stringify([
       entry.repo?.toLowerCase(),
+      entry.kind,
       entry.name,
       entry.url,
     ]);

@@ -25,6 +25,8 @@ fn valid(key: &str, v: &Value) -> bool {
         | "discover:skills.sh"
         | "discover:skillsmp"
         | "discover:agentskills"
+        | "discover:aitmpl"
+        | "discover:claudeskills"
         | "discover:mcpRegistry"
         | "accounts:details"
         | "accounts:switching" => v.is_boolean(),

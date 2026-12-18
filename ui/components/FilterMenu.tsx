@@ -41,6 +41,8 @@ export function SelectField({
 }
 
 // Keep focus on the control so Tab follows the normal form or toolbar order.
+// With `selected`, the menu toggles several values and stays open. Each
+// choice reports its value through onChange, and `caption` labels the button.
 export function FilterMenu({
   label,
   icon: Icon,
@@ -50,12 +52,24 @@ export function FilterMenu({
   onChange,
   field,
   className,
-}: Props & { field?: boolean; className?: string }) {
+  selected,
+  caption,
+}: Props & {
+  field?: boolean;
+  className?: string;
+  selected?: string[];
+  caption?: ReactNode;
+}) {
   const id = useId();
-  const active = Math.max(
-    0,
-    options.findIndex((o) => o.value === value),
-  );
+  const multiple = !!selected;
+  const active = multiple
+    ? 0
+    : Math.max(
+        0,
+        options.findIndex((o) => o.value === value),
+      );
+  const checked = (i: number) =>
+    multiple ? selected.includes(options[i].value) : i === active;
   const [cursor, setCursor] = useState<number>();
   const open = cursor !== undefined && !disabled && options.length > 0;
   const index = Math.min(cursor ?? active, options.length - 1);
@@ -124,6 +138,11 @@ export function FilterMenu({
       menu.scrollTop = bottom - menu.clientHeight;
   }, [open, index]);
   function select(i: number) {
+    if (multiple) {
+      onChange(options[i].value);
+      setCursor(i);
+      return;
+    }
     if (options[i].value !== value) onChange(options[i].value);
     setCursor(undefined);
   }
@@ -172,7 +191,7 @@ export function FilterMenu({
       <button
         ref={trigger}
         type="button"
-        data-selected={!!value}
+        data-selected={multiple ? selected.length > 0 : !!value}
         role="combobox"
         aria-label={label}
         aria-haspopup="listbox"
@@ -200,8 +219,10 @@ export function FilterMenu({
           className,
         )}
       >
-        {options[active]?.icon ?? (Icon && <Icon />)}
-        <span>{options[active]?.label ?? "No options"}</span>
+        {(!multiple && options[active]?.icon) || (Icon && <Icon />)}
+        <span>
+          {multiple ? caption : (options[active]?.label ?? "No options")}
+        </span>
         <ChevronDown />
       </button>
       {open &&
@@ -211,6 +232,7 @@ export function FilterMenu({
             role="listbox"
             id={id}
             aria-label={label}
+            aria-multiselectable={multiple || undefined}
             onMouseDown={(e) => e.preventDefault()}
             className={cn(
               menuPanel,
@@ -221,7 +243,7 @@ export function FilterMenu({
               <div
                 key={key}
                 role="option"
-                aria-selected={i === active}
+                aria-selected={checked(i)}
                 id={id + "-" + i}
                 data-focused={i === index}
                 onClick={() => select(i)}
@@ -230,7 +252,7 @@ export function FilterMenu({
               >
                 {icon}
                 <span className="flex-1">{caption}</span>
-                {i === active && <Check className="ml-1.25 w-3.75" />}
+                {checked(i) && <Check className="ml-1.25 w-3.75" />}
               </div>
             ))}
           </div>,

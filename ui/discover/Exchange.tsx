@@ -15,7 +15,13 @@ import { ViewToggle } from "../components/ViewToggle";
 import { usePreferences } from "../settings/preferences";
 import { Cards } from "./MarketplaceCards";
 import { Marketplace } from "./Marketplace";
-import { repositoryEntries, serverName, type Entry } from "./catalog";
+import {
+  pathsNoun,
+  repositoryEntries,
+  serverName,
+  type Entry,
+  type Kinds,
+} from "./catalog";
 import { call, checkSnapshot, local, type Machine } from "../lib/hosts";
 import { toggle, type Snapshot } from "../lib/types";
 import {
@@ -36,12 +42,14 @@ const panel = "max-w-[850px] [&>h2+p]:mx-0 [&>h2+p]:mt-1 [&>h2+p]:mb-3";
 const status = "sticky top-2 z-10 shadow-xs";
 const panelButton = "flex-none whitespace-nowrap";
 
-type Tree = { paths: string[]; revision: string };
+type Tree = { paths: string[]; revision: string; kinds?: Kinds };
 type Pack = {
   format: number;
   origin?: string;
   skills: Record<string, Record<string, string>>;
   servers: Record<string, unknown>;
+  agents?: Record<string, string>;
+  commands?: Record<string, string>;
 };
 type Input = {
   machine: Machine;
@@ -147,6 +155,7 @@ export function Exchange({
     matches: Entry[] = [],
     paths?: string[],
     update?: string,
+    kinds?: Kinds,
   ) => {
     if (!selection) {
       scroll.current = panelRef.current?.closest("main")?.scrollTop ?? 0;
@@ -155,7 +164,7 @@ export function Exchange({
     }
     setMessage("");
     setSent("");
-    setSelection({ entry, matches, paths, update });
+    setSelection({ entry, matches, paths, update, kinds });
   };
   const alias = selection ? target : machine.alias;
   const folder = selection ? group : collection || "Imported";
@@ -190,7 +199,9 @@ export function Exchange({
       if (selected) setSelection(undefined);
       const what =
         selected?.paths && selected.paths.length > 1
-          ? selected.paths.length + " skills"
+          ? selected.paths.length +
+            " " +
+            pathsNoun(selected.paths, selected.kinds)
           : (entry.title ?? entry.name);
       setSent(
         (selected?.update ? "Updated " : "Installed ") +
@@ -397,10 +408,10 @@ export function Exchange({
         <>
           <p>
             Build a portable copy of {ids.length} selected resources from{" "}
-            {label(machine.alias)}. Select only trusted text skills and portable
-            MCP definitions. Review all text, arguments and URLs for secrets.
-            Environment blocks and headers in native MCP settings block
-            conversion.
+            {label(machine.alias)}. Select only trusted text skills, agents,
+            commands and portable MCP definitions. Review all text, arguments
+            and URLs for secrets. Environment blocks and headers in native MCP
+            settings block conversion.
           </p>
           <button
             className={cn(primary, "mt-3.5")}
@@ -437,24 +448,32 @@ export function Exchange({
               disabled={!paths.length}
               onClick={() =>
                 openSkill(
-                  repositoryEntries(repo, tree.revision, paths)[0],
+                  repositoryEntries(repo, tree.revision, paths, tree.kinds)[0],
                   [],
                   paths,
+                  undefined,
+                  tree.kinds,
                 )
               }
             >
-              Review {paths.length} {paths.length === 1 ? "skill" : "skills"}
+              Review {paths.length}{" "}
+              {paths.length ? pathsNoun(paths, tree.kinds) : "skills"}
               <ArrowRight />
             </button>
           </div>
           {!tree.paths.length && (
             <p className={change}>
-              No SKILL.md files found in this repository.
+              No skills, agents or commands found in this repository.
             </p>
           )}
           <Cards
             {...actions}
-            entries={repositoryEntries(repo, tree.revision, tree.paths)}
+            entries={repositoryEntries(
+              repo,
+              tree.revision,
+              tree.paths,
+              tree.kinds,
+            )}
             selection={{
               paths,
               toggle: (path) => setPaths(toggle(paths, path)),
@@ -513,8 +532,8 @@ export function Exchange({
             <>
               <h2 className="mt-4.5">Browse a GitHub repository</h2>
               <p>
-                Enter a public repository to select skill folders from a
-                specific commit.
+                Enter a public repository to select skills, agents and commands
+                from a specific commit.
               </p>
               <form
                 className={line}

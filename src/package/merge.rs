@@ -31,6 +31,8 @@ pub fn merge(
         .keys()
         .map(|n| ("Skill", n.clone()))
         .chain(pack.servers.keys().map(|n| ("MCP", n.clone())))
+        .chain(pack.agents.keys().map(|n| ("Agent", n.clone())))
+        .chain(pack.commands.keys().map(|n| ("Command", n.clone())))
         .collect::<Vec<_>>();
     for (kind, name) in entries {
         let key = format!("{kind}:{name}");
@@ -45,12 +47,11 @@ pub fn merge(
                 let one = Inventory::single((*item).clone());
                 let matches =
                     Package::export(&BTreeSet::from([item.id.clone()]), &one, &state.catalog)
-                        .is_ok_and(|local| {
-                            if kind == "Skill" {
-                                local.skills.get(&name) == pack.skills.get(&name)
-                            } else {
-                                local.servers.get(&name) == pack.servers.get(&name)
-                            }
+                        .is_ok_and(|local| match kind {
+                            "Skill" => local.skills.get(&name) == pack.skills.get(&name),
+                            "Agent" => local.agents.get(&name) == pack.agents.get(&name),
+                            "Command" => local.commands.get(&name) == pack.commands.get(&name),
+                            _ => local.servers.get(&name) == pack.servers.get(&name),
                         });
                 if !matches {
                     blocked.push(format!(
@@ -69,11 +70,12 @@ pub fn merge(
                 }
                 changes.push(format!("Reuse {key} · {}", item.path.display()));
                 reuse.push((item.id.clone(), pack.tags.remove(&key).unwrap_or_default()));
-                if kind == "Skill" {
-                    pack.skills.remove(&name);
-                } else {
-                    pack.servers.remove(&name);
-                }
+                match kind {
+                    "Skill" => pack.skills.remove(&name).is_some(),
+                    "Agent" => pack.agents.remove(&name).is_some(),
+                    "Command" => pack.commands.remove(&name).is_some(),
+                    _ => pack.servers.remove(&name).is_some(),
+                };
             }
             _ => blocked.push(format!("Ambiguous name · {key}")),
         }
@@ -97,7 +99,11 @@ pub fn merge(
         review == id && blocked.is_empty(),
         "Collection changed or has conflicts. Review the merge again."
     );
-    if !pack.skills.is_empty() || !pack.servers.is_empty() {
+    if !pack.skills.is_empty()
+        || !pack.servers.is_empty()
+        || !pack.agents.is_empty()
+        || !pack.commands.is_empty()
+    {
         // The subset is a local snapshot. It cannot follow repository updates.
         pack.origin = None;
         pack.paths.clear();

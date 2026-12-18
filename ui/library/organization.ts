@@ -24,10 +24,43 @@ export function suggested(r: Resource, tags: string[] = []) {
 }
 export type Filter = {
   query: string;
+  /** "All", or resource kinds separated by commas. */
   kind: string;
   reader: string;
   location?: string;
 };
+// Saved filters keep their types in one text field.
+export const kindField = (kinds: string[]) => kinds.join(",") || "All";
+export const kindList = (field: string) =>
+  !field || field === "All" ? [] : field.split(",");
+// Library kinds in the order the type filter shows them.
+const kindOrder = [
+  "Skill",
+  "MCP",
+  "Agent",
+  "Command",
+  "Rule",
+  "Instructions",
+  "Settings",
+  "Hooks",
+  "Plugins",
+];
+export const kindLabels: Record<string, string> = {
+  Skill: "Skills",
+  MCP: "MCP servers",
+  Agent: "Agents",
+  Command: "Commands",
+  Rule: "Rules",
+};
+/** Type filter options: every kind present, plus any still selected. */
+export function kindOptions(items: Resource[], selected: string[]) {
+  const present = new Set([...items.map((i) => i.kind), ...selected]);
+  const rank = (k: string) =>
+    kindOrder.includes(k) ? kindOrder.indexOf(k) : kindOrder.length;
+  return [...present]
+    .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+    .map((value) => ({ value, label: kindLabels[value] ?? value }));
+}
 export function readersAt(item: Resource, location?: string) {
   if (!location) return item.readers;
   return (
@@ -35,7 +68,8 @@ export function readersAt(item: Resource, location?: string) {
   );
 }
 export function matches(item: Resource, labels: Labels, filter: Filter) {
-  if (filter.kind !== "All" && item.kind !== filter.kind) return false;
+  const kinds = kindList(filter.kind);
+  if (kinds.length && !kinds.includes(item.kind)) return false;
   const readers = readersAt(item, filter.location);
   if (!readers.length || (filter.reader && !readers.includes(filter.reader)))
     return false;

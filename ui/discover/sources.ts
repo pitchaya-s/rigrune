@@ -5,9 +5,19 @@ export const sourceNames = {
   skills: "skills.sh",
   skillsmp: "SkillsMP",
   agentskills: "AgentSkills.in",
+  aitmpl: "aitmpl.com",
+  claudeskills: "claudeskills.info",
   mcp: "MCP Registry",
 };
 export type Source = keyof typeof sourceNames;
+/** Sources that list agents and commands rather than skills. */
+export const documentSources = new Set<Source>(["aitmpl", "claudeskills"]);
+// Paged directories. skills.sh and the MCP Registry return one page.
+const directories = new Set<Source>([
+  "skillsmp",
+  "agentskills",
+  ...documentSources,
+]);
 type Page = { results: Entry[]; more?: boolean; source?: Source };
 
 // SkillsMP's public quota is daily. Reuse recent searches, including requests
@@ -19,7 +29,7 @@ export function searchPage(
   query: string,
   page = 0,
 ): Promise<Page> {
-  const directory = source === "skillsmp" || source === "agentskills";
+  const directory = directories.has(source);
   const key = JSON.stringify([hostKey(machine), source, query, page]);
   const cached = recent.get(key);
   if (cached && Date.now() - cached.at < 15 * 60_000) return cached.request;

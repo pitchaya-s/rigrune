@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Machine } from "../lib/hosts";
-import { searchPage, type Source } from "./sources";
+import { documentSources, searchPage, type Source } from "./sources";
 import type { Candidates } from "./recommendations";
 
 type Feed = { batches: Candidates[]; loading: boolean; failed: boolean };
@@ -29,7 +29,13 @@ export function useRecommendations(
       await Promise.all(
         terms.map(async (topic) => {
           try {
-            const query = topic ?? (source === "mcp" ? "tools" : "skill");
+            const query =
+              topic ??
+              (source === "mcp"
+                ? "tools"
+                : documentSources.has(source)
+                  ? "review"
+                  : "skill");
             const { results } = await searchPage(machine, source, query);
             batches.push({ topic, entries: results });
           } catch {

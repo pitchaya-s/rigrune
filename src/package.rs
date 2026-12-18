@@ -33,6 +33,12 @@ pub struct Package {
     #[serde(skip)]
     assets: BTreeMap<String, Vec<u8>>,
     pub servers: BTreeMap<String, Value>,
+    /// Agents and commands in Claude Code's format, by file name. Left out
+    /// when empty so older versions still accept the collection.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub agents: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub commands: BTreeMap<String, String>,
     #[serde(default)]
     pub tags: BTreeMap<String, BTreeSet<String>>,
     #[serde(default)]
@@ -101,10 +107,24 @@ fn visit_files(
     Ok(())
 }
 
+/// An agent or command file: a valid name ending in `.md`.
+fn document_name(name: &str) -> bool {
+    deploy::valid_name(name)
+        && name
+            .strip_suffix(".md")
+            .is_some_and(|stem| !stem.is_empty())
+}
+
 impl Package {
+    /// Agents and commands with the kind each is listed under.
+    fn documents(&self) -> [(&'static str, &BTreeMap<String, String>); 2] {
+        [("Agent", &self.agents), ("Command", &self.commands)]
+    }
+
     pub fn check(&self) -> Result<String> {
         ensure!(self.format == 1, "Unknown collection format");
-        let count = self.skills.len() + self.servers.len();
+        let count =
+            self.skills.len() + self.servers.len() + self.agents.len() + self.commands.len();
         ensure!(
             (1..=500).contains(&count),
             "Select between 1 and 500 resources"
@@ -127,6 +147,25 @@ impl Package {
                 "Unsupported or sensitive MCP server definition"
             );
         }
+        for (kind, documents) in self.documents() {
+            for (name, text) in documents {
+                ensure!(
+                    document_name(name) && text.len() <= 2_000_000,
+                    "Invalid {} file name",
+                    kind.to_lowercase()
+                );
+                crate::native::translate::inspect(kind, text)
+                    .with_context(|| format!("Cannot install {name}"))?;
+            }
+        }
+        ensure!(
+            !self.skills.keys().any(|name| {
+                crate::native::LIBRARY
+                    .iter()
+                    .any(|(folder, _)| name == folder)
+            }) || self.agents.is_empty() && self.commands.is_empty(),
+            "A skill named agents or commands cannot be installed with agents or commands"
+        );
         let data = serde_json::to_vec(self)?;
         ensure!(
             data.len() <= 8_000_000,
@@ -159,7 +198,7 @@ impl Package {
             format: 1,
             ..Default::default()
         };
-        let mut limit = 6 * 1024 * 1024;
+        let mut limit: usize = 6 * 1024 * 1024;
         for id in ids {
             let item = inv
                 .items
@@ -173,10 +212,33 @@ impl Package {
                     pack.servers.insert(item.name.clone(), server).is_none(),
                     "Duplicate MCP name"
                 );
+            } else if matches!(item.kind, "Agent" | "Command") {
+                ensure!(
+                    crate::native::translate::format(item.kind, crate::native::owner(item))
+                        == Some("claude")
+                        && item.path.extension().is_some_and(|e| e == "md"),
+                    "Only agents and commands in Claude Code's format can be shared. {} is not.",
+                    item.name
+                );
+                let text = read_text(&item.path)?;
+                limit = limit
+                    .checked_sub(text.len())
+                    .context("Bundle exceeds 6 MiB")?;
+                let documents = if item.kind == "Agent" {
+                    &mut pack.agents
+                } else {
+                    &mut pack.commands
+                };
+                ensure!(
+                    documents.insert(item.name.clone(), text).is_none(),
+                    "Two selected {}s are named {}",
+                    item.kind.to_lowercase(),
+                    item.name
+                );
             } else {
                 ensure!(
                     item.kind == "Skill",
-                    "Export supports only skills and portable MCP"
+                    "Export supports skills, portable MCP servers, agents and commands"
                 );
                 let mut files = Files::new();
                 collect(&item.path, Path::new(""), &mut files, &mut limit)?;
@@ -224,6 +286,17 @@ impl Package {
                 dest.join(name).to_string_lossy().to_string(),
                 format!("Skill:{name}"),
             );
+        }
+        for ((folder, kind), (_, documents)) in crate::native::LIBRARY.iter().zip(self.documents())
+        {
+            for (name, text) in documents {
+                let key = format!("{folder}/{name}");
+                tags.insert(
+                    format!("native:{}", dest.join(&key).display()),
+                    format!("{kind}:{name}"),
+                );
+                output.insert(key, text.as_bytes());
+            }
         }
         let servers;
         if !self.servers.is_empty() {

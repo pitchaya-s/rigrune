@@ -1,14 +1,7 @@
 import { CollectionFolder } from "../components/CollectionFolder";
-import {
-  cn,
-  danger,
-  line,
-  outline,
-  primary,
-  seg,
-  segButton,
-} from "../components/ui";
+import { cn, danger, line, outline, primary } from "../components/ui";
 import { FilterMenu } from "../components/FilterMenu";
+import { TypeFilter } from "../components/TypeFilter";
 import {
   BookMarked,
   Pencil,
@@ -30,7 +23,7 @@ import {
 } from "../lib/types";
 
 import { useHarnesses } from "../settings/preferences";
-import { readersAt } from "./organization";
+import { kindOptions, readersAt } from "./organization";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 
 import { AssignmentRow } from "../deploy/Activation";
@@ -49,8 +42,8 @@ export function LibraryToolbar({
   setValue,
   groupAssignments,
   showSwitch,
-  kind,
-  setKind,
+  kinds,
+  setKinds,
   setSelected,
   setLocation,
   filter,
@@ -68,8 +61,8 @@ export function LibraryToolbar({
   setValue: (s: string) => void;
   groupAssignments: Assignment[];
   showSwitch: (t: Target) => void;
-  kind: string;
-  setKind: (v: string) => void;
+  kinds: string[];
+  setKinds: (v: string[]) => void;
   setSelected: (ids: string[]) => void;
   setLocation: (v: string) => void;
   filter: string;
@@ -214,39 +207,14 @@ export function LibraryToolbar({
           "flex-wrap gap-2.5 px-6.5 pt-0 pb-4 max-[1150px]:px-3.5",
         )}
       >
-        <div className={seg}>
-          {["All", "Skill", "MCP"].map((k) => (
-            <button
-              key={k}
-              className={segButton}
-              aria-pressed={kind === k}
-              onClick={() => {
-                setKind(k);
-                setSelected([]);
-              }}
-            >
-              {k === "Skill"
-                ? "Skills"
-                : k === "MCP"
-                  ? "MCP servers"
-                  : "All types"}
-            </button>
-          ))}
-          <FilterMenu
-            label="Other resource types"
-            value={["All", "Skill", "MCP"].includes(kind) ? "" : kind}
-            options={[
-              { value: "", label: "More" },
-              ...[...new Set(items.map((i) => i.kind))]
-                .filter((k) => !["MCP", "Skill"].includes(k))
-                .map((value) => ({ value, label: value })),
-            ]}
-            onChange={(value) => {
-              setSelected([]);
-              setKind(value || "All");
-            }}
-          />
-        </div>
+        <TypeFilter
+          options={kindOptions(items, kinds)}
+          selected={kinds}
+          onChange={(next) => {
+            setKinds(next);
+            setSelected([]);
+          }}
+        />
         <div className="flex max-w-[330px] min-w-0 gap-2">
           <FilterMenu
             icon={Folder}

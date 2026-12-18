@@ -261,6 +261,8 @@ export function WorkspaceSettings() {
     searchSkills,
     searchSkillsMp,
     searchAgentSkills,
+    searchTemplates,
+    searchComponents,
     searchMcp,
     grouping: [group, setGroup],
     accountSwitching,
@@ -323,6 +325,16 @@ export function WorkspaceSettings() {
         title="AgentSkills.in"
         description="Third-party directory of agent skills."
         setting={searchAgentSkills}
+      />
+      <Switch
+        title="aitmpl.com"
+        description="Third-party catalog of Claude Code agents and commands from one GitHub repository."
+        setting={searchTemplates}
+      />
+      <Switch
+        title="claudeskills.info"
+        description="Third-party index of agents and commands across GitHub."
+        setting={searchComponents}
       />
       <Switch
         title="MCP Registry"

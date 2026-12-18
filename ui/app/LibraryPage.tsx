@@ -50,8 +50,8 @@ export function LibraryPage({
       view,
       query,
       setQuery,
-      kind,
-      setKind,
+      kinds,
+      setKinds,
       location,
       setLocation,
       filter,
@@ -120,8 +120,8 @@ export function LibraryPage({
           setValue={setValue}
           groupAssignments={groupAssignments}
           showSwitch={showSwitch}
-          kind={kind}
-          setKind={setKind}
+          kinds={kinds}
+          setKinds={setKinds}
           setSelected={setSelected}
           setLocation={setLocation}
           filter={filter}
@@ -200,7 +200,7 @@ export function LibraryPage({
           view={view}
           hiddenResources={source.inventory.items.length > items.length}
           manageHarnesses={manageHarnesses}
-          filtered={!!(query || filter || location) || kind !== "All"}
+          filtered={!!(query || filter || location || kinds.length)}
         />
         <div className="flex items-center justify-between gap-2.25 border-t border-line px-6.5 py-2.5 text-xs text-muted tabular-nums">
           <span>

@@ -22,11 +22,12 @@ rigrune path project "$HOME/work/shop"
 rigrune path source "$HOME/skills"
 rigrune list --reader Codex
 rigrune list '#frontend'
+rigrune list --kind Agent,Command
 ```
 
 ## Organize resources
 
-Use **Inbox** to find resources awaiting organization. Press **Ctrl+K** to search, combine filters and choose **Save filter** to revisit the same query. **Similar names** helps locate possible duplicates. Compare the actual paths and contents before removing anything.
+Use **Inbox** to find resources awaiting organization. Press **Ctrl+K** to search, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. **Similar names** helps locate possible duplicates. Compare the actual paths and contents before removing anything.
 
 Create a collection with the **+** next to **Collections**, then drag a resource onto its name. A resource can belong to multiple collections. Removing a membership leaves the original file intact.
 

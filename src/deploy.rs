@@ -210,6 +210,7 @@ pub fn plan(
         plan,
         sources: BTreeMap::new(),
         fingerprint: Vec::new(),
+        translations: BTreeMap::new(),
     };
     if action != Action::Disable {
         planner.collect_claims(&mut assignment, exclude)?;
@@ -248,6 +249,9 @@ struct Planner<'a> {
     plan: Plan,
     sources: BTreeMap<String, String>,
     fingerprint: Vec<String>,
+    /// Destinations written as translations instead of links or copies,
+    /// with the file each was translated from.
+    translations: BTreeMap<PathBuf, (PathBuf, crate::native::translate::Translation)>,
 }
 
 impl Planner<'_> {

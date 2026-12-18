@@ -1,15 +1,16 @@
 import { suggested } from "../library/organization.ts";
 import type { Catalog, Snapshot } from "../lib/types";
-import { publisher, serverName, type Entry } from "./catalog.ts";
+import { entryKind, libraryName, publisher, type Entry } from "./catalog.ts";
 
 type Inventory = Snapshot["inventory"];
 
 export function owned(inventory: Inventory, entry: Entry) {
-  const name = entry.repo ? entry.name : serverName(entry);
+  const name = libraryName(entry);
+  const kind = entryKind(entry);
   return inventory.items.find(
     (i) =>
       (i.name === name || inventory.declared_names?.[i.id] === name) &&
-      i.kind === (entry.repo ? "Skill" : "MCP"),
+      i.kind === kind,
   );
 }
 
@@ -102,16 +103,20 @@ export function recommend(
     .sort(
       (a, b) => b.score - a.score || a.entry.name.localeCompare(b.entry.name),
     );
-  // Leave room for different publishers and both kinds of resources.
+  // Leave room for different publishers and every kind of resource.
   const names = new Set<string>();
   const publishers = new Set<string>();
   const skills: Entry[] = [],
+    documents: Entry[] = [],
     servers: Entry[] = [];
   for (const { entry } of scored) {
-    const group = entry.repo ? skills : servers;
+    const kind = entryKind(entry);
+    const group =
+      kind === "Skill" ? skills : kind === "MCP" ? servers : documents;
     const key =
-      (entry.repo ? "skill:" : "mcp:") +
-      (entry.repo ? entry.name : serverName(entry))
+      kind +
+      ":" +
+      libraryName(entry)
         .toLowerCase()
         .replace(/[-_]v\d+(?:[-_.].*)?$/, "");
     const source = publisher(entry).toLowerCase();
@@ -122,8 +127,12 @@ export function recommend(
     group.push(entry);
   }
   const ranked: Entry[] = [];
-  while (skills.length || servers.length) {
-    ranked.push(...skills.splice(0, 2), ...servers.splice(0, 1));
+  while (skills.length || documents.length || servers.length) {
+    ranked.push(
+      ...skills.splice(0, 2),
+      ...documents.splice(0, 1),
+      ...servers.splice(0, 1),
+    );
   }
   return ranked;
 }

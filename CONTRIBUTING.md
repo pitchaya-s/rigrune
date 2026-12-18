@@ -36,7 +36,7 @@ RIGRUNE_REQUIRE_KEYRING=1 cargo test round_trip_through_the_desktop_keyring -- -
 
 ## Harness changes
 
-Harness paths live in `src/inventory/harnesses.rs`, and usage log parsers in `src/library/usage.rs`. When a harness changes its format, include a sample of the new file in a test, with personal data removed. Every change to a harness needs a test.
+Harness paths live in `src/inventory/harnesses.rs`, and usage log parsers in `src/library/usage.rs`. Agent and command formats are translated in `src/native/translate.rs`. When a harness changes its format, include a sample of the new file in a test, with personal data removed. Every change to a harness needs a test.
 
 ## Model prices
 

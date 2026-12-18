@@ -88,6 +88,72 @@ test("library filters support keyboard and pointer selection without native popu
   assert.equal(await page.locator("main [draggable=true]").count(), 1);
 });
 
+test("the type filter combines types and moves the ones that don't fit into More", async (t) => {
+  const { page, left, click } = await desktop(t);
+  const claude = join(left.home, ".claude");
+  for (const dir of ["agents", "commands"])
+    mkdirSync(join(claude, dir), { recursive: true });
+  writeFileSync(
+    join(claude, "agents/reviewer.md"),
+    "---\nname: reviewer\ndescription: Reviews changes\n---\nReview the diff.\n",
+  );
+  writeFileSync(join(claude, "commands/fix.md"), "Fix the failing test.\n");
+  writeFileSync(join(claude, "CLAUDE.md"), "Prefer small commits.\n");
+  await page.reload();
+  await page.getByRole("button", { name: /^All resources/ }).click();
+  const rows = page.locator("main [draggable=true]");
+  await rows.filter({ hasText: "reviewer.md" }).waitFor();
+  const total = await rows.count();
+  const types = page.getByRole("group", { name: "Filter by type" });
+  const pressed = async () =>
+    (await types.getByRole("button", { pressed: true }).allInnerTexts()).map(
+      (text) => text.trim(),
+    );
+  const more = page.getByRole("combobox", { name: "More types" });
+  assert.equal(await more.count(), 0);
+
+  await click("Agents");
+  assert.equal(await rows.count(), 1);
+  await click("Commands");
+  assert.equal(await rows.count(), 2);
+  assert.deepEqual(await pressed(), ["Agents", "Commands"]);
+  await click("All types");
+  assert.deepEqual(await pressed(), ["All types"]);
+  assert.equal(await rows.count(), total);
+  // Choosing every type is the same as choosing none.
+  for (const name of ["Skills", "Agents", "Commands", "Instructions"])
+    await click(name);
+  assert.deepEqual(await pressed(), ["All types"]);
+
+  await page.setViewportSize({ width: 700, height: 720 });
+  await more.waitFor();
+  const visible = await types.getByRole("button").allInnerTexts();
+  assert(visible.length < 5, visible.join(", "));
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+    0,
+  );
+  await more.click();
+  const hidden = page.getByRole("listbox", { name: "More types" });
+  const option = hidden.getByRole("option").last();
+  const name = (await option.innerText()).trim();
+  await option.click();
+  // The menu stays open so several hidden types can be chosen in turn.
+  assert.equal(await option.getAttribute("aria-selected"), "true");
+  await page.keyboard.press("Escape");
+  assert.equal(await hidden.count(), 0);
+  assert.match(await more.innerText(), /More\s*1/);
+  assert.equal(await rows.count(), 1);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole("combobox", { name: "More types" }).waitFor({
+    state: "detached",
+  });
+  assert.deepEqual(await pressed(), [name]);
+});
+
 test("the window itself never scrolls; only the panes inside it do", async (t) => {
   const { page, click } = await desktop(t);
   // Short enough that the library list overflows its pane.

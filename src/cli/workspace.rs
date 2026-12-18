@@ -14,6 +14,7 @@ pub(super) enum Workspace {
         group: Option<String>,
         #[arg(long)]
         reader: Option<String>,
+        /// One type, such as Skill, or several separated by commas
         #[arg(long)]
         kind: Option<String>,
         #[arg(long)]
@@ -30,6 +31,7 @@ pub(super) enum Workspace {
         name: String,
         #[arg(long)]
         query: Option<String>,
+        /// One type, such as Skill, or several separated by commas
         #[arg(long)]
         kind: Option<String>,
         #[arg(long)]
@@ -233,7 +235,11 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
         let labels = &catalog["labels"][id];
         if favorites && labels["favorite"] != true
             || members.is_some_and(|m| m.get(id).is_none())
-            || !kind.is_empty() && kind != "All" && !kind.eq_ignore_ascii_case(text(&item["kind"]))
+            || !kind.is_empty()
+                && kind != "All"
+                && !kind
+                    .split(',')
+                    .any(|k| k.trim().eq_ignore_ascii_case(text(&item["kind"])))
             || duplicates && counts[&key(item)] < 2
         {
             continue;

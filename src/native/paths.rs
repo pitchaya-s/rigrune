@@ -149,6 +149,14 @@ const FOLDERS: &[Native] = &[
         "GitHub Copilot",
     ),
     (".gemini/agents", ".gemini/agents", "Agent", "Gemini CLI"),
+    (".cursor/agents", ".cursor/agents", "Agent", "Cursor"),
+    (
+        ".gemini/config/agents",
+        ".agents/agents",
+        "Agent",
+        "Antigravity",
+    ),
+    (".config/kilo/agents", ".kilo/agents", "Agent", "Kilo Code"),
     (
         ".claude/commands",
         ".claude/commands",
@@ -167,6 +175,12 @@ const FOLDERS: &[Native] = &[
         "Command",
         "OpenCode",
     ),
+    (
+        ".config/kilo/commands",
+        ".kilo/commands",
+        "Command",
+        "Kilo Code",
+    ),
     (".claude/rules", ".claude/rules", "Rule", "Claude Code"),
     (".codex/rules", ".codex/rules", "Rule", "Codex"),
     (".cursor/rules", ".cursor/rules", "Rule", "Cursor"),
@@ -174,6 +188,25 @@ const FOLDERS: &[Native] = &[
     ("", ".github/instructions", "Rule", "GitHub Copilot"),
     ("", ".kiro/hooks", "Hooks", "Kiro"),
 ];
+
+/// Harnesses that read a native file where it is. The first owns its format.
+pub(crate) fn native_readers(
+    kind: &str,
+    owner: &'static str,
+    project: bool,
+    markdown: bool,
+) -> Vec<&'static str> {
+    let mut readers = vec![owner];
+    if (kind == "Agent" && owner == "Claude Code")
+        || (project && kind == "Rule" && matches!(owner, "Claude Code" | "Cursor") && markdown)
+    {
+        readers.push("Grok");
+    }
+    if kind == "Agent" && owner == "Claude Code" {
+        readers.push("Cursor");
+    }
+    readers
+}
 
 pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, project: bool) {
     let mut files: BTreeMap<PathBuf, (&'static str, Vec<&'static str>)> = BTreeMap::new();
@@ -216,16 +249,7 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
                     if *h == "Grok" && *kind == "Rule" && !markdown {
                         continue;
                     }
-                    let mut readers = vec![*h];
-                    if (*kind == "Agent" && *h == "Claude Code")
-                        || (project
-                            && *kind == "Rule"
-                            && matches!(*h, "Claude Code" | "Cursor")
-                            && markdown)
-                    {
-                        readers.push("Grok");
-                    }
-                    files.insert(item, (*kind, readers));
+                    files.insert(item, (*kind, native_readers(kind, h, project, markdown)));
                 }
             }
         }
@@ -247,6 +271,66 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
             description: "Native file. Open to inspect the contents and review changes.".into(),
             server: None,
         });
+    }
+}
+
+/// Library folders keep agents and commands in Claude Code's format, as in a
+/// Claude Code plugin: `agents/NAME.md` and `commands/NAME.md`. A folder that
+/// is itself a skill keeps them as part of that skill.
+pub const LIBRARY: [(&str, &str); 2] = [("agents", "Agent"), ("commands", "Command")];
+
+pub fn discover_library(inv: &mut Inventory, root: &Path) {
+    if root.join("SKILL.md").exists() {
+        return;
+    }
+    for (folder, kind) in LIBRARY {
+        let path = root.join(folder);
+        if !path.is_dir() {
+            continue;
+        }
+        if path.canonicalize().ok().as_ref() != Some(&path) {
+            inv.warnings
+                .push(format!("{} · linked path skipped", path.display()));
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(&path) else {
+            continue;
+        };
+        for entry in entries.take(3000).flatten() {
+            let item = entry.path();
+            if !entry.file_type().is_ok_and(|t| t.is_file())
+                || item.extension().is_none_or(|e| e != "md")
+            {
+                continue;
+            }
+            let description = crate::inventory::read_text(&item)
+                .and_then(|text| super::translate::inspect(kind, &text))
+                .unwrap_or_else(|error| {
+                    format!("Cannot read this {}: {error}", kind.to_lowercase())
+                });
+            inv.items.push(Resource {
+                links: vec![],
+                locations: BTreeMap::new(),
+                id: format!("native:{}", item.display()),
+                name: entry.file_name().to_string_lossy().to_string(),
+                kind,
+                path: item,
+                readers: vec![LIBRARY_READER],
+                scope: "Source".into(),
+                description,
+                server: None,
+            });
+        }
+    }
+}
+
+/// Library folders have no harness of their own. Their agents and commands
+/// use Claude Code's format.
+pub const LIBRARY_READER: &str = "Local folder";
+pub fn owner(item: &Resource) -> &'static str {
+    match item.readers.first() {
+        None | Some(&LIBRARY_READER) => "Claude Code",
+        Some(reader) => reader,
     }
 }
 

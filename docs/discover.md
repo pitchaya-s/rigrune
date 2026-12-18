@@ -1,6 +1,6 @@
 # Discover and install
 
-Open **Discover** to search for individual skills or MCP servers. Choose **Install** on a result to select a collection directly, or open the result to review its contents first.
+Open **Discover** to search for individual skills, agents, commands or MCP servers. Choose **Install** on a result to select a collection directly, or open the result to review its contents first.
 
 ## Pick search sources
 
@@ -11,11 +11,14 @@ In **Settings → Workspace → Discover search sources**, enable the directorie
 | skills.sh | GitHub skills | `skills.sh` |
 | SkillsMP | Indexed skill folders | `skillsmp` |
 | AgentSkills.in | Agent Skills directory | `agentskills` |
+| aitmpl.com | Claude Code agents and commands from one curated repository | `aitmpl` |
+| claudeskills.info | Agents and commands from many GitHub repositories | `claudeskills` |
 | MCP Registry | Public MCP servers | `mcp` |
 
 ```bash
 rigrune search frontend --hide-owned
 rigrune search frontend --source skillsmp --page 2
+rigrune search reviewer --source claudeskills
 rigrune search documentation --mcp
 rigrune recommend
 ```
@@ -23,7 +26,7 @@ rigrune recommend
 ![Discover showing six sample results for frontend with Install buttons](assets/discover-light.png#only-light){ .preview loading=lazy }
 ![Discover showing six sample results for frontend with Install buttons](assets/discover-dark.png#only-dark){ .preview loading=lazy }
 
-Type a query and choose **Search online**. To restrict the results, select **Skills** or **MCP servers**. The result names and counts here are examples.
+Type a query and choose **Search online**. To restrict the results, select one or more of **Skills**, **Agents**, **Commands** and **MCP servers**. The result names and counts here are examples.
 
 Search results depend on enabled sources, their indexing and pagination. Duplicate matches and **Hide items in library** can reduce the total. Turn off that option to find skills that share a name with something you already have.
 
@@ -49,6 +52,19 @@ rigrune imports
 Use the same `--revision` on browse and install to select a specific commit. Omitting `--group` uses **Imported**.
 
 Browsing and installing call the GitHub API. Sign in with `gh auth login` or set `GH_TOKEN` first, or GitHub stops answering after 60 requests an hour. See [Connect GitHub](install.md#connect-github-recommended).
+
+## Install agents and commands
+
+An agent or command is one Markdown file in Claude Code's format. Open a result to read the whole file before installing. If a command runs shell commands with `` !`…` ``, the review warns you. Those lines run with your permissions each time someone uses the command.
+
+Browsing a repository lists Markdown files in folders named `agents` or `commands`, or one folder below them. Files inside a skill folder belong to that skill and are not listed separately. Pass the file's path to install it.
+
+```bash
+rigrune browse OWNER/REPO --path agents/reviewer.md
+rigrune install OWNER/REPO --path agents/reviewer.md --group Review
+```
+
+The library keeps installed files in `agents/` and `commands/` folders, the same layout as a Claude Code plugin. A library folder you add yourself works the same way. [Deploying the collection](deploy.md#share-agents-and-commands-between-harnesses) links them for Claude Code and translates them for harnesses that use another format. Portable collections carry agents and commands too.
 
 ## Add an MCP server
 

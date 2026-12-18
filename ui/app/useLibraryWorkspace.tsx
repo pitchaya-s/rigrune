@@ -17,7 +17,7 @@ import {
   type Target,
 } from "../lib/types";
 import { libraryIndex } from "../library/libraryIndex";
-import { matches } from "../library/organization";
+import { kindField, matches } from "../library/organization";
 import { useHarnesses, usePreferences } from "../settings/preferences";
 import { all, type Modal, type Open } from "./navigation";
 import type { useLibrary } from "./useLibrary";
@@ -58,7 +58,7 @@ export function useLibraryWorkspace(
   );
   const [view, setView] = useState(all);
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState("All");
+  const [kinds, setKinds] = useState<string[]>([]);
   const [focus, setFocus] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [modal, setModal] = useState<Modal>();
@@ -102,7 +102,7 @@ export function useLibraryWorkspace(
   const visible = subset.filter((r) =>
     matches(r, labels(r.id), {
       query,
-      kind,
+      kind: kindField(kinds),
       reader: filter,
       location: displayedLocation,
     }),
@@ -154,7 +154,7 @@ export function useLibraryWorkspace(
   const navigate = (v: string) => {
     changePage("library");
     setView(v);
-    setKind("All");
+    setKinds([]);
     setSelected([]);
     setQuery("");
     setFocus("");
@@ -253,8 +253,8 @@ export function useLibraryWorkspace(
       view,
       query,
       setQuery,
-      kind,
-      setKind,
+      kinds,
+      setKinds,
       location,
       setLocation,
       filter,

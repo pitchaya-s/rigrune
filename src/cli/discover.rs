@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 
 #[derive(Subcommand)]
 pub(super) enum Discover {
-    /// Search enabled skill directories or the MCP registry
+    /// Search enabled directories of skills, agents and commands, or the MCP registry
     Search {
         query: String,
-        #[arg(long,value_parser=["skills.sh","skillsmp","agentskills","mcp"])]
+        #[arg(long,value_parser=["skills.sh","skillsmp","agentskills","aitmpl","claudeskills","mcp"])]
         source: Option<String>,
         #[arg(long, conflicts_with = "source")]
         mcp: bool,
@@ -28,7 +28,7 @@ pub(super) enum Discover {
     },
     /// Suggest collection memberships without changing the catalog
     Organize,
-    /// Review a GitHub repository, individual skill or file
+    /// Review a GitHub repository, or one skill, agent, command or file in it
     Browse {
         repo: String,
         #[arg(long)]
@@ -40,7 +40,7 @@ pub(super) enum Discover {
         #[arg(long)]
         file: Option<String>,
     },
-    /// Install a skill selection or update an imported source
+    /// Install skills, agents or commands, or update an imported source
     Install {
         repo: String,
         #[arg(long, default_value = "Imported")]
@@ -179,10 +179,12 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
             ("skills.sh", "skills.sh"),
             ("skillsmp", "skillsmp"),
             ("agentskills", "agentskills"),
+            ("aitmpl", "aitmpl"),
+            ("claudeskills", "claudeskills"),
             ("mcp", "mcpRegistry"),
         ] {
             let mcp = source == "mcp";
-            let directory = matches!(source, "skillsmp" | "agentskills");
+            let directory = !matches!(source, "skills.sh" | "mcp");
             if let Some(selected) = &specific {
                 if selected != source {
                     continue;
@@ -234,16 +236,18 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
         {
             let repo = text(&entry["repo"]);
             let name = text(&entry["name"]);
+            // Agents and commands are listed by file name in the library.
+            let (kind, candidate) = match (text(&entry["kind"]), repo.is_empty()) {
+                (kind @ ("Agent" | "Command"), _) => (kind, format!("{name}.md")),
+                (_, true) => ("MCP", name.rsplit('/').next().unwrap_or(name).into()),
+                _ => ("Skill", name.into()),
+            };
             if hide
                 && items.iter().any(|item| {
                     let id = text(&item["id"]);
-                    let candidate = if repo.is_empty() {
-                        name.rsplit('/').next().unwrap_or(name)
-                    } else {
-                        name
-                    };
-                    (item["name"] == candidate || inventory["declared_names"][id] == candidate)
-                        && item["kind"] == if repo.is_empty() { "MCP" } else { "Skill" }
+                    (item["name"] == candidate.as_str()
+                        || inventory["declared_names"][id] == candidate.as_str())
+                        && item["kind"] == kind
                 })
             {
                 continue;

@@ -125,6 +125,11 @@ pub fn search(query: &str, mcp: bool, source: Option<&str>, page: u32) -> Result
         .collect::<String>();
     if let Some(source) = source {
         ensure!(!mcp && page <= 10_000, "Invalid search options");
+        match source {
+            "aitmpl" => return templates(query, page),
+            "claudeskills" => return components(&q, page),
+            _ => {}
+        }
         let url = match source {
             "skillsmp" => format!(
                 "https://skillsmp.com/api/v1/skills/search?q={q}&limit=50&page={}",
@@ -172,6 +177,107 @@ pub fn search(query: &str, mcp: bool, source: Option<&str>, page: u32) -> Result
         }
     }
     Ok(json!({"results":results}))
+}
+
+/// aitmpl.com publishes its catalog as static JSON with no search endpoint.
+/// Keep it for a while and match locally, so recommendations stay cheap.
+fn templates(query: &str, page: u32) -> Result<Value> {
+    type Catalog = Arc<Vec<(&'static str, Value)>>;
+    static CATALOG: Mutex<Option<(std::time::Instant, Catalog)>> = Mutex::new(None);
+    let cached = CATALOG
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|(at, _)| at.elapsed().as_secs() < 900)
+        .map(|(_, catalog)| catalog.clone());
+    let catalog = match cached {
+        Some(catalog) => catalog,
+        None => {
+            let mut items = Vec::new();
+            for (kind, file) in [("Agent", "agents"), ("Command", "commands")] {
+                let url = format!("https://www.aitmpl.com/api/v1/catalog/{file}.json");
+                let mut doc: Value = serde_json::from_slice(&fetch(&url, 6_000_000)?)?;
+                let list = doc["components"]
+                    .as_array_mut()
+                    .context("Invalid catalog response")?;
+                items.extend(list.drain(..).map(|item| (kind, item)));
+            }
+            let catalog = Arc::new(items);
+            *CATALOG.lock().unwrap() = Some((std::time::Instant::now(), catalog.clone()));
+            catalog
+        }
+    };
+    let terms = query.to_lowercase();
+    let terms = terms.split_whitespace().collect::<Vec<_>>();
+    let mut found = catalog
+        .iter()
+        .filter(|(_, item)| {
+            let text = [&item["name"], &item["category"], &item["description"]]
+                .iter()
+                .filter_map(|v| v.as_str())
+                .chain(
+                    item["keywords"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str),
+                )
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase();
+            terms.iter().all(|term| text.contains(term))
+        })
+        .filter_map(|(kind, item)| {
+            let mut entry = github_document(item["urls"]["source"].as_str(), kind)?;
+            if let Some(text) = summary(item["description"].as_str()) {
+                entry["description"] = json!(text);
+            }
+            entry["installs"] = json!(item["downloads"].as_u64().unwrap_or(0));
+            Some(entry)
+        })
+        .collect::<Vec<_>>();
+    found.sort_by_key(|entry| std::cmp::Reverse(entry["installs"].as_u64()));
+    let start = page as usize * 100;
+    let more = found.len() > start + 100;
+    let results = found.into_iter().skip(start).take(100).collect::<Vec<_>>();
+    Ok(json!({"source":"aitmpl","results":results,"more":more}))
+}
+
+/// claudeskills.info searches one type at a time.
+fn components(q: &str, page: u32) -> Result<Value> {
+    let mut results = Vec::new();
+    let mut more = false;
+    for (kind, ty) in [("Agent", "subagent"), ("Command", "command")] {
+        let url = format!(
+            "https://claudeskills.info/api/v1/search?type={ty}&q={q}&limit=100&offset={}",
+            page * 100
+        );
+        let doc: Value = serde_json::from_slice(&fetch(&url, 3_000_000)?)?;
+        let items = doc["results"]
+            .as_array()
+            .context("Invalid directory response")?;
+        more |= !items.is_empty()
+            && doc["total"]
+                .as_u64()
+                .is_some_and(|n| n > u64::from(page) * 100 + items.len() as u64);
+        for item in items {
+            let Some(mut entry) = github_document(item["source"]["url"].as_str(), kind) else {
+                continue;
+            };
+            if let Some(title) = item["name"].as_str().map(str::trim)
+                && !title.is_empty()
+                && title.len() <= 200
+                && !title.chars().any(char::is_control)
+            {
+                entry["title"] = json!(title);
+            }
+            if let Some(text) = summary(item["description"].as_str()) {
+                entry["description"] = json!(text);
+            }
+            results.push(entry);
+        }
+    }
+    Ok(json!({"source":"claudeskills","results":results,"more":more}))
 }
 
 // Directory URLs identify folders only. Always read the actual files from
@@ -269,6 +375,71 @@ fn valid_revision(rev: &str) -> bool {
 fn folder(path: &str, repo: &str) -> String {
     let path = if path == "." { repo } else { path };
     path.rsplit('/').next().unwrap().to_owned()
+}
+
+/// An agent or command in a repository: a Markdown file in a folder named
+/// `agents` or `commands`, or one category below it. This covers `.claude/`,
+/// Claude Code plugins and the larger collections.
+fn document_kind(path: &str) -> Option<&'static str> {
+    let (dirs, file) = path.rsplit_once('/')?;
+    let stem = file.strip_suffix(".md")?.to_ascii_lowercase();
+    if !crate::deploy::valid_name(file)
+        || matches!(
+            stem.as_str(),
+            "" | "readme"
+                | "changelog"
+                | "contributing"
+                | "license"
+                | "index"
+                | "claude"
+                | "agents"
+        )
+    {
+        return None;
+    }
+    dirs.rsplit('/').take(2).find_map(|dir| match dir {
+        "agents" => Some("Agent"),
+        "commands" => Some("Command"),
+        _ => None,
+    })
+}
+
+/// The folder to index for a selection. A single file needs only its own.
+fn index_folder(path: &str) -> &str {
+    match document_kind(path) {
+        Some(_) => path.rsplit_once('/').map_or(".", |(dir, _)| dir),
+        None => path,
+    }
+}
+
+/// Keep the first paragraph of a directory's description. Some include long
+/// examples, and some escape their line breaks.
+fn summary(text: Option<&str>) -> Option<String> {
+    let text = text?.replace("\\n", "\n");
+    let end = [text.find("<example>"), text.find("\n\n")]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(text.len());
+    let text = text[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+    (!text.is_empty()).then(|| text.chars().take(600).collect())
+}
+
+/// A directory entry for an agent or command file on GitHub. As with skill
+/// directories, the URL only locates the file. RigRune reads it from GitHub.
+fn github_document(url: Option<&str>, kind: &str) -> Option<Value> {
+    let (repo, location) = url?
+        .strip_prefix("https://github.com/")?
+        .split_once("/blob/")?;
+    let (_, path) = location.split_once('/')?;
+    let path = percent_encoding::percent_decode_str(path)
+        .decode_utf8()
+        .ok()?;
+    if !valid_repo(repo) || !valid_folder(&path) || document_kind(&path) != Some(kind) {
+        return None;
+    }
+    let name = path.rsplit('/').next()?.strip_suffix(".md")?;
+    Some(json!({"name":name,"repo":repo,"path":path,"kind":kind}))
 }
 
 // The fast path holds just a Git tree. An archive supplies the same index
@@ -448,6 +619,28 @@ impl Repository {
         )
     }
 
+    /// The kind of an agent or command file at this revision.
+    fn document(&self, path: &str) -> Option<&'static str> {
+        matches!(self.files.get(path), Some(Some(_)))
+            .then(|| document_kind(path))
+            .flatten()
+    }
+
+    /// Agents and commands to list beside skills. One inside a skill folder
+    /// belongs to that skill.
+    fn documents(&self) -> BTreeMap<&str, &'static str> {
+        self.files
+            .keys()
+            .filter_map(|path| Some((path.as_str(), self.document(path)?)))
+            .filter(|(path, _)| {
+                !self.paths.contains(".")
+                    && !path
+                        .match_indices('/')
+                        .any(|(i, _)| self.paths.contains(&path[..i]))
+            })
+            .collect()
+    }
+
     fn exact(&self, name: &str) -> Option<&String> {
         let mut matches = self.paths.iter().filter(|p| folder(p, &self.repo) == name);
         let first = matches.next()?;
@@ -521,12 +714,35 @@ impl Repository {
         paths: &BTreeSet<String>,
         file: Option<&str>,
     ) -> Result<Value> {
-        let mut result = json!({"revision":self.revision,"paths":self.paths});
+        let documents = self.documents();
+        let mut listed = self.paths.clone();
+        listed.extend(documents.keys().map(|path| path.to_string()));
+        let mut result = json!({"revision":self.revision,"paths":listed,"kinds":documents});
         let Some(name) = name else { return Ok(result) };
         let (path, document) = match paths.first() {
             Some(path) => (path.clone(), None),
             None => self.resolve(name)?,
         };
+        if let Some(kind) = self.document(&path) {
+            let file_name = path.rsplit('/').next().unwrap_or(&path);
+            ensure!(
+                file.is_none_or(|f| f == file_name),
+                "Unknown {} file",
+                kind.to_lowercase()
+            );
+            let bytes = self.read(".", &path)?;
+            let text = std::str::from_utf8(&bytes)
+                .ok()
+                .context("The file must be UTF-8 text")?;
+            crate::native::translate::inspect(kind, text)?;
+            let runs = kind == "Command" && crate::native::translate::runs_shell(text);
+            result["path"] = json!(path);
+            result["kind"] = json!(kind);
+            result["files"] = json!([file_name]);
+            result["code"] = json!(if runs { vec![file_name] } else { vec![] });
+            result["document"] = json!(text);
+            return Ok(result);
+        }
         ensure!(
             self.paths.contains(&path),
             "Skill is missing at this revision"
@@ -562,8 +778,11 @@ impl Repository {
 
     fn package(&self, paths: BTreeSet<String>) -> Result<Package> {
         ensure!(
-            !paths.is_empty() && paths.is_subset(&self.paths),
-            "Invalid skill selection"
+            !paths.is_empty()
+                && paths
+                    .iter()
+                    .all(|p| self.paths.contains(p) || self.document(p).is_some()),
+            "Invalid selection"
         );
         let mut pack = Package {
             format: 1,
@@ -576,6 +795,26 @@ impl Repository {
         let mut remaining = TOTAL_LIMIT;
         let mut count = 0;
         for dir in &pack.paths {
+            if let Some(kind) = self.document(dir) {
+                let name = dir.rsplit('/').next().unwrap_or(dir).to_owned();
+                remaining = remaining
+                    .checked_sub(self.files[dir].unwrap_or_default())
+                    .context("Selection exceeds 64 MiB")?;
+                let text = String::from_utf8(self.read(".", dir)?)
+                    .ok()
+                    .context("Agents and commands must be UTF-8 text")?;
+                let documents = if kind == "Agent" {
+                    &mut pack.agents
+                } else {
+                    &mut pack.commands
+                };
+                ensure!(
+                    documents.insert(name.clone(), text).is_none(),
+                    "Two selected {}s are named {name}",
+                    kind.to_lowercase()
+                );
+                continue;
+            }
             let name = folder(dir, &self.repo);
             let mut files = BTreeMap::new();
             for (sub, size) in self.members(dir) {
@@ -652,8 +891,15 @@ pub fn download(
     if paths.len() == 1
         && let Some(path) = paths.first()
         && path != "."
-        && let Ok(tree) = Repository::tree(repo, rev, Some(path))
-        && tree.members(path).take(7).count() <= 6
+        && let Ok(tree) = Repository::tree(repo, rev, Some(index_folder(path)))
+        && (tree.document(path).is_some() || tree.members(path).take(7).count() <= 6)
+    {
+        return tree.package(paths);
+    }
+    // Agents and commands are single files. A few need no archive either.
+    if (2..=20).contains(&paths.len())
+        && paths.iter().all(|path| document_kind(path).is_some())
+        && let Ok(tree) = repository(repo, rev, false)
     {
         return tree.package(paths);
     }
@@ -685,7 +931,9 @@ pub fn browse(
     }
     let tree = repository(repo, rev, false)
         .or_else(|error| match paths.first() {
-            Some(path) if path != "." => Repository::tree(repo, rev, Some(path)).map(Arc::new),
+            Some(path) if index_folder(path) != "." => {
+                Repository::tree(repo, rev, Some(index_folder(path))).map(Arc::new)
+            }
             _ => Err(error),
         })
         .or_else(|_| repository(repo, rev, true))?;
@@ -830,5 +1078,138 @@ mod tests {
         tree.add("child/link".into(), None)?;
         assert!(tree.package(BTreeSet::from(["child".into()])).is_err());
         Ok(())
+    }
+    #[test]
+    fn agents_and_commands_are_found_beside_skills_but_not_inside_them() {
+        for (path, kind) in [
+            (".claude/agents/reviewer.md", Some("Agent")),
+            (
+                "cli-tool/components/agents/quality/reviewer.md",
+                Some("Agent"),
+            ),
+            ("plugins/release/commands/ship.md", Some("Command")),
+            ("agents/README.md", None),
+            ("agents/one/two/deep.md", None),
+            ("docs/guide.md", None),
+            (".gemini/commands/ship.toml", None),
+            ("reviewer.md", None),
+        ] {
+            assert_eq!(document_kind(path), kind, "{path}");
+        }
+        assert_eq!(
+            index_folder("plugins/release/commands/ship.md"),
+            "plugins/release/commands"
+        );
+        assert_eq!(index_folder("skills/one"), "skills/one");
+    }
+
+    #[test]
+    fn a_single_agent_or_command_reviews_and_installs_as_one_file() -> Result<()> {
+        let agent = b"---\nname: reviewer\ndescription: Reviews diffs\n---\nRead the diff.";
+        let command = b"---\ndescription: Ship it\n---\nRun !`git status` then ship $ARGUMENTS.";
+        let tree = fixture(&[
+            ("skills/one/SKILL.md", b"---\nname: one\n---\nOne"),
+            ("skills/one/agents/helper.md", agent),
+            ("plugin/agents/reviewer.md", agent),
+            ("plugin/commands/ship.md", command),
+            ("plugin/agents/empty.md", b"---\nname: empty\n---\n"),
+        ])?;
+        let listing = tree.preview(None, &BTreeSet::new(), None)?;
+        assert_eq!(
+            listing["paths"],
+            json!([
+                "plugin/agents/empty.md",
+                "plugin/agents/reviewer.md",
+                "plugin/commands/ship.md",
+                "skills/one"
+            ])
+        );
+        assert_eq!(listing["kinds"]["plugin/commands/ship.md"], "Command");
+        assert!(
+            listing["kinds"]
+                .get("skills/one/agents/helper.md")
+                .is_none()
+        );
+
+        let one = |path: &str| BTreeSet::from([path.to_owned()]);
+        let preview = tree.preview(Some("ship"), &one("plugin/commands/ship.md"), None)?;
+        assert_eq!(preview["kind"], "Command");
+        assert_eq!(preview["files"], json!(["ship.md"]));
+        assert_eq!(preview["code"], json!(["ship.md"]));
+        assert_eq!(preview["document"], std::str::from_utf8(command)?);
+        let preview = tree.preview(Some("reviewer"), &one("plugin/agents/reviewer.md"), None)?;
+        assert_eq!(preview["code"], json!([]));
+        assert!(
+            tree.preview(Some("empty"), &one("plugin/agents/empty.md"), None)
+                .is_err()
+        );
+
+        let pack = tree.package(BTreeSet::from([
+            "plugin/agents/reviewer.md".into(),
+            "plugin/commands/ship.md".into(),
+            "skills/one".into(),
+        ]))?;
+        assert_eq!(pack.agents["reviewer.md"].as_bytes(), agent);
+        assert_eq!(pack.commands["ship.md"].as_bytes(), command);
+        assert!(pack.skills["one"].contains_key("agents/helper.md"));
+        let root = tempfile::tempdir()?;
+        let mut state = crate::State::default();
+        let dir = crate::package::record(root.path(), &pack, "Review", &mut state)?;
+        assert_eq!(fs::read(dir.join("agents/reviewer.md"))?, agent);
+        let inventory = crate::inventory::scan_source(&dir)?;
+        let found = inventory
+            .items
+            .iter()
+            .map(|item| (item.kind, item.name.as_str(), item.description.as_str()))
+            .collect::<BTreeSet<_>>();
+        assert_eq!(
+            found,
+            BTreeSet::from([
+                ("Agent", "reviewer.md", "Reviews diffs"),
+                ("Command", "ship.md", "Ship it"),
+                ("Skill", "one", ""),
+            ])
+        );
+        for item in &inventory.items {
+            assert!(
+                state.catalog.labels[&item.id].groups.contains("Review"),
+                "{}",
+                item.name
+            );
+        }
+        assert!(
+            tree.package(one("plugin/agents/empty.md"))
+                .is_ok_and(|p| p.check().is_err())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn agent_directories_point_at_github_files_of_the_same_kind() {
+        let source =
+            Some("https://github.com/Org/Agents/blob/main/cli/agents/quality/code%20review.md");
+        assert!(github_document(source, "Agent").is_none());
+        let source = Some("https://github.com/Org/Agents/blob/main/cli/agents/quality/reviewer.md");
+        assert_eq!(
+            github_document(source, "Agent"),
+            Some(
+                json!({"name":"reviewer","repo":"Org/Agents","path":"cli/agents/quality/reviewer.md","kind":"Agent"})
+            )
+        );
+        assert!(github_document(source, "Command").is_none());
+        assert!(
+            github_document(
+                Some("https://github.com/Org/Agents/tree/main/agents"),
+                "Agent"
+            )
+            .is_none()
+        );
+        assert_eq!(
+            summary(Some(
+                "Use for reviews. Specifically:\\n\\n<example>user: hi</example>"
+            ))
+            .as_deref(),
+            Some("Use for reviews. Specifically:")
+        );
     }
 }

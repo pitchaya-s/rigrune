@@ -1,7 +1,10 @@
 //! Resolve each included resource to its intended destination. External
 //! resources left in place become exclusions for subsequent refreshes.
 use super::{Assignment, Owned, Planner, files::skill_fingerprint, hash, valid_name};
-use crate::inventory::{Resource, read_text};
+use crate::{
+    inventory::{Resource, read_text},
+    native::translate,
+};
 use anyhow::{Result, ensure};
 use std::{collections::BTreeSet, path::PathBuf};
 
@@ -126,6 +129,46 @@ impl Planner<'_> {
         item: &Resource,
         exclusions: &mut BTreeSet<String>,
     ) -> Result<Option<PathBuf>> {
+        // Scanned readers include harnesses RigRune deployed to. Only those
+        // reading the original itself count. A home file reaches every
+        // project, a project file only its own. The owner still gets its
+        // copy, so a home file can be checked into a project.
+        let owner = crate::native::owner(item);
+        let readers = crate::native::native_readers(
+            item.kind,
+            owner,
+            item.scope == "Project",
+            item.path.extension().is_some_and(|e| e == "md"),
+        );
+        let reached = item.scope == "Home" || (self.project && item.path.starts_with(self.base));
+        if reached && self.harness != owner && readers.contains(&self.harness) {
+            exclusions.insert(item.id.clone());
+            self.plan.changes.push(format!(
+                "Already read · {} uses {} where it is",
+                self.harness,
+                item.path.display()
+            ));
+            return Ok(None);
+        }
+        let source = translate::format(item.kind, owner);
+        let target = translate::format(item.kind, self.harness);
+        if let (Some(from), Some(to)) = (source, target)
+            && from != to
+        {
+            return self.translated_destination(item, owner, to);
+        }
+        // Link or copy only into a harness that reads the original as it is.
+        let same_format = source.is_some() && source == target;
+        if matches!(item.kind, "Agent" | "Command" | "Rule" | "Instructions")
+            && !same_format
+            && !readers.contains(&self.harness)
+        {
+            self.plan.blocked.push(format!(
+                "{} · {} cannot read this format",
+                item.name, self.harness
+            ));
+            return Ok(None);
+        }
         let Some(path) = crate::native::destination(
             &self.state.catalog,
             item.kind,
@@ -140,12 +183,6 @@ impl Planner<'_> {
             ));
             return Ok(None);
         };
-        if !item.readers.contains(&self.harness) {
-            self.plan
-                .blocked
-                .push(format!("{} · incompatible native format", item.name));
-            return Ok(None);
-        }
         if path == item.path {
             exclusions.insert(item.id.clone());
             self.plan
@@ -155,6 +192,41 @@ impl Planner<'_> {
         }
         self.sources
             .insert(item.id.clone(), hash(read_text(&item.path)?));
+        Ok(Some(path))
+    }
+
+    fn translated_destination(
+        &mut self,
+        item: &Resource,
+        owner: &str,
+        to: &str,
+    ) -> Result<Option<PathBuf>> {
+        let text = read_text(&item.path)?;
+        let translation = match translate::translate(item.kind, &item.path, &text, owner, to) {
+            Ok(translation) => translation,
+            Err(error) => {
+                self.plan.blocked.push(format!("{} · {error}", item.name));
+                return Ok(None);
+            }
+        };
+        let Some(path) = crate::native::destination(
+            &self.state.catalog,
+            item.kind,
+            self.harness,
+            self.base,
+            self.project,
+            &translation.file,
+        ) else {
+            self.plan.blocked.push(format!(
+                "{} · {} has no folder for this scope",
+                item.name, self.harness
+            ));
+            return Ok(None);
+        };
+        self.sources.insert(item.id.clone(), hash(&text));
+        self.fingerprint.push(hash(&translation.body));
+        self.translations
+            .insert(path.clone(), (item.path.clone(), translation));
         Ok(Some(path))
     }
 

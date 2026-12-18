@@ -1,7 +1,8 @@
 //! Inspect native documents and prepare reviewed edits.
 mod paths;
 mod settings;
-pub(crate) use paths::{destination, discover};
+pub(crate) mod translate;
+pub(crate) use paths::{LIBRARY, destination, discover, discover_library, native_readers, owner};
 
 use crate::{
     State,

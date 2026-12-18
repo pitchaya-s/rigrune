@@ -82,6 +82,8 @@ function useDevicePreferences() {
   const searchSkills = useFlag("discover:skills.sh", true);
   const searchSkillsMp = useFlag("discover:skillsmp", true);
   const searchAgentSkills = useFlag("discover:agentskills", true);
+  const searchTemplates = useFlag("discover:aitmpl", true);
+  const searchComponents = useFlag("discover:claudeskills", true);
   const searchMcp = useFlag("discover:mcpRegistry", true);
   const accountSwitching = useFlag("accounts:switching", true);
   const [color] = accent;
@@ -104,6 +106,8 @@ function useDevicePreferences() {
       searchSkills,
       searchSkillsMp,
       searchAgentSkills,
+      searchTemplates,
+      searchComponents,
       searchMcp,
       deployView,
       grouping,
@@ -136,6 +140,8 @@ function useDevicePreferences() {
     searchSkills,
     searchSkillsMp,
     searchAgentSkills,
+    searchTemplates,
+    searchComponents,
     searchMcp,
     accountSwitching,
   };

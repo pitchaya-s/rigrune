@@ -136,7 +136,9 @@ impl Inventory {
         let start = self.items.len();
         let resolve = |rel: &str| catalog.resolve_path(base, !matches!(scope, Scope::Home), rel);
         let Locations { roots, configs } = Locations::for_scope(scope);
-        if !matches!(scope, Scope::Source) {
+        if matches!(scope, Scope::Source) {
+            crate::native::discover_library(self, base);
+        } else {
             crate::native::discover(self, catalog, base, matches!(scope, Scope::Project));
         }
         let (scope, location) = match scope {

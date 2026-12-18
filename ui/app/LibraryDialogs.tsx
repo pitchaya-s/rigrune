@@ -30,7 +30,7 @@ export function LibraryDialogs({
     subset,
     inboxItems,
     library: { machine, known, setSnapshot, setProblem, busy, load },
-    filters: { query, kind, location, filter },
+    filters: { query, kinds, location, filter },
     selection: { item, selected, setSelected, ids },
     dialogs: { setModal, value, setValue, setLocked, open, close },
     actions: { save, update, navigate, organize },
@@ -132,7 +132,7 @@ export function LibraryDialogs({
         save={save}
         setModal={setModal}
         filter={filter}
-        kind={kind}
+        kinds={kinds}
         location={location}
         query={query}
         setProblem={setProblem}

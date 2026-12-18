@@ -91,6 +91,13 @@ impl Planner<'_> {
                     && source_digest != digest
                 {
                     self.install(path, ids, true)?;
+                } else if let Some(Owned::Document(digest)) = self.state.owned.get(path)
+                    && self
+                        .translations
+                        .get(path)
+                        .is_some_and(|(_, t)| hash(&t.body) != *digest)
+                {
+                    self.write_translation(path, Some(digest.clone()));
                 } else {
                     self.plan.changes.push(format!("Keep · {}", path.display()));
                 }
@@ -165,10 +172,10 @@ impl Planner<'_> {
             OtherClaims::Covering => self.plan.changes.push(format!(
                 "Shared · retain {} · {}",
                 path.display(),
-                if matches!(receipt, Owned::Copy { .. }) {
-                    "copy"
-                } else {
-                    "symlink"
+                match receipt {
+                    Owned::Copy { .. } => "copy",
+                    Owned::Document(_) => "translation",
+                    _ => "symlink",
                 }
             )),
             _ if enable => self.plan.blocked.push(format!(
@@ -259,7 +266,46 @@ impl Planner<'_> {
         Ok(())
     }
 
+    fn write_translation(&mut self, path: &Path, expected: Option<String>) {
+        let (source, t) = &self.translations[path];
+        let verb = if expected.is_some() {
+            "Update translation"
+        } else {
+            "Translate"
+        };
+        let mut changes = vec![format!(
+            "{verb} · {} → {}",
+            source.display(),
+            path.display()
+        )];
+        if !t.dropped.is_empty() {
+            changes.push(format!(
+                "Not carried over · {} · {}",
+                t.name,
+                t.dropped.join(", ")
+            ));
+        }
+        if t.tool_limits {
+            changes.push(format!(
+                "Tool limits removed · {} can use every tool {} allows",
+                t.name, self.harness
+            ));
+        }
+        let body = t.body.clone();
+        self.plan.changes.extend(changes);
+        self.plan.operations.push(Operation::Write {
+            path: path.to_owned(),
+            expected,
+            after: Some(Owned::Document(hash(&body))),
+            body: Some(body),
+        });
+    }
+
     fn install(&mut self, path: &Path, ids: &BTreeSet<String>, refresh_copy: bool) -> Result<()> {
+        if self.translations.contains_key(path) {
+            self.write_translation(path, None);
+            return Ok(());
+        }
         let id = ids.first().context("Missing source")?;
         let item = self
             .inventory

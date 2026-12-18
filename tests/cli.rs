@@ -173,6 +173,22 @@ fn resources_catalog_and_reviewed_mutations() {
     r.run(&["label", id, "--tag", "ui", "--favorite", "true"]);
     let matches = r.run(&["list", "#ui", "--group", "Dev", "--favorites"]);
     assert_eq!(matches["items"][0]["id"], id);
+    let commands = r.0.path().join(".claude/commands");
+    fs::create_dir_all(&commands).unwrap();
+    fs::write(commands.join("fix.md"), "Fix the failing test.").unwrap();
+    r.run(&["filter", "Mixed", "--kind", "Skill,Command"]);
+    let kinds = |args: &[&str]| -> Vec<String> {
+        let list = r.run(args);
+        let items = list["items"].as_array().unwrap();
+        let mut kinds: Vec<_> = items.iter().map(|i| i["kind"].to_string()).collect();
+        kinds.sort();
+        kinds
+    };
+    assert_eq!(
+        kinds(&["list", "--filter", "Mixed"]),
+        ["\"Command\"", "\"Skill\""]
+    );
+    assert_eq!(kinds(&["list", "--kind", "command"]), ["\"Command\""]);
     let package = r.run(&["export", id]);
     assert!(package["skills"]["panel"].is_object());
     assert!(

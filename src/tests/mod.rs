@@ -127,3 +127,4 @@ mod merge;
 mod packages;
 mod recovery;
 mod refresh;
+mod translations;

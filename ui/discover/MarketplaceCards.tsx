@@ -5,7 +5,7 @@ import { resolveIcon } from "../components/resources/icons";
 import { cn, line } from "../components/ui";
 import type { Catalog, Snapshot } from "../lib/types";
 import { usePreferences } from "../settings/preferences";
-import { publisher, type Entry } from "./catalog";
+import { entryKind, kindNames, publisher, type Entry } from "./catalog";
 import { owned } from "./recommendations";
 
 const compact = new Intl.NumberFormat(undefined, {
@@ -50,7 +50,7 @@ export function Cards({
     >
       {entries.map((entry) => {
         const skill = !!entry.repo;
-
+        const kind = entryKind(entry);
         const same = owned(inventory, entry);
         const unsupported = !skill && !entry.url;
         return (
@@ -69,12 +69,12 @@ export function Cards({
           >
             <span className={list ? "contents" : line}>
               <ResourceIcon
-                kind={skill ? "Skill" : "MCP"}
+                kind={kind}
                 color={same ? catalog.labels[same.id]?.icon_color : undefined}
                 icon={resolveIcon(
                   same ?? {
                     ...entry,
-                    kind: skill ? "Skill" : "MCP",
+                    kind,
                     publisher: publisher(entry),
                   },
                   catalog,
@@ -98,17 +98,13 @@ export function Cards({
                     />{" "}
                     Select
                   </label>
-                ) : skill ? (
-                  entry.sources?.length ? (
-                    entry.sources[0] +
-                    (entry.sources.length > 1
-                      ? " +" + (entry.sources.length - 1)
-                      : "")
-                  ) : (
-                    "Skill"
-                  )
+                ) : kind === "Skill" && entry.sources?.length ? (
+                  entry.sources[0] +
+                  (entry.sources.length > 1
+                    ? " +" + (entry.sources.length - 1)
+                    : "")
                 ) : (
-                  "MCP server"
+                  kindNames[kind]
                 )}
               </span>
             </span>
