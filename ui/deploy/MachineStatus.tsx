@@ -1,3 +1,4 @@
+import { storeDevice } from "../lib/devicePreferences";
 import { useHarnesses } from "../settings/preferences";
 import { useState } from "react";
 import { Monitor, Plus, Server } from "lucide-react";
@@ -186,7 +187,7 @@ export function MachineStatus({
                             result.status,
                           )
                         )
-                          localStorage.removeItem(key);
+                          storeDevice(key, null);
                         store(await readStation(m));
                       })
                     }

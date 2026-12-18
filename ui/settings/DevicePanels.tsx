@@ -6,7 +6,13 @@ import { Check, Moon, Sun, SunMoon } from "lucide-react";
 import { cn, line, seg, segButton } from "../components/ui";
 import { ViewToggle } from "../components/ViewToggle";
 import { themes, type Theme } from "../lib/theme";
-import { accents, fontSizes, sorts, usePreferences } from "./preferences";
+import {
+  accents,
+  fontSizes,
+  sorts,
+  uiSizes,
+  usePreferences,
+} from "./preferences";
 
 function Row({
   title,
@@ -111,6 +117,7 @@ function Preview({ scheme }: { scheme: Theme }) {
 export function Appearance() {
   const {
     accent: [accent, setAccent],
+    uiScale: [size, setSize],
     reduceMotion,
   } = usePreferences();
   return (
@@ -122,6 +129,23 @@ export function Appearance() {
         ))}
       </div>
       <p>System follows your computer’s light or dark mode.</p>
+      <Row
+        title="UI size"
+        description="Scale text, icons and controls throughout RigRune."
+      >
+        <SelectField
+          label="UI size"
+          className="w-38"
+          options={uiSizes.map((n) => ({
+            value: String(n),
+            label: n === 100 ? "100% (default)" : n + "%",
+          }))}
+          value={String(size)}
+          onChange={(value) =>
+            setSize(uiSizes.find((n) => String(n) === value) ?? 100)
+          }
+        />
+      </Row>
       <Row title="Accent color" description={accent}>
         <div role="group" aria-label="Accent color" className="flex gap-2.5">
           {accents.map((color) => (

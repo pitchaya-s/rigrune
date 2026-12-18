@@ -32,7 +32,7 @@ fn alias_ok(alias: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
 }
 
-fn exchange(mut cmd: Command, input: Vec<u8>) -> Result<Value> {
+fn exchange(mut cmd: Command, input: Vec<u8>, timeout: Duration) -> Result<Value> {
     ensure!(input.len() <= MAX, "Request exceeds 16 MiB");
     let mut child = cmd
         .stdin(Stdio::piped())
@@ -49,7 +49,7 @@ fn exchange(mut cmd: Command, input: Vec<u8>) -> Result<Value> {
             .read_to_end(&mut reply)
             .map(|_| reply)
     });
-    let Some(status) = child.wait_timeout(Duration::from_secs(45))? else {
+    let Some(status) = child.wait_timeout(timeout)? else {
         let _ = child.kill();
         let _ = child.wait();
         bail!("SSH timeout. A change may have completed. Refresh before retrying.")
@@ -100,6 +100,11 @@ pub fn send(host: &str, identity: Option<String>, request: Request) -> Result<Va
         host,
         "rigrune serve-stdio",
     ]);
+    let timeout = Duration::from_secs(if matches!(request, Request::Upgrade { .. }) {
+        300
+    } else {
+        45
+    });
     let mut reply = exchange(
         ssh,
         serde_json::to_vec(&Frame {
@@ -107,6 +112,7 @@ pub fn send(host: &str, identity: Option<String>, request: Request) -> Result<Va
             identity: identity.clone(),
             request,
         })?,
+        timeout,
     )?;
     ensure!(
         reply["protocol"] == PROTOCOL,
@@ -137,13 +143,16 @@ pub fn send(host: &str, identity: Option<String>, request: Request) -> Result<Va
 
 fn respond(library: Library, frame: Frame) -> Result<Value> {
     ensure!(frame.protocol == PROTOCOL, "Protocol mismatch");
-    ensure!(
-        !matches!(
-            frame.request,
-            Request::External { .. } | Request::AccountAction { .. }
-        ),
-        "Account actions and external editors require a local desktop"
-    );
+    match &frame.request {
+        Request::Preferences | Request::SetPreferences { .. } => bail!("Device settings are local"),
+        Request::External { .. } => bail!("External editors require a local desktop"),
+        Request::AccountAction { operation, .. }
+            if !matches!(operation.as_str(), "identity" | "activate" | "recover") =>
+        {
+            bail!("Terminal actions require a local desktop")
+        }
+        _ => {}
+    }
     let root = &library.root;
     use std::os::unix::fs::DirBuilderExt;
     fs::DirBuilder::new()

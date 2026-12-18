@@ -1,6 +1,7 @@
 //! Shared entry point for the desktop, CLI and SSH worker.
-mod accounts;
+pub(crate) mod accounts;
 mod assignments;
+mod preferences;
 mod request;
 mod snapshot;
 mod storage;
@@ -40,14 +41,36 @@ impl Library {
 
     pub(crate) fn execute(&self, request: Request) -> Result<Value> {
         match request {
+            Request::Preferences => return self.preferences(None),
+            Request::SetPreferences { changes } => return self.preferences(Some(changes)),
             Request::Usage { harnesses } => return usage::report(&self.home, harnesses.as_deref()),
             Request::Accounts { harnesses } => {
-                return accounts::report(&self.home, harnesses.as_deref());
+                return accounts::report(&self.root, &self.home, harnesses.as_deref());
             }
+            Request::Versions { harnesses, check } => {
+                return Ok(accounts::versions::report(&self.home, &harnesses, check));
+            }
+            Request::Upgrade {
+                tool,
+                installed,
+                latest,
+            } => return accounts::versions::upgrade(&self.home, &tool, &installed, &latest),
+            Request::SignIn(request) => return accounts::signin::request(request),
             Request::AccountAction {
                 provider,
                 operation,
-            } => return accounts::manage(&self.home, &provider, &operation),
+                email,
+                service,
+            } => {
+                return accounts::manage(
+                    &self.root,
+                    &self.home,
+                    &provider,
+                    &operation,
+                    email.as_deref(),
+                    service.as_deref(),
+                );
+            }
             Request::Search {
                 query,
                 mcp,
@@ -149,8 +172,13 @@ impl Session<'_> {
         let state = &self.store.state;
         match request {
             Request::Usage { .. }
+            | Request::Preferences
+            | Request::SetPreferences { .. }
             | Request::Accounts { .. }
             | Request::AccountAction { .. }
+            | Request::SignIn(_)
+            | Request::Versions { .. }
+            | Request::Upgrade { .. }
             | Request::Install { .. }
             | Request::Browse { .. }
             | Request::Search { .. } => {

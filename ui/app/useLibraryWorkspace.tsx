@@ -33,9 +33,25 @@ export function useLibraryWorkspace(
 ) {
   const { machine, snapshot: source, setProblem, busy, load } = library;
   const { changePage, showSettings } = navigation;
-  const {
-    inspector: [inspector, setInspector],
-  } = usePreferences();
+  const { inspector: preferredInspector } = usePreferences();
+  const [narrow, setNarrow] = useState(false);
+  const compactInspector = useState(false);
+  const [, setOverlay] = compactInspector;
+  React.useLayoutEffect(() => {
+    // The root's layout width accounts for both window size and UI scale.
+    const observer = new ResizeObserver(([entry]) => {
+      setNarrow(entry.contentRect.width < 970);
+    });
+    observer.observe(document.getElementById("root")!);
+    return () => observer.disconnect();
+  }, []);
+  React.useEffect(
+    () => setOverlay(false),
+    [navigation.page, narrow, setOverlay],
+  );
+  const [inspector, setInspector] = narrow
+    ? compactInspector
+    : preferredInspector;
   const snapshot = React.useMemo(
     () => source && libraryView(source, layout),
     [source, layout],
@@ -221,6 +237,7 @@ export function useLibraryWorkspace(
   return {
     snapshot,
     source,
+    narrow,
     inspector,
     setInspector,
     lastSort,

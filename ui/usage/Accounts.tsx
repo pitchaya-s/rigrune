@@ -1,3 +1,5 @@
+import { storeDevice } from "../lib/devicePreferences";
+import { AccountButtons } from "./AccountActions";
 import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { SelectField } from "../components/FilterMenu";
@@ -17,6 +19,7 @@ function savedLabel(a: AccountRowData) {
   try {
     const value = JSON.parse(
       localStorage.getItem(labelKey(a)) ??
+        localStorage.getItem(labelKey({ ...a, plan: undefined })) ??
         localStorage.getItem(labelKey(a, true)) ??
         '""',
     );
@@ -134,7 +137,7 @@ export function AccountList({
                   const key = labelKey(a);
                   setLabels((old) => ({ ...old, [key]: value }));
                   try {
-                    localStorage.setItem(key, JSON.stringify(value));
+                    storeDevice(key, value);
                   } catch {
                     /* Retain the label in this view. */
                   }
@@ -182,7 +185,12 @@ export function AccountRow({
           {attached && a.activeHarnesses.includes(attached) && (
             <span className={cn(state("in-sync"), "rounded-full")}>Active</span>
           )}
-          {!attached && (
+          {a.inactive && (
+            <span className={cn(state("unknown"), "rounded-full")}>
+              Inactive
+            </span>
+          )}
+          {!attached && !a.inactive && (
             <div
               className={cn(
                 state(a.activeHarnesses.length ? "in-sync" : "unknown"),
@@ -224,6 +232,7 @@ export function AccountRow({
                 <Pencil className="size-3.5" />
               </button>
             )}
+            {attached && <AccountButtons account={a} attached={attached} />}
           </div>
         ) : (
           <form
@@ -259,7 +268,11 @@ export function AccountRow({
           <small>{a.hosts.map((host) => host || "Local").join(" · ")}</small>
         )}
       </div>
-      {a.limits?.length ? (
+      {a.inactive ? (
+        <small>
+          {a.tool} · {a.savedLogin ? "Saved sign-in" : "Remembered account"}
+        </small>
+      ) : a.limits?.length ? (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-5 [&>div]:mt-0">
           <Limits a={a} now={now} threshold={threshold} />
         </div>

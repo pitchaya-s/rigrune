@@ -1,3 +1,4 @@
+import { storeDevice } from "./devicePreferences";
 import { useState } from "react";
 
 // A small per-device preference. Storage can be missing or full, so every
@@ -20,10 +21,7 @@ export function useStored<T>(
   function save(next: T) {
     setValue(next);
     try {
-      localStorage.setItem(
-        key,
-        format === "raw" ? String(next) : JSON.stringify(next),
-      );
+      storeDevice(key, next);
     } catch {
       // Keep the choice for this session only.
     }

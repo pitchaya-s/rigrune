@@ -1,3 +1,4 @@
+import { storeDevice } from "../lib/devicePreferences";
 import { invoke } from "@tauri-apps/api/core";
 import type { Snapshot } from "./types";
 
@@ -15,13 +16,13 @@ export async function call<T>(machine: Machine, payload: object): Promise<T> {
     (machine.alias || action === "batch")
       ? "pending:" + hostKey(machine) + ":" + review
       : undefined;
-  if (pending) localStorage.setItem(pending, review!);
+  if (pending) storeDevice(pending, review!);
   const result = await invoke<T>("library", {
     request: payload,
     host: machine.alias || null,
     identity: machine.identity || null,
   });
-  if (pending) localStorage.removeItem(pending);
+  if (pending) storeDevice(pending, null);
   return result;
 }
 

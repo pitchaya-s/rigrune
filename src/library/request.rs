@@ -5,15 +5,32 @@ use std::{collections::BTreeSet, path::PathBuf};
 #[serde(tag = "action", rename_all = "lowercase")]
 pub(crate) enum Request {
     Expire,
+    Preferences,
+    SetPreferences {
+        changes: serde_json::Map<String, serde_json::Value>,
+    },
     Usage {
         harnesses: Option<Vec<String>>,
     },
     Accounts {
         harnesses: Option<Vec<String>>,
     },
+    Versions {
+        harnesses: Vec<String>,
+        #[serde(default)]
+        check: bool,
+    },
+    Upgrade {
+        tool: String,
+        installed: String,
+        latest: String,
+    },
+    SignIn(super::accounts::signin::Request),
     AccountAction {
         provider: String,
         operation: String,
+        email: Option<String>,
+        service: Option<String>,
     },
     Batch {
         version: u64,

@@ -32,13 +32,17 @@ function library(home) {
 // bridge, so a missing acknowledgement is deterministic and needs no SSH server.
 export async function desktop(t) {
   const root = mkdtempSync(join(tmpdir(), "rigrune-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    rmSync(root, { recursive: true, force: true });
+  });
   const left = library(join(root, "left"));
   const right = library(join(root, "right"));
-  const browser = await chromium.launch({
+  browser = await chromium.launch({
     executablePath: process.env.CHROME || chromium.executablePath(),
   });
-  t.after(() => browser.close());
+
   const page = await browser.newPage();
   page.setDefaultTimeout(10000);
   await page.exposeFunction("execute", ({ request, host }) => {
@@ -57,12 +61,12 @@ export async function desktop(t) {
     const data = (host ? right : left).execute(request);
     if (host && request.action === "batch" && request.review)
       throw Error("Dropped response");
-    return host ? { ...data, identity: "test-installation" } : data;
+    return host ? { ...data, identity: "a".repeat(64) } : data;
   });
   await page.addInitScript(() => {
     localStorage.setItem(
       "machines",
-      JSON.stringify([{ alias: "lab", identity: "test-installation" }]),
+      JSON.stringify([{ alias: "lab", identity: "a".repeat(64) }]),
     );
     window.__TAURI_INTERNALS__ = {
       invoke: (_, params) => window.execute(params),

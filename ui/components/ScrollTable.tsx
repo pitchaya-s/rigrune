@@ -1,3 +1,4 @@
+import { layoutRect } from "../lib/uiScale";
 import {
   useEffect,
   useLayoutEffect,
@@ -40,15 +41,15 @@ export function ScrollTable({
     const real = scroller?.querySelector("thead");
     if (!scroller || !twin || !real) return;
     const copies = twin.querySelectorAll("th");
-    twin.style.width = real.getBoundingClientRect().width + "px";
+    twin.style.width = layoutRect(real).width + "px";
     real.querySelectorAll("th").forEach((cell, i) => {
-      const { width, height } = cell.getBoundingClientRect();
+      const { width, height } = layoutRect(cell);
       const style = copies[i]?.style;
       if (!style) return;
       style.width = style.minWidth = style.maxWidth = width + "px";
       style.height = height + "px";
     });
-    scroller.style.marginTop = -real.getBoundingClientRect().height + "px";
+    scroller.style.marginTop = -layoutRect(real).height + "px";
     copy.current!.scrollLeft = scroller.scrollLeft;
   };
   useLayoutEffect(() => {

@@ -1,3 +1,4 @@
+import { layoutRect } from "../lib/uiScale";
 import { useLayoutEffect, useRef, useState } from "react";
 
 export function CollectionChips({
@@ -20,7 +21,7 @@ export function CollectionChips({
       let used = 0;
       let n = 0;
       for (; n < groups.length; n++) {
-        used += (n ? 5 : 0) + chips[n].getBoundingClientRect().width;
+        used += (n ? 5 : 0) + layoutRect(chips[n]).width;
         const remaining = groups.length - n - 1;
         const extra = remaining ? 5 + 8 + 8 * String(remaining).length : 0;
         if (used + extra > width) break;

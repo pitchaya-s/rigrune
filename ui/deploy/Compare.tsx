@@ -1,3 +1,4 @@
+import { storeDevice } from "../lib/devicePreferences";
 import { SelectField } from "../components/FilterMenu";
 import { useState } from "react";
 import { diffLines } from "diff";
@@ -87,7 +88,7 @@ export function Compare({ stations, setBusy, changed }: Props) {
     );
     for (const row of differences(left, right, baseline))
       if (row.shared) baseline[row.key] = row.shared;
-    localStorage.setItem(key, JSON.stringify(baseline));
+    storeDevice(key, baseline);
     setPair({ left, right, baseline });
   }
   async function pack(station: Station, id: string) {

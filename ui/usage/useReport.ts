@@ -24,13 +24,19 @@ export function useReport<T extends { tool: string; host: string }>(
     // A terminal-based quota check can take seconds. Keep linked
     // accounts together and avoid extra SSH connections for remote hosts.
     const jobs = targets.flatMap((machine) => {
+      const linked = new Map<string, string[]>();
+      for (const tool of enabled) {
+        const group = ["OpenCode", "Kilo Code"].includes(tool)
+          ? "Codex"
+          : tool === "Gemini CLI"
+            ? "Antigravity"
+            : tool;
+        if (!linked.has(group)) linked.set(group, []);
+        linked.get(group)!.push(tool);
+      }
       const groups =
         action === "accounts" && !machine.alias
-          ? [
-              enabled.filter((t) => t !== "Kiro" && t !== "Claude Code"),
-              enabled.filter((t) => t === "Claude Code"),
-              enabled.filter((t) => t === "Kiro"),
-            ]
+          ? [...linked.values()]
           : [enabled];
       return groups
         .filter((tools) => tools.length)

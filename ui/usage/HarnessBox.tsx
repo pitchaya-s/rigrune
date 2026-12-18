@@ -1,21 +1,10 @@
-import { ArrowUpRight, LogOut, RefreshCw } from "lucide-react";
-import { useState } from "react";
-import { Dialog } from "../components/Dialog";
+import { ProviderButton, useAccountActions } from "./AccountActions";
+import { ArrowUpRight, LogOut } from "lucide-react";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
-import { alert, cn, line, outline, primary, state } from "../components/ui";
-import { call, local } from "../lib/hosts";
+import { cn, outline, state } from "../components/ui";
 import { AccountRow } from "./Accounts";
 import type { Account, AccountRowData } from "./data";
 
-const hints: Record<string, string> = {
-  Pi: "Use /login or /logout to manage a provider.",
-  Hermes: "Choose an inference provider and configure your account.",
-  OpenClaw: "Follow the provider authentication prompts.",
-  Goose: "Choose a provider in the configuration menu.",
-  Cline: "Choose a provider and complete authentication.",
-  "GitHub Copilot": "Use /user in Copilot to switch or remove accounts.",
-  "Gemini CLI": "Use /auth in Gemini to choose your sign-in method.",
-};
 const providerLogos = new Map([
   ["github-copilot", "GitHub Copilot"],
   ["github copilot", "GitHub Copilot"],
@@ -31,13 +20,13 @@ const providerLogos = new Map([
 
 export function HarnessBox({
   a,
-  refresh,
+  version,
   identities,
   now,
   threshold,
 }: {
+  version: React.ReactNode;
   a: Account;
-  refresh: () => void;
   identities: AccountRowData[];
   now: number;
   threshold: number;
@@ -49,38 +38,16 @@ export function HarnessBox({
     (p) => !linked.some((item) => item.title === p),
   );
   const tool = a.tool;
-  const [op, setOp] = useState<{
-    action: string;
-    title: string;
-  }>();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const gateway = tool === "Kilo Code" && a.method === "Kilo Gateway";
+  const { open, tools } = useAccountActions();
+  const allowed = tools.some((t) => t.tool === tool && t.host === a.host);
   const interactive =
-    a.actions?.includes("manage") ??
-    ["GitHub Copilot", "Gemini CLI"].includes(tool);
+    !a.browserLogin &&
+    (a.actions?.includes("manage") ??
+      ["GitHub Copilot", "Gemini CLI"].includes(tool));
   const canManage = a.actions
-    ? interactive || a.actions.includes("login")
+    ? a.browserLogin || interactive || a.actions.includes("login")
     : true;
-  async function run() {
-    if (!op) return;
-    setBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      await call(local, {
-        action: "accountaction",
-        provider: tool,
-        operation: op.action,
-      });
-      setMessage("Finish in the terminal, then refresh account status.");
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setOp(undefined);
-      setBusy(false);
-    }
-  }
   return (
     <section>
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -90,7 +57,9 @@ export function HarnessBox({
               <HarnessLogo name={tool} className="size-5" />
               {tool}
             </h2>
+            {version}
             <span className={state(a.connected ? "in-sync" : "unknown")}>
+              {gateway && "Gateway · "}
               {a.connected
                 ? "Signed in"
                 : a.connected === false
@@ -108,21 +77,30 @@ export function HarnessBox({
           {!!providers?.length && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {providers.map((name) => (
-                <span
-                  key={name}
-                  className={cn(
-                    state("paused"),
-                    "h-7 max-w-full gap-1.5 rounded-md px-2.5 text-ink",
-                  )}
-                >
-                  <HarnessLogo
-                    name={providerLogos.get(name.toLowerCase()) ?? name}
-                    className="size-4"
-                  />
-                  <span className="truncate" title={name}>
-                    {name}
+                <ProviderButton key={name} name={name} tool={tool}>
+                  <span
+                    className={cn(
+                      state("paused"),
+                      "h-7 max-w-full gap-1.5 rounded-md px-2.5 text-ink",
+                    )}
+                  >
+                    <HarnessLogo
+                      name={providerLogos.get(name.toLowerCase()) ?? name}
+                      className="size-4"
+                    />
+                    <span className="truncate" title={name}>
+                      {name}
+                    </span>
+                    {!!a.providerEmails?.[name]?.length && (
+                      <span
+                        className="min-w-0 truncate font-normal text-muted"
+                        title={a.providerEmails[name].join(", ")}
+                      >
+                        · Saved {a.providerEmails[name].join(", ")}
+                      </span>
+                    )}
                   </span>
-                </span>
+                </ProviderButton>
               ))}
             </div>
           )}
@@ -133,14 +111,22 @@ export function HarnessBox({
         {tool === "Cursor" && !canManage && a.name && (
           <small>Manage sign-in in Cursor.</small>
         )}
-        {!a.host && canManage && (
+        {allowed && a.recoveryRequired && (
+          <button
+            className={outline}
+            onClick={() => open({ tool, operation: "recover" })}
+          >
+            Recover switch
+          </button>
+        )}
+        {allowed && canManage && !a.recoveryRequired && (
           <div className="flex flex-wrap items-center gap-2">
             <button
               className={outline}
               onClick={() =>
-                setOp({
-                  action: interactive ? "manage" : "login",
-                  title: interactive ? "Manage accounts" : "Sign in",
+                open({
+                  tool,
+                  operation: interactive ? "manage" : "login",
                 })
               }
             >
@@ -151,12 +137,13 @@ export function HarnessBox({
                   : "Sign in"}
               <ArrowUpRight />
             </button>
-            {!interactive &&
-              a.connected !== false &&
+            {!a.host &&
+              !interactive &&
+              (a.connected !== false || !!a.providers?.length) &&
               (a.actions?.includes("logout") ?? true) && (
                 <button
                   className="text-muted"
-                  onClick={() => setOp({ action: "logout", title: "Sign out" })}
+                  onClick={() => open({ tool, operation: "logout" })}
                 >
                   <LogOut /> Sign out
                 </button>
@@ -177,46 +164,6 @@ export function HarnessBox({
           />
         </div>
       ))}
-      {message && (
-        <div role="status" className="mt-3 text-sm">
-          {message}
-          <button className="text-purple" onClick={refresh}>
-            <RefreshCw />
-            Refresh
-          </button>
-        </div>
-      )}
-      {error && (
-        <p role="alert" className={alert}>
-          {error}
-        </p>
-      )}
-      {op && (
-        <Dialog
-          busy={busy}
-          close={() => setOp(undefined)}
-          title={op.title + " · " + tool}
-        >
-          <p>
-            {"RigRune will open " +
-              tool +
-              " in your terminal. " +
-              (op.action === "logout"
-                ? "This may end the current sign-in for other tools using this account."
-                : op.action === "manage"
-                  ? hints[tool]
-                  : "Signing in can replace the current account on this computer.")}
-          </p>
-          <div className={cn(line, "justify-end")}>
-            <button disabled={busy} onClick={() => setOp(undefined)}>
-              Cancel
-            </button>
-            <button disabled={busy} className={primary} onClick={run}>
-              {op.action === "logout" ? "Sign out" : "Open terminal"}
-            </button>
-          </div>
-        </Dialog>
-      )}
     </section>
   );
 }

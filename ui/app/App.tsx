@@ -73,7 +73,7 @@ export function App() {
   if (!model || !source)
     return (
       <div
-        className="flex h-screen flex-wrap items-center justify-center gap-3 text-muted"
+        className="flex h-full flex-wrap items-center justify-center gap-3 text-muted"
         aria-busy={!problem}
       >
         <RuneMark />
@@ -141,11 +141,11 @@ export function App() {
     );
   // A message at the top of a page rather than inside a dialog.
   const pageError = "mx-6.5 mt-0 mb-3";
-  const wide = page !== "library" || !inspector;
+  const wide = page !== "library" || !inspector || model.narrow;
   const workspace = (
     <div
       className={cn(
-        "grid h-screen grid-rows-[72px_minmax(0,1fr)] overflow-hidden",
+        "grid h-full grid-rows-[72px_minmax(0,1fr)] overflow-hidden",
         wide
           ? workspaceColumns
           : "grid-cols-[222px_minmax(0,1fr)_clamp(264px,23vw,340px)] max-[1150px]:grid-cols-[195px_minmax(0,1fr)_250px]",

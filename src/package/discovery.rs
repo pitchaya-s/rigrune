@@ -9,7 +9,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
+pub(crate) fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
     let mut child = Command::new("/usr/bin/curl")
         .args([
             "-q",

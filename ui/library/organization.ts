@@ -1,30 +1,11 @@
 import type { Catalog, Labels, Resource } from "../lib/types";
-const rules: [string, RegExp][] = [
-  [
-    "frontend",
-    /\b(react|css|frontend|tailwind|angular|vue|svelte|web design|ui|figma)\b/i,
+import topicWords from "../../src/catalog/topics.json" with { type: "json" };
+const rules: [string, RegExp][] = Object.entries(topicWords).map(
+  ([topic, words]) => [
+    topic,
+    new RegExp("\\b(" + words.join("|") + ")\\b", "i"),
   ],
-  ["backend", /\b(backend|graphql|grpc|api|server)\b/i],
-  [
-    "database",
-    /\b(database|postgres|postgresql|sql|sqlite|redis|mysql|supabase)\b/i,
-  ],
-  [
-    "testing",
-    /\b(tests?|testing|playwright|pytest|jest|vitest|cypress|selenium)\b/i,
-  ],
-  [
-    "infrastructure",
-    /\b(kubernetes|terraform|docker|aws|deployment|ci|devops)\b/i,
-  ],
-  ["research", /\b(papers?|arxiv|research|citations?|literature)\b/i],
-  ["writing", /\b(markdown|docs?|documentation|writing)\b/i],
-  ["rust", /\b(rust|cargo|rustc|rustup)\b/i],
-  ["python", /\b(python|django|flask|fastapi)\b/i],
-  ["design", /\b(figma|design|typography|wireframe|icons?|palette)\b/i],
-  ["accessibility", /\b(accessibility|a11y|wcag|aria)\b/i],
-  ["git", /\b(git|github|gitlab|pull request)\b/i],
-];
+);
 function topics(r: Resource, tags: string[]) {
   // Only skill descriptions come from the source. Other descriptions describe
   // how to inspect a file and would match unrelated rules such as "server".

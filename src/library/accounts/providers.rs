@@ -40,13 +40,16 @@ fn agy_email(status: &str) -> Option<&str> {
     .then_some(email)
 }
 
-pub(super) fn agy(bin: &Path, home: &Path) -> Result<Value> {
+pub(super) fn agy(bin: &Path, home: &Path, quota: bool) -> Result<Value> {
     let name = command(bin, home)
         .args(["login", "--status"])
         .output()
         .ok()
         .filter(|out| out.status.success())
         .and_then(|out| agy_email(std::str::from_utf8(&out.stdout).ok()?).map(str::to_owned));
+    if !quota {
+        return Ok(json!({"connected":name.is_some(),"name":name}));
+    }
     let limits = command(bin, home)
         .args(["usage", "--json"])
         .output()
@@ -142,10 +145,18 @@ pub(super) fn copilot(bin: &Path, home: &Path) -> Result<Value> {
     let a = auth?;
     Ok(json!({"connected":a["isAuthenticated"],"name":a["login"],"limits":copilot_limits(&quota)}))
 }
-pub(super) fn opencode(bin: &Path, home: &Path) -> Result<Value> {
-    let out = command(bin, home)
-        .args(["auth", "list", "--pure"])
-        .output()?;
+pub(super) fn opencode(bin: &Path, home: &Path, tool: &str) -> Result<Value> {
+    let (mut account, out) = std::thread::scope(|scope| {
+        let profile = (tool == "kilo").then(|| scope.spawn(|| provider_identity::kilo(bin, home)));
+        let out = command(bin, home).args(["auth", "list", "--pure"]).output();
+        (
+            profile
+                .and_then(|job| job.join().ok())
+                .unwrap_or_else(|| json!({})),
+            out,
+        )
+    });
+    let Ok(out) = out else { return Ok(account) };
     let mut providers = Vec::new();
     for line in String::from_utf8_lossy(&out.stdout).lines() {
         let Some(rest) = line.trim_start().strip_prefix('●') else {
@@ -162,7 +173,9 @@ pub(super) fn opencode(bin: &Path, home: &Path) -> Result<Value> {
             providers.push(label.to_owned())
         }
     }
-    Ok(json!({"providers":providers}))
+    let saved = provider_identity::for_cli(home, tool, &providers);
+    account["providers"] = json!(providers);
+    Ok(saved.attach(account))
 }
 
 #[cfg(test)]

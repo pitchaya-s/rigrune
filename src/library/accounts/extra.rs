@@ -49,6 +49,7 @@ fn editor(home: &Path, name: &str) -> Result<Value> {
 
 pub(super) fn status(bin: Option<&Path>, home: &Path, name: &str) -> Result<Value> {
     let mut providers = BTreeSet::new();
+    let mut saved = provider_identity::Saved::default();
     match name {
         "cursor-agent" | "windsurf" => return editor(home, name),
         "amp" => {
@@ -74,10 +75,24 @@ pub(super) fn status(bin: Option<&Path>, home: &Path, name: &str) -> Result<Valu
                 json!({"saved":true})
             });
         }
-        "hermes" => providers.extend(provider_names(
-            &load(home, ".hermes/auth.json")["credential_pool"],
-        )),
-        "pi" => providers.extend(provider_names(&load(home, ".pi/agent/auth.json"))),
+        "hermes" | "pi" => {
+            let data = if name == "hermes" {
+                load(home, ".hermes/auth.json")["credential_pool"].take()
+            } else {
+                load(home, ".pi/agent/auth.json")
+            };
+            for provider in provider_names(&data) {
+                let entry = &data[&provider];
+                if let Some(pool) = entry.as_array() {
+                    for profile in pool {
+                        saved.record(&provider, profile);
+                    }
+                } else {
+                    saved.record(&provider, entry);
+                }
+                providers.insert(provider);
+            }
+        }
         "openclaw" => {
             let root = home.join(".openclaw/agents");
             if !root.is_symlink()
@@ -94,6 +109,7 @@ pub(super) fn status(bin: Option<&Path>, home: &Path, name: &str) -> Result<Valu
                         .flat_map(|m| m.values())
                     {
                         if let Some(p) = v["provider"].as_str().filter(|s| s.len() <= 48) {
+                            saved.record(p, v);
                             providers.insert(p.to_owned());
                         }
                     }
@@ -119,7 +135,7 @@ pub(super) fn status(bin: Option<&Path>, home: &Path, name: &str) -> Result<Valu
         "cline" => return Ok(json!({"saved":home.join(".cline/data/globalState.json").is_file()})),
         _ => bail!("No adapter"),
     }
-    Ok(json!({"providers":providers}))
+    Ok(saved.attach(json!({"providers":providers})))
 }
 
 #[cfg(test)]

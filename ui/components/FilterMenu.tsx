@@ -1,3 +1,4 @@
+import { layoutRect, uiScale } from "../lib/uiScale";
 import { Check, ChevronDown, type LucideIcon } from "lucide-react";
 import {
   useEffect,
@@ -88,7 +89,9 @@ export function FilterMenu({
     const menu = list.current!;
     function position(event?: Event) {
       if (event && !(event.target as Node).contains(button)) return;
-      const box = button.getBoundingClientRect();
+      const box = layoutRect(button);
+      const innerHeight = window.innerHeight / uiScale();
+      const innerWidth = window.innerWidth / uiScale();
       if (box.bottom < 0 || box.top > innerHeight) {
         setCursor(undefined);
         return;
@@ -211,7 +214,7 @@ export function FilterMenu({
             onMouseDown={(e) => e.preventDefault()}
             className={cn(
               menuPanel,
-              "top-0 left-0 max-h-75 w-max max-w-[min(480px,100vw-12px)] overflow-auto overscroll-contain",
+              "top-0 left-0 max-h-75 w-max max-w-[min(480px,calc(100vw/var(--ui-scale))-12px)] overflow-auto overscroll-contain",
             )}
           >
             {options.map(({ label: caption, value: key, icon }, i) => (

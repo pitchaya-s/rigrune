@@ -176,7 +176,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
               />
             </fieldset>
           ) : review ? (
-            <div className="h-[58vh] overflow-auto">
+            <div className="h-[calc(58vh/var(--ui-scale))] overflow-auto">
               {parts?.map((part, i) => (
                 <pre
                   key={i}
@@ -193,7 +193,11 @@ export default function Editor({ machine, item, done, lock }: Props) {
               )}
             </div>
           ) : (
-            <div ref={holder} style={{ fontSize }} className="h-[58vh]" />
+            <div
+              ref={holder}
+              style={{ fontSize }}
+              className="h-[calc(58vh/var(--ui-scale))]"
+            />
           )}
           <div className={line}>
             <p>

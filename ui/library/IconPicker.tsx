@@ -134,7 +134,7 @@ export function IconPicker({
           </button>
           <div
             key={source + ":" + page + ":" + query}
-            className="grid max-h-[clamp(96px,calc(84vh-350px),286px)] grid-cols-[repeat(auto-fill,minmax(46px,1fr))] gap-1 overflow-y-auto p-1"
+            className="grid max-h-[clamp(96px,calc(calc(84vh/var(--ui-scale))-350px),286px)] grid-cols-[repeat(auto-fill,minmax(46px,1fr))] gap-1 overflow-y-auto p-1"
           >
             {matches.slice(start, end).map((icon) => (
               <button

@@ -59,10 +59,13 @@ export function LibraryDialogs({
       className={cn(
         dialogScope,
         {
-          share: "w-[min(670px,90vw)]",
-          editor: "max-h-[95vh] w-[min(1024px,94vw)]",
-          suggest: "max-h-[92vh] w-[min(680px,94vw)]",
-          composition: "max-h-[92vh] w-[min(560px,94vw)]",
+          share: "w-[min(670px,calc(90vw/var(--ui-scale)))]",
+          editor:
+            "max-h-[calc(95vh/var(--ui-scale))] w-[min(1024px,calc(94vw/var(--ui-scale)))]",
+          suggest:
+            "max-h-[calc(92vh/var(--ui-scale))] w-[min(680px,calc(94vw/var(--ui-scale)))]",
+          composition:
+            "max-h-[calc(92vh/var(--ui-scale))] w-[min(560px,calc(94vw/var(--ui-scale)))]",
         }[modal as string],
       )}
     >

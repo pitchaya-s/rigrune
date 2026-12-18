@@ -1,0 +1,464 @@
+use super::{client::*, *};
+use anyhow::Context;
+use serde_json::json;
+use std::collections::BTreeMap;
+use time::OffsetDateTime;
+
+#[derive(Subcommand)]
+pub(super) enum Reports {
+    /// Show current identities, saved accounts, providers and quota windows
+    Accounts {
+        #[arg(value_delimiter = ',')]
+        harnesses: Vec<String>,
+        #[arg(long)]
+        all_machines: bool,
+        #[command(flatten)]
+        view: super::identities::View,
+    },
+    /// Token usage and costs in UTC
+    Usage {
+        #[arg(value_delimiter = ',')]
+        harnesses: Vec<String>,
+        #[arg(long,default_value="7",value_parser=clap::value_parser!(u8).range(1..=30),conflicts_with="month")]
+        days: u8,
+        #[arg(long)]
+        month: bool,
+        #[arg(long, value_enum, default_value = "harness")]
+        by: Group,
+        #[arg(long)]
+        all_machines: bool,
+        /// Include individual events grouped by day, session and model
+        #[arg(long)]
+        rows: bool,
+    },
+    /// Show installed CLI versions. --check queries release sources
+    Versions {
+        #[arg(value_delimiter = ',')]
+        harnesses: Vec<String>,
+        #[arg(long)]
+        check: bool,
+    },
+    /// Check and confirm a standalone CLI upgrade
+    Upgrade {
+        harness: String,
+        #[arg(long)]
+        yes: bool,
+    },
+}
+#[derive(Clone, clap::ValueEnum)]
+pub(super) enum Group {
+    Harness,
+    Day,
+    Model,
+    Project,
+    Session,
+    Machine,
+}
+
+pub(super) fn accounts(
+    c: &Client,
+    names: Vec<String>,
+    all: bool,
+    view: super::identities::View,
+) -> Result<()> {
+    let prefs = preferences()?;
+    let tools = enabled(&names, &prefs)?;
+    let mut rows = Vec::new();
+    let threshold = prefs["usage:threshold"].as_f64().unwrap_or(80.);
+    for machine in c.machines(all, &prefs)? {
+        let reply = machine.call(Request::Accounts {
+            harnesses: Some(tools.clone()),
+        })?;
+        for mut a in reply["accounts"]
+            .as_array()
+            .context("Invalid accounts report")?
+            .clone()
+        {
+            let tool = text(&a["tool"]).to_owned();
+            if !tools.contains(&tool) {
+                continue;
+            }
+            if names.is_empty()
+                && a["installed"] == false
+                && a["name"].is_null()
+                && a["savedAccounts"].as_array().is_none_or(Vec::is_empty)
+                && a["providers"].is_null()
+                && a["connected"] != true
+            {
+                continue;
+            }
+            a["machine"] = json!(machine.name());
+            let key = super::accounts::label_key(&tool, text(&a["name"]), a["plan"].as_str());
+            if let Some(label) = prefs
+                .get(&key)
+                .or_else(|| prefs.get(super::accounts::label_key(&tool, text(&a["name"]), None)))
+            {
+                a["label"] = label.clone()
+            }
+            if machine.host.is_none() {
+                a["remembered"] = Value::Array(
+                    prefs["accounts:local-identities"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|i| {
+                            i["tool"] == tool
+                                && i["name"] != a["name"]
+                                && !a["savedAccounts"]
+                                    .as_array()
+                                    .into_iter()
+                                    .flatten()
+                                    .any(|v| v["name"] == i["name"])
+                        })
+                        .map(|i| i["name"].clone())
+                        .collect(),
+                );
+            }
+            rows.push(a);
+        }
+    }
+    rows.sort_by_key(|a| tools.iter().position(|t| t == &a["tool"]));
+    view.apply(&mut rows, &prefs);
+    if c.json {
+        return c.print(&json!({"accounts":rows,"threshold":threshold}));
+    }
+    if rows.is_empty() {
+        return write_line("No installed harnesses or saved accounts found.");
+    }
+    for a in rows {
+        let status = if a["inactive"] == true {
+            if a["savedLogin"] == true {
+                "saved"
+            } else {
+                "remembered"
+            }
+        } else if a["connected"] == true {
+            "signed in"
+        } else if a["connected"] == false {
+            "signed out"
+        } else if a["installed"] == false {
+            "not detected"
+        } else {
+            "configured"
+        };
+        let machines = a["machines"]
+            .as_array()
+            .map(|list| list.iter().map(text).collect::<Vec<_>>().join(", "))
+            .unwrap_or_else(|| text(&a["machine"]).into());
+        let fields = [
+            &machines,
+            text(&a["tool"]),
+            status,
+            text(&a["label"]),
+            text(&a["name"]),
+            text(&a["plan"]),
+            text(&a["method"]),
+        ]
+        .into_iter()
+        .filter(|x| !x.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+        write_line(safe(&fields))?;
+        if let Some(active) = a["activeIn"].as_array().filter(|s| !s.is_empty()) {
+            write_line(format!(
+                "  Active in {}",
+                active
+                    .iter()
+                    .map(text)
+                    .map(safe)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))?
+        }
+        for limit in a["limits"].as_array().into_iter().flatten() {
+            let percent = limit["percent"].as_f64().unwrap_or_default();
+            let window = limit["label"]
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("{} min", limit["minutes"]));
+            let reset = limit["reset"]
+                .as_i64()
+                .and_then(|t| OffsetDateTime::from_unix_timestamp(t).ok())
+                .map(|t| format!("resets {t}"))
+                .unwrap_or_else(|| text(&limit["resetLabel"]).into());
+            write_line(safe(&format!(
+                "  {}{window}  {percent:.1}% used  {reset} {}",
+                if percent >= threshold { "! " } else { "" },
+                text(&limit["detail"])
+            )))?;
+        }
+        for (key, label) in [
+            ("savedAccounts", "Saved"),
+            ("providers", "Provider"),
+            ("remembered", "Remembered"),
+        ] {
+            for item in a[key].as_array().into_iter().flatten() {
+                let name = item.as_str().unwrap_or_else(|| text(&item["name"]));
+                let emails = a["providerEmails"][name]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(text)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                write_line(safe(&format!(
+                    "  {label}  {name} {} {emails}",
+                    text(&item["plan"])
+                )))?;
+            }
+        }
+        if a["sharesCodexAccount"] == true {
+            write_line("  Uses the active Codex account")?
+        }
+        if a["sharesAntigravityAccount"] == true {
+            write_line("  Uses the active Antigravity account")?
+        }
+        if a["recoveryRequired"] == true {
+            write_line("  Interrupted switch. Run rigrune account recover for this harness.")?
+        }
+    }
+    Ok(())
+}
+
+#[derive(Default, serde::Serialize)]
+struct Totals {
+    input: u64,
+    output: u64,
+    cached: u64,
+    reasoning: u64,
+    cost: f64,
+    priced: u64,
+    #[serde(skip)]
+    sessions: BTreeSet<String>,
+    session_count: usize,
+}
+impl Totals {
+    fn add(&mut self, row: &Value, price: &Value) {
+        let t = &row["tokens"];
+        let n = |key: &str| t[key].as_u64().unwrap_or_default();
+        let (input, output, cached) = (n("input"), n("output"), n("cached"));
+        self.input += input;
+        self.output += output;
+        self.cached += cached;
+        self.reasoning += n("reasoning");
+        self.sessions
+            .insert(json!([row["machine"], row["tool"], row["session"]]).to_string());
+        self.session_count = self.sessions.len();
+        if let Some(cost) = t["cost"].as_f64().filter(|v| *v > 0.) {
+            self.cost += cost;
+            self.priced += input + output;
+        } else {
+            for (key, count) in [
+                ("input", input.saturating_sub(cached)),
+                ("cached", cached),
+                ("output", output),
+            ] {
+                let rate = price[key].as_f64().unwrap_or_default();
+                if rate > 0. {
+                    self.cost += rate * count as f64 / 1e6;
+                    self.priced += count
+                }
+            }
+        }
+    }
+}
+
+fn usage(
+    c: &Client,
+    names: Vec<String>,
+    all: bool,
+    days: u8,
+    month: bool,
+    by: Group,
+    raw: bool,
+) -> Result<()> {
+    let prefs = preferences()?;
+    let tools = enabled(&names, &prefs)?;
+    let today = OffsetDateTime::now_utc().date();
+    let start = (today
+        - time::Duration::days(i64::from(if month { today.day() } else { days }) - 1))
+    .to_string();
+    let end = today.to_string();
+    let mut groups = BTreeMap::<String, Totals>::new();
+    let mut rows = Vec::new();
+    let mut total = Totals::default();
+    let mut monthly = Totals::default();
+    let mut skipped = 0;
+    let field = match by {
+        Group::Day => "day",
+        Group::Harness => "tool",
+        Group::Model => "model",
+        Group::Session => "session",
+        Group::Machine => "machine",
+        Group::Project => "project",
+    };
+    for machine in c.machines(all, &prefs)? {
+        let result = machine.call(Request::Usage {
+            harnesses: Some(tools.clone()),
+        })?;
+        skipped += result["skipped"].as_u64().unwrap_or_default();
+        for mut row in result["rows"]
+            .as_array()
+            .context("Invalid usage report")?
+            .clone()
+        {
+            row["machine"] = json!(machine.name());
+            let day = text(&row["day"]);
+            if day > end.as_str() {
+                continue;
+            }
+            let price = &prefs["usage:prices"][text(&row["model"])];
+            if day.starts_with(&end[..7]) {
+                monthly.add(&row, price)
+            }
+            if day < start.as_str() {
+                continue;
+            }
+            groups
+                .entry(text(&row[field]).to_owned())
+                .or_default()
+                .add(&row, price);
+            total.add(&row, price);
+            if raw {
+                rows.push(row)
+            }
+        }
+    }
+    let budget = prefs["usage:budget"].as_f64().unwrap_or_default();
+    let summary = json!({"from":start,"through":end,"by":field,"groups":groups,"total":total,"skipped":skipped,"monthCost":monthly.cost,"budget":budget,"threshold":prefs["usage:threshold"].as_f64().unwrap_or(80.)});
+    if c.json || raw {
+        let mut out = summary;
+        if raw {
+            out["rows"] = json!(rows)
+        }
+        return c.print(&out);
+    }
+    write_line(format!("{start} – {end} UTC"))?;
+    write_line(format!(
+        "{field:24} {:>12} {:>12} {:>12} {:>12} {:>8} {:>10}",
+        "Input", "Output", "Cached", "Reasoning", "Sessions", "USD"
+    ))?;
+    for (label, v) in groups
+        .iter()
+        .map(|(k, v)| (k.as_str(), v))
+        .chain([("Total", &total)])
+    {
+        write_line(format!(
+            "{:24} {:12} {:12} {:12} {:12} {:8} {:10.3}",
+            safe(label),
+            v.input,
+            v.output,
+            v.cached,
+            v.reasoning,
+            v.session_count,
+            v.cost
+        ))?;
+    }
+    if total.priced < total.input + total.output {
+        write_line(format!(
+            "{} tokens without pricing",
+            total.input + total.output - total.priced
+        ))?
+    }
+    if budget > 0. {
+        write_line(format!(
+            "Month to date  ${:.2} / ${budget:.2} for this selection",
+            monthly.cost
+        ))?
+    }
+    if skipped > 0 {
+        eprintln!("{skipped} unreadable usage sources")
+    }
+    Ok(())
+}
+
+pub(super) fn run(c: &Client, cmd: Reports) -> Result<()> {
+    match cmd {
+        Reports::Accounts {
+            harnesses,
+            all_machines,
+            view,
+        } => accounts(c, harnesses, all_machines, view),
+        Reports::Usage {
+            harnesses,
+            all_machines,
+            days,
+            month,
+            by,
+            rows,
+        } => usage(c, harnesses, all_machines, days, month, by, rows),
+        Reports::Versions { harnesses, check } => {
+            let report = c.call(Request::Versions {
+                harnesses: enabled(&harnesses, &preferences()?)?,
+                check,
+            })?;
+            if c.json {
+                return c.print(&report);
+            }
+            let items = report["versions"]
+                .as_array()
+                .context("Invalid version report")?;
+            if items.is_empty() {
+                write_line("No CLI versions detected.")?
+            }
+            for v in items {
+                let note = if !check {
+                    String::new()
+                } else if v["available"] == true {
+                    format!(
+                        "→ {}  {}",
+                        text(&v["latest"]),
+                        v["command"]
+                            .as_str()
+                            .unwrap_or("Use the original installer")
+                    )
+                } else if v["latest"].is_null() {
+                    "Check unavailable".into()
+                } else {
+                    format!("Latest stable {}", text(&v["latest"]))
+                };
+                write_line(format!(
+                    "{:20} {:15} {}",
+                    safe(text(&v["tool"])),
+                    safe(text(&v["version"])),
+                    safe(&note)
+                ))?
+            }
+            Ok(())
+        }
+        Reports::Upgrade { harness, yes } => {
+            let label = tool(&harness)?.0;
+            let data = c.call(Request::Versions {
+                harnesses: vec![label.into()],
+                check: true,
+            })?;
+            let v = &data["versions"][0];
+            let installed = v["version"]
+                .as_str()
+                .context("CLI version unavailable")?
+                .to_owned();
+            let latest = v["latest"]
+                .as_str()
+                .context("Release check unavailable")?
+                .to_owned();
+            if v["available"] != true {
+                return c.print(v);
+            }
+            let command = v["command"]
+                .as_str()
+                .context("Use the original installer for this harness")?;
+            confirm(
+                &format!(
+                    "Upgrade {label} on {} from {installed} to {latest} using {command}?",
+                    c.name()
+                ),
+                yes,
+            )?;
+            c.print(&c.call(Request::Upgrade {
+                tool: label.into(),
+                installed,
+                latest,
+            })?)
+        }
+    }
+}

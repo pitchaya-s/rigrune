@@ -1,0 +1,68 @@
+{
+  "frontend": [
+    "react",
+    "css",
+    "frontend",
+    "tailwind",
+    "angular",
+    "vue",
+    "svelte",
+    "web design",
+    "ui",
+    "figma"
+  ],
+  "backend": ["backend", "graphql", "grpc", "api", "server"],
+  "database": [
+    "database",
+    "postgres",
+    "postgresql",
+    "sql",
+    "sqlite",
+    "redis",
+    "mysql",
+    "supabase"
+  ],
+  "testing": [
+    "tests",
+    "test",
+    "testing",
+    "playwright",
+    "pytest",
+    "jest",
+    "vitest",
+    "cypress",
+    "selenium"
+  ],
+  "infrastructure": [
+    "kubernetes",
+    "terraform",
+    "docker",
+    "aws",
+    "deployment",
+    "ci",
+    "devops"
+  ],
+  "research": [
+    "papers",
+    "paper",
+    "arxiv",
+    "research",
+    "citations",
+    "citation",
+    "literature"
+  ],
+  "writing": ["markdown", "docs", "doc", "documentation", "writing"],
+  "rust": ["rust", "cargo", "rustc", "rustup"],
+  "python": ["python", "django", "flask", "fastapi"],
+  "design": [
+    "figma",
+    "design",
+    "typography",
+    "wireframe",
+    "icons",
+    "icon",
+    "palette"
+  ],
+  "accessibility": ["accessibility", "a11y", "wcag", "aria"],
+  "git": ["git", "github", "gitlab", "pull request"]
+}

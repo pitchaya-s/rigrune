@@ -1,3 +1,4 @@
+import { storeDevice } from "../lib/devicePreferences";
 import { hostKey, call, checkSnapshot, type Machine } from "../lib/hosts";
 import type { Snapshot, Target } from "../lib/types";
 export type Station = { machine: Machine; data: Snapshot };
@@ -66,10 +67,10 @@ export function rememberInventory({ machine, data }: Station) {
     readers: data.inventory.items.map((r) => r.readers),
     active: data.assignments.map((a) => a.target),
   };
-  localStorage.setItem("offline:" + hostKey(machine), JSON.stringify(summary));
+  storeDevice("offline:" + hostKey(machine), summary);
 }
 export function forgetInventory(m: Machine) {
-  localStorage.removeItem("offline:" + hostKey(m));
+  storeDevice("offline:" + hostKey(m), null);
 }
 
 export function forgetMachine(m: Machine) {
@@ -80,6 +81,6 @@ export function forgetMachine(m: Machine) {
       key.startsWith("pending:" + id + ":") ||
       (key.startsWith("baseline:") && key.slice(9).split("|").includes(id))
     )
-      localStorage.removeItem(key);
+      storeDevice(key, null);
   }
 }

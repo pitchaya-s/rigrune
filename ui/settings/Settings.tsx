@@ -112,7 +112,7 @@ export function Settings({
   return (
     <div
       data-page="settings"
-      className={cn(workspaceColumns, "grid h-screen overflow-hidden")}
+      className={cn(workspaceColumns, "grid h-full overflow-hidden")}
     >
       <aside className={cn(sidebar, "overflow-auto")}>
         <div className="grid h-18 shrink-0 grid-cols-[37px_minmax(0,1fr)] items-center text-md font-[650] text-ink short:h-15">
@@ -193,7 +193,7 @@ export function Settings({
               {
                 {
                   appearance:
-                    "Choose a theme and accent color for RigRune on this device.",
+                    "Choose the theme, UI size and accent color for this device.",
                   harnesses:
                     "Choose which harnesses appear in Readers and Deploy on this device. Drag rows or use the arrows to change their order.",
                   interface: "Customize the sidebar and library layout.",

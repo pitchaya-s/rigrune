@@ -1,3 +1,4 @@
+import { uiScale } from "../lib/uiScale";
 import { Check } from "lucide-react";
 import {
   useEffect,
@@ -56,12 +57,14 @@ export function ContextMenu({ label, at, items, onClose }: Props) {
   useLayoutEffect(() => {
     const menu = root.current!;
     const { width, height } = menu.getBoundingClientRect();
+    const scale = uiScale();
     setPosition({
-      left: Math.max(
-        4,
-        Math.min(at.end ? at.x - width : at.x, innerWidth - width - 4),
-      ),
-      top: Math.max(4, Math.min(at.y, innerHeight - height - 4)),
+      left:
+        Math.max(
+          4,
+          Math.min(at.end ? at.x - width : at.x, innerWidth - width - 4),
+        ) / scale,
+      top: Math.max(4, Math.min(at.y, innerHeight - height - 4)) / scale,
     });
     menu.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
   }, [at.x, at.y, at.end]);
@@ -135,7 +138,7 @@ export function ContextMenu({ label, at, items, onClose }: Props) {
       aria-label={label}
       className={cn(
         menuPanel,
-        "max-h-[calc(100vh-8px)] min-w-50 overflow-auto",
+        "max-h-[calc(calc(100vh/var(--ui-scale))-8px)] min-w-50 overflow-auto",
       )}
       style={position}
       onKeyDown={keys}

@@ -1,3 +1,12 @@
+export const providers: Record<string, string> = {
+  OpenAI: "openai",
+  Anthropic: "anthropic",
+  Google: "google",
+  "GitHub Copilot": "github-copilot",
+  OpenRouter: "openrouter",
+  "Kilo Code": "kilo",
+};
+
 export type Counters = {
   input: number;
   output: number;
@@ -23,7 +32,14 @@ export type Account = {
   installed?: boolean;
   saved?: boolean;
   actions?: string[];
+  browserLogin?: boolean;
+  inactive?: boolean;
+  canPark?: boolean;
+  recoveryRequired?: boolean;
+  savedLogin?: boolean;
+  savedAccounts?: { name: string; plan?: string }[];
   providers?: string[];
+  providerEmails?: Record<string, string[]>;
   sharesCodexAccount?: boolean;
   sharesAntigravityAccount?: boolean;
   limits?: {
@@ -121,41 +137,41 @@ export function accountRows(items: Account[]) {
       )
       .map((a) => a.host),
   );
-  const linked = new Set(
-    items
-      .filter(
-        (a) =>
-          a.tool === "OpenCode" &&
-          a.sharesCodexAccount &&
-          a.providers?.includes("OpenAI") &&
-          items.some(
-            (c) => c.host === a.host && c.tool === "Codex" && c.connected,
-          ),
-      )
-      .map((a) => a.host),
-  );
+  function harnessesFor(a: Account) {
+    if (a.inactive) return [a.tool];
+    if (a.tool === "Antigravity" && migrated.has(a.host))
+      return ["Antigravity", "Gemini CLI"];
+    if (a.tool !== "Codex" || !a.connected) return [a.tool];
+    return [
+      "Codex",
+      ...items
+        .filter(
+          (other) =>
+            other.host === a.host &&
+            ["OpenCode", "Kilo Code"].includes(other.tool) &&
+            other.sharesCodexAccount &&
+            other.providers?.includes("OpenAI"),
+        )
+        .map((other) => other.tool),
+    ];
+  }
   const rows = items
     .filter(
       (a) =>
-        !(a.tool === "Gemini CLI" && migrated.has(a.host)) &&
+        !(a.tool === "Gemini CLI" && !a.inactive && migrated.has(a.host)) &&
         a.tool !== "OpenCode" &&
         a.connected !== false &&
-        (a.name || a.connected || a.limits?.length),
+        (a.name || a.connected || a.limits?.length || a.inactive),
     )
     .map((a) => ({
       ...a,
       hosts: [a.host],
       activeHarnesses: a.connected
-        ? a.tool === "Codex" && linked.has(a.host)
-          ? ["Codex", "OpenCode"]
+        ? a.tool === "Codex"
+          ? harnessesFor(a)
           : [a.tool]
-        : ([] as string[]),
-      harnesses:
-        a.tool === "Antigravity" && migrated.has(a.host)
-          ? ["Antigravity", "Gemini CLI"]
-          : linked.has(a.host) && a.tool === "Codex"
-            ? ["Codex", "OpenCode"]
-            : [a.tool],
+        : [],
+      harnesses: harnessesFor(a),
       title:
         a.tool === "Codex"
           ? "OpenAI"
@@ -173,6 +189,7 @@ export function accountRows(items: Account[]) {
       name,
       row.plan?.toLowerCase(),
       name ? null : row.host,
+      row.inactive ?? false,
     ]);
     const existing = merged.get(key);
     if (!existing) {

@@ -1,3 +1,4 @@
+import { uiScale } from "../lib/uiScale";
 import { useLayoutEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { useStored } from "../lib/stored";
@@ -97,7 +98,7 @@ export function useResourceColumns(maxReaders: number) {
         onPointerMove={(e) => {
           const d = drag.current;
           if (d && e.currentTarget.hasPointerCapture(e.pointerId))
-            setDraft(resize(d.start, e.clientX - d.x));
+            setDraft(resize(d.start, (e.clientX - d.x) / uiScale()));
         }}
         onPointerUp={(e) => {
           const d = drag.current;
@@ -106,7 +107,7 @@ export function useResourceColumns(maxReaders: number) {
             e.currentTarget.hasPointerCapture(e.pointerId) &&
             e.clientX !== d.x
           )
-            save(resize(d.start, e.clientX - d.x));
+            save(resize(d.start, (e.clientX - d.x) / uiScale()));
         }}
         onLostPointerCapture={() => {
           drag.current = null;

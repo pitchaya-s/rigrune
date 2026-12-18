@@ -1,7 +1,12 @@
 mod extra;
+mod launcher;
+mod provider_identity;
 mod providers;
+pub(crate) mod signin;
+mod switching;
 mod terminal;
-// Use the harnesses' own auth flows. Never store credentials or forward raw CLI output.
+pub(super) mod versions;
+// Only identity and usage metadata may cross the UI boundary.
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -11,7 +16,7 @@ use std::{
     thread,
 };
 
-const TOOLS: [(&str, &str); 17] = [
+pub(crate) const TOOLS: [(&str, &str); 17] = [
     ("Codex", "codex"),
     ("Claude Code", "claude"),
     ("Gemini CLI", "gemini"),
@@ -30,7 +35,7 @@ const TOOLS: [(&str, &str); 17] = [
     ("OpenClaw", "openclaw"),
     ("Grok", "grok"),
 ];
-fn binary(home: &Path, name: &str) -> Option<PathBuf> {
+pub(crate) fn binary(home: &Path, name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path)
         .filter(|p| p.is_absolute())
@@ -60,7 +65,7 @@ fn command(bin: &Path, home: &Path) -> Command {
         .env("NO_COLOR", "1");
     c
 }
-fn codex(bin: &Path, home: &Path) -> Result<Value> {
+fn codex(bin: &Path, home: &Path, limits: bool) -> Result<Value> {
     let mut child = command(bin, home)
         .arg("app-server")
         .stdin(Stdio::piped())
@@ -91,7 +96,8 @@ fn codex(bin: &Path, home: &Path) -> Result<Value> {
         let a = rpc(1, "account/read", json!({"refreshToken":false}))?;
         let account = &a["account"];
         let mut info = json!({"connected":account.is_object(),"name":account["email"],"plan":account["planType"],"method":account["type"]});
-        if account["type"] == "chatgpt"
+        if limits
+            && account["type"] == "chatgpt"
             && let Ok(r) = rpc(2, "account/rateLimits/read", json!({}))
         {
             let limits = &r["rateLimits"];
@@ -105,14 +111,14 @@ fn codex(bin: &Path, home: &Path) -> Result<Value> {
     let _ = child.wait();
     result
 }
-fn status(bin: &Path, home: &Path, name: &str) -> Result<Value> {
+fn status(bin: &Path, home: &Path, name: &str, limits: bool) -> Result<Value> {
     let args: &[&str] = match name {
-        "codex" => return codex(bin, home),
+        "codex" => return codex(bin, home, limits),
         "claude" => &["auth", "status", "--json"],
         "kiro-cli" => &["whoami", "-f", "json"],
         "copilot" => return providers::copilot(bin, home),
-        "agy" => return providers::agy(bin, home),
-        "opencode" | "kilo" => return providers::opencode(bin, home),
+        "agy" => return providers::agy(bin, home, limits),
+        "opencode" | "kilo" => return providers::opencode(bin, home, name),
         "gemini" => {
             let path = home.join(".gemini/google_accounts.json");
             let d: Value = serde_json::from_str(&crate::inventory::read_text(&path)?)?;
@@ -130,7 +136,7 @@ fn status(bin: &Path, home: &Path, name: &str) -> Result<Value> {
     } else {
         json!({"name":d["email"],"connected":d["email"].is_string(),"method":d["provider"]})
     };
-    if info["connected"] == true {
+    if limits && info["connected"] == true {
         terminal::add_limits(&mut info, bin, name);
     }
     Ok(info)
@@ -192,7 +198,7 @@ fn link_personal_gemini(accounts: &mut [Value], settings: &Path) {
     }
 }
 
-pub(super) fn report(home: &Path, harnesses: Option<&[String]>) -> Result<Value> {
+pub(super) fn report(root: &Path, home: &Path, harnesses: Option<&[String]>) -> Result<Value> {
     let jobs = TOOLS
         .iter()
         .filter_map(|&(label, name)| {
@@ -201,13 +207,14 @@ pub(super) fn report(home: &Path, harnesses: Option<&[String]>) -> Result<Value>
             }
             let bin = binary(home, name);
             let home = home.to_owned();
+            let root = root.to_owned();
             Some(thread::spawn(move || {
                 let mut info = match name {
                     "codex" | "claude" | "kiro-cli" | "agy" | "copilot" | "gemini" | "opencode"
                     | "kilo" => bin
                         .as_deref()
                         .context("CLI unavailable")
-                        .and_then(|bin| status(bin, &home, name)),
+                        .and_then(|bin| status(bin, &home, name, true)),
                     _ => extra::status(bin.as_deref(), &home, name),
                 }
                 .unwrap_or_else(|_| json!({}));
@@ -218,6 +225,12 @@ pub(super) fn report(home: &Path, harnesses: Option<&[String]>) -> Result<Value>
                         .filter(|op| bin.is_some() && arguments(name, op).is_some())
                         .collect::<Vec<_>>()
                 );
+                if bin.is_some() && signin::supported(name) {
+                    info["browserLogin"] = json!(true);
+                }
+                if bin.is_some() && switching::supported(name) {
+                    let _ = switching::attach(&root, &home, name, &mut info);
+                }
                 info["tool"] = json!(label);
                 info
             }))
@@ -230,12 +243,6 @@ pub(super) fn report(home: &Path, harnesses: Option<&[String]>) -> Result<Value>
     if accounts
         .iter()
         .any(|a| a["tool"] == "Codex" && a["connected"] == true && a["method"] == "chatgpt")
-        && let Some(open) = accounts.iter_mut().find(|a| {
-            a["tool"] == "OpenCode"
-                && a["providers"]
-                    .as_array()
-                    .is_some_and(|p| p.iter().any(|v| v == "OpenAI"))
-        })
     {
         let root = |key: &str, fallback: &str| {
             std::env::var_os(key)
@@ -243,12 +250,25 @@ pub(super) fn report(home: &Path, harnesses: Option<&[String]>) -> Result<Value>
                 .filter(|p| p.is_absolute())
                 .unwrap_or_else(|| home.join(fallback))
         };
-        if same_openai_account(
-            &root("CODEX_HOME", ".codex").join("auth.json"),
-            &root("XDG_DATA_HOME", ".local/share").join("opencode/auth.json"),
-        ) == Some(true)
-        {
-            open["sharesCodexAccount"] = json!(true);
+        let codex = root("CODEX_HOME", ".codex").join("auth.json");
+        for item in &mut accounts {
+            let dir = match item["tool"].as_str() {
+                Some("OpenCode") => "opencode",
+                Some("Kilo Code") => "kilo",
+                _ => continue,
+            };
+            if item["providers"]
+                .as_array()
+                .is_some_and(|p| p.iter().any(|v| v == "OpenAI"))
+                && same_openai_account(
+                    &codex,
+                    &root("XDG_DATA_HOME", ".local/share")
+                        .join(dir)
+                        .join("auth.json"),
+                ) == Some(true)
+            {
+                item["sharesCodexAccount"] = json!(true);
+            }
         }
     }
     if std::env::var_os("GOOGLE_CLOUD_PROJECT").is_none()
@@ -272,32 +292,89 @@ fn arguments(name: &str, operation: &str) -> Option<&'static [&'static str]> {
         _ => return None,
     })
 }
-pub(super) fn manage(home: &Path, provider: &str, operation: &str) -> Result<Value> {
+pub(crate) fn action_args<'a>(
+    name: &str,
+    operation: &str,
+    email: Option<&'a str>,
+    service: Option<&'a str>,
+) -> Result<Vec<&'a str>> {
+    let mut args = arguments(name, operation)
+        .context("Unsupported account action")?
+        .to_vec();
+    if let Some(email) = email {
+        ensure!(
+            name == "claude"
+                && operation == "login"
+                && email.len() <= 254
+                && !email.starts_with('-')
+                && email.contains('@')
+                && !email.chars().any(|c| c.is_whitespace() || c.is_control()),
+            "Invalid Claude sign-in address"
+        );
+        args.extend(["--email", email]);
+    }
+    if let Some(service) = service {
+        ensure!(
+            matches!(name, "opencode" | "kilo")
+                && operation == "login"
+                && matches!(
+                    service,
+                    "openai" | "anthropic" | "google" | "github-copilot" | "openrouter" | "kilo"
+                ),
+            "Unsupported provider"
+        );
+        args.extend(["--provider", service]);
+    }
+    Ok(args)
+}
+pub(super) fn manage(
+    root: &Path,
+    home: &Path,
+    provider: &str,
+    operation: &str,
+    email: Option<&str>,
+    service: Option<&str>,
+) -> Result<Value> {
     let (_, name) = TOOLS
         .iter()
         .find(|(label, _)| *label == provider)
         .context("Unknown provider")?;
     let bin = binary(home, name).context("CLI not installed")?;
-    let args = arguments(name, operation).context("Unsupported account action")?;
-    let mut child = Command::new("/usr/bin/x-terminal-emulator")
-        .arg("-e")
-        .arg(bin)
-        .args(args)
-        .current_dir(home)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .context("Could not launch the local terminal")?;
-    thread::spawn(move || {
-        let _ = child.wait();
-    });
+    if matches!(operation, "park-login" | "activate" | "recover") {
+        return switching::perform(root, home, name, &bin, operation, email);
+    }
+    if operation == "identity" && switching::supported(name) {
+        return status(&bin, home, name, false);
+    }
+    let args = action_args(name, operation, email, service)?;
+    launcher::Launcher::detect()?.launch(&bin, home, &args)?;
     Ok(json!({}))
 }
 
 #[cfg(test)]
 mod identity_tests {
     use super::*;
+    #[test]
+    fn switch_uses_harness_login_and_only_supports_known_options() {
+        assert_eq!(
+            action_args("codex", "login", None, None).unwrap(),
+            ["login"]
+        );
+        assert_eq!(
+            action_args("claude", "login", Some("someone@example.test"), None).unwrap(),
+            ["auth", "login", "--email", "someone@example.test"]
+        );
+        for tool in ["opencode", "kilo"] {
+            assert_eq!(
+                action_args(tool, "login", None, Some("openai")).unwrap(),
+                ["auth", "login", "--provider", "openai"]
+            );
+        }
+        assert!(action_args("codex", "login", Some("a@b"), None).is_err());
+        assert!(action_args("claude", "login", Some("--other@x"), None).is_err());
+        assert!(action_args("opencode", "login", None, Some("--help")).is_err());
+        assert!(action_args("claude", "logout", Some("a@b"), None).is_err());
+    }
     #[test]
     fn gemini_only_links_matching_personal_accounts() {
         let dir = tempfile::tempdir().unwrap();

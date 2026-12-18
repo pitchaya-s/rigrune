@@ -16,6 +16,7 @@ import { isStrings, useStored } from "../lib/stored";
 import { useTheme } from "../lib/theme";
 
 export const accents = ["Violet", "Blue", "Teal", "Rose"] as const;
+export const uiSizes = [80, 90, 100, 110, 125, 150] as const;
 export const fontSizes = [12, 14, 16, 18] as const;
 export const sorts = [
   { value: "", label: "Recommended" },
@@ -36,6 +37,14 @@ function useFlag(key: string, initial: boolean) {
 // Each control shares its state with the corresponding page, even when hidden.
 function useDevicePreferences() {
   const theme = useTheme();
+  const uiScale = useStored("uiScale", 100, oneOf(uiSizes));
+  const [percent] = uiScale;
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty(
+      "--ui-scale",
+      String(percent / 100),
+    );
+  }, [percent]);
   const iconColors = useStored<IconColors>(
     "resource:icon-colors-by-type",
     {},
@@ -83,7 +92,7 @@ function useDevicePreferences() {
   }, [color, reduced]);
   const panelSettings = {
     harnesses: [hiddenHarnesses, harnessOrder],
-    appearance: [theme, accent, reduceMotion],
+    appearance: [theme, accent, uiScale, reduceMotion],
     interface: [counts, inspector, compact, iconColors],
     editor: [wrap, fontSize],
     workspace: [
@@ -108,6 +117,7 @@ function useDevicePreferences() {
     hiddenHarnesses,
     harnessOrder,
     theme,
+    uiScale,
     accent,
     reduceMotion,
     inspector,

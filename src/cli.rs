@@ -1,4 +1,12 @@
+mod accounts;
+mod client;
+mod discover;
+mod identities;
 mod remote;
+mod reports;
+mod settings;
+mod workspace;
+use client::Client;
 
 use crate::{Library, Request, Target};
 use anyhow::Result;
@@ -30,22 +38,41 @@ async fn library(
 }
 
 #[derive(Parser)]
-#[command(about = "Organize agent skills and MCP servers")]
+#[command(
+    version,
+    about = "Manage coding harnesses, accounts, usage, skills and MCP servers"
+)]
 struct Args {
     /// Run on a trusted OpenSSH alias with RigRune installed
-    #[arg(long)]
+    #[arg(long, global = true)]
     ssh: Option<String>,
-    /// Remote installation ID returned by scan (required for changes)
-    #[arg(long, requires = "ssh")]
+    /// Remote installation ID from scan, unless registered by machine add
+    #[arg(long, global = true, requires = "ssh")]
     identity: Option<String>,
+    /// Emit compact JSON for scripts
+    #[arg(long, global = true)]
+    json: bool,
     #[command(subcommand)]
     cmd: Option<Command>,
 }
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(flatten)]
+    Reports(reports::Reports),
+    /// Manage sign-ins, saved accounts and provider authentication
+    #[command(subcommand)]
+    Account(accounts::Account),
+    #[command(flatten)]
+    Workspace(workspace::Workspace),
+    #[command(flatten)]
+    Discover(discover::Discover),
+    #[command(flatten)]
+    Settings(settings::DeviceCommand),
     #[command(hide = true)]
     ServeStdio,
+    #[command(hide = true)]
+    LoginWorker,
     /// Disable assignments whose time limit has elapsed on this machine
     Expire,
     /// List resources and private catalog metadata as JSON
@@ -93,24 +120,23 @@ enum Command {
 
 pub(crate) fn run() -> Result<()> {
     let args = Args::parse();
+    let client = || Client::new(args.ssh.clone(), args.identity.clone(), args.json);
     let req = match args.cmd {
+        Some(Command::Reports(cmd)) => return reports::run(&client()?, cmd),
+        Some(Command::Account(cmd)) => return accounts::run(&client()?, cmd),
+        Some(Command::Discover(cmd)) => return discover::run(&client()?, cmd),
+        Some(Command::Workspace(cmd)) => return workspace::run(&client()?, cmd),
+        Some(Command::Settings(cmd)) => return settings::run(&client()?, cmd),
         Some(Command::Expire) => Request::Expire,
+        Some(Command::LoginWorker) => return crate::library::accounts::signin::worker(),
         Some(Command::ServeStdio) => return remote::serve(),
         Some(Command::Scan) => Request::Scan,
         Some(Command::Pack { group }) => Request::Pack { group },
-        Some(Command::Merge { group, apply }) => {
-            let mut data = String::new();
-            std::io::stdin()
-                .take(16_000_001)
-                .read_to_string(&mut data)?;
-            anyhow::ensure!(data.len() <= 16_000_000, "Collection input too large");
-            crate::mcp::unique_json(&data)?;
-            Request::Merge {
-                group,
-                package: serde_json::from_str(&data)?,
-                review: apply,
-            }
-        }
+        Some(Command::Merge { group, apply }) => Request::Merge {
+            group,
+            package: client::read_json()?,
+            review: apply,
+        },
         Some(Command::Request) => serde_json::from_reader(std::io::stdin().take(8_000_000))?,
         Some(Command::Restore { id }) => Request::Restore { id },
         Some(Command::Switch {
@@ -127,7 +153,9 @@ pub(crate) fn run() -> Result<()> {
         }) => {
             let target = Target {
                 group,
-                harness,
+                harness: client::tool(&harness)
+                    .map(|t| t.0.to_owned())
+                    .unwrap_or(harness),
                 project,
             };
             let exclude = exclude.into_iter().collect::<BTreeSet<_>>();
@@ -153,18 +181,21 @@ pub(crate) fn run() -> Result<()> {
         None => {
             #[cfg(feature = "desktop")]
             return tauri::Builder::default()
-                .invoke_handler(tauri::generate_handler![library])
+                .invoke_handler(tauri::generate_handler![
+                    library,
+                    crate::library::accounts::signin::open_login
+                ])
                 .run(tauri::generate_context!())
                 .map_err(Into::into);
             #[cfg(not(feature = "desktop"))]
             anyhow::bail!("Choose a subcommand or build with --features desktop")
         }
     };
-    let output = dispatch(req, args.ssh, args.identity)?;
-    if let Err(e) = writeln!(std::io::stdout().lock(), "{output}")
-        && e.kind() != std::io::ErrorKind::BrokenPipe
-    {
-        return Err(e.into());
-    }
-    Ok(())
+    client::write_line(client()?.call(req)?)
+}
+
+#[test]
+fn command_tree_is_consistent() {
+    use clap::CommandFactory;
+    Args::command().debug_assert();
 }

@@ -1,3 +1,4 @@
+import { storeDevice } from "../lib/devicePreferences";
 import { useEffect, useState, useRef, useCallback } from "react";
 import type { Snapshot } from "../lib/types";
 import {
@@ -13,7 +14,7 @@ export function useLibrary() {
   const [known, setKnown] = useState(knownMachines);
   const [stale, setStale] = useState(false);
   function remember(next: Machine[]) {
-    localStorage.setItem("machines", JSON.stringify(next));
+    storeDevice("machines", next);
     setKnown(next);
   }
   const request = useCallback(

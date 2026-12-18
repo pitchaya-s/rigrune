@@ -183,6 +183,15 @@
   * {
     box-sizing: border-box;
   }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  html {
+    --ui-scale: 1;
+    zoom: var(--ui-scale);
+  }
   body {
     margin: 0;
   }
@@ -340,8 +349,8 @@
     margin-top: 6px;
   }
   dialog {
-    width: min(480px, 90vw);
-    max-height: 84vh;
+    width: min(480px, 90%);
+    max-height: 84%;
     padding: 20px 24px 24px;
     overflow: auto;
     border: 1px solid var(--line);
@@ -361,7 +370,7 @@
   }
   textarea {
     width: 100%;
-    height: 30vh;
+    height: calc(30vh / var(--ui-scale));
     padding: 12px;
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -416,7 +425,7 @@
 /* The code editor fills its frame. CodeMirror injects its own unlayered
    styles, so these stay unlayered too. */
 .cm-editor {
-  height: 58vh;
+  height: calc(58vh / var(--ui-scale));
   font-family: monospace;
   font-size: inherit;
   line-height: 1.6;

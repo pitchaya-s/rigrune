@@ -217,22 +217,30 @@ export function LibraryPage({
         </div>
       </main>
       {inspector && (
-        <Inspector
-          snapshot={snapshot}
-          item={item}
-          setInspector={setInspector}
-          open={open}
-          machine={machine}
-          request={request}
-          setProblem={setProblem}
-          labels={labels}
-          setSelected={setSelected}
-          navigate={navigate}
-          similar={similar}
-          setFocus={setFocus}
-          update={update}
-          active={active}
-        />
+        <div
+          className={
+            model.narrow
+              ? "fixed right-0 bottom-0 top-18 z-10 w-72 bg-surface shadow-xl [&>section]:h-full"
+              : "contents"
+          }
+        >
+          <Inspector
+            snapshot={snapshot}
+            item={item}
+            setInspector={setInspector}
+            open={open}
+            machine={machine}
+            request={request}
+            setProblem={setProblem}
+            labels={labels}
+            setSelected={setSelected}
+            navigate={navigate}
+            similar={similar}
+            setFocus={setFocus}
+            update={update}
+            active={active}
+          />
+        </div>
       )}
     </>
   );
