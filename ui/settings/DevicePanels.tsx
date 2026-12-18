@@ -81,18 +81,18 @@ function Preview({ scheme }: { scheme: Theme }) {
         className={cn(
           "relative flex h-24 short:h-20 w-full rounded-sm border border-line",
           scheme === "dark"
-            ? "bg-[#1a1f1e]"
+            ? "bg-[oklch(0.234_0.0076_var(--hue))]"
             : scheme === "light"
               ? "bg-white"
-              : "bg-[linear-gradient(120deg,#fff_55%,#1a1f1e_55%)]",
+              : "bg-[linear-gradient(120deg,#fff_55%,oklch(0.234_0.0076_var(--hue))_55%)]",
         )}
       >
         <span
           className={cn(
             "flex w-[28%] flex-col gap-2 p-2.5 pt-4",
             scheme === "dark"
-              ? "bg-[#151918] text-white"
-              : "bg-[#eceeeb] text-[#6c7572]",
+              ? "bg-[oklch(0.209_0.0064_var(--hue))] text-white"
+              : "bg-[oklch(0.947_0.005_var(--hue))] text-[oklch(0.554_0.0118_var(--hue))]",
           )}
         >
           <span className="h-1 rounded-sm bg-current/40" />
@@ -102,7 +102,10 @@ function Preview({ scheme }: { scheme: Theme }) {
         <span className="flex flex-1 flex-col gap-2.5 p-3.5 short:p-2.5 short:gap-2">
           <span className="h-2 w-1/2 rounded-sm bg-accent" />
           {[1, 2, 3].map((n) => (
-            <span key={n} className="h-1.5 rounded-sm bg-[#8a9490]/40" />
+            <span
+              key={n}
+              className="h-1.5 rounded-sm bg-[oklch(0.657_0.013_var(--hue)/0.4)]"
+            />
           ))}
         </span>
       </span>

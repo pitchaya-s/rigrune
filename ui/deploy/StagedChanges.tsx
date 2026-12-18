@@ -39,7 +39,7 @@ export function StagedChanges({
   return (
     <div
       className={cn(
-        "z-4 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-surface py-2.5 pr-3 pl-4 shadow-[0_8px_28px_#1620391f] dark:shadow-[0_8px_28px_#0006]",
+        "z-4 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-surface py-2.5 pr-3 pl-4 shadow-[0_8px_28px_color-mix(in_srgb,var(--shade)_12%,transparent)] dark:shadow-[0_8px_28px_#0006]",
         rows.length > 0 && "sticky bottom-3 z-5",
       )}
     >

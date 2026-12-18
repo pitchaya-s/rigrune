@@ -22,7 +22,7 @@ export const line = "flex items-center justify-between gap-2.25";
 // Segmented control: a tray of buttons where the pressed one is raised.
 export const seg = "flex items-center gap-0.5 rounded-lg bg-bg p-0.75";
 export const segButton =
-  "h-7.25 px-3 py-0 text-xs text-muted hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_#16203922]";
+  "h-7.25 px-3 py-0 text-xs text-muted hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_color-mix(in_srgb,var(--shade)_13%,transparent)]";
 
 // Small sentence-case heading, as used by <h3> and table heads.
 export const eyebrow = "text-xs font-[640] text-muted";

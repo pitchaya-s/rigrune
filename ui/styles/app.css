@@ -86,13 +86,16 @@
     font-family: "Red Hat Text Variable", sans-serif;
     font-size: 14px;
     color-scheme: light;
-    --line: #e0e3e0;
-    --muted: #57605d;
+    /* Greys are tinted toward the accent's hue (OKLCH), so each accent
+       gets matching backgrounds, lines and text. */
+    --hue: 179;
+    --line: oklch(0.913 0.0055 var(--hue));
+    --muted: oklch(0.48 0.0122 var(--hue));
     --purple: #17675a;
     --pale: #e2efeb;
-    --bg: #f2f4f2;
+    --bg: oklch(0.965 0.0045 var(--hue));
     --surface: #fff;
-    --ink: #1c2321;
+    --ink: oklch(0.248 0.0108 var(--hue));
     --green: #2a6b39;
     --mint: #e2f1e5;
     --accent: #1d6a5d;
@@ -107,6 +110,10 @@
     --file: #95501a;
     --file-bg: #f7ebdd;
     --shadow: 0 0 #0000;
+    /* Dims the page behind dialogs and tints shadows, in the ink's hue so
+       the page darkens without changing colour. */
+    --scrim: oklch(0.248 0.0108 var(--hue) / 0.4);
+    --shade: oklch(0.248 0.0108 var(--hue));
     --added: #165c32;
     --added-bg: #dff3e4;
     --removed: #98232d;
@@ -117,16 +124,16 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme]) {
       color-scheme: dark;
-      background: #1a1f1e;
+      background: oklch(0.234 0.0076 var(--hue));
     }
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --ink: #e3e8e6;
-    --surface: #1a1f1e;
-    --bg: #222927;
-    --line: #303936;
-    --muted: #a1aca8;
+    --ink: oklch(0.927 0.006 var(--hue));
+    --surface: oklch(0.234 0.0076 var(--hue));
+    --bg: oklch(0.273 0.0106 var(--hue));
+    --line: oklch(0.335 0.0132 var(--hue));
+    --muted: oklch(0.735 0.0136 var(--hue));
     --pale: #1d3933;
     --purple: #78cfba;
     --accent: #237a6b;
@@ -143,6 +150,8 @@
     --file: #e8b07b;
     --file-bg: #3a2a1b;
     --shadow: 0 0 #0000;
+    --scrim: oklch(0.141 0.006 var(--hue) / 0.5);
+    --shade: #000;
     --added: #a6ecc0;
     --added-bg: #183a29;
     --removed: #ffb4bb;
@@ -153,33 +162,43 @@
 /* Shared by the workspace and full-window settings navigation. */
 @layer base {
   .sidebar {
-    background: #eceeeb;
-    color: #39413f;
+    background: oklch(0.947 0.005 var(--hue));
+    color: oklch(0.367 0.0111 var(--hue));
     border-right: 1px solid var(--line);
-    --bg: #e1e5e1;
-    --line: #d9ddd9;
+    --bg: oklch(0.918 0.007 var(--hue));
+    --line: oklch(0.893 0.0069 var(--hue));
     --rail-accent: var(--purple);
     --rail-selected: color-mix(in srgb, var(--accent) 11%, white);
     --rail-machine: var(--surface);
-    --rail-machine-border: #d5dad6;
+    --rail-machine-border: oklch(0.883 0.0076 var(--hue));
     --rail-footer: var(--muted);
   }
 
   [data-theme="dark"] .sidebar {
-    background: #151918;
-    color: #c8d0cd;
-    border-right-color: #232a28;
-    --bg: #1f2523;
-    --line: #29312f;
-    --muted: #9ba6a2;
-    --ink: #f1f4f3;
-    --focus: #5cc9b2;
+    --rail: oklch(0.209 0.0064 var(--hue));
+    background: var(--rail);
+    color: oklch(0.851 0.0096 var(--hue));
+    border-right-color: oklch(0.277 0.0105 var(--hue));
+    --bg: oklch(0.258 0.0094 var(--hue));
+    --line: oklch(0.305 0.0116 var(--hue));
+    --muted: oklch(0.715 0.0137 var(--hue));
+    --ink: oklch(0.965 0.0034 var(--hue));
     --warn: #f2c27c;
     --rail-accent: var(--purple);
-    --rail-selected: color-mix(in srgb, var(--accent) 30%, #151918);
-    --rail-machine: #1c2220;
-    --rail-machine-border: #2d3532;
-    --rail-footer: #b3bdb9;
+    --rail-selected: color-mix(in srgb, var(--accent) 30%, var(--rail));
+    --rail-machine: oklch(0.245 0.0095 var(--hue));
+    --rail-machine-border: oklch(0.32 0.0121 var(--hue));
+    --rail-footer: oklch(0.789 0.0124 var(--hue));
+  }
+  /* A brighter teal focus ring reads better on the dark rail. Other accents
+     keep their own. */
+  [data-theme="dark"]:not(
+      [data-accent="Violet"],
+      [data-accent="Blue"],
+      [data-accent="Rose"]
+    )
+    .sidebar {
+    --focus: #5cc9b2;
   }
 }
 
@@ -360,15 +379,15 @@
     background: var(--surface);
     color: inherit;
     box-shadow:
-      0 24px 70px #11112833,
-      0 2px 8px #1111281a;
+      0 24px 70px color-mix(in srgb, var(--shade) 20%, transparent),
+      0 2px 8px color-mix(in srgb, var(--shade) 10%, transparent);
     scrollbar-width: thin;
   }
   dialog[open] {
     animation: var(--animate-dialog-in);
   }
   dialog::backdrop {
-    background: #11132866;
+    background: var(--scrim);
   }
   textarea {
     width: 100%;
@@ -437,16 +456,19 @@
 @layer base {
   /* Teal (verdigris) is the base palette above. The others override it. */
   :root[data-accent="Violet"] {
+    --hue: 288;
     --accent: #6745cf;
     --accent-hover: #5739b8;
     --focus: #8a6cf5;
   }
   :root[data-accent="Blue"] {
+    --hue: 263;
     --accent: #285ccc;
     --accent-hover: #2049a4;
     --focus: #528cff;
   }
   :root[data-accent="Rose"] {
+    --hue: 3;
     --accent: #bc3465;
     --accent-hover: #98234f;
     --focus: #e36190;
