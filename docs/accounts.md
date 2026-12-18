@@ -17,7 +17,7 @@ In this example, the same OpenAI identity is active in two harnesses. The second
 
 ## Add an account
 
-Choose **Add account** for the harness you intend to use. To retain an existing supported sign-in, close running sessions and choose **Save and sign in** first.
+Choose **Add account** for the harness you intend to use. To keep the current sign-in so you can switch back to it later, close running sessions and choose **Save and sign in**.
 
 | Harness | How to complete the flow |
 | --- | --- |
@@ -53,8 +53,32 @@ A shell with a different configuration directory or an IDE with its own authenti
 | Saved sign-in | A session that can be restored while valid | Switch to it and sign out locally. |
 | Remembered account | A name for a future login | **Forget account** removes the name. |
 
-!!! warning "Protect the selected machine"
-    Inactive file-based Codex ChatGPT and default Claude Code sign-ins are **unencrypted** in the owner-only directory `$XDG_DATA_HOME/rigrune/sign-ins`, usually `~/.local/share/rigrune/sign-ins`. Keep it out of shared and synchronized folders. Antigravity uses Linux Secret Service. Other storage modes may require native login.
+## Where saved sign-ins are kept
+
+Switching works by moving a harness's own login file aside and putting another one in its place. RigRune changes only these files:
+
+| Harness | Files RigRune swaps |
+| --- | --- |
+| Codex (ChatGPT login) | `~/.codex/auth.json` |
+| Claude Code | `~/.claude/.credentials.json` and the account section of `~/.claude.json` |
+| Antigravity | Its entry in the desktop keyring, renamed rather than copied |
+
+Inactive sign-ins go into your desktop keyring (GNOME Keyring, KWallet or another Secret Service provider), the same place `gh` and Codex keep tokens. **Accounts** shows *in your keyring* beside each one, for example *Saved Codex sign-in, in your keyring*. RigRune reads the keyring only while it is unlocked and never shows an unlock prompt of its own.
+
+When no keyring is reachable, for example over SSH or on a server without a desktop session, a saved sign-in stays in an owner-only file under `~/.local/share/rigrune/sign-ins` and **Accounts** shows *in a private file* beside it. That file is as sensitive as the harness's own login file. Keep the folder out of backups you share and synced folders. The next time RigRune runs with the keyring unlocked, it moves the file into the keyring and deletes it.
+
+!!! note "Provider terms"
+    Saving several sign-ins for one harness is meant for people who own more than one account, such as work and personal. Check your provider's terms before sharing an account.
+
+## Turn account switching off
+
+Saved account switching is on by default. To stop RigRune from saving and swapping sign-ins on a machine, turn off **Settings → Workspace → Saved account switching**, or run:
+
+```bash
+rigrune settings set accounts:switching false
+```
+
+Sign-in, sign-out and usage still work. Existing saved sign-ins stay where they are until you forget them. Set `RIGRUNE_KEYRING=0` to keep saved sign-ins in files even when a keyring is available.
 
 ## Sign in over SSH
 

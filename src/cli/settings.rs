@@ -157,17 +157,18 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
             if !c.json {
                 for (label, bin) in items {
                     write_line(format!(
-                        "{label:20} {bin:16} {}",
+                        "{label:20} {bin:16} {:8} {}",
                         if visible.iter().any(|v| v == label) {
                             "enabled"
                         } else {
                             "hidden"
-                        }
+                        },
+                        crate::inventory::harnesses::support(label)
                     ))?
                 }
                 return Ok(());
             }
-            json!(items.into_iter().map(|(label,bin)|json!({"name":label,"cli":bin,"enabled":visible.iter().any(|v|v==label)})).collect::<Vec<_>>())
+            json!(items.into_iter().map(|(label,bin)|json!({"name":label,"cli":bin,"enabled":visible.iter().any(|v|v==label),"support":crate::inventory::harnesses::support(label)})).collect::<Vec<_>>())
         }
         DeviceCommand::Budget(op) => {
             let mut prices = prefs.get("usage:prices").cloned().unwrap_or(json!({}));

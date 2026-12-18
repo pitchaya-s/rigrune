@@ -307,7 +307,9 @@ fn usage(
             if day > end.as_str() {
                 continue;
             }
-            let price = &prefs["usage:prices"][text(&row["model"])];
+            let custom = &prefs["usage:prices"][text(&row["model"])];
+            let listed = list_price(text(&row["model"]));
+            let price = if custom.is_object() { custom } else { &listed };
             if day.starts_with(&end[..7]) {
                 monthly.add(&row, price)
             }
@@ -461,4 +463,49 @@ pub(super) fn run(c: &Client, cmd: Reports) -> Result<()> {
             })?)
         }
     }
+}
+
+/// Built-in list prices, shared with the desktop app. Custom rates win.
+fn list_price(model: &str) -> Value {
+    static PRICES: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    let prices = PRICES.get_or_init(|| {
+        serde_json::from_str(include_str!("../../ui/usage/model-prices.json")).unwrap_or_default()
+    });
+    let id = model.trim().to_lowercase();
+    let id = id.rsplit('/').next().unwrap_or_default();
+    let undated = id
+        .rsplit_once('-')
+        .filter(|(_, tail)| tail.len() == 8 && tail.bytes().all(|b| b.is_ascii_digit()))
+        .map(|(head, _)| head)
+        .or_else(|| {
+            // ISO-style suffixes such as -2025-08-07.
+            let n = id.len();
+            (n > 11
+                && id.as_bytes()[n - 11] == b'-'
+                && id[n - 10..].bytes().enumerate().all(|(i, b)| {
+                    if i == 4 || i == 7 {
+                        b == b'-'
+                    } else {
+                        b.is_ascii_digit()
+                    }
+                }))
+            .then(|| &id[..n - 11])
+        });
+    let models = &prices["models"];
+    if models[id].is_object() {
+        return models[id].clone();
+    }
+    undated
+        .map(|u| models[u].clone())
+        .filter(Value::is_object)
+        .unwrap_or(Value::Null)
+}
+
+#[test]
+fn list_prices_match_exact_and_dated_model_ids() {
+    let exact = list_price("gpt-5");
+    assert!(exact["input"].as_f64().is_some_and(|v| v > 0.));
+    assert_eq!(list_price("openai/GPT-5"), exact);
+    assert_eq!(list_price("gpt-5-20250807"), exact);
+    assert!(list_price("gpt-5-turbo-fake").is_null());
 }

@@ -34,7 +34,7 @@ test("Claude sign-in sends the pasted code only to the selected machine", async 
   await click("Add account");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Claude Code" }).click();
-  await dialog.getByText("Machine · lab").waitFor();
+  await dialog.getByText("On lab", { exact: true }).waitFor();
   await click("Continue");
   await dialog.getByLabel("Authorization code").fill("sample#state");
   assert.equal(

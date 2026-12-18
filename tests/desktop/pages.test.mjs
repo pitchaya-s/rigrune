@@ -59,7 +59,7 @@ test("marketplace and deployment keep their work across main pages", async (t) =
     .waitFor();
   await click("List");
   await page
-    .getByRole("button", { name: / · \d+ active/ })
+    .getByRole("button", { name: /, \d+ active/ })
     .first()
     .click();
   await click("Review deactivation");

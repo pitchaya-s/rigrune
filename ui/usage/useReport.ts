@@ -47,7 +47,12 @@ export function useReport<T extends { tool: string; host: string }>(
     const errors: string[] = [];
     if (!remaining) setData({ items: [], errors: [], pending: false });
     for (const { machine, tools } of jobs) {
-      void call<{ accounts?: T[]; rows?: T[]; skipped?: number }>(machine, {
+      void call<{
+        accounts?: T[];
+        rows?: T[];
+        skipped?: number;
+        unrecognized?: { tool: string; files: number }[];
+      }>(machine, {
         action,
         harnesses: tools,
       })
@@ -60,15 +65,23 @@ export function useReport<T extends { tool: string; host: string }>(
             if (tools.includes(tool))
               collected.push({ ...item, tool, host: machine.alias });
           }
-          if (result.skipped)
+          const unknown = (result.unrecognized ?? []).filter((u) =>
+            tools.includes(u.tool),
+          );
+          for (const { tool, files } of unknown)
             errors.push(
-              scope(machine) +
-                " · " +
-                result.skipped +
-                " usage files unavailable.",
+              `${scope(machine)}: RigRune couldn’t read usage from ${files} ${tool} ${files === 1 ? "file" : "files"}. ${tool} may have changed its log format. Update RigRune, or report it on GitHub with your ${tool} version.`,
+            );
+          if (result.skipped && !unknown.length)
+            errors.push(
+              `${scope(machine)}: ${result.skipped} usage ${result.skipped === 1 ? "file" : "files"} couldn’t be read.`,
             );
         })
-        .catch((e) => errors.push(scope(machine) + " · " + String(e)))
+        .catch((e) =>
+          errors.push(
+            scope(machine) + ": " + String(e).replace(/^(Error: )+/, ""),
+          ),
+        )
         .finally(() => {
           if (!live) return;
           remaining--;

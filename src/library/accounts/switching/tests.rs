@@ -40,7 +40,10 @@ fn switch_back_preserves_new_login_and_rejects_wrong_identity() -> Result<()> {
     assert_eq!(read_live()?, signed(A));
     let mut report = json!({});
     s.index.attach(&mut report);
-    assert_eq!(report, json!({"savedAccounts":[{"name":B,"plan":"test"}]}));
+    assert_eq!(
+        report,
+        json!({"savedAccounts":[{"name":B,"plan":"test","storage":"file"}]})
+    );
     assert!(!fs::read_to_string(s.dir.join("index.json"))?.contains("placeholder"));
     s.change(Some(B), read_live)?;
     assert_eq!(read_live()?, signed(B));
@@ -63,6 +66,7 @@ fn interrupted_switch_recovers_after_reopening() -> Result<()> {
         stamp: s.store.stamp(&s.dir, None)?.unwrap(),
         plan: None,
         profile: Value::Null,
+        sealed: None,
     };
     s.index.pending = Some(Change {
         outgoing: Some(outgoing.clone()),
@@ -156,5 +160,72 @@ fn isolated_keyring() -> Result<()> {
     assert!(s.store.stamp(&s.dir, None)?.is_none());
     s.change(Some(A), || Ok(signed(A)))?;
     assert_eq!(s.store.stamp(&s.dir, None)?, Some(original));
+    Ok(())
+}
+
+#[test]
+fn saved_sign_ins_move_into_the_keyring_and_back() -> Result<()> {
+    *vault::MEMORY.lock().unwrap() = Some(Default::default());
+    let keyring = || vault::MEMORY.lock().unwrap().as_ref().map(|m| m.len());
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    let live = root.join("auth.json");
+    let mut s = Session::open(root, "codex", file(&live))?;
+    let read_live = || -> Result<Value> {
+        Ok(signed(
+            read(&live)?.unwrap()["tokens"]["placeholder"]
+                .as_str()
+                .unwrap(),
+        ))
+    };
+    write(&live, &login(A))?;
+    s.change(None, || Ok(signed(A)))?;
+    let slot_a = s.dir.join(id(A));
+    assert!(slot_a.exists());
+    s.seal();
+    assert!(!slot_a.exists());
+    assert_eq!(keyring(), Some(1));
+    let mut report = json!({});
+    s.index.attach(&mut report);
+    assert_eq!(report["savedAccounts"][0]["storage"], "keyring");
+    assert!(!fs::read_to_string(s.dir.join("index.json"))?.contains("placeholder"));
+
+    // Activating A brings it back for the switch, then B is sealed in turn.
+    write(&live, &login(B))?;
+    s.unseal(A)?;
+    assert!(slot_a.exists() && keyring() == Some(0));
+    s.change(Some(A), read_live)?;
+    s.seal();
+    assert_eq!(read(&live)?, Some(login(A)));
+    assert!(!s.dir.join(id(B)).exists());
+    assert_eq!(keyring(), Some(1));
+
+    // An interrupted unseal leaves an identical file. Sealing removes it.
+    let secret = vault::Vault::Memory.load("codex", &id(B))?.unwrap();
+    fs::write(s.dir.join(id(B)), &*secret)?;
+    fs::set_permissions(
+        s.dir.join(id(B)),
+        std::os::unix::fs::PermissionsExt::from_mode(0o600),
+    )?;
+    s.seal();
+    assert!(!s.dir.join(id(B)).exists());
+
+    // Without a keyring the saved sign-in cannot be reached, and nothing moves.
+    *vault::MEMORY.lock().unwrap() = None;
+    let error = s.unseal(B).unwrap_err().to_string();
+    assert!(error.contains("keyring"), "{error}");
+    assert_eq!(read(&live)?, Some(login(A)));
+    // Parking still works, and the sign-in stays in its private file.
+    s.change(None, || Ok(signed(A)))?;
+    s.seal();
+    assert!(slot_a.exists());
+    let mut report = json!({});
+    s.index.attach(&mut report);
+    let saved = report["savedAccounts"].as_array().unwrap();
+    assert!(
+        saved
+            .iter()
+            .any(|a| a["name"] == A && a["storage"] == "file")
+    );
     Ok(())
 }

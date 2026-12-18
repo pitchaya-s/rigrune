@@ -1,23 +1,10 @@
 # Installation
 
-RigRune runs on Linux. Install the desktop build for the graphical interface and CLI together. The smaller CLI build is enough for a remote machine.
+RigRune runs on Linux. There are no prebuilt downloads yet, so you build it from this repository. The desktop build includes the CLI. The CLI build on its own is enough for a remote machine.
 
-=== "Desktop package"
+=== "CLI"
 
-    Open a RigRune `.deb` or `.rpm` package for your distribution in its software installer. Launch **RigRune** from the applications menu.
-
-    If you have the x86-64 AppImage, run these commands in the download directory.
-
-    ```bash
-    chmod +x RigRune-x86_64.AppImage
-    ./RigRune-x86_64.AppImage
-    ```
-
-    If FUSE is unavailable, try `./RigRune-x86_64.AppImage --appimage-extract-and-run`. The AppImage does not put a standalone `rigrune` on your PATH.
-
-=== "CLI from source"
-
-    Install Git and Rust with Cargo. Build the repository's locked dependencies.
+    Install Git and Rust with Cargo, then build the locked dependencies.
 
     ```bash
     git clone https://github.com/pitchaya-s/rigrune.git
@@ -28,7 +15,7 @@ RigRune runs on Linux. Install the desktop build for the graphical interface and
 
     If your shell cannot find the command, check that `$HOME/.cargo/bin` is on your PATH.
 
-=== "Desktop from source"
+=== "Desktop"
 
     Install Git, Rust, Node.js 24 and the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/).
 
@@ -41,17 +28,21 @@ RigRune runs on Linux. Install the desktop build for the graphical interface and
     rigrune
     ```
 
-=== "Browser package"
+    Running `rigrune` with no arguments opens the window. Every CLI command still works from the same binary.
 
-    With Python 3 installed, extract the Linux browser bundle and start a local session.
+=== "Distribution package"
+
+    To install through your package manager, build `.deb` and `.rpm` files with [nFPM](https://nfpm.goreleaser.com/). You need everything the desktop build needs.
 
     ```bash
-    tar -xzf RigRune-browser-x86_64.tar.gz
-    cd RigRune-browser
-    ./start --read-only
+    git clone https://github.com/pitchaya-s/rigrune.git
+    cd rigrune
+    npm ci
+    packaging/build.sh
+    ls target/packages
     ```
 
-    Keep the terminal open. The URL contains a session secret. Keep it private. Press **Ctrl+C** to stop. Run `./start` without the flag when you want edits to affect the machine.
+    The script builds a CLI package and a desktop package for each format. Install one with your distribution's tools, for example `sudo apt install ./target/packages/rigrune_*.deb`.
 
 ## Check what RigRune found
 

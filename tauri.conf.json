@@ -1,7 +1,6 @@
 {
   "productName": "RigRune",
   "identifier": "dev.rigrune.desktop",
-  "version": "0.1.0",
   "build": { "frontendDist": "dist" },
   "app": {
     "windows": [

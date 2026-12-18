@@ -11,6 +11,7 @@ import { cn, outline, primary } from "../components/ui";
 import { LoginDialog } from "./LoginDialog";
 import { call, type Machine } from "../lib/hosts";
 import { providers, type Account } from "./data";
+import { usePreferences } from "../settings/preferences";
 
 export type Task = {
   tool: string;
@@ -21,6 +22,8 @@ export type Task = {
   service?: string;
   session?: string;
   terminal?: boolean;
+  /** The operation to continue with after turning on account switching. */
+  next?: string;
 };
 export type Controls = { tools: Account[]; open: (task: Task) => void };
 const Context = createContext<Controls>({ tools: [], open: () => {} });
@@ -33,6 +36,9 @@ export function AccountButtons({
   attached: string;
 }) {
   const { tools, open } = useContext(Context);
+  const {
+    accountSwitching: [switching],
+  } = usePreferences();
   const tool = attached;
   const cli = tools.find((a) => a.tool === tool);
   if (!cli || cli.host !== account.host || cli.recoveryRequired) return null;
@@ -52,7 +58,13 @@ export function AccountButtons({
       {account.inactive && (
         <button
           className={cn(outline, "h-7 px-2 text-xs")}
-          onClick={() => open({ ...task, operation: "switch" })}
+          onClick={() =>
+            open(
+              account.savedLogin && !switching
+                ? { ...task, operation: "enable-switching", next: "switch" }
+                : { ...task, operation: "switch" },
+            )
+          }
         >
           <ArrowLeftRight />
           Switch to

@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { Dialog } from "../components/Dialog";
 import { alert, cn, line, outline, primary } from "../components/ui";
 import { call, type Machine } from "../lib/hosts";
-import { scope } from "./useReport";
 
 type Step = {
   state: string;
@@ -143,9 +142,11 @@ export function LoginDialog({
     "inline-flex items-center justify-center gap-2 rounded-lg text-sm",
   );
   return (
-    <Dialog title={"Sign in · " + tool} close={close} busy={busy && !failed}>
+    <Dialog title={"Sign in to " + tool} close={close} busy={busy && !failed}>
       <div className="grid gap-4 text-sm">
-        <p className="text-muted">Machine · {scope(machine)}</p>
+        <p className="text-muted">
+          {machine.alias ? "On " + machine.alias : "On this computer"}
+        </p>
         {failed ? (
           <p role="alert" className={alert}>
             {failed}

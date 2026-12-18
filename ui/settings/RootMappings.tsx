@@ -84,7 +84,9 @@ export function RootMappings({ snapshot, save, busy }: CatalogSettings) {
           Use custom directory
         </button>
       </div>
-      <h3>Custom home directories · {Object.keys(roots).length}</h3>
+      <h3>
+        Custom home directories<em>{Object.keys(roots).length}</em>
+      </h3>
       {Object.entries(roots).map(([dir, path]) => (
         <button
           className="w-full justify-start wrap-anywhere"

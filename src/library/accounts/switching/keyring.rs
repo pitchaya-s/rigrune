@@ -12,7 +12,7 @@ const SERVICE: &str = "gemini";
 const SERVICE: &str = "rigrune-test-only";
 const ITEM: &str = "org.freedesktop.Secret.Item";
 fn call(verb: &str, args: &[&str]) -> Result<Value> {
-    let output = Command::new("/usr/bin/busctl")
+    let output = Command::new(crate::system::tool("busctl"))
         .args([
             "--user",
             "--timeout=4s",

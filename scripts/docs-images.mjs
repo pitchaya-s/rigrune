@@ -168,7 +168,7 @@ try {
               tool,
               session: "session-" + i,
               project: "studio",
-              model: j ? "sonnet" : "gpt",
+              model: j ? "claude-sonnet-5" : "gpt-5.5",
               tokens: {
                 input: n * (j ? 400 : 900),
                 output: n * 100,

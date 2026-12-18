@@ -9,8 +9,45 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+/// A GitHub token for API requests, from GH_TOKEN, GITHUB_TOKEN or the
+/// GitHub CLI. Without one, GitHub allows only 60 API requests an hour.
+fn github_token() -> Option<String> {
+    static TOKEN: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    TOKEN
+        .get_or_init(|| {
+            let valid = |t: &str| {
+                (20..=255).contains(&t.len())
+                    && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            };
+            for key in ["GH_TOKEN", "GITHUB_TOKEN"] {
+                if let Some(t) = std::env::var(key).ok().filter(|t| valid(t.trim())) {
+                    return Some(t.trim().to_owned());
+                }
+            }
+            let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
+            let gh = crate::library::accounts::binary(&home, "gh")?;
+            let out = Command::new(crate::system::tool("timeout"))
+                .args(["-k", "1", "4"])
+                .arg(gh)
+                .args(["auth", "token", "--hostname", "github.com"])
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+                .ok()?;
+            let token = String::from_utf8(out.stdout).ok()?;
+            (out.status.success() && valid(token.trim())).then(|| token.trim().to_owned())
+        })
+        .clone()
+}
+
 pub(crate) fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
-    let mut child = Command::new("/usr/bin/curl")
+    // The token goes to api.github.com only, through curl's stdin config so
+    // it never appears on a command line.
+    let token = url
+        .starts_with("https://api.github.com/")
+        .then(github_token)
+        .flatten();
+    let mut child = Command::new(crate::system::tool("curl"))
         .args([
             "-q",
             "--fail",
@@ -25,14 +62,31 @@ pub(crate) fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
             &limit.to_string(),
             "--user-agent",
             "RigRune",
+            "--write-out",
+            "%{stderr}%{http_code}",
+            "--config",
+            "-",
             "--",
             url,
         ])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .context("Install curl to browse online sources")?;
+    {
+        let mut config = child.stdin.take().unwrap();
+        if let Some(token) = &token {
+            use std::io::Write;
+            writeln!(config, "header = \"Authorization: Bearer {token}\"")?;
+        }
+    }
+    let mut stderr = child.stderr.take().unwrap();
+    let status = std::thread::spawn(move || {
+        let mut code = String::new();
+        let _ = stderr.read_to_string(&mut code);
+        code.trim().parse::<u16>().unwrap_or(0)
+    });
     let mut bytes = Vec::new();
     child
         .stdout
@@ -40,10 +94,23 @@ pub(crate) fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
         .unwrap()
         .take(limit as u64 + 1)
         .read_to_end(&mut bytes)?;
-    ensure!(
-        child.wait()?.success() && bytes.len() <= limit,
-        "Download failed. Check the repository, network, rate limits or size."
-    );
+    let ok = child.wait()?.success();
+    let code = status.join().unwrap_or(0);
+    if !ok || bytes.len() > limit {
+        let github = url.starts_with("https://api.github.com/");
+        anyhow::bail!(match code {
+            403 | 429 if github && token.is_none() =>
+                "GitHub rate limit reached. Set GH_TOKEN or sign in with the GitHub CLI (gh auth login), then retry.",
+            403 | 429 if github => "GitHub rate limit reached. Wait a few minutes and retry.",
+            429 => "This source is rate limiting requests. Wait a few minutes and retry.",
+            404 => "Not found. Check the repository, path or revision.",
+            0 => "Network unavailable or the source did not respond.",
+            _ if bytes.len() > limit => "Download is larger than RigRune allows.",
+            200..=299 =>
+                "Download stopped early. It may exceed the size limit, or the network timed out.",
+            _ => "Download failed. Check the repository, network or source status.",
+        });
+    }
     Ok(bytes)
 }
 
@@ -213,6 +280,23 @@ struct Repository {
     paths: BTreeSet<String>,
     files: BTreeMap<String, Option<u64>>,
     contents: BTreeMap<String, Vec<u8>>,
+    executables: BTreeSet<String>,
+}
+
+/// Files an agent could run: executables, scripts and native binaries.
+/// Reviewers see these called out before installing a skill.
+fn runnable(path: &str, executable: bool) -> bool {
+    const EXTENSIONS: [&str; 24] = [
+        "sh", "bash", "zsh", "fish", "py", "js", "mjs", "cjs", "ts", "mts", "rb", "pl", "php",
+        "lua", "ps1", "bat", "cmd", "exe", "so", "dylib", "dll", "bin", "jar", "wasm",
+    ];
+    const NAMES: [&str; 4] = ["Makefile", "Dockerfile", "package.json", "justfile"];
+    let name = path.rsplit('/').next().unwrap_or(path);
+    executable
+        || NAMES.contains(&name)
+        || name
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
 impl Repository {
@@ -276,10 +360,11 @@ impl Repository {
                 continue;
             }
             let regular = matches!(entry["mode"].as_str(), Some("100644" | "100755"));
-            tree.add(
-                prefix.clone() + entry["path"].as_str().context("Missing path")?,
-                entry["size"].as_u64().filter(|_| regular),
-            )?;
+            let path = prefix.clone() + entry["path"].as_str().context("Missing path")?;
+            if entry["mode"] == "100755" {
+                tree.executables.insert(path.clone());
+            }
+            tree.add(path, entry["size"].as_u64().filter(|_| regular))?;
         }
         Ok(tree)
     }
@@ -315,6 +400,9 @@ impl Repository {
                 .split_once('/')
                 .context("Invalid repository path")?;
             let path = rel.to_owned();
+            if ty.is_file() && file.header().mode()? & 0o111 != 0 {
+                tree.executables.insert(path.clone());
+            }
             tree.add(path.clone(), ty.is_file().then_some(file.size()))?;
             if ty.is_file() && file.size() <= 2_000_000 {
                 remaining = remaining
@@ -456,8 +544,18 @@ impl Repository {
         if file == "SKILL.md" {
             skill_text(text)?;
         }
+        let prefix = if path == "." {
+            String::new()
+        } else {
+            format!("{path}/")
+        };
+        let code = files
+            .iter()
+            .filter(|f| runnable(f, self.executables.contains(&format!("{prefix}{f}"))))
+            .collect::<Vec<_>>();
         result["path"] = json!(path);
         result["files"] = json!(files);
+        result["code"] = json!(code);
         result["document"] = json!(text);
         Ok(result)
     }
@@ -626,6 +724,25 @@ mod tests {
         assert_eq!(mp["more"], true);
         assert_eq!(agent["more"], false);
         assert!(directory("skillsmp", 0, &json!({"success":false})).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn review_lists_files_an_agent_could_run() -> Result<()> {
+        let mut tree = fixture(&[
+            (
+                "tool/SKILL.md",
+                b"---\nname: tool\ndescription: Use tools\n---\nRun it.",
+            ),
+            ("tool/scripts/setup.sh", b"echo hi"),
+            ("tool/notes.md", b"notes"),
+            ("tool/run", b"binary"),
+        ])?;
+        tree.executables.insert("tool/run".into());
+        let paths = BTreeSet::from(["tool".into()]);
+        let preview = tree.preview(Some("tool"), &paths, None)?;
+        assert_eq!(preview["code"], json!(["run", "scripts/setup.sh"]));
+        assert!(runnable("lib/Makefile", false) && !runnable("README.md", false));
         Ok(())
     }
 

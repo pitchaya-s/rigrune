@@ -93,7 +93,8 @@ export function Inspector({
             <div>
               <h2>{item.name}</h2>
               <small className="mt-0.5 block">
-                {item.kind === "MCP" ? "MCP server" : item.kind} · {item.scope}
+                {item.kind === "MCP" ? "MCP server" : item.kind}
+                <span className="ml-2.5 text-muted">{item.scope}</span>
               </small>
             </div>
           </div>
@@ -273,9 +274,9 @@ export function Inspector({
             <p key={JSON.stringify(a.target)} className={paragraph}>
               <b className="inline-flex min-w-0 items-center gap-1.75 align-top font-[590] text-ink">
                 <HarnessLogo name={a.target.harness} />
-                {a.target.group} · {a.target.harness}
-              </b>{" "}
-              · {a.target.project ? short(a.target.project, home) : "Home"}
+                {a.target.group} for {a.target.harness}
+              </b>
+              , {a.target.project ? short(a.target.project, home) : "Home"}
               <br />
               {memberships[a.target.group]?.[item.id]?.join(", ") ||
                 "Retained until assignment update"}

@@ -1,65 +1,61 @@
 <p align="center">
-  <img src="ui/mark.svg" width="80" height="80" alt="">
+  <img src="ui/mark.svg" width="72" height="72" alt="">
 </p>
 
 <h1 align="center">RigRune</h1>
 
-Manage coding agent skills, MCP servers and settings across projects on Linux.
+<p align="center">One library of skills and MCP servers for every coding agent you use, on every Linux machine you use it on.</p>
 
-## Documentation
+Claude Code reads skills from `.claude/skills`, Codex from `.agents/skills`, OpenCode from `.config/opencode/skills`, and each keeps MCP servers in its own config format. Use two agents on two machines and you end up copying folders by hand and losing track of which copy is current.
 
-[Documentation site](https://pitchaya-s.github.io/rigrune/) · [Installation](docs/install.md) · [First deployment](docs/quickstart.md) · [Command reference](docs/commands.md)
+RigRune keeps one library and deploys it to each harness as links or copies, on this machine or over SSH. Every change is shown before it touches a file and can be rolled back.
 
-- [Organize the library](docs/library.md), [discover skills and MCP servers](docs/discover.md) and [deploy collections](docs/deploy.md).
-- [Connect SSH machines](docs/machines.md), [switch accounts](docs/accounts.md), [track usage](docs/usage.md) and [check versions](docs/versions.md).
-- [Settings and shortcuts](docs/settings.md) · [Troubleshooting](docs/troubleshooting.md)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/deploy-dark.png">
+  <img src="docs/assets/deploy-light.png" alt="Deploy grid with collections as rows and harnesses as columns, showing enabled, staged and available sockets">
+</picture>
 
-## Quick start on Linux
+## What it does
 
-Build the command line with Rust from the repository root.
+- **Library.** Scans the folders you already have and groups skills and MCP servers into collections.
+- **Discover.** Searches skill directories and the MCP Registry. Before you install, it shows every file in a skill and flags the ones an agent could run.
+- **Deploy.** A grid of collections against harnesses and projects. Stage changes, review the exact file operations, apply, and recover if something is interrupted.
+- **Machines.** The same grid for SSH machines. The remote side needs only the CLI.
+- **Usage.** Token use and estimated cost from your harnesses' local logs, with a monthly budget alert.
+- **Accounts.** See which identity each harness is signed in with, and switch between saved sign-ins. Saved sign-ins are kept in your desktop keyring.
+
+Everything is also available from the `rigrune` command line.
+
+## Harnesses
+
+**Supported:** Claude Code, Codex, Cursor, Gemini CLI, OpenCode.
+
+**Experimental:** Amp, Antigravity, Cline, GitHub Copilot, Goose, Grok, Hermes, Kilo Code, Kiro, OpenClaw, Pi, Windsurf. These follow each tool's published formats but are checked less closely. [Report a break](https://github.com/pitchaya-s/rigrune/issues/new?template=harness.yml).
+
+## Install
+
+There are no prebuilt downloads yet. Build from source with Rust, and Node.js 24 for the desktop app. The [installation guide](docs/install.md) also covers `.deb` and `.rpm` packages.
 
 ```sh
-cargo install --locked --path .
-rigrune --help
-```
-
-For the desktop build, install Rust, Node.js 24 and the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/).
-
-```sh
-npm ci
-npm run build
+git clone https://github.com/pitchaya-s/rigrune.git
+cd rigrune
+npm ci && npm run build
 cargo install --locked --features desktop --path .
 rigrune
 ```
 
-## Preview the documentation
+For the CLI only, run `cargo install --locked --path .` instead.
 
-The site uses MkDocs with Material. Run these commands from the repository root with Python 3.
+## Documentation
 
-```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements-docs.txt
-mkdocs serve
-```
+Read the guides at [pitchaya-s.github.io/rigrune](https://pitchaya-s.github.io/rigrune/), starting with [your first deployment](docs/quickstart.md). The [command reference](docs/commands.md) lists every CLI command.
 
-Open [the local site](http://127.0.0.1:8000/). Run `mkdocs build --strict` to validate the documentation and generate the static site in `site/`.
+## Privacy
 
-[MIT license](LICENSE)
+RigRune has no account and no telemetry. It goes online only when you search, install or check versions. [Network and privacy](docs/privacy.md) lists every host it contacts.
 
-### Refresh documentation screenshots
+## Contributing
 
-The capture script uses the desktop test fixture, temporary libraries and sample provider data. It needs Chromium available to Playwright. Set `CHROME` to a local Chromium executable if needed.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and refreshing screenshots. Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
-```sh
-npm ci
-npm run build
-cargo build --locked
-node scripts/docs-images.mjs
-```
-
-Run from the repository root. Each guide uses Material’s `#only-light` and `#only-dark` image variants. Check both schemes after changing screenshots.
-
-## Publish the documentation
-
-[Publish documentation](.github/workflows/docs.yml) builds MkDocs in strict mode and deploys to GitHub Pages when changes to `docs/`, `mkdocs.yml`, `requirements-docs.txt` or the workflow reach `main`. To redeploy manually, choose **Actions → Publish documentation → Run workflow** and select `main`.
+[MIT licence](LICENSE). Bundled model prices come from LiteLLM, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -4,10 +4,10 @@ import { cn, outline } from "../components/ui";
 
 // Each connected machine gets a colour, exposed as --tone.
 const tones = [
-  "[--tone:#6745cf] dark:[--tone:#c2afff]",
-  "[--tone:#08736d] dark:[--tone:#66dcca]",
+  "[--tone:#1d6a5d] dark:[--tone:#78cfba]",
   "[--tone:#9a4a14] dark:[--tone:#f3b47c]",
   "[--tone:#2b62c0] dark:[--tone:#8fb6ff]",
+  "[--tone:#6745cf] dark:[--tone:#c2afff]",
   "[--tone:#b0366f] dark:[--tone:#f29cc4]",
 ];
 export const tone = (n: number) => tones[n % tones.length];

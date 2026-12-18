@@ -37,11 +37,18 @@ export type Account = {
   canPark?: boolean;
   recoveryRequired?: boolean;
   savedLogin?: boolean;
-  savedAccounts?: { name: string; plan?: string }[];
+  savedAccounts?: {
+    name: string;
+    plan?: string;
+    storage?: "keyring" | "file";
+  }[];
+  savedStorage?: "keyring" | "file";
   providers?: string[];
   providerEmails?: Record<string, string[]>;
   sharesCodexAccount?: boolean;
   sharesAntigravityAccount?: boolean;
+  /** Why quota is missing, when the harness says. */
+  limitsNote?: string;
   limits?: {
     percent: number;
     minutes?: number;
@@ -56,6 +63,21 @@ export type Prices = Record<
   string,
   { input: number; output: number; cached: number }
 >;
+import defaults from "./model-prices.json";
+/** Where the built-in rates come from, for display. */
+export const defaultPrices = {
+  source: defaults.source,
+  updated: defaults.updated,
+};
+const builtIn = defaults.models as Prices;
+/** The list price for a model as logs name it: exact ID, without a provider
+ *  prefix, or without a release-date suffix. Never a fuzzy match. */
+export function listPrice(model: string) {
+  const id = model.trim().toLowerCase().split("/").at(-1) ?? "";
+  return (
+    builtIn[id] ?? builtIn[id.replace(/-\d{4}-?\d{2}-?\d{2}$/, "")] ?? undefined
+  );
+}
 export const total = (t: Counters) => t.input + t.output;
 export const compact = (n: number) =>
   n.toLocaleString("en", { notation: "compact", maximumFractionDigits: 2 });
@@ -87,7 +109,7 @@ export function group(
     t.output += u.output;
     t.cached += u.cached;
     t.reasoning += u.reasoning;
-    const p = prices[r.model];
+    const p = prices[r.model] ?? listPrice(r.model);
     if (u.cost > 0) {
       t.cost += u.cost;
       t.priced += total(u);
@@ -216,6 +238,7 @@ export function accountRows(items: Account[]) {
       else if (limit.percent > limits[i].percent) limits[i] = limit;
     });
     existing.limits = limits;
+    existing.limitsNote ??= row.limitsNote;
   }
   return [...merged.values()];
 }

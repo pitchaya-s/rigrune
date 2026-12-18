@@ -18,6 +18,8 @@ contents:
     dst: /usr/share/icons/hicolor/128x128/apps/rigrune.png
   - src: LICENSE
     dst: /usr/share/licenses/rigrune/LICENSE
+  - src: THIRD_PARTY_NOTICES.md
+    dst: /usr/share/licenses/rigrune/THIRD_PARTY_NOTICES.md
 overrides:
   deb:
     depends:

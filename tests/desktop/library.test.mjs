@@ -46,7 +46,7 @@ test("collection merge, divergence and recovery after a lost deployment reply", 
   await page.getByText(/Unconfirmed.*Dropped response/).waitFor();
   await click("Machines");
   await page.getByRole("button", { name: /Check outcome/ }).click();
-  await page.getByText(/lab · Applied/).waitFor();
+  await page.getByText(/lab: Applied/).waitFor();
   assert.equal(
     await page.getByRole("button", { name: /Check outcome/ }).count(),
     0,
@@ -84,6 +84,19 @@ test("library and deployment controls pass automated accessibility checks", asyn
   await check();
   await click("Deploy & sync");
   await check();
+  await click("Machines");
+  await check();
+  await click("Usage & accounts");
+  await check();
+  await click("Accounts");
+  await check();
+  await page.emulateMedia({ colorScheme: "light" });
+  await check();
+  await click("Settings");
+  for (const panel of ["Appearance", "Interface", "Harnesses", "Workspace"]) {
+    await click(panel);
+    await check();
+  }
 });
 
 test("resource icons persist across reloads, appear in deployment and reset to automatic", async (t) => {

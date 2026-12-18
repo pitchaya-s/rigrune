@@ -63,7 +63,7 @@ const schemes = {
 const colors = {
   Violet: "#6745cf",
   Blue: "#285ccc",
-  Teal: "#08746e",
+  Teal: "#1d6a5d",
   Rose: "#bc3465",
 };
 
@@ -81,18 +81,18 @@ function Preview({ scheme }: { scheme: Theme }) {
         className={cn(
           "relative flex h-24 short:h-20 w-full rounded-sm border border-line",
           scheme === "dark"
-            ? "bg-[#262838]"
+            ? "bg-[#1a1f1e]"
             : scheme === "light"
-              ? "bg-[#f7f8fb]"
-              : "bg-[linear-gradient(120deg,#f7f8fb_55%,#262838_55%)]",
+              ? "bg-white"
+              : "bg-[linear-gradient(120deg,#fff_55%,#1a1f1e_55%)]",
         )}
       >
         <span
           className={cn(
             "flex w-[28%] flex-col gap-2 p-2.5 pt-4",
             scheme === "dark"
-              ? "bg-[#191a28] text-white"
-              : "bg-[#e9ebf4] text-[#747993]",
+              ? "bg-[#151918] text-white"
+              : "bg-[#eceeeb] text-[#6c7572]",
           )}
         >
           <span className="h-1 rounded-sm bg-current/40" />
@@ -102,7 +102,7 @@ function Preview({ scheme }: { scheme: Theme }) {
         <span className="flex flex-1 flex-col gap-2.5 p-3.5 short:p-2.5 short:gap-2">
           <span className="h-2 w-1/2 rounded-sm bg-accent" />
           {[1, 2, 3].map((n) => (
-            <span key={n} className="h-1.5 rounded-sm bg-[#969bb6]/40" />
+            <span key={n} className="h-1.5 rounded-sm bg-[#8a9490]/40" />
           ))}
         </span>
       </span>
@@ -263,6 +263,7 @@ export function WorkspaceSettings() {
     searchAgentSkills,
     searchMcp,
     grouping: [group, setGroup],
+    accountSwitching,
   } = usePreferences();
   return (
     <>
@@ -310,22 +311,22 @@ export function WorkspaceSettings() {
       <h3>Discover search sources</h3>
       <Switch
         title="skills.sh"
-        description="Search for skills hosted on GitHub."
+        description="Third-party directory of skills hosted on GitHub."
         setting={searchSkills}
       />
       <Switch
         title="SkillsMP"
-        description="Search GitHub skill folders indexed by SkillsMP."
+        description="Third-party index of skill folders on GitHub. Shares a small daily quota."
         setting={searchSkillsMp}
       />
       <Switch
         title="AgentSkills.in"
-        description="Include skills from the Agent Skills directory."
+        description="Third-party directory of agent skills."
         setting={searchAgentSkills}
       />
       <Switch
         title="MCP Registry"
-        description="Search for MCP servers in the public registry."
+        description="The official Model Context Protocol registry of servers."
         setting={searchMcp}
       />
       <h3>Deploy &amp; sync</h3>
@@ -350,6 +351,12 @@ export function WorkspaceSettings() {
           ))}
         </div>
       </Row>
+      <h3>Usage &amp; accounts</h3>
+      <Switch
+        title="Saved account switching"
+        description="Keep extra Codex, Claude Code and Antigravity sign-ins and choose which one new sessions use. Saved sign-ins go to your keyring when it is unlocked, or a private file on machines without one."
+        setting={accountSwitching}
+      />
     </>
   );
 }

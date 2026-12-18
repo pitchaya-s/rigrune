@@ -1,6 +1,12 @@
 import { SelectField } from "../components/FilterMenu";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Download, FileText, RefreshCw } from "lucide-react";
+import {
+  ArrowLeft,
+  Download,
+  FileText,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react";
 import { call, type Machine } from "../lib/hosts";
 import { alert, change, cn, goBack, line, primary } from "../components/ui";
 import { ViewToggle } from "../components/ViewToggle";
@@ -19,6 +25,7 @@ type Preview = {
   revision: string;
   paths: string[];
   files: string[];
+  code?: string[];
   document: string | null;
 };
 
@@ -106,8 +113,7 @@ export function SkillReview({
             {repo}
             {result && (
               <>
-                {" "}
-                · {result.path} · {result.revision.slice(0, 10)}
+                /{result.path} at <code>{result.revision.slice(0, 10)}</code>
               </>
             )}
           </small>
@@ -157,6 +163,32 @@ export function SkillReview({
       )}
       {result && (
         <>
+          {!!result.code?.length && (
+            <div role="note" className={cn(alert, "mt-5 text-sm")}>
+              <p className="m-0 flex items-center gap-2 font-[550]">
+                <TriangleAlert className="shrink-0" />
+                {result.code.length === 1
+                  ? "This skill includes a file an agent could run"
+                  : `This skill includes ${result.code.length} files an agent could run`}
+              </p>
+              <p className="mt-1 mb-2">
+                Agents may execute scripts from a skill with your permissions.
+                Read them before installing.
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {result.code.map((name) => (
+                  <button
+                    key={name}
+                    className="rounded-md bg-surface px-2 py-0.5 font-mono text-xs text-ink aria-pressed:outline aria-pressed:outline-warn"
+                    aria-pressed={file === name}
+                    onClick={() => setFile(name)}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="mt-5 overflow-hidden rounded-2xl border border-line">
             <div className="flex gap-2 items-center border-b border-line bg-bg px-4 py-2">
               <FileText className="shrink-0 text-muted" />
@@ -262,7 +294,8 @@ function Document({
       tabIndex={0}
       className="m-0 max-h-[45vh] overflow-auto p-5 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere"
     >
-      {text ?? "Binary file · included with installation"}
+      {text ??
+        "Binary file. It can't be previewed here and will be installed as is."}
     </pre>
   );
 }

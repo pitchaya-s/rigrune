@@ -141,7 +141,8 @@ function VersionBadge({
         </button>
       ) : available ? (
         <small>
-          v{latest} available{!info.readOnly && " · Use your installer"}
+          v{latest} available
+          {!info.readOnly && ". Update it with your installer."}
         </small>
       ) : checked ? (
         <small className="text-muted">
@@ -160,7 +161,7 @@ function VersionBadge({
         >
           <div className="grid gap-3 text-sm">
             <p>
-              {scope(machine)} · v{version} → v{latest}
+              From v{version} to v{latest} on {scope(machine)}
             </p>
             <p>
               Close running {tool} sessions first. RigRune will run{" "}

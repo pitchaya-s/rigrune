@@ -104,7 +104,7 @@ test("usage separates account actions, machine scope, token categories and prici
   await click("Accounts");
   await page.getByText("85% used").first().waitFor();
   await page
-    .getByRole("heading", { name: "OpenAI · Plus", exact: true })
+    .getByRole("heading", { name: "OpenAI Plus", exact: true })
     .first()
     .waitFor();
   assert.equal(await page.getByText("GitHub CLI", { exact: true }).count(), 0);
@@ -124,10 +124,13 @@ test("usage separates account actions, machine scope, token categories and prici
     .filter({ has: page.getByRole("img", { name: "Antigravity" }) });
   assert.equal(await agy.count(), 1);
   assert.equal(
-    await accounts.getByRole("heading", { name: "OpenAI · Plus" }).count(),
+    await accounts.getByRole("heading", { name: "OpenAI Plus" }).count(),
     1,
   );
-  await accounts.getByText("Local · lab", { exact: true }).first().waitFor();
+  await accounts
+    .getByText("On this computer and lab", { exact: true })
+    .first()
+    .waitFor();
   assert.equal(await agy.getByRole("img", { name: "Gemini CLI" }).count(), 0);
   await agy.getByText("Active in", { exact: true }).first().waitFor();
   assert.equal(
@@ -164,11 +167,14 @@ test("usage separates account actions, machine scope, token categories and prici
   );
   await chooseOption(page, "Machine scope", "lab");
   await accounts.getByText("Personal", { exact: true }).waitFor();
-  assert.equal(await accounts.getByText("Local · lab").count(), 0);
+  assert.equal(await accounts.getByText("On this computer and lab").count(), 0);
   await chooseOption(page, "Machine scope", "This computer");
   await account.getByText("Personal", { exact: true }).waitFor();
   await chooseOption(page, "Machine scope", "All machines");
-  await accounts.getByText("Local · lab", { exact: true }).first().waitFor();
+  await accounts
+    .getByText("On this computer and lab", { exact: true })
+    .first()
+    .waitFor();
   assert.equal(
     await accounts.getByText("85% used", { exact: true }).count(),
     1,
@@ -210,7 +216,10 @@ test("usage separates account actions, machine scope, token categories and prici
   assert.equal(await boxes.getByText("Personal", { exact: true }).count(), 2);
   await details.click();
   await account.getByText("Personal", { exact: true }).waitFor();
-  assert.equal(await accounts.getByText("This computer").count(), 0);
+  assert.equal(
+    await accounts.getByText("This computer", { exact: true }).count(),
+    0,
+  );
   await account.getByRole("button", { name: "Edit account label" }).click();
   await account.getByRole("textbox").fill("");
   await account.getByRole("button", { name: "Save" }).click();
@@ -226,7 +235,7 @@ test("usage separates account actions, machine scope, token categories and prici
     .filter({ has: page.getByRole("heading", { name: "OpenCode" }) })
     .filter({ has: page.getByRole("button", { name: "Sign out" }) });
   await row.getByRole("button", { name: "Sign out" }).click();
-  await page.getByText("Sign out · OpenCode", { exact: true }).waitFor();
+  await page.getByText("Sign out of OpenCode", { exact: true }).waitFor();
   await click("Cancel");
   await row.getByText("sample@example.test", { exact: true }).waitFor();
   await row.getByText("Google", { exact: true }).waitFor();

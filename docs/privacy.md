@@ -1,0 +1,37 @@
+# Network and privacy
+
+RigRune has no account, no telemetry and no crash reporting. It reads and writes files on your machines and runs your harnesses' own commands. It contacts the network only when you use one of the features below.
+
+## Hosts RigRune contacts
+
+| When | Host | What is sent |
+| --- | --- | --- |
+| Searching in **Discover** | `skills.sh`, `skillsmp.com`, `www.agentskills.in` | Your search text |
+| Searching MCP servers | `registry.modelcontextprotocol.io` | Your search text |
+| Opening or installing a skill from GitHub | `api.github.com`, `codeload.github.com`, `raw.githubusercontent.com` | The repository, path and revision. A GitHub token if one is available, see below. |
+| Checking harness versions | `registry.npmjs.org` | The npm package name of each harness |
+| Checking the Antigravity version | Google's Antigravity update manifest on `run.app` | Your CPU architecture |
+
+The three skill directories are run by third parties, not by RigRune. Their results reflect their own ranking and moderation. Turn any of them off in **Settings → Workspace → Discover search sources**.
+
+Requests use `curl` with your system's proxy and certificate settings.
+
+## GitHub token
+
+Unauthenticated GitHub API calls are limited to 60 an hour, which browsing a few large repositories can use up. RigRune looks for a token in this order:
+
+1. The `GH_TOKEN` environment variable
+2. The `GITHUB_TOKEN` environment variable
+3. `gh auth token` from the GitHub CLI, if you are signed in
+
+The token is sent only to `api.github.com`, passed to `curl` on standard input so it never appears in a process list, and never stored by RigRune. A token with no scopes is enough for public repositories.
+
+## Sign-in and usage
+
+Sign-in runs the harness's own login command. Approval pages open in your browser, and RigRune checks each link against the provider hosts it expects before opening it. RigRune never sees your password.
+
+Usage and account limits come from files and commands of the harnesses on your machine. RigRune does not send them anywhere. For saved sign-ins and where they are kept, see [Accounts and sign-in](accounts.md#where-saved-sign-ins-are-kept).
+
+## Remote machines
+
+Commands for a registered SSH machine run through your own `ssh` client and configuration. RigRune starts `rigrune serve-stdio` on the remote machine and exchanges requests over that connection. Nothing goes through a RigRune server.

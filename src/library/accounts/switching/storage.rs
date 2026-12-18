@@ -27,6 +27,17 @@ fn regular(path: &Path) -> Result<Option<fs::Metadata>> {
     );
     Ok(Some(meta))
 }
+/// The exact bytes of a private sign-in file, cleared from memory on drop.
+pub(super) fn read_raw(path: &Path) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>> {
+    let Some(meta) = regular(path)? else {
+        return Ok(None);
+    };
+    ensure!(
+        meta.mode() & 0o077 == 0,
+        "Sign-in file must be private to its owner"
+    );
+    Ok(Some(zeroize::Zeroizing::new(fs::read(path)?)))
+}
 pub(super) fn read(path: &Path) -> Result<Option<Value>> {
     if regular(path)?.is_none() {
         return Ok(None);

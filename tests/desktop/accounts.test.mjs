@@ -190,7 +190,7 @@ test("save a sign-in and switch it back without a terminal or another login", as
   await click("Refresh accounts");
   const list = page.getByRole("list", { name: "Accounts" });
   await list.getByText("work@example.test").waitFor();
-  await list.getByText(/Saved sign-in/).waitFor();
+  await list.getByText(/Saved Codex sign-in/).waitFor();
   assert.equal(
     await list.getByRole("button", { name: "Switch to" }).count(),
     0,
@@ -259,11 +259,11 @@ test("Kilo Gateway identity stays separate from provider logins", async (t) => {
   assert.equal(await list.getByText(/plugin@example/).count(), 0);
   await page.getByRole("switch", { name: "Show harness details" }).click();
   const details = page.getByRole("list", { name: "Harness details" });
-  await details.getByText("Gateway · Signed in").waitFor();
+  await details.getByText("Gateway signed in").waitFor();
   await details.getByText(/Saved plugin@example.test/).waitFor();
   await details.getByRole("button", { name: "Change account" }).click();
   await page
-    .getByRole("dialog", { name: "Change provider account · Kilo Code" })
+    .getByRole("dialog", { name: "Change Kilo Code provider account" })
     .waitFor();
   await click("Cancel");
 });

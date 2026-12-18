@@ -68,7 +68,8 @@ export function Paths({
         {duplicate && <p role="status">This path is already listed.</p>}
       </form>
       <h3>
-        {projects ? "Projects" : "Resource folders"} · {paths.length}
+        {projects ? "Projects" : "Resource folders"}
+        <em>{paths.length}</em>
       </h3>
       {!paths.length ? (
         <p className={placeholder}>

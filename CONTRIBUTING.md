@@ -1,0 +1,78 @@
+# Contributing to RigRune
+
+Thanks for helping. Bug reports, harness fixes and documentation corrections are all welcome. For a larger change, open an issue first so we can agree on the approach.
+
+## Set up
+
+You need Rust (stable), Node.js 24 and, for the desktop window, the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+```sh
+npm ci
+npm run desktop        # build the interface and open the desktop app
+cargo run -- --help    # CLI only, no system libraries needed
+```
+
+The CLI and the interface share one request format, defined in `src/library/request.rs`. The desktop app sends the same requests the CLI's `serve-stdio` mode accepts over SSH.
+
+## Test
+
+Run everything CI runs before you open a pull request.
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+npx prettier --check ui tests scripts
+npm test               # Rust tests and interface unit tests
+npm run test:desktop   # builds, then drives the interface in Chromium
+```
+
+The desktop tests need a Chromium that Playwright can launch. Install one with `npx playwright-core install chromium`, or set `CHROME` to a local Chromium executable. They use temporary home directories and never touch your own harness configuration.
+
+The keyring test is skipped by default because it writes to your real keyring. To run it inside a desktop session:
+
+```sh
+RIGRUNE_REQUIRE_KEYRING=1 cargo test round_trip_through_the_desktop_keyring -- --ignored
+```
+
+## Harness changes
+
+Harness paths live in `src/inventory/harnesses.rs`, and usage log parsers in `src/library/usage.rs`. When a harness changes its format, include a sample of the new file in a test, with personal data removed. Changes to the supported harnesses (Claude Code, Codex, Cursor, Gemini CLI, OpenCode) need a test.
+
+## Model prices
+
+`ui/usage/model-prices.json` is generated from LiteLLM's price list. Refresh it with:
+
+```sh
+node scripts/update-prices.mjs
+```
+
+Check the diff for implausible prices before committing.
+
+## Documentation
+
+The guides in `docs/` are built with MkDocs Material. Preview them with Python 3:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-docs.txt
+mkdocs serve
+```
+
+Run `mkdocs build --strict` before you push. Pushing to `main` publishes the site through [the documentation workflow](.github/workflows/docs.yml).
+
+### Screenshots
+
+Each guide has a light and a dark screenshot, regenerated from the desktop test fixture with sample data:
+
+```sh
+npm run build
+cargo build --locked
+node scripts/docs-images.mjs
+```
+
+Check both colour schemes after regenerating.
+
+## Pull requests
+
+Keep each pull request to one change. Describe what a user will notice, and add screenshots for interface changes. Write interface text in sentence case, with plain verbs, and say what will happen ("Apply to 2 machines", not "Submit").

@@ -5,7 +5,7 @@ import { twMerge } from "tailwind-merge";
 export const cn = twMerge;
 
 // Buttons. Plain <button> elements get their base look from app.css.
-const action = "min-h-9 px-3.25 py-0 whitespace-nowrap font-[570] shadow-xs";
+const action = "min-h-9 px-3.25 py-0 whitespace-nowrap font-[600]";
 export const primary = cn(
   action,
   "text-white bg-accent hover:bg-accent-hover disabled:hover:bg-accent",
@@ -24,15 +24,13 @@ export const seg = "flex items-center gap-0.5 rounded-lg bg-bg p-0.75";
 export const segButton =
   "h-7.25 px-3 py-0 text-xs text-muted hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_#16203922]";
 
-// Small uppercase heading, as used by <h3> and table heads.
-export const eyebrow =
-  "text-2xs font-[670] uppercase tracking-[1px] text-muted";
+// Small sentence-case heading, as used by <h3> and table heads.
+export const eyebrow = "text-xs font-[640] text-muted";
 
 // Floating menus.
 export const menuPanel =
   "fixed z-50 max-w-80 rounded-xl border border-line bg-surface p-1.25 text-sm text-ink shadow-[0_10px_30px_#08082229,0_2px_6px_#08082214] animate-menu-in motion-reduce:animate-none";
-export const menuHeading =
-  "px-2.5 pt-1.5 pb-1 text-2xs font-semibold uppercase tracking-[0.03em] text-muted";
+export const menuHeading = "px-2.5 pt-1.5 pb-1 text-xs font-[640] text-muted";
 export const menuRule = "-mx-1.25 my-1.25 border-0 border-t border-line";
 
 // A warning message.

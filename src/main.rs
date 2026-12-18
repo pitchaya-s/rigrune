@@ -6,6 +6,7 @@ mod library;
 mod mcp;
 mod native;
 mod package;
+mod system;
 
 use catalog::Catalog;
 use deploy::Target;

@@ -140,10 +140,10 @@ test("projects, resource folders and home mappings only change the selected mach
   await chooseOption(page, "Default directory", "~/.codex");
   await page.getByLabel("Custom directory").fill("~/extra");
   await click("Use custom directory");
-  await settings.getByText(/Custom home directories · 1/).waitFor();
+  await settings.getByText(/Custom home directories\s*1/).waitFor();
   assert.equal(catalog(right).roots[".codex"], extra);
   await click("Use default");
-  await settings.getByText(/Custom home directories · 0/).waitFor();
+  await settings.getByText(/Custom home directories\s*0/).waitFor();
   assert.deepEqual(catalog(right).roots, {});
   assert.deepEqual(catalog(right).projects, [right.project]);
   assert.deepEqual(catalog(right).sources, []);
@@ -279,7 +279,7 @@ test("hiding an active harness leaves the installation and assignment intact", a
   await click("Harnesses");
   await click("Show all");
   await click("Back");
-  await page.getByRole("button", { name: /Review · Grok/ }).waitFor();
+  await page.getByRole("button", { name: /Review for Grok/ }).waitFor();
 });
 
 test("deployment method is machine-local and copies update only after review", async (t) => {

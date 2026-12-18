@@ -155,8 +155,9 @@ export function Marketplace({
       const { source, page } = requests[i];
       if (response.status === "rejected") {
         errors.push(
-          sourceNames[source] +
-            " · " +
+          "Couldn’t search " +
+            sourceNames[source] +
+            ": " +
             String(response.reason).replace(/^(Error: )+/, ""),
         );
         if (append) next.push(requests[i]);
@@ -171,7 +172,12 @@ export function Marketplace({
         : undefined,
     );
     setMore(next);
-    setNotice(errors.join(" · "));
+    setNotice(
+      errors.join("\n") +
+        (errors.length && pages.length
+          ? "\nResults from the other sources are below."
+          : ""),
+    );
     setLoading(false);
   }
   const entries =
@@ -209,11 +215,11 @@ export function Marketplace({
         ? sources
             .filter((key) => key !== "mcp")
             .map((key) => sourceNames[key])
-            .join(" · ")
+            .join(", ")
         : `${skillCount} skill${skillCount === 1 ? "" : "s"}`),
     mcpEnabled &&
       kind !== kinds[1] &&
-      `MCP Registry · ${servers} server${servers === 1 ? "" : "s"}`,
+      `${servers} server${servers === 1 ? "" : "s"} from MCP Registry`,
   ]
     .filter(Boolean)
     .join("  /  ");
@@ -318,7 +324,7 @@ export function Marketplace({
         )}
       </div>
       {notice && (
-        <p className={alert} role="alert">
+        <p className={cn(alert, "whitespace-pre-line")} role="alert">
           {notice}
         </p>
       )}
@@ -334,7 +340,7 @@ export function Marketplace({
         </h2>
         <small
           title={
-            "Enabled sources · " +
+            "Enabled sources: " +
             sources.map((key) => sourceNames[key]).join(", ")
           }
         >
@@ -387,7 +393,10 @@ export function Marketplace({
         >
           {loading ? "Loading…" : "Load more skills"}{" "}
           <small>
-            {more.map(({ source }) => sourceNames[source]).join(" · ")}
+            from{" "}
+            {new Intl.ListFormat("en").format(
+              more.map(({ source }) => sourceNames[source]),
+            )}
           </small>
         </button>
       )}

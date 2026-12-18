@@ -141,7 +141,8 @@ export default function Editor({ machine, item, done, lock }: Props) {
   return (
     <div>
       <code className="mb-2.5">
-        {machine.alias || "This computer"} · {doc?.path || item.path}
+        {doc?.path || item.path}
+        {machine.alias && " on " + machine.alias}
       </code>
       {error && <p className={alert}>{error}</p>}
       {!doc ? (
@@ -202,7 +203,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
           <div className={line}>
             <p>
               {!doc.editable
-                ? "Read only · managed or protected file"
+                ? "Read only. This file is managed or protected."
                 : review
                   ? "Review the highlighted changes before saving."
                   : dirty

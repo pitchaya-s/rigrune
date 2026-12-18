@@ -65,6 +65,17 @@ pub(super) enum Account {
     /// Remove a remembered name without deleting any sign-in
     Forget { harness: String, name: String },
 }
+/// Saved-account switching is on unless the person at this device turned it
+/// off in Settings or with this preference.
+pub(super) const SWITCHING: &str = "accounts:switching";
+fn require_switching() -> Result<()> {
+    ensure!(
+        preferences()?[SWITCHING] != false,
+        "Saved account switching is off on this device. \
+         To turn it on, run: rigrune settings set {SWITCHING} true"
+    );
+    Ok(())
+}
 pub(super) fn label_key(tool: &str, name: &str, plan: Option<&str>) -> String {
     format!(
         "account:identity-label:{}",
@@ -240,8 +251,12 @@ pub(super) fn run(c: &Client, cmd: Account) -> Result<()> {
         Manage { .. } => return native(c, bin, "manage", None, None),
         Logout { .. } => return native(c, bin, "logout", None, None),
         Recover { .. } => action(c, label, "recover", None)?,
-        Switch { name, .. } => action(c, label, "activate", Some(name))
-            .context("Switch requires a saved login. For a remembered name use account login.")?,
+        Switch { name, .. } => {
+            require_switching()?;
+            action(c, label, "activate", Some(name)).context(
+                "Switch requires a saved login. For a remembered name use account login.",
+            )?
+        }
         Label {
             name,
             label: value,
@@ -315,6 +330,9 @@ pub(super) fn run(c: &Client, cmd: Account) -> Result<()> {
             let stop = Arc::new(AtomicBool::new(false));
             for sig in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
                 signal_hook::flag::register(sig, stop.clone())?;
+            }
+            if save_current {
+                require_switching()?;
             }
             let email = if save_current {
                 let status = action(c, label, "identity", None)?;

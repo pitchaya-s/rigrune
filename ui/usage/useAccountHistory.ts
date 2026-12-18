@@ -76,6 +76,7 @@ export function useAccountHistory(items: Account[], alias: string | undefined) {
         saved: true,
         plan: login?.plan,
         savedLogin: !!login,
+        savedStorage: login?.storage,
       });
   }
   return {

@@ -26,7 +26,8 @@ fn valid(key: &str, v: &Value) -> bool {
         | "discover:skillsmp"
         | "discover:agentskills"
         | "discover:mcpRegistry"
-        | "accounts:details" => v.is_boolean(),
+        | "accounts:details"
+        | "accounts:switching" => v.is_boolean(),
         "usage:budget" => positive(v),
         "usage:threshold" => v.as_f64().is_some_and(|n| n > 0. && n <= 100.),
         "usage:prices" => v.as_object().is_some_and(|prices| {

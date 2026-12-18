@@ -6,6 +6,20 @@ pub struct Harness {
     pub project: &'static str,
     pub mcp_user: Option<&'static str>,
     pub mcp_project: Option<&'static str>,
+    /// "supported" or "experimental". See `SUPPORTED`.
+    pub support: &'static str,
+}
+
+/// Harnesses whose file locations and formats the tests cover and whose
+/// breakages are fixed first. The others work, but their
+/// formats change often and are checked less closely.
+pub const SUPPORTED: [&str; 5] = ["Claude Code", "Codex", "Cursor", "Gemini CLI", "OpenCode"];
+pub fn support(name: &str) -> &'static str {
+    if SUPPORTED.contains(&name) {
+        "supported"
+    } else {
+        "experimental"
+    }
 }
 
 pub fn harnesses() -> Vec<Harness> {
@@ -102,6 +116,7 @@ pub fn harnesses() -> Vec<Harness> {
         project,
         mcp_user,
         mcp_project,
+        support: support(name),
     })
     .collect()
 }

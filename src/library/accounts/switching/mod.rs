@@ -3,6 +3,7 @@
 mod claude;
 mod keyring;
 mod storage;
+mod vault;
 use super::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -10,7 +11,8 @@ use std::{
     fs,
     os::unix::fs::{DirBuilderExt, MetadataExt},
 };
-use storage::{Storage, read, write};
+use storage::{Storage, read, read_raw, write};
+use vault::{Vault, digest};
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Entry {
@@ -18,6 +20,10 @@ struct Entry {
     plan: Option<String>,
     stamp: String,
     profile: Value,
+    /// Digest of the sign-in while it is stored in the desktop keyring.
+    /// None while it is in the private file beside the index.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sealed: Option<String>,
 }
 fn id(name: &str) -> String {
     format!("{:x}", Sha256::digest(name.trim().to_lowercase()))
@@ -46,7 +52,11 @@ impl Index {
         info["savedAccounts"] = json!(
             self.saved
                 .iter()
-                .map(|a| json!({"name":a.name,"plan":a.plan}))
+                .map(|a| json!({
+                    "name": a.name,
+                    "plan": a.plan,
+                    "storage": if a.sealed.is_some() { "keyring" } else { "file" },
+                }))
                 .collect::<Vec<_>>()
         );
         if self.pending.is_some() {
@@ -80,7 +90,7 @@ pub(super) fn attach(root: &Path, home: &Path, tool: &str, info: &mut Value) -> 
         // Check layout only. Keyring access requires an explicit user action.
         let store = Storage::new(home, tool)?;
         info["canPark"] = json!(match store {
-            Storage::Keyring(_) => Path::new("/usr/bin/busctl").is_file(),
+            Storage::Keyring(_) => crate::system::has("busctl"),
             _ => store.stamp(&dir, None)?.is_some(),
         });
     }
@@ -89,6 +99,7 @@ pub(super) fn attach(root: &Path, home: &Path, tool: &str, info: &mut Value) -> 
 
 struct Session {
     dir: PathBuf,
+    tool: String,
     store: Storage,
     index: Index,
     _lock: fs::File,
@@ -107,9 +118,125 @@ impl Session {
         Ok(Self {
             index: Index::load(&dir)?,
             dir,
+            tool: tool.into(),
             store,
             _lock: lock,
         })
+    }
+    // Antigravity sign-ins already live in the keyring, so only file-based
+    // harnesses are sealed.
+    fn sealable(&self) -> bool {
+        matches!(self.store, Storage::File { .. })
+    }
+    /// Move every saved sign-in that is still in a private file into the
+    /// keyring. Best effort: without an unlocked keyring the files stay.
+    /// Each step is safe to repeat after an interruption, because a file is
+    /// removed only once the index records an identical keyring copy.
+    fn seal(&mut self) {
+        if !self.sealable() || self.index.pending.is_some() {
+            return;
+        }
+        let waiting = |s: &Self| {
+            s.index
+                .saved
+                .iter()
+                .any(|a| a.sealed.is_none() || s.dir.join(id(&a.name)).exists())
+        };
+        if !waiting(self) {
+            return;
+        }
+        let Some(vault) = Vault::open() else { return };
+        for i in 0..self.index.saved.len() {
+            let _ = self.seal_one(&vault, i);
+        }
+    }
+    fn seal_one(&mut self, vault: &Vault, i: usize) -> Result<()> {
+        let entry = self.index.saved[i].clone();
+        let slot = id(&entry.name);
+        let path = self.dir.join(&slot);
+        let Some(bytes) = read_raw(&path)? else {
+            return Ok(());
+        };
+        let hash = digest(&bytes);
+        if entry.sealed.is_none() {
+            ensure!(
+                self.store.stamp(&self.dir, Some(&slot))?.as_ref() == Some(&entry.stamp),
+                "Saved sign-in changed"
+            );
+            let label = format!("{} · {}", self.tool, entry.name);
+            vault.store(&self.tool, &slot, &label, &bytes)?;
+            ensure!(
+                vault.load(&self.tool, &slot)?.as_deref() == Some(&*bytes),
+                "Keyring did not keep the saved sign-in"
+            );
+            self.index.saved[i].sealed = Some(hash.clone());
+            self.index.save(&self.dir)?;
+        }
+        // Remove the file only when it matches the recorded keyring copy.
+        if self.index.saved[i].sealed.as_ref() == Some(&hash) {
+            fs::remove_file(&path)?;
+            fs::File::open(&self.dir)?.sync_all()?;
+        }
+        Ok(())
+    }
+    /// Bring a saved sign-in back from the keyring into its private file so
+    /// the switch below can move it into place.
+    fn unseal(&mut self, name: &str) -> Result<()> {
+        let Some(i) = self
+            .index
+            .saved
+            .iter()
+            .position(|a| id(&a.name) == id(name))
+        else {
+            return Ok(());
+        };
+        let Some(expected) = self.index.saved[i].sealed.clone() else {
+            return Ok(());
+        };
+        let slot = id(name);
+        let path = self.dir.join(&slot);
+        let vault = Vault::open();
+        match read_raw(&path)? {
+            Some(bytes) => ensure!(digest(&bytes) == expected, "Saved sign-in changed"),
+            None => {
+                let vault = vault.as_ref().context(
+                    "This saved sign-in is in your keyring. Unlock the keyring and retry.",
+                )?;
+                let secret = vault
+                    .load(&self.tool, &slot)?
+                    .context("Saved sign-in is missing from the keyring")?;
+                ensure!(
+                    digest(&secret) == expected,
+                    "Saved sign-in in the keyring changed"
+                );
+                let mut file = tempfile::NamedTempFile::new_in(&self.dir)?;
+                file.write_all(&secret)?;
+                file.as_file().sync_all()?;
+                file.persist_noclobber(&path)?;
+                fs::File::open(&self.dir)?.sync_all()?;
+            }
+        }
+        let stamp = self
+            .store
+            .stamp(&self.dir, Some(&slot))?
+            .context("Saved sign-in unavailable")?;
+        if matches!(
+            self.store,
+            Storage::File {
+                profile: Some(_),
+                ..
+            }
+        ) {
+            // Claude stamps are content fingerprints and must not change.
+            ensure!(stamp == self.index.saved[i].stamp, "Saved sign-in changed");
+        }
+        self.index.saved[i].stamp = stamp;
+        self.index.saved[i].sealed = None;
+        self.index.save(&self.dir)?;
+        if let Some(vault) = vault {
+            let _ = vault.delete(&self.tool, &slot);
+        }
+        Ok(())
     }
     // The index is still the pre-switch list until commit. Identify moves by
     // a file identity, account fingerprint or keyring path.
@@ -217,6 +344,7 @@ impl Session {
                 plan: live["plan"].as_str().map(str::to_owned),
                 profile,
                 stamp,
+                sealed: None,
             })
         } else {
             ensure!(
@@ -295,10 +423,26 @@ pub(super) fn perform(
     email: Option<&str>,
 ) -> Result<Value> {
     let mut session = Session::open(root, tool, Storage::new(home, tool)?)?;
+    let result = run(&mut session, home, tool, bin, op, email);
+    session.seal();
+    result
+}
+fn run(
+    session: &mut Session,
+    home: &Path,
+    tool: &str,
+    bin: &Path,
+    op: &str,
+    email: Option<&str>,
+) -> Result<Value> {
     let identity = || status(bin, home, tool, false);
     match op {
         "recover" => session.recover()?,
-        "activate" => session.change(Some(email.context("Choose a saved account")?), identity)?,
+        "activate" => {
+            let name = email.context("Choose a saved account")?;
+            session.unseal(name)?;
+            session.change(Some(name), identity)?
+        }
         "park-login" => {
             let terminal = launcher::Launcher::detect()?;
             let before = identity()?;
@@ -362,6 +506,7 @@ pub(super) fn during_login(
         session.apply_change(Some(name), || status(bin,home,tool,false),false)
             .context("Unable to restore the previous sign-in. Refresh accounts and select the saved sign-in.")?;
     }
+    session.seal();
     result
 }
 

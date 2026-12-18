@@ -6,7 +6,7 @@ import { SelectField } from "../components/FilterMenu";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { cn, placeholder, primary, state } from "../components/ui";
 import type { AccountRowData } from "./data";
-import { HarnessFilter, Limits, panel } from "./UsageComponents";
+import { HarnessFilter, Limits } from "./UsageComponents";
 
 function labelKey(a: AccountRowData, legacy = false) {
   const name = a.name?.trim().toLowerCase();
@@ -15,6 +15,9 @@ function labelKey(a: AccountRowData, legacy = false) {
         JSON.stringify([a.tool, name, a.plan?.toLowerCase()])
     : "account:label:" + JSON.stringify([a.host, a.tool, a.name]);
 }
+/** Plans as providers report them, such as "pro" or "max_20x", for display. */
+const planName = (plan: string) =>
+  plan.charAt(0).toUpperCase() + plan.slice(1).replace(/_/g, " ");
 function savedLabel(a: AccountRowData) {
   try {
     const value = JSON.parse(
@@ -125,9 +128,15 @@ export function AccountList({
         )}
       </div>
       {visible.length ? (
-        <ul aria-label="Accounts" className="m-0 grid list-none gap-3 p-0">
+        <ul
+          aria-label="Accounts"
+          className="m-0 list-none overflow-hidden rounded-xl border border-line p-0"
+        >
           {visible.map((a) => (
-            <li key={labelKey(a)} className={cn(panel, "@container")}>
+            <li
+              key={labelKey(a)}
+              className="@container min-w-0 border-line px-5 py-4 not-first:border-t"
+            >
               <AccountRow
                 a={a}
                 threshold={threshold}
@@ -180,7 +189,14 @@ export function AccountRow({
           <h2 className="flex items-center gap-2 text-md">
             <HarnessLogo name={a.title} className="size-5" />
             {a.title}
-            {a.plan && " · " + a.plan}
+            {a.plan && (
+              <>
+                {" "}
+                <span className="font-normal text-muted">
+                  {planName(a.plan)}
+                </span>
+              </>
+            )}
           </h2>
           {attached && a.activeHarnesses.includes(attached) && (
             <span className={cn(state("in-sync"), "rounded-full")}>Active</span>
@@ -265,19 +281,35 @@ export function AccountRow({
           </form>
         )}
         {!attached && (a.hosts.length > 1 || a.host) && (
-          <small>{a.hosts.map((host) => host || "Local").join(" · ")}</small>
+          <small>
+            On{" "}
+            {new Intl.ListFormat("en").format(
+              a.hosts.map((host) => host || "this computer"),
+            )}
+          </small>
         )}
       </div>
       {a.inactive ? (
         <small>
-          {a.tool} · {a.savedLogin ? "Saved sign-in" : "Remembered account"}
+          {!a.savedLogin
+            ? "Remembered for " + a.tool
+            : "Saved " +
+              a.tool +
+              " sign-in" +
+              (a.savedStorage === "file"
+                ? ", in a private file"
+                : a.savedStorage === "keyring"
+                  ? ", in your keyring"
+                  : "")}
         </small>
       ) : a.limits?.length ? (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-5 [&>div]:mt-0">
           <Limits a={a} now={now} threshold={threshold} />
         </div>
       ) : (
-        <small>Quota unavailable</small>
+        <small className="max-w-[44ch]">
+          {a.limitsNote ?? "Quota unavailable"}
+        </small>
       )}
     </section>
   );

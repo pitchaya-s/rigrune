@@ -1,6 +1,6 @@
 //! Combine physical scans with managed resources and assignment visibility.
 mod config;
-mod harnesses;
+pub(crate) mod harnesses;
 mod locations;
 mod skills;
 

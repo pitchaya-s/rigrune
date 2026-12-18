@@ -48,7 +48,7 @@ export function CollectionChoice({
         disabled={disabled}
         className={
           installName
-            ? "rounded-l-none border-l border-purple/20 bg-pale px-1.5 py-1.75 text-purple hover:bg-accent hover:text-white"
+            ? "rounded-l-none rounded-r-md border border-line px-1.5 py-1.5 text-muted hover:border-accent hover:bg-accent hover:text-white"
             : "absolute inset-y-px right-px px-2 text-muted hover:text-ink"
         }
         onClick={(e) => {

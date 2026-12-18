@@ -46,9 +46,12 @@ export function MachineStatus({
         ? { harness: target.split(" · ")[1], text: target }
         : {
             harness: target.harness,
-            text: [target.group, target.harness, target.project || "Home"].join(
-              " · ",
-            ),
+            text:
+              target.group +
+              " for " +
+              target.harness +
+              ", " +
+              (target.project || "Home"),
           },
     )
     .filter((a) => enabled(a.harness))
@@ -116,7 +119,7 @@ export function MachineStatus({
                       ),
                       "scanned " +
                         new Date(station.data.now * 1000).toLocaleString(),
-                    ].join(" · ")
+                    ].join(", ")
                   : "Not connected in this view"}
               </p>
             </div>
@@ -177,10 +180,11 @@ export function MachineStatus({
                         });
                         setReceipt(
                           label(m) +
-                            " · " +
+                            ": " +
                             result.status +
-                            " · " +
-                            id.slice(0, 12),
+                            " (change " +
+                            id.slice(0, 12) +
+                            ")",
                         );
                         if (
                           ["Applied", "Restored", "Unknown"].includes(
@@ -192,7 +196,7 @@ export function MachineStatus({
                       })
                     }
                   >
-                    Check outcome · {id.slice(0, 10)}
+                    Check outcome of change {id.slice(0, 10)}
                   </button>
                 );
               })}
@@ -202,10 +206,10 @@ export function MachineStatus({
       })}
       {offline && summary && (
         <div className={card}>
-          <h3 className="mt-0">
-            Offline · {label(offline)} ·{" "}
-            {new Date(summary.time).toLocaleString()}
-          </h3>
+          <h3 className="mt-0">{label(offline)} is offline</h3>
+          <p className="my-2 text-muted">
+            Last read {new Date(summary.time).toLocaleString()}.
+          </p>
           {active?.map(({ text: t }, i) => (
             <p key={i} className="my-2">
               {t}

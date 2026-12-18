@@ -43,12 +43,36 @@ const gridCell = "border-b border-line bg-surface p-1 text-left";
 const unavailable =
   "border-b border-line bg-transparent bg-[image:repeating-linear-gradient(135deg,transparent_0_8px,color-mix(in_srgb,var(--line)_60%,transparent)_8px_9px)] p-1 text-left text-muted italic";
 const cellButton =
-  "relative h-8 min-h-8 w-full gap-1.25 border border-transparent px-2 py-0 text-xs whitespace-nowrap [scroll-margin-block:56px_96px] [&_svg]:size-3.5";
+  "group relative h-8 min-h-8 w-full gap-1.25 border border-transparent px-2 py-0 text-xs whitespace-nowrap [scroll-margin-block:56px_96px] [&_svg]:size-3.5";
 const cellStates: Record<string, string> = {
-  Off: "bg-transparent text-muted hover:border-line hover:bg-bg focus-visible:border-line focus-visible:bg-bg hover:after:content-['+'] focus-visible:after:content-['+'] after:text-[16px] after:font-normal",
-  Enabled: "bg-mint text-green hover:border-current",
-  Changed: "bg-warn-bg text-warn hover:border-current",
+  Off: "bg-transparent text-muted hover:bg-bg focus-visible:bg-bg",
+  Enabled: "bg-transparent hover:bg-bg",
+  Changed: "bg-transparent hover:bg-bg",
 };
+// Each cell is a socket on a patch bay: hollow when off, lit when the
+// collection is wired to that harness, amber when an update is waiting.
+const socket =
+  "inline-grid size-4.5 flex-none place-items-center rounded-full [&>svg]:size-2.75! [&>svg]:stroke-[3]";
+const sockets: Record<string, string> = {
+  Off: "border-[1.5px] border-[color-mix(in_srgb,var(--line),var(--muted)_28%)] text-muted [&>svg]:opacity-0 group-hover:[&>svg]:opacity-100 group-focus-visible:[&>svg]:opacity-100 group-hover:border-purple group-hover:text-purple",
+  Enabled:
+    "bg-accent text-white shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_20%,transparent)]",
+  Changed:
+    "bg-warn text-surface shadow-[0_0_0_3px_color-mix(in_srgb,var(--warn)_22%,transparent)]",
+};
+function Socket({ state }: { state: keyof typeof sockets }) {
+  return (
+    <span className={cn(socket, sockets[state])}>
+      {state === "Enabled" ? (
+        <Check />
+      ) : state === "Changed" ? (
+        <RefreshCw />
+      ) : (
+        <Plus />
+      )}
+    </span>
+  );
+}
 const stagedOn =
   "border-[1.5px] border-dashed border-purple bg-pale text-purple";
 const stagedOff =
@@ -246,8 +270,7 @@ export function buildDeploymentRows({
               Update
             </>
           )}
-          {!staged && state === "Enabled" && <Check />}
-          {!staged && state === "Changed" && <RefreshCw />}
+          {!staged && <Socket state={state} />}
         </button>
       </td>
     );
@@ -453,16 +476,16 @@ export function GridLegend() {
       aria-hidden="true"
     >
       <span>
-        <i className={cn(legendKey, "bg-mint text-green")}>
-          <Check />
-        </i>
+        <Socket state="Enabled" />
         On
       </span>
       <span>
-        <i className={cn(legendKey, "bg-warn-bg text-warn")}>
-          <RefreshCw />
-        </i>
+        <Socket state="Changed" />
         Update available
+      </span>
+      <span>
+        <Socket state="Off" />
+        Off
       </span>
       <span>
         <i

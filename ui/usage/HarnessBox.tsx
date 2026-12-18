@@ -39,6 +39,17 @@ export function HarnessBox({
   );
   const tool = a.tool;
   const gateway = tool === "Kilo Code" && a.method === "Kilo Gateway";
+  const status = a.connected
+    ? "Signed in"
+    : a.connected === false
+      ? "Signed out"
+      : a.providers?.length
+        ? "Configured"
+        : a.name || a.saved
+          ? "Saved"
+          : a.installed === false
+            ? "Not detected"
+            : "CLI installed";
   const { open, tools } = useAccountActions();
   const allowed = tools.some((t) => t.tool === tool && t.host === a.host);
   const interactive =
@@ -59,18 +70,7 @@ export function HarnessBox({
             </h2>
             {version}
             <span className={state(a.connected ? "in-sync" : "unknown")}>
-              {gateway && "Gateway · "}
-              {a.connected
-                ? "Signed in"
-                : a.connected === false
-                  ? "Signed out"
-                  : a.providers?.length
-                    ? "Configured"
-                    : a.name || a.saved
-                      ? "Saved"
-                      : a.installed === false
-                        ? "Not detected"
-                        : "CLI installed"}
+              {gateway ? "Gateway " + status.toLowerCase() : status}
             </span>
           </div>
 
@@ -96,7 +96,7 @@ export function HarnessBox({
                         className="min-w-0 truncate font-normal text-muted"
                         title={a.providerEmails[name].join(", ")}
                       >
-                        · Saved {a.providerEmails[name].join(", ")}
+                        Saved {a.providerEmails[name].join(", ")}
                       </span>
                     )}
                   </span>

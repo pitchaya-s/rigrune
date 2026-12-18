@@ -53,45 +53,72 @@ export function UsageSummary({
     );
   return (
     <>
-      <div className="mb-4 grid grid-cols-4 gap-3 max-[950px]:grid-cols-2">
+      {/* One readout strip rather than a row of stat cards. */}
+      <dl className="mb-4 grid grid-cols-4 rounded-lg border border-line max-[950px]:grid-cols-2">
         {[
           [
             "Total tokens",
             compact(total(sum)),
+            "tokens",
             compact(sum.reasoning) + " reasoning",
           ],
           [
             "Cache reads",
             compact(sum.cached),
+            "from cache",
             Math.round((sum.cached / Math.max(1, sum.input)) * 100) +
               "% of input",
           ],
           [
             "Sessions",
             String(sum.sessions.size),
-            byTool.length + " harness" + (byTool.length === 1 ? "" : "es"),
+            sum.sessions.size === 1 ? "session" : "sessions",
+            "in " +
+              byTool.length +
+              " harness" +
+              (byTool.length === 1 ? "" : "es"),
           ],
-          [
-            "Estimated cost",
-            sum.priced ? money(sum.cost) : "—",
-            sum.priced
-              ? Math.round((sum.priced / total(sum)) * 100) +
-                "% of tokens priced"
-              : "Set rates in Budgets",
-          ],
-        ].map(([label, value, hint]) => (
-          <div key={label} className={panel}>
-            <small>{label}</small>
-            <div
-              className="my-1 truncate text-[26px] font-[640] tracking-tight"
+          sum.priced
+            ? [
+                "Estimated cost",
+                money(sum.cost),
+                "estimated",
+                Math.round((sum.priced / total(sum)) * 100) +
+                  "% of tokens priced",
+              ]
+            : [
+                "Estimated cost",
+                "",
+                "No cost estimate",
+                "Set rates in Budgets",
+              ],
+        ].map(([label, value, unit, hint]) => (
+          <div
+            key={label}
+            className="min-w-0 border-line px-4 py-3 not-first:border-l max-[950px]:nth-3:border-l-0 max-[950px]:nth-[n+3]:border-t"
+          >
+            <dt className="sr-only">{label}</dt>
+            <dd
+              className="m-0 flex items-baseline gap-1.5 truncate"
               title={value}
             >
-              {value}
-            </div>
-            <small>{hint}</small>
+              {value && (
+                <span className="text-[20px] font-[650] tabular-nums">
+                  {value}
+                </span>
+              )}
+              <span
+                className={value ? "text-sm text-muted" : "text-md font-[600]"}
+              >
+                {unit}
+              </span>
+            </dd>
+            <dd className="m-0 mt-0.5">
+              <small>{hint}</small>
+            </dd>
           </div>
         ))}
-      </div>
+      </dl>
       <div className="grid grid-cols-[minmax(0,1.65fr)_minmax(230px,1fr)] mb-4 gap-4 max-[970px]:grid-cols-1">
         <section className={panel}>
           <div className={line}>
@@ -99,7 +126,7 @@ export function UsageSummary({
             <small className="flex items-center gap-2">
               <span className="size-2 rounded-full bg-accent" />
               Input
-              <span className="ml-1 size-2 rounded-full bg-[#1ba79e]" />
+              <span className="ml-1 size-2 rounded-full bg-[#4f74b8] dark:bg-[#8fb0ea]" />
               Output
             </small>
           </div>
@@ -127,7 +154,7 @@ export function UsageSummary({
                       }
                     >
                       <div
-                        className="rounded-t-sm bg-[#1ba79e]"
+                        className="rounded-t-sm bg-[#4f74b8] dark:bg-[#8fb0ea]"
                         style={{
                           height: ((t?.output ?? 0) / max) * 100 + "%",
                           minHeight: t?.output ? 2 : 0,

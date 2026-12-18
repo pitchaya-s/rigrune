@@ -1,6 +1,7 @@
 // These two CLIs only expose their plan windows in an interactive /usage
 // panel. Parse just the named rows, never return the terminal transcript.
 use super::*;
+use std::fs;
 use std::io::Read;
 
 fn claude(screen: &str) -> Vec<Value> {
@@ -64,17 +65,56 @@ fn kiro(screen: &str) -> Option<Value> {
     )
 }
 
-fn screen(bin: &Path, is_kiro: bool) -> Result<String> {
+/// Shown when Claude Code has no folder it trusts, so /usage cannot open.
+const UNTRUSTED: &str = "Claude Code shows quota only in a folder you have trusted. Open Claude Code in any project, accept its trust prompt, then refresh.";
+
+/// A folder Claude Code already trusts: the current one if it qualifies,
+/// otherwise the first trusted project that still exists. Claude opens /usage
+/// only in a trusted folder. Safe mode keeps that folder's CLAUDE.md, hooks,
+/// settings and MCP servers off, and RigRune never adds trust itself.
+fn trusted_folder(home: &Path) -> Option<PathBuf> {
+    let config = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(|dir| PathBuf::from(dir).join(".claude.json"))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| home.join(".claude.json"));
+    let mut text = String::new();
+    fs::File::open(config)
+        .ok()?
+        .take(32 << 20)
+        .read_to_string(&mut text)
+        .ok()?;
+    let d: Value = serde_json::from_str(&text).ok()?;
+    let projects = d["projects"].as_object()?;
+    let trusted = |p: &Path| {
+        projects
+            .get(p.to_str()?)
+            .is_some_and(|v| v["hasTrustDialogAccepted"] == true)
+            .then_some(())
+    };
+    let usable = |p: &Path| p.is_absolute() && fs::metadata(p).is_ok_and(|m| m.is_dir());
+    std::env::current_dir()
+        .ok()
+        .filter(|cwd| trusted(cwd).is_some())
+        .or_else(|| {
+            projects
+                .iter()
+                .filter(|(_, v)| v["hasTrustDialogAccepted"] == true)
+                .map(|(path, _)| PathBuf::from(path))
+                .find(|p| usable(p))
+        })
+}
+
+fn screen(bin: &Path, is_kiro: bool, folder: Option<&Path>) -> Result<String> {
     // Only the freshly created empty directory is trusted, for this Kiro
-    // invocation. Claude runs in safe mode and must already trust its cwd.
+    // invocation. Claude runs in safe mode in a folder it already trusts.
     let temp = if is_kiro {
         Some(tempfile::tempdir()?)
     } else {
         None
     };
-    let mut cmd = Command::new("/usr/bin/script");
-    if let Some(dir) = &temp {
-        cmd.current_dir(dir.path());
+    let mut cmd = Command::new(crate::system::tool("script"));
+    if let Some(dir) = temp.as_ref().map(|t| t.path()).or(folder) {
+        cmd.current_dir(dir);
     }
     let args = if is_kiro {
         "chat --v3 --trust-workspace"
@@ -82,8 +122,8 @@ fn screen(bin: &Path, is_kiro: bool) -> Result<String> {
         "--safe-mode --strict-mcp-config /usage"
     };
     let timeout = if is_kiro { 22 } else { 12 };
-    let mut child=cmd.env("RR_CLI",bin).env("SHELL","/bin/sh").env("TERM","xterm-256color").env("DISABLE_AUTOUPDATER","1")
- .args(["-qefc",&format!(r#"stty rows 50 cols 132; exec /usr/bin/timeout --foreground -k 1 {timeout} "$RR_CLI" {args}"#),"/dev/null"])
+    let mut child=cmd.env("RR_CLI",bin).env("RR_TIMEOUT",crate::system::tool("timeout")).env("SHELL","/bin/sh").env("TERM","xterm-256color").env("DISABLE_AUTOUPDATER","1")
+ .args(["-qefc",&format!(r#"stty rows 50 cols 132; exec "$RR_TIMEOUT" --foreground -k 1 {timeout} "$RR_CLI" {args}"#),"/dev/null"])
  .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
     let mut input = child.stdin.take().unwrap();
     let mut stream = child.stdout.take().unwrap().take(2_000_000);
@@ -124,11 +164,24 @@ fn screen(bin: &Path, is_kiro: bool) -> Result<String> {
     });
     Ok(terminal.screen().contents())
 }
-pub(super) fn add_limits(info: &mut Value, bin: &Path, name: &str) {
+pub(super) fn add_limits(info: &mut Value, bin: &Path, home: &Path, name: &str) {
     let is_kiro = name == "kiro-cli";
-    let Ok(output) = screen(bin, is_kiro) else {
+    let folder = if is_kiro {
+        None
+    } else {
+        let Some(folder) = trusted_folder(home) else {
+            info["limitsNote"] = json!(UNTRUSTED);
+            return;
+        };
+        Some(folder)
+    };
+    let Ok(output) = screen(bin, is_kiro, folder.as_deref()) else {
         return;
     };
+    if !is_kiro && (output.contains("Trust this") || output.contains("Quick safety check")) {
+        info["limitsNote"] = json!(UNTRUSTED);
+        return;
+    }
     if is_kiro {
         if let Some(details) = kiro(&output) {
             info["plan"] = details["plan"].clone();
@@ -154,5 +207,29 @@ mod tests {
         assert_eq!(credits["limits"][0]["percent"], 2.5);
         assert!(kiro("Loading usage").is_none());
         assert!(claude("Accessing workspace").is_empty());
+    }
+
+    #[test]
+    fn quota_runs_in_a_folder_claude_already_trusts() -> Result<()> {
+        if std::env::var_os("CLAUDE_CONFIG_DIR").is_some() {
+            return Ok(());
+        }
+        let home = tempfile::tempdir()?;
+        let path = |name: &str| home.path().join(name);
+        fs::create_dir(path("kept"))?;
+        fs::create_dir(path("other"))?;
+        let mut projects = serde_json::Map::new();
+        for (name, accepted) in [("gone", true), ("other", false), ("kept", true)] {
+            projects.insert(
+                path(name).to_string_lossy().into_owned(),
+                json!({"hasTrustDialogAccepted": accepted}),
+            );
+        }
+        let config = path(".claude.json");
+        fs::write(&config, json!({ "projects": projects }).to_string())?;
+        assert_eq!(trusted_folder(home.path()), Some(path("kept")));
+        fs::write(&config, "{}")?;
+        assert_eq!(trusted_folder(home.path()), None);
+        Ok(())
     }
 }

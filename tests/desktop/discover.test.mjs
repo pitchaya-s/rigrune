@@ -207,7 +207,7 @@ test("Workspace source switches control online requests and persist until reset"
   await source("MCP Registry").click();
   await click("Back");
   await click("Search online");
-  await page.getByText("MCP Registry · 0 servers").waitFor();
+  await page.getByText("0 servers from MCP Registry").waitFor();
   assert.deepEqual(await requests(), [false, "skillsmp", "agentskills", true]);
 
   await settings();
@@ -373,7 +373,9 @@ test("directory search merges duplicates, pages independently and installs by fo
   await page.getByLabel("Search marketplace").fill("frontend");
   await click("Search online");
   const widget = page.getByRole("article").filter({ hasText: "ui-widget" });
-  await widget.getByTitle("AgentSkills.in · SkillsMP").waitFor();
+  await widget
+    .getByTitle("AgentSkills.in, SkillsMP", { exact: true })
+    .waitFor();
   assert.equal(await widget.count(), 1);
   await page.getByRole("button", { name: /Load more skills/ }).click();
   await page.getByRole("button", { name: "Review next-design" }).waitFor();
@@ -422,6 +424,6 @@ test("an individual directory can search alone and a failed source leaves other 
         : invoke(command, params);
   });
   await click("Search online");
-  await page.getByText("SkillsMP · Rate limited").waitFor();
+  await page.getByText("Couldn’t search SkillsMP: Rate limited").waitFor();
   await page.getByRole("button", { name: "Review new-panel" }).waitFor();
 });

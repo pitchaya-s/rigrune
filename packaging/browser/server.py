@@ -55,8 +55,12 @@ class Browser(BaseHTTPRequestHandler):
             "Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
         }.items():
             self.send_header(k,v)
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            # The page closed or reloaded before the answer arrived.
+            self.close_connection=True
     def fail(self,msg,status=400):
         self.send(json.dumps({"message":msg}),status=status)
     def do_GET(self):

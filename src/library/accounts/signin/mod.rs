@@ -197,7 +197,7 @@ pub(crate) fn open_login(provider: String, url: String) -> std::result::Result<(
     {
         return Err("Unexpected authorization URL".into());
     }
-    let mut child = Command::new("/usr/bin/xdg-open")
+    let mut child = Command::new(crate::system::tool("xdg-open"))
         .arg(url)
         .stdout(Stdio::null())
         .stderr(Stdio::null())

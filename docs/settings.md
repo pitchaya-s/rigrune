@@ -8,7 +8,7 @@ Press **Ctrl+,** to open Settings. Check the destination shown in the panel befo
 | Interface | Sidebar totals, library density, details panel and resource icons |
 | Harnesses | Which harnesses appear and their order |
 | Editor | Source font size and line wrapping |
-| Workspace | Discover directories, related skills, result sorting and deployment layout |
+| Workspace | Discover directories, related skills, result sorting, deployment layout and saved account switching |
 | Machines | Registered SSH aliases |
 | Deployment | Links or copies for future deployments |
 | Projects | Project roots on the selected machine |
@@ -34,6 +34,8 @@ rigrune harnesses
 rigrune harness enable codex
 rigrune harness order codex claude opencode
 ```
+
+Claude Code, Codex, Cursor, Gemini CLI and OpenCode are **supported**: RigRune's tests cover their file locations and formats, and breakages in them are fixed first. The other harnesses are marked **Experimental** in Settings and in `rigrune harnesses`. They work from published formats but can break when the harness changes. [Report it](https://github.com/pitchaya-s/rigrune/issues/new?template=harness.yml) if one does.
 
 Shared preferences usually live in `~/.local/share/rigrune/preferences.json`. Open the updated GUI once to import existing choices. Reload the GUI after changing a shared setting from the CLI.
 

@@ -56,7 +56,7 @@ pub(crate) fn binary(home: &Path, name: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 fn command(bin: &Path, home: &Path) -> Command {
-    let mut c = Command::new("/usr/bin/timeout");
+    let mut c = Command::new(crate::system::tool("timeout"));
     c.args(["-k", "1", "12"])
         .arg(bin)
         .current_dir(home)
@@ -137,7 +137,7 @@ fn status(bin: &Path, home: &Path, name: &str, limits: bool) -> Result<Value> {
         json!({"name":d["email"],"connected":d["email"].is_string(),"method":d["provider"]})
     };
     if limits && info["connected"] == true {
-        terminal::add_limits(&mut info, bin, name);
+        terminal::add_limits(&mut info, bin, home, name);
     }
     Ok(info)
 }

@@ -1,7 +1,14 @@
 import { SelectField } from "../components/FilterMenu";
 import { cn } from "../components/ui";
 import { Meter, panel } from "./UsageComponents";
-import { group, money, type Prices, type Row } from "./data";
+import {
+  defaultPrices,
+  group,
+  listPrice,
+  money,
+  type Prices,
+  type Row,
+} from "./data";
 
 export function Budgets({
   items,
@@ -29,9 +36,9 @@ export function Budgets({
       <section className={panel}>
         <h2>Monthly budget</h2>
         <p>
-          In-app warnings apply to the current machine scope. Estimates include
-          OpenCode costs when reported and custom rates for other activity. They
-          do not measure subscription charges or enforce limits.
+          In-app warnings apply to the current machine scope. Estimates use
+          costs the harness records, then the model rates below. They do not
+          measure subscription charges or enforce limits.
         </p>
         <div className="grid grid-cols-2 gap-4">
           <label>
@@ -73,45 +80,50 @@ export function Budgets({
       <section className={cn(panel, "mt-4")}>
         <h2>Model rates</h2>
         <p>
-          USD per million tokens. Enter your provider rates. Blank rates are
-          excluded from the estimate. Recorded costs take precedence.
+          USD per million tokens. Grey figures are public list prices from{" "}
+          {defaultPrices.source.split(" ")[0]}, updated {defaultPrices.updated}.
+          Enter your own rate to replace one. Models without a rate are left out
+          of the estimate.
         </p>
         <div className="grid grid-cols-[2fr_1fr_1fr_1fr] gap-3 text-xs text-muted">
           {["Model", "Input", "Cached input", "Output"].map((v) => (
             <span key={v}>{v}</span>
           ))}
         </div>
-        {group(items, (r) => r.model).map(([name]) => (
-          <div
-            key={name}
-            className="mt-2 grid grid-cols-[2fr_1fr_1fr_1fr] items-center gap-3"
-          >
-            <span className="truncate" title={name}>
-              {name}
-            </span>
-            {(["input", "cached", "output"] as const).map((field) => (
-              <input
-                type="number"
-                min={0}
-                step="any"
-                placeholder="—"
-                aria-label={name + " " + field}
-                key={field}
-                defaultValue={prices[name]?.[field] || ""}
-                onChange={(e) =>
-                  setPrices({
-                    ...prices,
-                    [name]: {
-                      ...{ input: 0, cached: 0, output: 0 },
-                      ...prices[name],
-                      [field]: Math.max(0, Number(e.target.value)),
-                    },
-                  })
-                }
-              />
-            ))}
-          </div>
-        ))}
+        {group(items, (r) => r.model).map(([name]) => {
+          const listed = listPrice(name);
+          return (
+            <div
+              key={name}
+              className="mt-2 grid grid-cols-[2fr_1fr_1fr_1fr] items-center gap-3"
+            >
+              <span className="truncate" title={name}>
+                {name}
+              </span>
+              {(["input", "cached", "output"] as const).map((field) => (
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  placeholder={listed ? String(listed[field]) : "No rate"}
+                  aria-label={name + " " + field}
+                  key={field}
+                  defaultValue={prices[name]?.[field] || ""}
+                  onChange={(e) =>
+                    setPrices({
+                      ...prices,
+                      [name]: {
+                        ...(listed ?? { input: 0, cached: 0, output: 0 }),
+                        ...prices[name],
+                        [field]: Math.max(0, Number(e.target.value)),
+                      },
+                    })
+                  }
+                />
+              ))}
+            </div>
+          );
+        })}
       </section>
     </>
   );

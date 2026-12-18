@@ -15,7 +15,7 @@ import type { Snapshot } from "../lib/types";
 import { isStrings, useStored } from "../lib/stored";
 import { useTheme } from "../lib/theme";
 
-export const accents = ["Violet", "Blue", "Teal", "Rose"] as const;
+export const accents = ["Teal", "Violet", "Blue", "Rose"] as const;
 export const uiSizes = [80, 90, 100, 110, 125, 150] as const;
 export const fontSizes = [12, 14, 16, 18] as const;
 export const sorts = [
@@ -50,7 +50,7 @@ function useDevicePreferences() {
     {},
     isIconColors,
   );
-  const accent = useStored("accent", "Violet", oneOf(accents));
+  const accent = useStored("accent", "Teal", oneOf(accents));
   const reduceMotion = useFlag("reduceMotion", false);
   const inspector = useFlag("library:details", true);
   const counts = useFlag("sidebar:counts", true);
@@ -83,6 +83,7 @@ function useDevicePreferences() {
   const searchSkillsMp = useFlag("discover:skillsmp", true);
   const searchAgentSkills = useFlag("discover:agentskills", true);
   const searchMcp = useFlag("discover:mcpRegistry", true);
+  const accountSwitching = useFlag("accounts:switching", true);
   const [color] = accent;
   const [reduced] = reduceMotion;
   useLayoutEffect(() => {
@@ -106,6 +107,7 @@ function useDevicePreferences() {
       searchMcp,
       deployView,
       grouping,
+      accountSwitching,
     ],
   };
   function resetPanel(panel: keyof typeof panelSettings) {
@@ -135,6 +137,7 @@ function useDevicePreferences() {
     searchSkillsMp,
     searchAgentSkills,
     searchMcp,
+    accountSwitching,
   };
 }
 

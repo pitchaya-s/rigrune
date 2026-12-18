@@ -42,6 +42,8 @@ struct Report {
     seen: HashSet<String>,
     skipped: usize,
     since: String,
+    /// Files examined and files that failed to parse, per harness.
+    scanned: BTreeMap<String, (usize, usize)>,
 }
 fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
@@ -249,10 +251,27 @@ impl Report {
             } else {
                 self.events(&path, tool)
             };
-            if result.is_err() {
-                self.skipped += 1
-            }
+            self.count(tool, result.is_err());
         }
+    }
+    fn count(&mut self, tool: &str, failed: bool) {
+        let entry = self.scanned.entry(tool.to_owned()).or_default();
+        entry.0 += 1;
+        if failed {
+            entry.1 += 1;
+            self.skipped += 1;
+        }
+    }
+    /// Harnesses whose recent logs all failed to parse, which usually means
+    /// the harness changed its file format or database schema. Logs that
+    /// parse but hold no usage are not reported: idle sessions and startup-only
+    /// logs look the same as a renamed event, and a false alarm costs trust.
+    fn unrecognized(&self) -> Vec<Value> {
+        self.scanned
+            .iter()
+            .filter(|(_, (files, failed))| *failed > 0 && failed == files)
+            .map(|(tool, (files, failed))| json!({"tool": tool, "files": files, "failed": failed}))
+            .collect()
     }
     fn opencode(&mut self, path: &Path, tool: &str) -> Result<()> {
         use rusqlite::{Connection, OpenFlags};
@@ -329,17 +348,47 @@ pub(super) fn report(home: &Path, harnesses: Option<&[String]>) -> Result<Value>
         } else {
             r.database(&db, tool)
         };
-        if result.is_err() {
-            r.skipped += 1
-        }
+        r.count(tool, result.is_err());
     }
+    let unrecognized = r.unrecognized();
     let rows=r.rows.into_iter().map(|((day,tool,project,session,model),tokens)|json!({"day":day,"tool":tool,"project":project,"session":session,"model":model,"tokens":tokens})).collect::<Vec<_>>();
-    Ok(json!({"rows":rows,"skipped":r.skipped}))
+    Ok(json!({"rows":rows,"skipped":r.skipped,"unrecognized":unrecognized}))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unreadable_logs_are_reported_per_harness() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        // Gemini chats that no longer parse as JSON.
+        for id in ["a", "b"] {
+            let chats = home.path().join(".gemini/tmp").join(id).join("chats");
+            std::fs::create_dir_all(&chats)?;
+            std::fs::write(chats.join("session.json"), "<not json>")?;
+        }
+        // An idle Copilot session and a startup-only Grok log parse but
+        // record nothing. Neither is a format change.
+        let copilot = home.path().join(".copilot/session-state/s1");
+        std::fs::create_dir_all(&copilot)?;
+        std::fs::write(
+            copilot.join("events.jsonl"),
+            "{\"type\":\"session.start\",\"data\":{}}\n{\"type\":\"session.shutdown\",\"data\":{\"modelMetrics\":{}}}\n",
+        )?;
+        let grok = home.path().join(".grok/logs");
+        std::fs::create_dir_all(&grok)?;
+        std::fs::write(
+            grok.join("unified.jsonl"),
+            "{\"msg\":\"startup timing\"}\n".repeat(5000),
+        )?;
+        let report = report(home.path(), None)?;
+        assert_eq!(
+            report["unrecognized"],
+            json!([{"tool":"Gemini CLI","files":2,"failed":2}])
+        );
+        Ok(())
+    }
 
     #[test]
     fn usage_uses_deltas_and_deduplicates_streamed_messages() -> Result<()> {

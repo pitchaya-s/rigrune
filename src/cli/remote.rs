@@ -79,7 +79,7 @@ pub fn send(host: &str, identity: Option<String>, request: Request) -> Result<Va
             "Inspect this host before making changes. Supply --identity from scan."
         )
     }
-    let mut ssh = Command::new("/usr/bin/ssh");
+    let mut ssh = Command::new(crate::system::tool("ssh"));
     if let Some(config) = std::env::var_os("RIGRUNE_SSH_CONFIG") {
         ssh.arg("-F").arg(config);
     }

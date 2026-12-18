@@ -82,8 +82,11 @@ export function DeploymentReview({
                 )
               }
             />
-            {label(station.machine)} · {payload.rows.length}{" "}
-            {payload.rows.length === 1 ? "destination" : "destinations"}
+            {label(station.machine)}
+            <span className="font-normal text-muted">
+              {payload.rows.length}{" "}
+              {payload.rows.length === 1 ? "destination" : "destinations"}
+            </span>
           </label>
           {states[hostKey(station.machine)] && (
             <p
@@ -110,15 +113,26 @@ export function DeploymentReview({
               {plan.changes.length}{" "}
               {plan.changes.length === 1 ? "planned change" : "planned changes"}
             </summary>
-            <ul className="mt-1 mb-0 list-none py-0 pr-0 pl-1 text-sm leading-normal wrap-anywhere text-muted">
-              {plan.changes.map((m, i) => (
-                <li
-                  key={i}
-                  className="relative py-1.25 pr-0 pl-3.5 before:absolute before:top-3.25 before:left-0.5 before:size-1 before:rounded-full before:bg-current before:opacity-60"
-                >
-                  {m}
-                </li>
-              ))}
+            {/* Each change reads "Kind · detail · detail". The kind gets its
+                own column so a long plan scans like a list of operations. */}
+            <ul className="mt-1 mb-0 grid list-none grid-cols-[max-content_minmax(0,1fr)] gap-x-4 py-0 pr-0 pl-1 text-sm leading-normal wrap-anywhere text-muted">
+              {plan.changes.map((m, i) => {
+                const [kind, ...detail] = m.split(" · ");
+                return (
+                  <li
+                    key={i}
+                    className="col-span-2 grid grid-cols-subgrid py-1.25"
+                  >
+                    <span className="font-[600] text-ink">
+                      {kind}
+                      {detail.length > 0 && (
+                        <span className="sr-only"> · </span>
+                      )}
+                    </span>
+                    <span>{detail.join(" · ")}</span>
+                  </li>
+                );
+              })}
             </ul>
           </details>
         </section>

@@ -30,7 +30,7 @@ test("versions and confirmed native upgrades follow the selected machine", async
   await click("Upgrade to 2.0.0");
   await page
     .getByRole("dialog")
-    .getByText(/lab · v1.9.0/)
+    .getByText(/v1\.9\.0 to v2\.0\.0 on lab/)
     .waitFor();
   await click("Cancel");
   assert.equal(existsSync(join(right.home, "upgraded")), false);

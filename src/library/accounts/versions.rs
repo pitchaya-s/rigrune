@@ -190,7 +190,7 @@ pub(in crate::library) fn upgrade(
         next.to_string() == target && next.cmp_precedence(&current).is_gt(),
         "Release changed. Check for updates again."
     );
-    let ok = Command::new("/usr/bin/timeout")
+    let ok = Command::new(crate::system::tool("timeout"))
         .args(["-k", "10", "220"])
         .arg(&bin)
         .arg(action)

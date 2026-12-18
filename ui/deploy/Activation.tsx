@@ -78,20 +78,20 @@ export function AssignmentRow({
         <span className="inline-flex min-w-0 items-center gap-1.75">
           <HarnessLogo name={target.harness} />
           <span>
-            <b>{target.group}</b> · {target.harness}
+            <b>{target.group}</b> for {target.harness}
           </span>
         </span>
         <small className="mt-1 block">
-          {target.project || "Home"} · {current.size} active
+          {target.project || "Home"}, {current.size} active
           {expires
-            ? " · expires " + new Date(expires * 1000).toLocaleString()
+            ? ", expires " + new Date(expires * 1000).toLocaleString()
             : ""}
         </small>
         {pending && (
           <small className="mt-1 block text-purple">
-            {added.length} to add · {removed.length} to remove
+            {added.length} to add, {removed.length} to remove
             {!!assignment.copyUpdates?.length &&
-              " · " + assignment.copyUpdates.length + " to update"}
+              ", " + assignment.copyUpdates.length + " to update"}
           </small>
         )}
       </div>
@@ -246,9 +246,9 @@ export function Activation({
       <h2>{group}</h2>
       <p className="mt-1 mb-3.5">
         {machine.alias || "This computer"}
-        {active ? " · " + current.size + " active" : ""}
+        {active ? ", " + current.size + " active" : ""}
         {active?.expires
-          ? " · expires " + new Date(active.expires * 1000).toLocaleString()
+          ? ", expires " + new Date(active.expires * 1000).toLocaleString()
           : ""}
       </p>
       {problem && (
@@ -261,7 +261,7 @@ export function Activation({
           <p className="mt-0 mb-2.5 inline-flex min-w-0 items-center gap-1.75 text-ink">
             <HarnessLogo name={harness} />
             <span>
-              <b>{harness}</b> · {project || "Home"}
+              <b>{harness}</b>, {project || "Home"}
             </span>
           </p>
           {review.plan.changes.map((text, i) => (
@@ -376,18 +376,18 @@ export function Activation({
           {active && (
             <p className={cn(change, "my-2.5")}>
               {pending
-                ? added.length + " to add · " + removed.length + " to remove"
+                ? added.length + " to add, " + removed.length + " to remove"
                 : changedExclusions
                   ? "Only the saved exclusions will change."
                   : "Current membership is applied. Change the selection below to customize this assignment."}
               {updates.length > 0 && (
                 <small className="mt-1 block">
-                  Update copies · {updates.map(name).join(", ")}
+                  Update copies: {updates.map(name).join(", ")}
                 </small>
               )}
               {removed.length > 0 && (
                 <small className="mt-1 block">
-                  Removing · {removed.map(name).join(", ")}
+                  Removing: {removed.map(name).join(", ")}
                 </small>
               )}
             </p>
@@ -441,7 +441,7 @@ export function Activation({
                         : null,
                     ]
                       .filter(Boolean)
-                      .join(" · ")}
+                      .join(", ")}
                   </small>
                 </label>
               );

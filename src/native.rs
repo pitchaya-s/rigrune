@@ -33,7 +33,8 @@ pub fn locate(inv: &Inventory, id: &str) -> Result<PathBuf> {
 }
 
 pub fn external(file: PathBuf) -> Result<Value> {
-    let editor = std::env::var_os("RIGRUNE_EDITOR").unwrap_or_else(|| "/usr/bin/xdg-open".into());
+    let editor = std::env::var_os("RIGRUNE_EDITOR")
+        .unwrap_or_else(|| crate::system::tool("xdg-open").into());
     let mut child = std::process::Command::new(editor)
         .arg(file)
         .stdin(std::process::Stdio::null())

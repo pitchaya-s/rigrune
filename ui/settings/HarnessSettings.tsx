@@ -49,11 +49,15 @@ export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
       </div>
       <p className="mb-4 text-sm">
         Hidden harnesses are excluded from Usage &amp; accounts. Their files and
-        active deployments stay in place.
+        active deployments stay in place. Experimental harnesses work, but their
+        file locations and log formats change often, so check deployment
+        previews and usage figures closely.
       </p>
       <ol className="m-0 list-none divide-y divide-line rounded-xl border border-line p-0">
         {names.map((name, i) => {
           const on = enabled(name);
+          const experimental =
+            harnesses.find((h) => h.name === name)?.support === "experimental";
           const last = on && visible.length === 1;
           return (
             <li
@@ -102,6 +106,14 @@ export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
                   className={cn("size-5", !on && "opacity-60")}
                 />
                 {name}
+                {experimental && (
+                  <small
+                    className="font-normal"
+                    title="Checked less closely before each release. Report problems on GitHub."
+                  >
+                    Experimental
+                  </small>
+                )}
               </div>
               <div className="flex gap-0.5 text-muted">
                 <button

@@ -5,14 +5,14 @@ Open **Usage & accounts → Usage** and choose the machine and time window you w
 ![Seven days of sample input and output tokens split between Codex and Claude Code](assets/usage-light.png#only-light){ .preview loading=lazy }
 ![Seven days of sample input and output tokens split between Codex and Claude Code](assets/usage-dark.png#only-dark){ .preview loading=lazy }
 
-In this example, two harnesses logged 406.5K tokens across 14 sessions. The dash under **Estimated cost** means no estimate is available. Open **Budgets** to set prices.
+In this example, two harnesses logged 406.5K tokens across 14 sessions. **Estimated cost** uses public list prices for the two models. It is an estimate of API-rate cost, not a bill.
 
 ## Read the numbers
 
 | Measure | What it tells you |
 | --- | --- |
 | Token usage | Activity RigRune can read from supported local harness records for the chosen period. |
-| Estimated cost | Cost calculated for models with prices. Missing prices can leave part of the activity unpriced. |
+| Estimated cost | Cost the harness recorded, or tokens multiplied by the model's rate. Models without a rate are left out. Subscription plans are not measured. |
 | Account limit | A quota window and reset time reported by a provider, when available. |
 
 A successful sign-in does not guarantee access to quota data. A missing limit means the provider or integration did not return one. Token totals alone cannot establish a remaining subscription balance.
@@ -40,11 +40,17 @@ rigrune budget set 50 --threshold 80
 rigrune budget show
 ```
 
-Use the exact model identifier from the model report. The following rates are illustrative USD amounts per million tokens. Substitute your provider's input, output and cached rates.
+## Model rates
+
+RigRune ships list prices for Anthropic, OpenAI, Google and xAI models, taken from the [LiteLLM price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) (MIT licence). **Budgets → Model rates** shows them in grey with the date they were taken. A model matches when its ID is the same, ignoring a provider prefix such as `openai/` and a release-date suffix such as `-20250929`.
+
+Set your own rate when you pay a negotiated price, use a reseller, or run a model the list does not include. Your rate replaces the list price for that model. Rates are USD per million tokens; the values below are illustrative.
 
 ```bash
 rigrune budget price example-model --input 2 --output 8 --cached 0.5
 rigrune budget unprice example-model
 ```
+
+`unprice` removes your rate, and the list price applies again.
 
 Set `rigrune budget set 0` to disable the monthly cost limit. Reload an open desktop window after changing shared preferences from the CLI.

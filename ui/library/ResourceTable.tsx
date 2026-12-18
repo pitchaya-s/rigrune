@@ -281,7 +281,7 @@ export function ResourceTable({
                   }
                   onClick={() => cycle(key)}
                 >
-                  <span className="tracking-[0.5px]">{label}</span>
+                  <span>{label}</span>
                   {direction === "ascending" && <ArrowUp />}
                   {direction === "descending" && <ArrowDown />}
                 </button>
@@ -346,7 +346,9 @@ export function ResourceTable({
                   </span>
                   <small className="mt-0.5 block truncate text-[11.5px]">
                     {r.kind === "MCP" ? "MCP server" : r.kind}
-                    {active(r.id).length ? " · Assigned" : ""}
+                    {active(r.id).length > 0 && (
+                      <span className="ml-2">Assigned</span>
+                    )}
                   </small>
                 </span>
               </button>
@@ -400,7 +402,8 @@ export function ResourceTable({
         )}
         {visible.length > limit && (
           <button className={option} onClick={() => setLimit(limit + 150)}>
-            Show more · {visible.length - limit} remaining
+            Show {Math.min(150, visible.length - limit)} more of{" "}
+            {visible.length - limit} remaining
           </button>
         )}
         {!visible.length && hiddenResources && !filtered ? (
