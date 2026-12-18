@@ -38,7 +38,7 @@ const item = "my-px w-full justify-start gap-2.5 px-2.5";
 const navItem = cn(
   item,
   "py-2 text-base font-[570] aria-[current]:text-ink aria-[current]:[&_svg]:text-(--rail-accent)",
-  "aria-[current]:bg-(--rail-selected) aria-[current]:shadow-[inset_2px_0_var(--rail-accent)]",
+  "aria-[current]:bg-(--rail-selected)",
 );
 const chosen =
   "bg-(--rail-selected) text-ink hover:bg-(--rail-selected) [&_small]:text-(--rail-accent) [&_svg]:text-(--rail-accent)";
