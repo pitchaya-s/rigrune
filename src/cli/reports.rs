@@ -19,8 +19,8 @@ pub(super) enum Reports {
     Usage {
         #[arg(value_delimiter = ',')]
         harnesses: Vec<String>,
-        #[arg(long,default_value="7",value_parser=clap::value_parser!(u8).range(1..=30),conflicts_with="month")]
-        days: u8,
+        #[arg(long,default_value="7",value_parser=clap::value_parser!(u16).range(1..=366),conflicts_with="month")]
+        days: u16,
         #[arg(long)]
         month: bool,
         #[arg(long, value_enum, default_value = "harness")]
@@ -267,7 +267,7 @@ fn usage(
     c: &Client,
     names: Vec<String>,
     all: bool,
-    days: u8,
+    days: u16,
     month: bool,
     by: Group,
     raw: bool,
@@ -276,7 +276,7 @@ fn usage(
     let tools = enabled(&names, &prefs)?;
     let today = OffsetDateTime::now_utc().date();
     let start = (today
-        - time::Duration::days(i64::from(if month { today.day() } else { days }) - 1))
+        - time::Duration::days(i64::from(if month { today.day().into() } else { days }) - 1))
     .to_string();
     let end = today.to_string();
     let mut groups = BTreeMap::<String, Totals>::new();
@@ -293,8 +293,10 @@ fn usage(
         Group::Project => "project",
     };
     for machine in c.machines(all, &prefs)? {
+        // The month so far counts toward the budget line.
         let result = machine.call(Request::Usage {
             harnesses: Some(tools.clone()),
+            days: Some(days.max(31)),
         })?;
         skipped += result["skipped"].as_u64().unwrap_or_default();
         for mut row in result["rows"]

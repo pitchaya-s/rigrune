@@ -28,8 +28,9 @@ export function UsageSummary({
   split: string;
   setSplit: (value: string) => void;
 }) {
+  const selected = new Set(dates);
   const rows = items.filter(
-    (r) => dates.includes(r.day) && (!tool || r.tool === tool),
+    (r) => selected.has(r.day) && (!tool || r.tool === tool),
   );
   const sum = group(rows, () => "all", prices)[0]?.[1];
   const key = breakdown[split as keyof typeof breakdown];
@@ -39,8 +40,15 @@ export function UsageSummary({
     prices,
   );
   const byTool = group(rows, (r) => r.tool);
-  const byDay = new Map(group(rows, (r) => r.day));
-  const max = Math.max(1, ...[...byDay.values()].map(total));
+  const weekly = dates.length > 31;
+  const step = weekly ? 7 : 1;
+  const periods = dates.filter((_, i) => i % step === 0);
+  const starts = new Map(
+    dates.map((day, i) => [day, periods[Math.floor(i / step)]]),
+  );
+  const byPeriod = new Map(group(rows, (r) => starts.get(r.day)!));
+  const stride = periods.length <= 7 ? 1 : Math.ceil(periods.length / 6);
+  const max = Math.max(1, ...[...byPeriod.values()].map(total));
   if (!sum)
     return (
       <p className={placeholder}>
@@ -120,7 +128,9 @@ export function UsageSummary({
       <div className="grid grid-cols-[minmax(0,1.65fr)_minmax(230px,1fr)] mb-4 gap-4 max-[970px]:grid-cols-1">
         <section className={panel}>
           <div className={line}>
-            <h2 className="text-md">Daily tokens</h2>
+            <h2 className="text-md">
+              {weekly ? "Weekly tokens" : "Daily tokens"}
+            </h2>
             <small className="flex items-center gap-2">
               <span className="size-2 rounded-full bg-accent" />
               Input
@@ -136,14 +146,15 @@ export function UsageSummary({
             </div>
             <div className="min-w-0 flex-1">
               <div className="relative flex h-40 items-end justify-around gap-1 border-y border-line before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-dashed before:border-line">
-                {dates.map((date) => {
-                  const t = byDay.get(date);
+                {periods.map((date, i) => {
+                  const t = byPeriod.get(date);
+                  const end = dates[Math.min((i + 1) * step, dates.length) - 1];
                   return (
                     <div
                       key={date}
                       className="relative flex h-full max-w-10 flex-1 flex-col justify-end overflow-hidden hover:bg-bg"
                       title={
-                        date +
+                        (date === end ? date : date + " – " + end) +
                         " · " +
                         (t?.input ?? 0).toLocaleString() +
                         " input · " +
@@ -169,9 +180,9 @@ export function UsageSummary({
                 })}
               </div>
               <div className="mt-2 flex justify-around gap-1 text-2xs text-muted">
-                {dates.map((d, i) => (
+                {periods.map((d, i) => (
                   <span className="relative h-4 max-w-10 flex-1" key={d}>
-                    {(dates.length <= 7 || i % 5 === 2) && (
+                    {i % stride === Math.floor(stride / 2) && (
                       <span className="absolute left-1/2 -translate-x-1/2">
                         {d.slice(5).replace("-", "/")}
                       </span>

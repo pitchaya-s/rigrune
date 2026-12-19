@@ -1,3 +1,5 @@
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { desktop, chooseOption } from "./fixture.mjs";
@@ -285,4 +287,76 @@ test("usage separates account actions, machine scope, token categories and prici
     assert.ok(!check.harnesses.includes("Codex"));
     assert.ok(!check.harnesses.includes("GitHub Copilot"));
   }
+});
+
+test("long usage windows include old logs and preserve daily breakdowns", async (t) => {
+  const { left, page, click } = await desktop(t);
+  const dir = join(left.home, ".codex/sessions");
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const day = (ago) =>
+    new Date(now - ago * 86400000).toISOString().slice(0, 10);
+  for (const ago of [0, 89, 90, 364, 365]) {
+    const file = join(dir, ago + ".jsonl");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        timestamp: day(ago),
+        type: "event_msg",
+        payload: {
+          type: "token_count",
+          info: { total_token_usage: { input_tokens: 100 } },
+        },
+      }),
+    );
+    const modified = new Date(day(ago));
+    utimesSync(file, modified, modified);
+  }
+  await click("Usage & accounts");
+  await page.getByText("Daily tokens").waitFor();
+  await chooseOption(page, "Group by", "Day");
+  const cells = () => page.locator("tbody tr td:first-child").allTextContents();
+  for (const [count, offsets] of [
+    [90, [0, 89]],
+    [180, [0, 89, 90]],
+    [365, [0, 89, 90, 364]],
+    [7, [0]],
+  ]) {
+    await chooseOption(page, "Date range", "Last " + count + " days");
+    await page
+      .getByText(count === 7 ? "Daily tokens" : "Weekly tokens")
+      .waitFor();
+    assert.deepEqual((await cells()).sort(), offsets.map(day).sort());
+  }
+
+  await chooseOption(page, "Date range", "Custom days");
+  const count = page.getByLabel("Last N days");
+  await count.fill("367");
+  assert.equal(await count.evaluate((el) => el.validity.rangeOverflow), true);
+  await count.fill("366");
+  await click("Apply range");
+  await page.getByRole("cell", { name: day(365) }).waitFor();
+  assert.equal((await cells()).length, 5);
+  await count.fill("91");
+  await click("Apply range");
+  assert.deepEqual((await cells()).sort(), [90, 89, 0].map(day));
+  await chooseOption(page, "Date range", "Custom dates");
+  const start = page.getByLabel("Start date");
+  const end = page.getByLabel("End date");
+  await start.fill(day(90));
+  await end.fill(day(91));
+  assert.equal(await end.evaluate((el) => el.validity.rangeUnderflow), true);
+  await end.fill(day(89));
+  await click("Apply range");
+  assert.deepEqual((await cells()).sort(), [day(90), day(89)]);
+  await start.fill(day(89));
+  await click("Apply range");
+  assert.deepEqual(await cells(), [day(89)]);
+  await chooseOption(page, "Date range", "Year to date");
+  assert.deepEqual(
+    (await cells()).sort(),
+    [365, 364, 90, 89, 0]
+      .map(day)
+      .filter((d) => d.slice(0, 4) === day(0).slice(0, 4)),
+  );
 });

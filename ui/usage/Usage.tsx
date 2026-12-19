@@ -21,6 +21,7 @@ import { AccountList } from "./Accounts";
 import { Budgets } from "./Budgets";
 import { HarnessBox } from "./HarnessBox";
 import { HarnessFilter, panel } from "./UsageComponents";
+import { rangeOptions, useUsageRange } from "./UsageRange";
 import { UsageSummary } from "./UsageSummary";
 import { type Account, days, group, type Prices, type Row } from "./data";
 import { scope, useReport } from "./useReport";
@@ -29,7 +30,6 @@ const sections = ["Usage", "Accounts", "Budgets"];
 const icons = [ChartNoAxesCombined, Users, Wallet];
 const valid = (x: unknown): x is number =>
   typeof x === "number" && Number.isFinite(x) && x >= 0;
-const ranges = ["Today", "Last 7 days", "Last 30 days", "Month to date"];
 export function Usage({
   machine,
   known,
@@ -52,7 +52,14 @@ export function Usage({
   const signInMachine =
     available.find((m) => m.alias === signInAlias) ?? machine;
   const machines = all ? available : [signInMachine];
-  const usage = useReport<Row>("usage", machines, refresh, harnesses);
+  const period = useUsageRange(now);
+  const usage = useReport<Row>(
+    "usage",
+    machines,
+    refresh,
+    harnesses,
+    period.historyDays,
+  );
   const [details, setDetails] = useStored(
     "accounts:details",
     false,
@@ -66,7 +73,6 @@ export function Usage({
     refresh,
     harnesses,
   );
-  const [range, setRange] = useState("Last 7 days");
   const [split, setSplit] = useState("Harness");
   const [selectedTool, setTool] = useState("");
   const tool = harnesses.includes(selectedTool) ? selectedTool : "";
@@ -86,7 +92,6 @@ export function Usage({
         (p) => p && valid(p.input) && valid(p.cached) && valid(p.output),
       ),
   );
-  const dates = days(range, now);
   const month = days("Month to date", now);
   const monthly = group(
     usage.items.filter((r) => month.includes(r.day)),
@@ -181,9 +186,9 @@ export function Usage({
               <SelectField
                 label="Date range"
                 className="w-40"
-                value={range}
-                onChange={setRange}
-                options={ranges}
+                value={period.range}
+                onChange={period.select}
+                options={rangeOptions}
               />
             )}
             {expanded && versions.control}
@@ -194,6 +199,7 @@ export function Usage({
             </button>
           </div>
         </div>
+        {filters && period.editor}
         {[...usage.errors, ...accounts.errors].map((e, i) => (
           <p key={i} role="alert" className={alert}>
             {e}
@@ -226,7 +232,7 @@ export function Usage({
           ) : (
             <UsageSummary
               items={usage.items}
-              dates={dates}
+              dates={period.dates}
               tool={tool}
               prices={prices}
               split={split}

@@ -7,16 +7,18 @@ export function useReport<T extends { tool: string; host: string }>(
   machines: Machine[],
   refresh: number,
   harnesses: string[],
+  days?: number,
 ) {
   const [data, setData] = useState<{
     items: T[];
     errors: string[];
     pending: boolean;
+    days?: number;
   }>({ items: [], errors: [], pending: true });
   const key = JSON.stringify({ machines, harnesses });
   useEffect(() => {
     let live = true;
-    setData({ items: [], errors: [], pending: true });
+    setData({ days, items: [], errors: [], pending: true });
     const {
       machines: targets,
       harnesses: enabled,
@@ -45,7 +47,7 @@ export function useReport<T extends { tool: string; host: string }>(
     let remaining = jobs.length;
     const collected: T[] = [];
     const errors: string[] = [];
-    if (!remaining) setData({ items: [], errors: [], pending: false });
+    if (!remaining) setData({ days, items: [], errors: [], pending: false });
     for (const { machine, tools } of jobs) {
       void call<{
         accounts?: T[];
@@ -55,6 +57,7 @@ export function useReport<T extends { tool: string; host: string }>(
       }>(machine, {
         action,
         harnesses: tools,
+        ...(days && { days }),
       })
         .then((result) => {
           const rows = result.accounts ?? result.rows;
@@ -91,12 +94,12 @@ export function useReport<T extends { tool: string; host: string }>(
               targets.findIndex((m) => m.alias === a.host) -
                 targets.findIndex((m) => m.alias === b.host),
           );
-          setData({ items, errors: [...errors], pending: remaining > 0 });
+          setData({ days, items, errors: [...errors], pending: remaining > 0 });
         });
     }
     return () => {
       live = false;
     };
-  }, [action, key, refresh]);
-  return data;
+  }, [action, key, refresh, days]);
+  return data.days === days ? data : { items: [], errors: [], pending: true };
 }

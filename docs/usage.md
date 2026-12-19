@@ -7,6 +7,10 @@ Open **Usage & accounts → Usage** and choose the machine and time window you w
 
 In this example, two harnesses logged 406.5K tokens across 14 sessions. **Estimated cost** uses public list prices for the two models. It is an estimate of API-rate cost, not a bill.
 
+Choose **Last 90 days**, **Last 180 days**, **Last 365 days**, or **Year to date** for longer histories. For a rolling window, choose **Custom days** and enter 1 to 366 days including today. For a specific period, choose **Custom dates** and pick any two dates within the last 366 days. Both endpoints count, and dates use UTC. Select **Apply range** to update the report.
+
+Beyond 31 days, the chart groups tokens into seven-day intervals starting on the first selected date. Hover over a bar to see its dates or choose **Group by → Day** for daily totals. History depends on the logs each machine retains.
+
 ## Read the numbers
 
 | Measure | What it tells you |
@@ -19,7 +23,7 @@ A successful sign-in does not guarantee access to quota data. A missing limit me
 
 ## Investigate a busy day
 
-The CLI uses UTC and defaults to seven days. Compare one machine first, then include other registered machines.
+The CLI uses UTC and defaults to seven days. Use `--days` for any window from 1 to 366 days including today. Compare one machine first, then include other registered machines.
 
 ```bash
 rigrune usage --days 14 --by day

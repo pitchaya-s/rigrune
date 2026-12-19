@@ -128,16 +128,32 @@ export function group(
   }
   return [...groups.entries()].sort((a, b) => total(b[1]) - total(a[1]));
 }
-export function days(range: string, now: number) {
+const windows: Record<string, number> = {
+  Today: 1,
+  "Last 7 days": 7,
+  "Last 30 days": 30,
+  "Last 90 days": 90,
+  "Last 180 days": 180,
+  "Last 365 days": 365,
+};
+export const ranges = [
+  ...Object.keys(windows),
+  "Month to date",
+  "Year to date",
+];
+
+export function days(range: string | number, now: number) {
   const today = new Date(now);
   const count =
-    range === "Month to date"
-      ? today.getUTCDate()
-      : range === "Today"
-        ? 1
-        : range === "Last 7 days"
-          ? 7
-          : 30;
+    typeof range === "number"
+      ? range
+      : range === "Month to date"
+        ? today.getUTCDate()
+        : range === "Year to date"
+          ? Math.floor(
+              (now - Date.UTC(today.getUTCFullYear(), 0, 1)) / 86400000,
+            ) + 1
+          : windows[range];
   return Array.from({ length: count }, (_, i) =>
     new Date(now - (count - i - 1) * 86400000).toISOString().slice(0, 10),
   );

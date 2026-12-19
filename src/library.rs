@@ -43,7 +43,9 @@ impl Library {
         match request {
             Request::Preferences => return self.preferences(None),
             Request::SetPreferences { changes } => return self.preferences(Some(changes)),
-            Request::Usage { harnesses } => return usage::report(&self.home, harnesses.as_deref()),
+            Request::Usage { harnesses, days } => {
+                return usage::report(&self.home, harnesses.as_deref(), days.unwrap_or(31));
+            }
             Request::Accounts { harnesses } => {
                 return accounts::report(&self.root, &self.home, harnesses.as_deref());
             }

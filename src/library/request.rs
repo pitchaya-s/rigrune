@@ -11,6 +11,9 @@ pub(crate) enum Request {
     },
     Usage {
         harnesses: Option<Vec<String>>,
+        /// Days of history up to today. Versions without it read 31.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        days: Option<u16>,
     },
     Accounts {
         harnesses: Option<Vec<String>>,

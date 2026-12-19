@@ -42,6 +42,8 @@ struct Report {
     seen: HashSet<String>,
     skipped: usize,
     since: String,
+    /// Days of history, so logs untouched for longer can be skipped.
+    days: u64,
     /// Files examined and files that failed to parse, per harness.
     scanned: BTreeMap<String, (usize, usize)>,
 }
@@ -240,7 +242,7 @@ impl Report {
                 .and_then(|m| m.modified())
                 .ok()
                 .and_then(|m| m.elapsed().ok())
-                .is_some_and(|d| d.as_secs() > 32 * 86400)
+                .is_some_and(|d| d.as_secs() > (self.days + 2) * 86400)
             {
                 continue;
             }
@@ -303,10 +305,14 @@ impl Report {
         Ok(())
     }
 }
-pub(super) fn report(home: &Path, harnesses: Option<&[String]>) -> Result<Value> {
+/// Usage over the last `days` days, today included. At most a year.
+pub(super) fn report(home: &Path, harnesses: Option<&[String]>, days: u16) -> Result<Value> {
     let enabled = |name: &str| harnesses.is_none_or(|list| list.iter().any(|s| s == name));
+    let days = days.clamp(1, 366);
     let mut r = Report {
-        since: (OffsetDateTime::now_utc().date() - time::Duration::days(30)).to_string(),
+        since: (OffsetDateTime::now_utc().date() - time::Duration::days(i64::from(days) - 1))
+            .to_string(),
+        days: days.into(),
         ..Default::default()
     };
     for (dir, tool) in [
@@ -372,7 +378,7 @@ mod tests {
             grok.join("unified.jsonl"),
             "{\"msg\":\"startup timing\"}\n".repeat(5000),
         )?;
-        let report = report(home.path(), None)?;
+        let report = report(home.path(), None, 31)?;
         assert_eq!(
             report["unrecognized"],
             json!([{"tool":"Gemini CLI","files":2,"failed":2}])
