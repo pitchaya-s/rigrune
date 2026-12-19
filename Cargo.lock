@@ -2762,7 +2762,7 @@ dependencies = [
 
 [[package]]
 name = "rigrune"
-version = "0.1.0-dev"
+version = "0.1.0-alpha.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",

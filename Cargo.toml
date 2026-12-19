@@ -1,8 +1,19 @@
 [package]
 name = "rigrune"
-version = "0.1.0-dev"
+version = "0.1.0-alpha.1"
 edition = "2024"
 license = "MIT"
+description = "Manage coding agent skills, MCP servers, hooks and usage across Linux machines"
+repository = "https://github.com/pitchaya-s/rigrune"
+documentation = "https://pitchaya-s.github.io/rigrune/"
+keywords = ["cli", "coding-agents", "mcp", "skills", "linux"]
+categories = ["command-line-utilities", "development-tools"]
+# Build dist with npm run build before packaging the desktop feature.
+include = [
+    "/src/**", "/tests/cli.rs", "/build.rs", "/Cargo.lock",
+    "/ui/usage/model-prices.json", "/tauri.conf.json", "/icons/icon.png", "/dist/**",
+    "/README.md", "/CHANGELOG.md", "/LICENSE", "/THIRD_PARTY_NOTICES.md", "/docs/assets/fonts/OFL.txt",
+]
 default-run = "rigrune"
 
 [features]

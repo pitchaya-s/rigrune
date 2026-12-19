@@ -76,3 +76,19 @@ Check both colour schemes after regenerating.
 ## Pull requests
 
 Keep each pull request to one change. Describe what a user will notice, and add screenshots for interface changes. Write interface text in sentence case, with plain verbs, and say what will happen ("Apply to 2 machines", not "Submit").
+
+## Check the Cargo package
+
+The crate ships the compiled interface so desktop installs work without Node.js. Build it from the locked dependencies before packaging. Cargo includes the generated files under `dist/` even though Git ignores them. Cargo treats these files as uncommitted, so check that the source tree is clean and review the file list before using `--allow-dirty` for the dry run or publication.
+
+```sh
+npm ci
+npm run build
+test -z "$(git status --porcelain)" || exit 1
+cargo package --locked --list --allow-dirty
+cargo publish --locked --dry-run --allow-dirty
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+cargo build --locked --features desktop --manifest-path "target/package/rigrune-$version/Cargo.toml"
+```
+
+Check that the packaged desktop build succeeds before publishing from the same checkout.
