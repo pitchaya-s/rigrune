@@ -86,12 +86,23 @@ test("usage separates account actions, machine scope, token categories and prici
   await page
     .getByRole("button", { name: "Usage", exact: true, pressed: true })
     .waitFor();
-  for (const name of ["Daily tokens", "By harness", "Token breakdown"])
+  for (const name of ["Token usage", "By harness", "Token breakdown"])
     await page.getByRole("heading", { name, exact: true }).waitFor();
 
   await chooseOption(page, "Harness filter", "Cursor");
   await page.getByText(/No synced Cursor usage found/).waitFor();
-  await chooseOption(page, "Harness filter", "All harnesses");
+  const option = (name) => page.getByRole("option", { name, exact: true });
+  await option("Codex").click();
+  await page.getByRole("cell", { name: "Codex" }).waitFor();
+  const filter = page.getByRole("combobox", { name: "Harness filter" });
+  assert.equal(await filter.innerText(), "2 harnesses");
+  assert.equal(await page.getByRole("option", { selected: true }).count(), 2);
+  await option("Codex").click();
+  await page.getByText(/No synced Cursor usage found/).waitFor();
+  await option("All harnesses").click();
+  await filter.press("Escape");
+  assert.equal(await filter.innerText(), "All harnesses");
+  await page.getByRole("cell", { name: "Codex" }).waitFor();
   await click("Budgets");
   await page.getByLabel("Budget in USD").fill("1");
   await page.getByLabel("example input").fill("2");
@@ -188,6 +199,8 @@ test("usage separates account actions, machine scope, token categories and prici
   await page.getByText("No accounts match these filters.").waitFor();
   await click("Clear filters");
   await chooseOption(page, "Account harness", "OpenCode");
+  await option("Codex").click();
+  await page.keyboard.press("Escape");
   assert.equal(await accounts.getByRole("listitem").count(), 1);
   await click("Clear filters");
   await chooseOption(page, "Account status", "With quota");
@@ -313,9 +326,25 @@ test("long usage windows include old logs and preserve daily breakdowns", async 
     utimesSync(file, modified, modified);
   }
   await click("Usage & accounts");
-  await page.getByText("Daily tokens").waitFor();
+  await page.getByText("Token usage").waitFor();
+  assert.equal(
+    await page.getByRole("combobox", { name: "Machine scope" }).innerText(),
+    "",
+  );
+
   await chooseOption(page, "Group by", "Day");
   const cells = () => page.locator("tbody tr td:first-child").allTextContents();
+  const preset = page.getByRole("combobox", { name: "Date range" });
+  const start = page.getByLabel("Start date");
+  const end = page.getByLabel("End date");
+  assert.equal(await page.getByRole("spinbutton").count(), 0);
+  assert.equal(await start.inputValue(), day(6));
+  assert.equal(await end.inputValue(), day(0));
+  const bars = page.locator('div[title*=" input · "]');
+  const activeInterval = (name) =>
+    page.getByRole("button", { name, exact: true, pressed: true }).waitFor();
+  await activeInterval("Daily");
+  assert.equal(await bars.count(), 7);
   for (const [count, offsets] of [
     [90, [0, 89]],
     [180, [0, 89, 90]],
@@ -323,35 +352,54 @@ test("long usage windows include old logs and preserve daily breakdowns", async 
     [7, [0]],
   ]) {
     await chooseOption(page, "Date range", "Last " + count + " days");
-    await page
-      .getByText(count === 7 ? "Daily tokens" : "Weekly tokens")
-      .waitFor();
+    await activeInterval(count === 90 ? "Daily" : "Weekly");
+    if (count === 90) {
+      assert.equal(await bars.count(), 90);
+      await click("Weekly");
+    }
+    assert.equal(await bars.count(), Math.ceil(count / 7));
+    if (count === 365) {
+      await click("Daily");
+      assert.equal(await bars.count(), 365);
+      const area = await bars
+        .first()
+        .evaluate((e) => [
+          e.parentElement.scrollWidth,
+          e.parentElement.clientWidth,
+        ]);
+      assert.equal(area[0], area[1]);
+      await click("Weekly");
+    }
+    assert.equal(await start.inputValue(), day(count - 1));
+    assert.equal(await end.inputValue(), day(0));
     assert.deepEqual((await cells()).sort(), offsets.map(day).sort());
   }
 
-  await chooseOption(page, "Date range", "Custom days");
-  const count = page.getByLabel("Last N days");
-  await count.fill("367");
-  assert.equal(await count.evaluate((el) => el.validity.rangeOverflow), true);
-  await count.fill("366");
-  await click("Apply range");
+  await click("Daily");
+  await start.fill(day(366));
+  await page.getByText("Choose dates within the last 366 days.").waitFor();
+  await start.fill(day(365));
   await page.getByRole("cell", { name: day(365) }).waitFor();
   assert.equal((await cells()).length, 5);
-  await count.fill("91");
-  await click("Apply range");
-  assert.deepEqual((await cells()).sort(), [90, 89, 0].map(day));
-  await chooseOption(page, "Date range", "Custom dates");
-  const start = page.getByLabel("Start date");
-  const end = page.getByLabel("End date");
+  assert.equal(await bars.count(), 366);
+  await start.fill(day(89));
+  assert.equal(await preset.innerText(), "Last 90 days");
   await start.fill(day(90));
+  assert.deepEqual((await cells()).sort(), [90, 89, 0].map(day));
   await end.fill(day(91));
-  assert.equal(await end.evaluate((el) => el.validity.rangeUnderflow), true);
+  await page.getByText("Start date must be on or before end date.").waitFor();
   await end.fill(day(89));
-  await click("Apply range");
+  assert.equal(await preset.innerText(), "Custom");
   assert.deepEqual((await cells()).sort(), [day(90), day(89)]);
   await start.fill(day(89));
-  await click("Apply range");
   assert.deepEqual(await cells(), [day(89)]);
+  await end.fill(day(0));
+  assert.equal(await preset.innerText(), "Last 90 days");
+  await start.fill(day(6));
+  assert.equal(await preset.innerText(), "Last 7 days");
+  assert.equal(await start.inputValue(), day(6));
+  await end.fill(day(1));
+  assert.equal(await preset.innerText(), "Custom");
   await chooseOption(page, "Date range", "Year to date");
   assert.deepEqual(
     (await cells()).sort(),

@@ -142,18 +142,18 @@ export const ranges = [
   "Year to date",
 ];
 
-export function days(range: string | number, now: number) {
+export function rangeLength(range: string, now: number) {
   const today = new Date(now);
-  const count =
-    typeof range === "number"
-      ? range
-      : range === "Month to date"
-        ? today.getUTCDate()
-        : range === "Year to date"
-          ? Math.floor(
-              (now - Date.UTC(today.getUTCFullYear(), 0, 1)) / 86400000,
-            ) + 1
-          : windows[range];
+  return range === "Month to date"
+    ? today.getUTCDate()
+    : range === "Year to date"
+      ? Math.floor((now - Date.UTC(today.getUTCFullYear(), 0, 1)) / 86400000) +
+        1
+      : windows[range];
+}
+
+export function days(range: string | number, now: number) {
+  const count = typeof range === "number" ? range : rangeLength(range, now);
   return Array.from({ length: count }, (_, i) =>
     new Date(now - (count - i - 1) * 86400000).toISOString().slice(0, 10),
   );

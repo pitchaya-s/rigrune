@@ -1,122 +1,84 @@
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
-import { outline } from "../components/ui";
-import { days, ranges } from "./data";
+import { SelectField } from "../components/FilterMenu";
+import { days, ranges, rangeLength } from "./data";
 
 const dayMs = 86400000;
-const customDays = "Custom days";
-const customDates = "Custom dates";
-export const rangeOptions = [...ranges, customDays, customDates];
+const span = (from: string, through: string) =>
+  1 + (Date.parse(through) - Date.parse(from)) / dayMs;
+
+type Interval = { from: string; through: string };
 
 export function useUsageRange(now: number) {
-  const [range, setRange] = useState("Last 7 days");
-  const [count, setCount] = useState(7);
-  const today = new Date(now).toISOString().slice(0, 10);
-  const earliest = new Date(now - 365 * dayMs).toISOString().slice(0, 10);
-  const [interval, setDates] = useState(() => ({
-    from: days("Last 7 days", now)[0],
-    through: today,
-  }));
-  const fixed = range === customDates;
-  const dates = fixed
-    ? days(
-        1 + (Date.parse(interval.through) - Date.parse(interval.from)) / dayMs,
-        Date.parse(interval.through),
-      )
-    : days(range === customDays ? count : range, now);
-  const lookback = (start: string) =>
-    1 + (Date.parse(today) - Date.parse(start)) / dayMs;
-  // Include the current month for budgets. Reuse loaded rows when narrowing.
+  const [selection, setSelection] = useState<string | Interval>("Last 7 days");
   const [history, setHistory] = useState(31);
-  const historyDays = Math.max(history, lookback(dates[0]));
-  function select(value: string) {
-    setHistory(historyDays);
-    setRange(value);
-    if (value === customDays) setCount(dates.length);
-    if (value === customDates)
-      setDates({ from: dates[0], through: dates[dates.length - 1] });
-  }
-  const editor = (fixed || range === customDays) && (
-    <form
-      key={range}
-      className="mb-5 flex flex-wrap items-end justify-end gap-3 text-sm"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        setHistory(historyDays);
-        if (fixed)
-          setDates({
-            from: String(form.get("from")),
-            through: String(form.get("through")),
-          });
-        else setCount(Number(form.get("count")));
-      }}
-    >
-      <small className="mr-auto self-center">
-        {dates[0]} – {dates[dates.length - 1]} UTC
-      </small>
-      {fixed ? (
-        <DateInputs earliest={earliest} today={today} {...interval} />
-      ) : (
-        <label>
-          Last N days (1–366)
-          <input
-            className="mt-1 block"
-            type="number"
-            name="count"
-            required
-            min={1}
-            max={366}
-            defaultValue={count}
-          />
-        </label>
-      )}
-      <button className={outline} type="submit">
-        Apply range
-      </button>
-    </form>
-  );
-  return { range, select, dates, historyDays, editor };
-}
+  const day = (ago: number) =>
+    new Date(now - ago * dayMs).toISOString().slice(0, 10);
+  const today = day(0);
+  const earliest = day(365);
+  const fixed = typeof selection === "object";
+  const through = fixed ? selection.through : today;
+  const from = fixed ? selection.from : day(rangeLength(selection, now) - 1);
+  const count = span(from, through);
+  const error =
+    !from || !through
+      ? "Enter both dates."
+      : from < earliest || through < earliest || from > today || through > today
+        ? "Choose dates within the last 366 days."
+        : from > through
+          ? "Start date must be on or before end date."
+          : "";
+  const dates = error ? [] : days(count, Date.parse(through));
+  // Keep the current month's budget and reuse previously loaded history.
+  const historyDays = error ? history : Math.max(history, span(from, today));
+  const range =
+    typeof selection === "string"
+      ? selection
+      : (through === today &&
+          !error &&
+          ranges.find((name) => rangeLength(name, now) === count)) ||
+        "Custom";
 
-function DateInputs({
-  earliest,
-  today,
-  from,
-  through,
-}: {
-  earliest: string;
-  today: string;
-  from: string;
-  through: string;
-}) {
-  const [start, setStart] = useState(from);
-  return (
-    <>
-      <label>
-        Start date
-        <input
-          className="mt-1 block"
-          type="date"
-          name="from"
-          required
-          min={earliest}
-          max={today}
-          defaultValue={from}
-          onChange={(e) => setStart(e.currentTarget.value)}
-        />
-      </label>
-      <label>
-        End date
-        <input
-          className="mt-1 block"
-          type="date"
-          name="through"
-          required
-          min={start || earliest}
-          max={today}
-          defaultValue={through}
-        />
-      </label>
-    </>
+  function select(next: typeof selection) {
+    setHistory(historyDays);
+    setSelection(next);
+  }
+  function dateInput(key: keyof Interval, name: string) {
+    return (
+      <input
+        aria-label={name}
+        title={name + " (UTC)"}
+        type="date"
+        required
+        className="h-8 min-h-0 w-36 border-0 bg-transparent px-2 py-0 tabular-nums"
+        min={earliest}
+        max={today}
+        value={key === "from" ? from : through}
+        onChange={(e) =>
+          select({ from, through, [key]: e.currentTarget.value })
+        }
+      />
+    );
+  }
+  const controls = (
+    <div
+      role="group"
+      aria-label="Usage period"
+      className="flex flex-wrap items-center gap-2"
+    >
+      <SelectField
+        label="Date range"
+        className="w-36"
+        value={range}
+        onChange={select}
+        options={range === "Custom" ? [...ranges, "Custom"] : ranges}
+      />
+      <div className="flex h-9 items-center rounded-lg border border-line bg-surface focus-within:border-purple">
+        {dateInput("from", "Start date")}
+        <ArrowRight aria-hidden className="size-3.5 shrink-0 text-muted" />
+        {dateInput("through", "End date")}
+      </div>
+    </div>
   );
+  return { dates, historyDays, controls, error };
 }

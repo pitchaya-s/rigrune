@@ -30,6 +30,7 @@ fn valid(key: &str, v: &Value) -> bool {
         | "discover:mcpRegistry"
         | "accounts:details"
         | "accounts:switching" => v.is_boolean(),
+        "usage:interval" => choice(&["Daily", "Weekly"]),
         "usage:budget" => positive(v),
         "usage:threshold" => v.as_f64().is_some_and(|n| n > 0. && n <= 100.),
         "usage:prices" => v.as_object().is_some_and(|prices| {

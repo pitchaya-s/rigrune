@@ -1,8 +1,12 @@
 import { SelectField } from "../components/FilterMenu";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
-import { line, placeholder } from "../components/ui";
+import { useStored } from "../lib/stored";
+import { cn, line, placeholder, seg, segButton } from "../components/ui";
 import { Meter, panel } from "./UsageComponents";
 import { compact, group, money, type Prices, type Row, total } from "./data";
+
+const intervals = ["Daily", "Weekly"] as const;
+type Interval = (typeof intervals)[number];
 
 const breakdown = {
   Harness: "tool",
@@ -16,21 +20,22 @@ const breakdown = {
 export function UsageSummary({
   items,
   dates,
-  tool,
+  harnesses,
   prices,
   split,
   setSplit,
 }: {
   items: Row[];
   dates: string[];
-  tool: string;
+  harnesses: string[];
   prices: Prices;
   split: string;
   setSplit: (value: string) => void;
 }) {
   const selected = new Set(dates);
   const rows = items.filter(
-    (r) => selected.has(r.day) && (!tool || r.tool === tool),
+    (r) =>
+      selected.has(r.day) && (!harnesses.length || harnesses.includes(r.tool)),
   );
   const sum = group(rows, () => "all", prices)[0]?.[1];
   const key = breakdown[split as keyof typeof breakdown];
@@ -40,19 +45,25 @@ export function UsageSummary({
     prices,
   );
   const byTool = group(rows, (r) => r.tool);
-  const weekly = dates.length > 31;
-  const step = weekly ? 7 : 1;
+  const [interval, setChartInterval] = useStored<Interval>(
+    "usage:interval",
+    "Daily",
+    (value): value is Interval => value === "Daily" || value === "Weekly",
+  );
+  const step = interval === "Weekly" ? 7 : 1;
   const periods = dates.filter((_, i) => i % step === 0);
   const starts = new Map(
     dates.map((day, i) => [day, periods[Math.floor(i / step)]]),
   );
   const byPeriod = new Map(group(rows, (r) => starts.get(r.day)!));
+  const gap =
+    periods.length > 160 ? "gap-0" : periods.length > 54 ? "gap-px" : "gap-1";
   const stride = periods.length <= 7 ? 1 : Math.ceil(periods.length / 6);
   const max = Math.max(1, ...[...byPeriod.values()].map(total));
   if (!sum)
     return (
       <p className={placeholder}>
-        {tool === "Cursor"
+        {harnesses.length === 1 && harnesses[0] === "Cursor"
           ? "No synced Cursor usage found. RigRune reads the local Tokscale usage.json cache."
           : "No recorded usage for this period. Try a longer date range."}
       </p>
@@ -127,25 +138,40 @@ export function UsageSummary({
       </dl>
       <div className="grid grid-cols-[minmax(0,1.65fr)_minmax(230px,1fr)] mb-4 gap-4 max-[970px]:grid-cols-1">
         <section className={panel}>
-          <div className={line}>
-            <h2 className="text-md">
-              {weekly ? "Weekly tokens" : "Daily tokens"}
-            </h2>
-            <small className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-md">Token usage</h2>
+            <small className="mr-auto flex items-center gap-2">
               <span className="size-2 rounded-full bg-accent" />
               Input
               <span className="ml-1 size-2 rounded-full bg-[#4f74b8] dark:bg-[#8fb0ea]" />
               Output
             </small>
+            <div role="group" aria-label="Chart interval" className={seg}>
+              {intervals.map((option) => (
+                <button
+                  key={option}
+                  className={segButton}
+                  aria-pressed={interval === option}
+                  onClick={() => setChartInterval(option)}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="mt-5 flex gap-3">
+          <div className="mt-4 flex gap-3">
             <div className="flex h-40 flex-col justify-between text-right text-2xs text-muted">
               {[max, max / 2, 0].map((n) => (
                 <span key={n}>{compact(n)}</span>
               ))}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="relative flex h-40 items-end justify-around gap-1 border-y border-line before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-dashed before:border-line">
+              <div
+                className={cn(
+                  gap,
+                  "relative flex h-40 items-end justify-around border-y border-line before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-dashed before:border-line",
+                )}
+              >
                 {periods.map((date, i) => {
                   const t = byPeriod.get(date);
                   const end = dates[Math.min((i + 1) * step, dates.length) - 1];
@@ -179,7 +205,12 @@ export function UsageSummary({
                   );
                 })}
               </div>
-              <div className="mt-2 flex justify-around gap-1 text-2xs text-muted">
+              <div
+                className={cn(
+                  gap,
+                  "mt-2 flex justify-around text-2xs text-muted",
+                )}
+              >
                 {periods.map((d, i) => (
                   <span className="relative h-4 max-w-10 flex-1" key={d}>
                     {i % stride === Math.floor(stride / 2) && (

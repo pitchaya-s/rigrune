@@ -7,9 +7,11 @@ Open **Usage & accounts → Usage** and choose the machine and time window you w
 
 In this example, two harnesses logged 406.5K tokens across 14 sessions. **Estimated cost** uses public list prices for the two models. It is an estimate of API-rate cost, not a bill.
 
-Choose **Last 90 days**, **Last 180 days**, **Last 365 days**, or **Year to date** for longer histories. For a rolling window, choose **Custom days** and enter 1 to 366 days including today. For a specific period, choose **Custom dates** and pick any two dates within the last 366 days. Both endpoints count, and dates use UTC. Select **Apply range** to update the report.
+Open **All harnesses** to select one or more harnesses. The chart and totals update with each selection. Choose **All harnesses** again to clear the filter.
 
-Beyond 31 days, the chart groups tokens into seven-day intervals starting on the first selected date. Hover over a bar to see its dates or choose **Group by → Day** for daily totals. History depends on the logs each machine retains.
+Choose a preset to fill in both dates, or edit either date to update the report. The menu shows the matching preset or **Custom**. You can select any period within the last 366 days. Both endpoints count, and dates use UTC.
+
+Choose **Daily** or **Weekly** on the chart for any date range. RigRune remembers your choice on this device. Weekly bars group tokens into seven-day intervals starting on the first selected date. Hover over a bar to see its dates or choose **Group by → Day** for daily totals. History depends on the logs each machine retains.
 
 ## Read the numbers
 

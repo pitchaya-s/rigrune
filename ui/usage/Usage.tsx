@@ -1,7 +1,13 @@
 import { useVersions } from "./HarnessVersions";
 import { AccountActions, AddAccount } from "./AccountActions";
 import { useAccountHistory } from "./useAccountHistory";
-import { ChartNoAxesCombined, RefreshCw, Users, Wallet } from "lucide-react";
+import {
+  ChartNoAxesCombined,
+  Monitor,
+  RefreshCw,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { SelectField } from "../components/FilterMenu";
 import { SwitchButton } from "../components/SwitchButton";
@@ -21,7 +27,7 @@ import { AccountList } from "./Accounts";
 import { Budgets } from "./Budgets";
 import { HarnessBox } from "./HarnessBox";
 import { HarnessFilter, panel } from "./UsageComponents";
-import { rangeOptions, useUsageRange } from "./UsageRange";
+import { useUsageRange } from "./UsageRange";
 import { UsageSummary } from "./UsageSummary";
 import { type Account, days, group, type Prices, type Row } from "./data";
 import { scope, useReport } from "./useReport";
@@ -74,8 +80,10 @@ export function Usage({
     harnesses,
   );
   const [split, setSplit] = useState("Harness");
-  const [selectedTool, setTool] = useState("");
-  const tool = harnesses.includes(selectedTool) ? selectedTool : "";
+  const [selectedTools, setSelectedTools] = useState<string[]>([]);
+  const filteredTools = selectedTools.filter((name) =>
+    harnesses.includes(name),
+  );
   const [limit, setLimit] = useStored("usage:budget", 0, valid);
   const [threshold, setThreshold] = useStored(
     "usage:threshold",
@@ -118,6 +126,7 @@ export function Usage({
     reload((n) => n + 1);
   };
   const filters = section === "Usage";
+  const localUsage = filters && !all && !signInMachine.alias;
   return (
     <>
       <div className={tabs}>
@@ -144,24 +153,35 @@ export function Usage({
         forget={forget}
         key={JSON.stringify([section, signInMachine.alias, expanded, all])}
       >
-        <div className={cn(line, "mb-5 flex-wrap")}>
-          {known.length ? (
+        <div
+          className={cn(
+            line,
+            "mb-5 flex-wrap",
+            filters && "justify-start gap-2",
+          )}
+        >
+          {known.length > 0 && (
             <SelectField
               label={expanded ? "Switch machine" : "Machine scope"}
-              className="w-44"
+              className={
+                localUsage ? "w-15 justify-between [&>span]:hidden" : "w-44"
+              }
               value={all && !expanded ? "*" : signInMachine.alias}
               options={[
-                ...available.map((m) => ({ value: m.alias, label: scope(m) })),
+                ...available.map((m) => ({
+                  value: m.alias,
+                  label: scope(m),
+                  icon:
+                    filters && !m.alias ? <Monitor aria-hidden /> : undefined,
+                })),
                 ...(expanded ? [] : [{ value: "*", label: "All machines" }]),
               ]}
               onChange={(value) => {
                 toggle(value === "*");
                 if (value !== "*") setSignInAlias(value);
-                setTool("");
+                setSelectedTools([]);
               }}
             />
-          ) : (
-            section !== "Accounts" && <b>{scope(machine)}</b>
           )}
           {section === "Accounts" && (
             <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
@@ -177,20 +197,17 @@ export function Usage({
             <HarnessFilter
               label="Harness filter"
               harnesses={harnesses}
-              value={tool}
-              onChange={setTool}
+              value={filteredTools}
+              onChange={setSelectedTools}
             />
           )}
-          <div className="ml-auto flex flex-wrap gap-2">
-            {filters && (
-              <SelectField
-                label="Date range"
-                className="w-40"
-                value={period.range}
-                onChange={period.select}
-                options={rangeOptions}
-              />
+          <div
+            className={cn(
+              "ml-auto flex flex-wrap gap-2",
+              filters && "grow items-center justify-between",
             )}
+          >
+            {filters && period.controls}
             {expanded && versions.control}
             {section === "Accounts" && <AddAccount />}
             <button className={outline} disabled={loading} onClick={refreshAll}>
@@ -199,7 +216,6 @@ export function Usage({
             </button>
           </div>
         </div>
-        {filters && period.editor}
         {[...usage.errors, ...accounts.errors].map((e, i) => (
           <p key={i} role="alert" className={alert}>
             {e}
@@ -225,7 +241,11 @@ export function Usage({
           </p>
         )}
         {filters &&
-          (usage.pending ? (
+          (period.error ? (
+            <p role="alert" className={alert}>
+              {period.error}
+            </p>
+          ) : usage.pending ? (
             <p role="status" className={change}>
               Reading usage records…
             </p>
@@ -233,7 +253,7 @@ export function Usage({
             <UsageSummary
               items={usage.items}
               dates={period.dates}
-              tool={tool}
+              harnesses={filteredTools}
               prices={prices}
               split={split}
               setSplit={setSplit}

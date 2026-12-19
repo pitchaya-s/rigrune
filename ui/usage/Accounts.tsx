@@ -44,7 +44,8 @@ export function AccountList({
 }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
-  const [tool, setTool] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const tools = selected.filter((name) => harnesses.includes(name));
   const [order, setOrder] = useState("Default order");
   const [labels, setLabels] = useState<Record<string, string>>({});
   const label = (a: AccountRowData) => labels[labelKey(a)] ?? savedLabel(a);
@@ -60,7 +61,8 @@ export function AccountList({
     );
   const search = query.trim().toLowerCase();
   const visible = items.filter((a) => {
-    if (tool && !a.harnesses.includes(tool)) return false;
+    if (tools.length && !tools.some((name) => a.harnesses.includes(name)))
+      return false;
     if (status === "Active" && !a.activeHarnesses.length) return false;
     if (status === "Saved only" && a.activeHarnesses.length) return false;
     if (status === "With quota" && !a.limits?.length) return false;
@@ -77,7 +79,7 @@ export function AccountList({
   function clear() {
     setQuery("");
     setStatus("");
-    setTool("");
+    setSelected([]);
   }
   return (
     <>
@@ -93,8 +95,8 @@ export function AccountList({
         <HarnessFilter
           label="Account harness"
           harnesses={harnesses}
-          value={tool}
-          onChange={setTool}
+          value={tools}
+          onChange={setSelected}
         />
         <SelectField
           label="Account status"
@@ -121,7 +123,7 @@ export function AccountList({
           value={order}
           onChange={setOrder}
         />
-        {(tool || query || status) && (
+        {(tools.length > 0 || query || status) && (
           <button className="text-sm text-purple" onClick={clear}>
             Clear filters
           </button>

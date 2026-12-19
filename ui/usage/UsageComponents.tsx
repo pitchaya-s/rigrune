@@ -1,5 +1,5 @@
 import { LayoutGrid } from "lucide-react";
-import { SelectField } from "../components/FilterMenu";
+import { FilterMenu } from "../components/FilterMenu";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { cn, line } from "../components/ui";
 import type { Account } from "./data";
@@ -12,15 +12,44 @@ export function HarnessFilter({
 }: {
   label: string;
   harnesses: string[];
-  value: string;
-  onChange: (name: string) => void;
+  value: string[];
+  onChange: (names: string[]) => void;
 }) {
+  const all = value.length === 0;
+  const caption = all
+    ? "All harnesses"
+    : value.length === 1
+      ? value[0]
+      : value.length + " harnesses";
+  function toggle(name: string) {
+    if (!name) onChange([]);
+    else if (value.includes(name))
+      onChange(value.filter((item) => item !== name));
+    else onChange([...value, name]);
+  }
   return (
-    <SelectField
+    <FilterMenu
+      field
       label={label}
       className="w-44"
-      value={value}
-      onChange={onChange}
+      value=""
+      selected={all ? [""] : value}
+      caption={
+        <span
+          className="flex items-center gap-2"
+          title={value.join(", ") || caption}
+        >
+          {all ? (
+            <LayoutGrid className="text-muted" />
+          ) : (
+            value
+              .slice(0, 2)
+              .map((name) => <HarnessLogo key={name} name={name} />)
+          )}
+          <span className="truncate">{caption}</span>
+        </span>
+      }
+      onChange={toggle}
       options={[
         {
           value: "",
