@@ -4,6 +4,7 @@ platform: linux
 section: devel
 maintainer: RigRune contributors
 version: ${VERSION}
+version_schema: ${VERSION_SCHEMA}
 homepage: https://github.com/pitchaya-s/rigrune
 license: MIT
 description: Desktop and command-line manager for coding agent configurations
@@ -25,6 +26,16 @@ contents:
   - src: docs/assets/fonts/OFL.txt
     dst: /usr/share/licenses/rigrune/docs/assets/fonts/OFL.txt
 overrides:
+  archlinux:
+    depends:
+      - glibc>=${GLIBC}
+      - libgcc
+      - openssh
+      - curl
+      - webkit2gtk-4.1
+      - gtk3
+      - openssl
+      - xdg-utils
   deb:
     depends:
       - libc6 (>= ${GLIBC})

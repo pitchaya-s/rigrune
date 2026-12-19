@@ -696,3 +696,26 @@ done"#);
         "{error}"
     );
 }
+
+#[cfg(feature = "desktop")]
+#[test]
+fn launcher_is_idempotent_and_respects_custom_entries() {
+    let r = Rig::new();
+    let root = r.0.path().join(".local/share");
+    let file = root.join("applications/rigrune.desktop");
+    let icon = root.join("rigrune/icons/rigrune.png");
+    let args = ["install-launcher"];
+    let result = r.run(&args);
+    assert_eq!(result["launcher"], json!(file));
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains(&format!("Icon={}", icon.display())));
+    assert!(icon.is_file());
+    let modified = fs::metadata(&file).unwrap().modified().unwrap();
+    assert_eq!(r.run(&args), result);
+    assert_eq!(fs::metadata(&file).unwrap().modified().unwrap(), modified);
+
+    let custom = "[Desktop Entry]\nName=Custom\n";
+    fs::write(&file, custom).unwrap();
+    assert!(!r.call(&args, "").status.success());
+    assert_eq!(fs::read_to_string(file).unwrap(), custom);
+}

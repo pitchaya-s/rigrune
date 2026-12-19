@@ -4,6 +4,8 @@
 
 - Share a local, stateless MCP tool server across managed deployments. Review sharing by project or across projects, monitor clients and memory, and restart processes from the desktop or CLI. Dedicated remains the default.
 - Consolidate matching MCP configurations, review incompatible entries and restore dedicated commands. Test a local connection and inspect the available tools.
+- Build desktop and CLI packages for Arch Linux. Register the desktop launcher on first launch from Cargo, or run `rigrune install-launcher` manually.
+- Check for published updates with `rigrune self-update` and upgrade a Cargo installation with the reviewed version.
 
 ## 0.1.0-alpha.1
 

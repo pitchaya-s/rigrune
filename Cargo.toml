@@ -11,7 +11,7 @@ categories = ["command-line-utilities", "development-tools"]
 # Build dist with npm run build before packaging the desktop feature.
 include = [
     "/src/**", "/tests/cli.rs", "/build.rs", "/Cargo.lock",
-    "/ui/usage/model-prices.json", "/tauri.conf.json", "/icons/icon.png", "/dist/**",
+    "/ui/usage/model-prices.json", "/tauri.conf.json", "/icons/icon.png", "/packaging/rigrune.desktop", "/dist/**",
     "/README.md", "/CHANGELOG.md", "/LICENSE", "/THIRD_PARTY_NOTICES.md", "/docs/assets/fonts/OFL.txt",
 ]
 default-run = "rigrune"

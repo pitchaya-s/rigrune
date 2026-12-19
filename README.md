@@ -37,6 +37,8 @@ Harnesses change their file layouts and log formats without notice. If one stops
 
 [Download a Linux package](https://github.com/pitchaya-s/rigrune/releases/tag/v0.1.0-alpha.1) for x86-64 with glibc 2.39 or newer. Choose desktop with CLI or CLI only. Both are available as `.deb`, `.rpm` and `.tar.gz` files. See the [installation guide](https://pitchaya-s.github.io/rigrune/install/) for commands and checksums.
 
+For Arch packages and Cargo launcher registration in source builds, see [Arch Linux and desktop setup](docs/install.md#arch-linux).
+
 To build the [first alpha](https://crates.io/crates/rigrune/0.1.0-alpha.1) locally, use a current stable Rust toolchain and a C compiler.
 
 **CLI only**, including for remote machines

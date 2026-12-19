@@ -65,19 +65,48 @@ Install a current stable Rust toolchain and a C compiler. The commands below sel
 
 === "Build packages"
 
-    To install through your package manager, build `.deb` and `.rpm` files with [nFPM](https://nfpm.goreleaser.com/). Install the tools listed under **From source**.
+    The current source tree builds Arch Linux, Debian and RPM packages plus tar archives. Install [nFPM](https://nfpm.goreleaser.com/) and the tools listed under **From source**. These commands use the development branch.
 
     ```bash
-    git clone --branch v0.1.0-alpha.1 --depth 1 https://github.com/pitchaya-s/rigrune.git
+    git clone --depth 1 https://github.com/pitchaya-s/rigrune.git
     cd rigrune
     npm ci
     packaging/build.sh
     ls target/packages
     ```
 
-    The script in the alpha tag builds a CLI package and a desktop package for each format. Install one with your distribution's tools, for example `sudo apt install ./target/packages/rigrune_*.deb`.
+    The script writes a desktop package and a CLI package for each format plus `SHA256SUMS`. Choose one variant. For example, on Ubuntu use `sudo apt install ./target/packages/rigrune-[0-9]*.deb` in a fresh checkout.
 
 Run `rigrune --version` to verify that it prints `rigrune 0.1.0-alpha.1`. If your shell cannot find a Cargo installation, check that `$HOME/.cargo/bin` is on your PATH.
+
+## Arch Linux
+
+The first alpha release predates Arch packages. To build from the current source, follow **Build packages** above. From that checkout, verify the files and install the desktop package with pacman.
+
+```bash
+cd target/packages
+sha256sum --check SHA256SUMS
+sudo pacman -U ./rigrune-[0-9]*.pkg.tar.zst
+```
+
+Use `./rigrune-cli-*.pkg.tar.zst` for CLI only. If you have several versions in the directory, specify the exact filename. The desktop package includes the application menu entry and icon. Run `type -a rigrune` if a previous Cargo installation takes precedence over `/usr/bin/rigrune`.
+
+## Desktop launchers and upgrades
+
+The following commands are available in source builds after **0.1.0-alpha.1**. To install the current desktop build from a checkout with the Tauri prerequisites, run these commands in the repository root.
+
+```bash
+npm ci
+npm run build
+cargo install --locked --features desktop --path .
+rigrune install-launcher
+```
+
+A standard Cargo desktop install also registers itself the first time you open `rigrune` with no arguments. The launcher points at the absolute binary path, so the desktop menu can find Cargo's copy even if its PATH differs from your shell. For a custom installation directory, run `install-launcher` from that binary. RigRune leaves custom launchers alone.
+
+Run `rigrune self-update` to check crates.io on demand. Stable builds follow stable releases. Prerelease builds also see newer alphas and betas. For a Cargo install, review the proposed version and run the printed `rigrune self-update --apply VERSION` command. It retains desktop support. This checks published versions, so it cannot detect a newer commit with the same version. To refresh a source checkout, rebuild it from the desired revision.
+
+For system packages, install the newer file with the same package manager. For archives, replace the extracted directory. Reopen RigRune after updating and review shared deployments if the binary moved.
 
 ## Connect GitHub (recommended)
 

@@ -2,6 +2,7 @@ mod accounts;
 mod client;
 mod discover;
 mod identities;
+mod installation;
 mod machines;
 mod pairing;
 mod remote;
@@ -81,6 +82,14 @@ enum Command {
     },
     #[command(hide = true)]
     LoginWorker,
+    /// Register the desktop app in this user's application menu
+    #[cfg(feature = "desktop")]
+    InstallLauncher,
+    /// Check for a newer RigRune release. Cargo installs can apply the reported version
+    SelfUpdate {
+        #[arg(long)]
+        apply: Option<semver::Version>,
+    },
     /// Review sharing, monitor servers and connect a harness
     #[command(subcommand)]
     Mcp(McpCommand),
@@ -207,6 +216,24 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::Discover(cmd)) => return discover::run(&client()?, cmd),
         Some(Command::Workspace(cmd)) => return workspace::run(&client()?, cmd),
         Some(Command::Settings(cmd)) => return settings::run(&client()?, cmd),
+        #[cfg(feature = "desktop")]
+        Some(Command::InstallLauncher) => {
+            anyhow::ensure!(args.ssh.is_none(), "Register the launcher locally");
+            let path = installation::launcher::install(false)?;
+            return client::write_line(serde_json::json!({"launcher":path}));
+        }
+        Some(Command::SelfUpdate { apply }) => {
+            anyhow::ensure!(
+                args.ssh.is_none(),
+                "Use machine update for a remote installation"
+            );
+            let result = installation::update(apply)?;
+            return if args.json {
+                client::write_line(result)
+            } else {
+                client::write_line(client::text(&result["message"]))
+            };
+        }
         Some(Command::Mcp(cmd)) => {
             let req = match cmd {
                 McpCommand::List => Request::McpList,
@@ -303,6 +330,10 @@ pub(crate) fn run() -> Result<()> {
         }
         None if args.ssh.is_some() => Request::Scan,
         None => {
+            #[cfg(feature = "desktop")]
+            if let Err(e) = installation::launcher::install(true) {
+                eprintln!("Could not register RigRune in the application menu: {e}");
+            }
             #[cfg(feature = "desktop")]
             return tauri::Builder::default()
                 .invoke_handler(tauri::generate_handler![

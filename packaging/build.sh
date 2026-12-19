@@ -7,7 +7,7 @@ case "$(uname -m)" in
     *) echo "Unsupported build architecture" >&2; exit 1 ;;
 esac
 VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
-export ARCH VERSION
+export ARCH VERSION VERSION_SCHEMA=semver
 command -v nfpm >/dev/null || { echo "Install nFPM to build packages" >&2; exit 1; }
 mkdir -p target/packages
 cargo build --release --locked
@@ -30,6 +30,12 @@ for variant in cli desktop; do
         nfpm package --config "packaging/$variant.yaml" --packager "$format" --target "$stage/$base.$format"
     done
 
+    # Pacman expects a single hyphen before pkgrel. Preserve prerelease
+    # ordering (0.1.0alpha1 < 0.1.0alpha2 < 0.1.0).
+    archver=$(printf '%s' "$VERSION" | sed -E 's/-(alpha|beta|rc)\.([0-9]+)$/\1\2/')
+    VERSION_SCHEMA=none VERSION=$archver nfpm package --config "packaging/$variant.yaml" --packager archlinux \
+        --target "$stage/$name-$archver-1-$(uname -m).pkg.tar.zst"
+
     root=$stage/$base
     mkdir "$root"
     cp "$binary" "$root/rigrune"
@@ -40,5 +46,5 @@ for variant in cli desktop; do
     fi
     tar -C "$stage" -czf "$stage/$base.tar.gz" "$base"
 done
-(cd "$stage" && sha256sum ./*.deb ./*.rpm ./*.tar.gz > SHA256SUMS)
-cp "$stage"/*.deb "$stage"/*.rpm "$stage"/*.tar.gz "$stage"/SHA256SUMS target/packages/
+(cd "$stage" && sha256sum ./*.deb ./*.rpm ./*.tar.gz ./*.pkg.tar.zst > SHA256SUMS)
+cp "$stage"/*.pkg.tar.zst "$stage"/*.deb "$stage"/*.rpm "$stage"/*.tar.gz "$stage"/SHA256SUMS target/packages/

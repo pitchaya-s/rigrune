@@ -4,6 +4,7 @@ platform: linux
 section: devel
 maintainer: RigRune contributors
 version: ${VERSION}
+version_schema: ${VERSION_SCHEMA}
 homepage: https://github.com/pitchaya-s/rigrune
 license: MIT
 description: Headless configuration manager and SSH runner for coding agents
@@ -17,6 +18,12 @@ contents:
   - src: THIRD_PARTY_NOTICES.md
     dst: /usr/share/licenses/rigrune-cli/THIRD_PARTY_NOTICES.md
 overrides:
+  archlinux:
+    depends:
+      - glibc>=${GLIBC}
+      - libgcc
+      - openssh
+      - curl
   deb:
     depends:
       - libc6 (>= ${GLIBC})

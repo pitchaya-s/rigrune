@@ -27,6 +27,7 @@ Uppercase names in the guides are placeholders. Quote paths and collection names
 | [Read and change a document](library.md#inspect-and-edit) | `inspect`, `configure`, `edit`, `external` |
 | [Deploy collections](deploy.md) | `deployment`, `assignments`, `switch`, `batch`, `expire` |
 | [Share MCP servers](shared-mcp.md) | `mcp list`, `mcp mode`, `mcp consolidate`, `mcp doctor`, `mcp status`, `mcp restart` |
+| [Manage a local install](install.md#desktop-launchers-and-upgrades) | `install-launcher` (desktop), `self-update` |
 | Check or reverse a change | `history`, `outcome`, `restore` |
 | Transfer individual resources | `export`, `import`, `update` |
 | [Add machines, compare and transfer collections](machines.md) | `machines`, `machine`, `pair`, `digests`, `compare`, `pack`, `merge` |
