@@ -34,17 +34,23 @@ Harnesses change their file layouts and log formats without notice. If one stops
 
 ## Install
 
-There are no prebuilt downloads yet. Build from source with Rust, and Node.js 24 for the desktop app. The [installation guide](docs/install.md) also covers `.deb` and `.rpm` packages.
+On Linux, install the [first alpha](https://crates.io/crates/rigrune/0.1.0-alpha.1) with a current stable Rust toolchain and a C compiler. Choose one of the following builds.
+
+**CLI only**, including for remote machines
 
 ```sh
-git clone https://github.com/pitchaya-s/rigrune.git
-cd rigrune
-npm ci && npm run build
-cargo install --locked --features desktop --path .
+cargo install --locked --version 0.1.0-alpha.1 rigrune
+rigrune --version
+```
+
+The **desktop and CLI** build requires the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/). The crate includes the built interface, so Node.js is optional.
+
+```sh
+cargo install --locked --version 0.1.0-alpha.1 --features desktop rigrune
 rigrune
 ```
 
-For the CLI only, run `cargo install --locked --path .` instead.
+The [installation guide](https://pitchaya-s.github.io/rigrune/install/) also covers building from source and creating `.deb` and `.rpm` packages.
 
 Sign in with the [GitHub CLI](https://cli.github.com/) (`gh auth login`) or set `GH_TOKEN` so Discover isn't limited to 60 GitHub requests an hour. RigRune uses the token you already have and never stores it. See [Connect GitHub](docs/install.md#connect-github-recommended).
 

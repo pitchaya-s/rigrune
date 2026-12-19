@@ -1,26 +1,33 @@
 # Installation
 
-RigRune runs on Linux. There are no prebuilt downloads yet, so you build it from this repository. The desktop build includes the CLI. The CLI build on its own is enough for a remote machine.
+RigRune runs on Linux. Choose the CLI for a remote machine or the desktop app for a graphical interface and the same CLI. Both use the [RigRune crate](https://crates.io/crates/rigrune/0.1.0-alpha.1). Cargo compiles it locally, so install a current stable Rust toolchain and a C compiler first. The explicit version selects the alpha.
 
 === "CLI"
 
-    Install Git and Rust with Cargo, then build the locked dependencies.
-
     ```bash
-    git clone https://github.com/pitchaya-s/rigrune.git
-    cd rigrune
-    cargo install --locked --path .
+    cargo install --locked --version 0.1.0-alpha.1 rigrune
     rigrune --version
     ```
 
-    If your shell cannot find the command, check that `$HOME/.cargo/bin` is on your PATH.
+    For SSH deployments, install the same CLI version on each remote machine.
 
 === "Desktop"
 
-    Install Git, Rust, Node.js 24 and the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/).
+    Install the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/). The crate includes the built interface, so you can skip Node.js and npm.
 
     ```bash
-    git clone https://github.com/pitchaya-s/rigrune.git
+    cargo install --locked --version 0.1.0-alpha.1 --features desktop rigrune
+    rigrune
+    ```
+
+    Running `rigrune` with no arguments opens the window. Every CLI command still works from the same binary.
+
+=== "From source"
+
+    To build the desktop app from the release tag, install Git, Node.js 24 and the Tauri prerequisites above.
+
+    ```bash
+    git clone --branch v0.1.0-alpha.1 --depth 1 https://github.com/pitchaya-s/rigrune.git
     cd rigrune
     npm ci
     npm run build
@@ -28,14 +35,14 @@ RigRune runs on Linux. There are no prebuilt downloads yet, so you build it from
     rigrune
     ```
 
-    Running `rigrune` with no arguments opens the window. Every CLI command still works from the same binary.
+    For the CLI alone, run `cargo install --locked --path .` after entering the repository. Skip the npm commands.
 
 === "Distribution package"
 
-    To install through your package manager, build `.deb` and `.rpm` files with [nFPM](https://nfpm.goreleaser.com/). You need everything the desktop build needs.
+    To install through your package manager, build `.deb` and `.rpm` files with [nFPM](https://nfpm.goreleaser.com/). Install the tools listed under **From source**.
 
     ```bash
-    git clone https://github.com/pitchaya-s/rigrune.git
+    git clone --branch v0.1.0-alpha.1 --depth 1 https://github.com/pitchaya-s/rigrune.git
     cd rigrune
     npm ci
     packaging/build.sh
@@ -43,6 +50,8 @@ RigRune runs on Linux. There are no prebuilt downloads yet, so you build it from
     ```
 
     The script builds a CLI package and a desktop package for each format. Install one with your distribution's tools, for example `sudo apt install ./target/packages/rigrune_*.deb`.
+
+Run `rigrune --version` to verify that it prints `rigrune 0.1.0-alpha.1`. If your shell cannot find a Cargo installation, check that `$HOME/.cargo/bin` is on your PATH.
 
 ## Connect GitHub (recommended)
 
