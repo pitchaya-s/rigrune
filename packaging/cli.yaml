@@ -19,13 +19,13 @@ contents:
 overrides:
   deb:
     depends:
-      - libc6
+      - libc6 (>= ${GLIBC})
       - libgcc-s1
       - openssh-client
       - curl
   rpm:
     depends:
-      - glibc
+      - glibc >= ${GLIBC}
       - libgcc
       - openssh-clients
       - curl

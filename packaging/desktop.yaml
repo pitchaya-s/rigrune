@@ -20,9 +20,15 @@ contents:
     dst: /usr/share/licenses/rigrune/LICENSE
   - src: THIRD_PARTY_NOTICES.md
     dst: /usr/share/licenses/rigrune/THIRD_PARTY_NOTICES.md
+  - src: dist/licenses.md
+    dst: /usr/share/licenses/rigrune/dist/licenses.md
+  - src: docs/assets/fonts/OFL.txt
+    dst: /usr/share/licenses/rigrune/docs/assets/fonts/OFL.txt
 overrides:
   deb:
     depends:
+      - libc6 (>= ${GLIBC})
+      - libgcc-s1
       - libwebkit2gtk-4.1-0
       - libgtk-3-0t64 | libgtk-3-0
       - libssl3t64 | libssl3
@@ -31,6 +37,8 @@ overrides:
       - curl
   rpm:
     depends:
+      - glibc >= ${GLIBC}
+      - libgcc
       - webkit2gtk4.1
       - gtk3
       - openssl-libs

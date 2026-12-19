@@ -1,6 +1,34 @@
 # Installation
 
-RigRune runs on Linux. Choose the CLI for a remote machine or the desktop app for a graphical interface and the same CLI. Both use the [RigRune crate](https://crates.io/crates/rigrune/0.1.0-alpha.1). Cargo compiles it locally, so install a current stable Rust toolchain and a C compiler first. The explicit version selects the alpha.
+RigRune runs on Linux. Use a prebuilt package to skip compilation. For other architectures or older systems, try [building with Cargo](#install-with-cargo).
+
+## Prebuilt Linux packages
+
+Download one build for **x86-64 Linux with glibc 2.39 or newer**. Choose **Desktop + CLI** for a graphical window or **CLI only** for a terminal or SSH machine. Both install the same `rigrune` command.
+
+| Format | Desktop + CLI | CLI only |
+| --- | --- | --- |
+| Debian / Ubuntu | [Download .deb](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-alpha.1/rigrune-0.1.0-alpha.1-linux-x86_64.deb) | [Download CLI .deb](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-alpha.1/rigrune-cli-0.1.0-alpha.1-linux-x86_64.deb) |
+| Fedora | [Download .rpm](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-alpha.1/rigrune-0.1.0-alpha.1-linux-x86_64.rpm) | [Download CLI .rpm](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-alpha.1/rigrune-cli-0.1.0-alpha.1-linux-x86_64.rpm) |
+| Other Linux | [Download .tar.gz](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-alpha.1/rigrune-0.1.0-alpha.1-linux-x86_64.tar.gz) | [Download CLI .tar.gz](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-alpha.1/rigrune-cli-0.1.0-alpha.1-linux-x86_64.tar.gz) |
+
+Download [SHA256SUMS](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-alpha.1/SHA256SUMS) into the same directory as your package. Run `sha256sum --check --ignore-missing SHA256SUMS` there and check that your file passes.
+
+Use the command for your distribution. For CLI only, replace `rigrune-` at the start of the filename with `rigrune-cli-`.
+
+```bash
+# Debian or Ubuntu
+sudo apt install ./rigrune-0.1.0-alpha.1-linux-x86_64.deb
+
+# Fedora
+sudo dnf install ./rigrune-0.1.0-alpha.1-linux-x86_64.rpm
+```
+
+For a tar archive, extract it and run `./rigrune` inside the extracted directory. The desktop archive needs GTK 3 and WebKitGTK 4.1 installed on the system.
+
+## Install with Cargo
+
+Install a current stable Rust toolchain and a C compiler. The commands below select the [first alpha on crates.io](https://crates.io/crates/rigrune/0.1.0-alpha.1). For SSH deployments, use the same version at both ends.
 
 === "CLI"
 
@@ -8,8 +36,6 @@ RigRune runs on Linux. Choose the CLI for a remote machine or the desktop app fo
     cargo install --locked --version 0.1.0-alpha.1 rigrune
     rigrune --version
     ```
-
-    For SSH deployments, install the same CLI version on each remote machine.
 
 === "Desktop"
 
@@ -37,7 +63,7 @@ RigRune runs on Linux. Choose the CLI for a remote machine or the desktop app fo
 
     For the CLI alone, run `cargo install --locked --path .` after entering the repository. Skip the npm commands.
 
-=== "Distribution package"
+=== "Build packages"
 
     To install through your package manager, build `.deb` and `.rpm` files with [nFPM](https://nfpm.goreleaser.com/). Install the tools listed under **From source**.
 
@@ -49,7 +75,7 @@ RigRune runs on Linux. Choose the CLI for a remote machine or the desktop app fo
     ls target/packages
     ```
 
-    The script builds a CLI package and a desktop package for each format. Install one with your distribution's tools, for example `sudo apt install ./target/packages/rigrune_*.deb`.
+    The script in the alpha tag builds a CLI package and a desktop package for each format. Install one with your distribution's tools, for example `sudo apt install ./target/packages/rigrune_*.deb`.
 
 Run `rigrune --version` to verify that it prints `rigrune 0.1.0-alpha.1`. If your shell cannot find a Cargo installation, check that `$HOME/.cargo/bin` is on your PATH.
 
