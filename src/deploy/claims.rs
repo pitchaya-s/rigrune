@@ -94,6 +94,19 @@ impl Planner<'_> {
                 document = alternate;
             }
         }
+        if let Some(s) = self.state.sharing.get(id) {
+            self.plan.changes.push(format!(
+                "Shared MCP · {} · {:?} · tools only · {}s idle",
+                item.name, s.mode, s.idle
+            ));
+            if !server.is_null() && !crate::mcp::canonical(item).is_ok_and(|d| d == s.definition) {
+                self.plan.blocked.push(format!(
+                    "{} · command changed. Review it in MCP servers.",
+                    item.name
+                ));
+                return Ok(None);
+            }
+        }
         if document == item.path {
             let claimed = matches!(
                 self.state.owned.get(&document),

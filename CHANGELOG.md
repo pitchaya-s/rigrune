@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Share a local, stateless MCP tool server across managed deployments. Review sharing by project or across projects, monitor clients and memory, and restart processes from the desktop or CLI. Dedicated remains the default.
+
 ## 0.1.0-alpha.1
 
 RigRune's first Linux preview includes a standalone CLI and an optional desktop app.

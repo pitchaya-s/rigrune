@@ -14,6 +14,7 @@ import { checkSnapshot, type Machine } from "../lib/hosts";
 import { type Target } from "../lib/types";
 import { useHarnesses } from "../settings/preferences";
 import { Settings } from "../settings/Settings";
+import { McpServers } from "./McpServers";
 import { Usage } from "../usage/Usage";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { LibraryDialogs } from "./LibraryDialogs";
@@ -181,6 +182,18 @@ export function App() {
           error={!modal && error(pageError)}
           manageHarnesses={() => showSettings("harnesses")}
         />
+      )}
+      {page === "mcp" && (
+        <main data-page="mcp" className={pageClass}>
+          {error(pageError)}
+          <McpServers
+            key={machine.alias}
+            machine={machine}
+            snapshot={source}
+            changed={setSnapshot}
+            setBusy={setBusy}
+          />
+        </main>
       )}
       {page === "usage" && (
         <main data-page="usage" className={pageClass}>

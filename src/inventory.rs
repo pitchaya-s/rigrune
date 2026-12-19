@@ -112,6 +112,7 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
     // Hooks RigRune wrote read back as hooks of the file's own harness.
     // Keep only the bindings someone else wrote.
     for item in &mut inv.items {
+        crate::mcp::shared::original(item, state);
         let (Some(hook), Some(Owned::Patch { hooks: entries, .. } | Owned::Hooks { entries, .. })) =
             (&mut item.hook, state.owned.get(&item.path))
         else {

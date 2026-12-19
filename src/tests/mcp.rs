@@ -449,3 +449,162 @@ fn credential_flags_in_source_folders_are_blocked_before_sharing() -> Result<()>
     );
     Ok(())
 }
+
+use crate::mcp::shared::Mode;
+
+impl Fixture {
+    fn mode(&self, id: &str, mode: Mode, review: Option<String>) -> Result<Value> {
+        self.lib.execute(Request::McpMode {
+            id: id.into(),
+            mode,
+            idle: 30,
+            review,
+        })
+    }
+    fn set_mode(&self, id: &str, mode: Mode) -> Result<String> {
+        let plan = self.mode(id, mode, None)?;
+        assert_eq!(plan["blocked"], json!([]));
+        let token = plan["review"].as_str().unwrap().to_owned();
+        self.mode(id, mode, Some(token.clone()))?;
+        Ok(token)
+    }
+}
+
+#[test]
+fn shared_mode_is_reviewed_and_reversible_across_native_and_imported_files() -> Result<()> {
+    for (h, path, body) in [
+        (
+            "Codex",
+            ".codex/config.toml",
+            "# original\n[mcp_servers.test]\ncommand='example'\n",
+        ),
+        (
+            "OpenCode",
+            "opencode.jsonc",
+            r#"{/*original*/"mcp":{"test":{"type":"local","command":["example"]}}}"#,
+        ),
+        (
+            "Claude Code",
+            ".mcp.json",
+            r#"{"mcpServers":{"test":{"command":"example"}},"unrelated":1}"#,
+        ),
+    ] {
+        let f = Fixture::new()?;
+        let file = f.project.join(path);
+        fs::create_dir_all(file.parent().unwrap())?;
+        fs::write(&file, body)?;
+        let id = format!("mcp:{}#test", file.display());
+        f.change_catalog(|c| {
+            c.groups.insert("Servers".into());
+            c.labels
+                .entry(id.clone())
+                .or_default()
+                .groups
+                .insert("Servers".into());
+        })?;
+        let change = |h: &str, enable, review| {
+            f.lib.execute(Request::Switch {
+                target: Target {
+                    group: "Servers".into(),
+                    harness: h.into(),
+                    project: Some(f.project.clone()),
+                },
+                minutes: None,
+                enable,
+                adopt: true,
+                exclude: Default::default(),
+                review,
+            })
+        };
+        let apply = |h, enable| -> Result<()> {
+            let plan = change(h, enable, None)?;
+            assert_eq!(plan["blocked"], json!([]));
+            change(h, enable, Some(plan["review"].as_str().unwrap().into()))?;
+            Ok(())
+        };
+        apply(h, true)?;
+        apply("Cursor", true)?;
+        let copy = f.project.join(".cursor/mcp.json");
+        let before = fs::read_to_string(&copy)?;
+        assert_eq!(fs::read_to_string(&file)?, body);
+        let token = f.set_mode(&id, Mode::Project)?;
+        for path in [&file, &copy] {
+            assert!(fs::read_to_string(path)?.contains("connect"));
+        }
+        let list = f.lib.execute(Request::McpList)?;
+        assert!(
+            list.as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["id"] == id && r["mode"] == "project" && r["program"] == "example")
+        );
+        f.lib.execute(Request::Restore { id: token })?;
+        assert_eq!(fs::read_to_string(&file)?, body);
+        assert_eq!(fs::read_to_string(&copy)?, before);
+        assert!(
+            !f.lib
+                .execute(Request::McpList)?
+                .to_string()
+                .contains("\"mode\":\"project\"")
+        );
+        f.set_mode(&id, Mode::Global)?;
+        apply(h, false)?;
+        assert!(!fs::read_to_string(&file)?.contains("connect"));
+        apply(h, true)?;
+        assert!(fs::read_to_string(&file)?.contains("connect"));
+        f.set_mode(&id, Mode::Dedicated)?;
+        assert_eq!(fs::read_to_string(&file)?, body);
+        assert_eq!(fs::read_to_string(&copy)?, before);
+    }
+    Ok(())
+}
+
+#[test]
+fn sharing_rejects_unsafe_definitions_and_pins_the_reviewed_command() -> Result<()> {
+    let f = Fixture::new()?;
+    let source = f.source.join(".mcp.json");
+    let id = format!("mcp:{}#docs", source.display());
+    let write = |definition: Value| {
+        fs::write(
+            &source,
+            json!({"mcpServers":{"docs":definition}}).to_string(),
+        )
+    };
+    let plan = f.mode(&id, Mode::Global, None)?;
+    assert!(!plan.to_string().contains("private-canary"));
+    write(json!({"command":"different"}))?;
+    assert!(
+        f.mode(
+            &id,
+            Mode::Global,
+            Some(plan["review"].as_str().unwrap().into())
+        )
+        .is_err()
+    );
+    for definition in [
+        json!({"url":"https://example.org"}),
+        json!({"command":"example","env":{"TOKEN":"canary"}}),
+        json!({"command":"example","args":["--api-key","canary"]}),
+        json!({"command":"rigrune"}),
+    ] {
+        write(definition)?;
+        assert!(f.mode(&id, Mode::Global, None).is_err());
+        assert!(
+            !f.lib
+                .execute(Request::McpList)?
+                .to_string()
+                .contains("canary")
+        );
+    }
+    write(json!({"command":"approved"}))?;
+    f.set_mode(&id, Mode::Global)?;
+    f.apply("Work", true)?;
+    write(json!({"command":"unapproved"}))?;
+    assert_ne!(f.refresh("Work", None, None)?["blocked"], json!([]));
+    f.set_mode(&id, Mode::Dedicated)?;
+    assert_eq!(
+        crate::inventory::parse_config(&f.project.join(".mcp.json"))?["mcpServers"]["docs"]["command"],
+        "approved"
+    );
+    Ok(())
+}

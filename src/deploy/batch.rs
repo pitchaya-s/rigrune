@@ -45,6 +45,7 @@ pub fn plan(
         blocked: vec![],
         operations: vec![],
         next: state.assignments.clone(),
+        sharing: None,
         review: String::new(),
     };
     let mut digests = vec![];

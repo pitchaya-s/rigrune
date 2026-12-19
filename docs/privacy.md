@@ -35,3 +35,7 @@ Usage and account limits come from files and commands of the harnesses on your m
 ## Remote machines
 
 Commands for another machine run through your own `ssh` client. A machine added by address signs in with your SSH keys and configuration. A paired machine signs in with a key RigRune created for it, which that machine only lets run RigRune. RigRune starts `rigrune serve-stdio` on the remote machine and exchanges requests over that connection. Nothing goes through a RigRune server.
+
+## Shared MCP servers
+
+When you enable [MCP sharing](shared-mcp.md), agents communicate with a local worker through a private Unix socket. RigRune stores the approved command and arguments in library state. The worker records its latest startup or connection failure locally without saving tool messages or server stderr. Server processes can access files and contact external services under your account. Check the server's behavior and permissions before sharing it.

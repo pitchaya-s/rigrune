@@ -39,8 +39,49 @@ impl Library {
         })
     }
 
+    pub(crate) fn shared_server(
+        &self,
+        key: &str,
+    ) -> Result<(String, crate::mcp::shared::Shared, PathBuf)> {
+        let store = LockedLibrary::open(&self.root)?;
+        let state = &store.state;
+        ensure!(
+            !state.journal.pending(),
+            "Restore the interrupted operation before connecting"
+        );
+        let (id, setting) = state
+            .sharing
+            .iter()
+            .find(|(_, s)| s.key == key)
+            .context("Unknown or retired MCP deployment")?;
+        ensure!(
+            state
+                .assignments
+                .iter()
+                .any(|a| a.claims.values().any(|ids| ids.contains(id))),
+            "No active assignments for this server"
+        );
+        // A home deployment can be launched from any directory. Use the
+        // closest registered project so nested projects stay separate.
+        let cwd = if setting.mode == crate::mcp::shared::Mode::Project {
+            let current = std::env::current_dir()?.canonicalize()?;
+            current
+                .ancestors()
+                .find(|p| state.catalog.projects.contains(*p))
+                .unwrap_or(&current)
+                .to_owned()
+        } else {
+            self.home.clone()
+        };
+        Ok((id.clone(), setting.clone(), cwd))
+    }
+
     pub(crate) fn execute(&self, request: Request) -> Result<Value> {
         match request {
+            Request::McpStatus => return crate::mcp::shared::instances(&self.root),
+            Request::McpRestart { instance } => {
+                return crate::mcp::shared::restart(&self.root, &instance);
+            }
             Request::Preferences => return self.preferences(None),
             Request::SetPreferences { changes } => return self.preferences(Some(changes)),
             Request::Usage { harnesses, days } => {
@@ -174,7 +215,9 @@ impl Session<'_> {
         let root = &self.library.root;
         let state = &self.store.state;
         match request {
-            Request::Usage { .. }
+            Request::McpStatus
+            | Request::McpRestart { .. }
+            | Request::Usage { .. }
             | Request::Preferences
             | Request::SetPreferences { .. }
             | Request::Accounts { .. }
@@ -187,6 +230,16 @@ impl Session<'_> {
             | Request::Browse { .. }
             | Request::Search { .. } => {
                 unreachable!()
+            }
+            Request::McpList => return Ok(crate::mcp::shared::list(&self.scan(), state)),
+            Request::McpMode {
+                id,
+                mode,
+                idle,
+                review,
+            } => {
+                let plan = crate::mcp::shared::plan(state, &self.scan(), &id, mode, idle)?;
+                return self.review_or_apply(plan, review, format!("MCP mode · {mode:?} · {id}"));
             }
             Request::Scan => return self.snapshot(),
             Request::Outcome { id } => return Ok(state.journal.outcome(&id)),

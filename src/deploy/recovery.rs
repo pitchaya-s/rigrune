@@ -101,6 +101,8 @@ pub struct Record {
     assignments: Vec<Assignment>,
     owned: BTreeMap<PathBuf, Owned>,
     managed: BTreeMap<PathBuf, PathBuf>,
+    #[serde(default)]
+    sharing: Option<crate::mcp::shared::Registry>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -183,6 +185,9 @@ pub fn restore(path: &Path, state: &mut State, id: &str) -> Result<()> {
     state.assignments = record.assignments;
     state.owned = record.owned;
     state.managed = record.managed;
+    if let Some(previous) = record.sharing {
+        state.sharing = previous;
+    }
     state.journal.pending = None;
     state.journal.log(&record.id, &record.title, "Restored");
     persist(path, state)
@@ -218,6 +223,7 @@ pub fn apply(
         assignments: state.assignments.clone(),
         owned: state.owned.clone(),
         managed: state.managed.clone(),
+        sharing: plan.sharing.as_ref().map(|_| state.sharing.clone()),
     };
     let mut owned = state.owned.clone();
     let mut managed = state.managed.clone();
@@ -332,6 +338,9 @@ pub fn apply(
     state.owned = owned;
     state.managed = managed;
     state.assignments = plan.next;
+    if let Some(sharing) = plan.sharing {
+        state.sharing = sharing;
+    }
     state.journal.pending = None;
     state.journal.log(&record.id, &record.title, "Applied");
     state.journal.past.push(record);

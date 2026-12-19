@@ -14,7 +14,12 @@ async function capture(name, target = page) {
       colorScheme,
     );
     await page.evaluate(() => document.fonts.ready);
-    const height = { quickstart: 450, deploy: 520, settings: 595 }[name];
+    const height = {
+      quickstart: 450,
+      deploy: 520,
+      settings: 595,
+      "shared-mcp": 450,
+    }[name];
     const clip = height
       ? { ...(await target.boundingBox()), height }
       : undefined;
@@ -245,6 +250,82 @@ try {
     document.body.append(terminal);
   }, output);
   await capture("commands", page.locator("#terminal"));
+
+  const file = source + "/.mcp.json";
+  writeFileSync(
+    file,
+    JSON.stringify({
+      mcpServers: {
+        "docs-lookup": { command: "docs-lookup" },
+        playwright: { command: "playwright-mcp" },
+        "repo-search": { command: "repo-search" },
+      },
+    }),
+  );
+  const group = "Documentation";
+  const id = "mcp:" + file + "#docs-lookup";
+  const current = left.execute({ action: "scan" });
+  current.catalog.groups.push(group);
+  current.catalog.labels[id] = { groups: [group], tags: [], favorite: false };
+  left.execute({
+    action: "save",
+    catalog: current.catalog,
+    version: current.version,
+  });
+  const apply = (request) =>
+    left.execute({ ...request, review: left.execute(request).review });
+  apply({
+    action: "mcpmode",
+    id: "mcp:" + file + "#repo-search",
+    mode: "project",
+    idle: 300,
+  });
+  const clients = ["Codex", "Gemini CLI"];
+  for (const harness of clients) {
+    apply({
+      action: "switch",
+      target: { group, harness, project: null },
+      enable: true,
+    });
+  }
+  await page.setViewportSize({ width: 1160, height: 960 });
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("button", { name: "MCP servers" })
+    .click();
+  await page.getByRole("row").filter({ hasText: "docs-lookup" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /Shared globally/ }).click();
+  await capture("shared-mcp-mode", dialog);
+
+  // Keep process counts and memory reproducible without launching external tools.
+  await page.evaluate(
+    ({ id, clients }) => {
+      const invoke = window.__TAURI_INTERNALS__.invoke;
+      window.__TAURI_INTERNALS__.invoke = async (cmd, params) =>
+        params.request.action === "mcpstatus"
+          ? [
+              {
+                id,
+                clients,
+                pid: 1428,
+                memoryKiB: 81920,
+                mode: "global",
+                cwd: "~",
+                uptime: 135,
+                instance: "demo",
+              },
+            ]
+          : invoke(cmd, params);
+    },
+    { id, clients },
+  );
+  await click("Review changes");
+  await click("Apply changes");
+  await page.getByText("Running", { exact: true }).waitFor();
+  await page.getByRole("cell", { name: "Shared globally" }).waitFor();
+  await capture("shared-mcp", page.locator("main:visible"));
 } finally {
   for (const f of cleanup) await f();
 }

@@ -104,7 +104,7 @@ pub(super) fn native(
     h: &str,
     receipt: Option<&Owned>,
     claims: BTreeSet<&String>,
-    inventory: &Inventory,
+    render: &shared::Render,
 ) -> Result<Change> {
     let text = read_text(path)?;
     let expected = hash(&text);
@@ -158,10 +158,14 @@ pub(super) fn native(
     }
     let mut imports = BTreeMap::new();
     let mut servers = BTreeMap::new();
+    let mut wrapped = BTreeMap::new();
     let current = crate::inventory::parse_config(path)?;
     let key = server_key(h);
     for &id in &claims {
-        let (name, value) = if let Some(name) = previous_imports.get(id) {
+        let (name, value) = if let Some(name) = previous_imports
+            .get(id)
+            .filter(|_| render.change != Some(id))
+        {
             // Keep the reviewed version even if its source has changed or gone offline.
             (
                 name,
@@ -171,16 +175,20 @@ pub(super) fn native(
                     .clone(),
             )
         } else {
-            let item = inventory
+            let item = render
+                .inventory
                 .items
                 .iter()
                 .find(|r| &r.id == id)
                 .context("Missing server")?;
             if item.path == path {
                 entries.insert(id.clone(), item.name.clone());
+                if let Some(s) = render.registry.get(id) {
+                    wrapped.insert(item.name.clone(), s.wrapper(h)?);
+                }
                 continue;
             }
-            (&item.name, convert(h, &canonical(item)?)?)
+            (&item.name, render.server(item, h)?)
         };
         ensure!(
             servers.insert(name.clone(), value).is_none(),
@@ -197,7 +205,9 @@ pub(super) fn native(
         .filter(|(id, _)| !claims.contains(id))
         .map(|(_, name)| name.clone())
         .collect();
-    let mut rendered = pause(&original, h, &paused)?;
+    let omit = paused.iter().chain(wrapped.keys()).cloned().collect();
+    let mut rendered = pause(&original, h, &omit)?;
+    servers.extend(wrapped);
     if !servers.is_empty() {
         rendered = insert(Some(&rendered), h, &servers)?.0;
         ensure!(rendered.len() <= 2_000_000, "Result exceeds 2 MB");

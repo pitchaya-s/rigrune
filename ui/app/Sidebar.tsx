@@ -5,6 +5,7 @@ import {
   BookMarked,
   Copy,
   History,
+  Server,
   Compass,
   ChartNoAxesCombined,
   Star,
@@ -103,6 +104,13 @@ export function Sidebar({
         >
           <Compass />
           Discover
+        </button>
+        <button
+          className={navItem}
+          aria-current={page === "mcp" ? "page" : undefined}
+          onClick={() => changePage("mcp")}
+        >
+          <Server /> MCP servers
         </button>
         <button
           className={navItem}

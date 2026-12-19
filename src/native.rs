@@ -121,6 +121,7 @@ pub fn edit(path: PathBuf, state: &State, expected: String, text: String) -> Res
         changes: vec![format!("Edit {}", path.display())],
         blocked: vec![],
         next: state.assignments.clone(),
+        sharing: None,
         operations: vec![Operation::Write {
             path,
             expected: Some(expected),

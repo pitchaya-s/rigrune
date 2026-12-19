@@ -18,6 +18,8 @@ use std::{
 pub(crate) struct State {
     pub(crate) version: u64,
     pub(crate) catalog: Catalog,
+    #[serde(default)]
+    pub(crate) sharing: crate::mcp::shared::Registry,
     pub(crate) assignments: Vec<Assignment>,
     pub(crate) owned: BTreeMap<PathBuf, Owned>,
     #[serde(default)]

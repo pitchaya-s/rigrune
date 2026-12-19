@@ -81,6 +81,9 @@ enum Command {
     },
     #[command(hide = true)]
     LoginWorker,
+    /// Review sharing, monitor servers and connect a harness
+    #[command(subcommand)]
+    Mcp(McpCommand),
     /// Run hooks written for one harness in another
     #[command(subcommand)]
     Hook(HookCommand),
@@ -130,6 +133,35 @@ enum Command {
 }
 
 #[derive(Subcommand)]
+enum McpCommand {
+    /// Show definitions, sharing modes and current assignments
+    List,
+    /// List worker IDs, connections, memory and recent errors
+    Status,
+    /// Restart a worker and disconnect its clients
+    Restart { instance: String },
+    /// Preview a sharing mode. Repeat with --apply REVIEW to commit
+    Mode {
+        id: String,
+        #[arg(value_enum)]
+        mode: crate::mcp::shared::Mode,
+        /// Shut down after this many seconds without clients
+        #[arg(long, default_value_t = 300)]
+        idle: u64,
+        #[arg(long)]
+        apply: Option<String>,
+    },
+    /// Connect a harness over stdio using its reviewed deployment
+    Connect {
+        key: String,
+        #[arg(long, default_value = "CLI")]
+        client: String,
+    },
+    #[command(hide = true)]
+    Worker { key: String },
+}
+
+#[derive(Subcommand)]
 enum HookCommand {
     /// Run a hook command for a harness that speaks another hook dialect.
     /// RigRune writes these commands when it deploys hooks across harnesses
@@ -155,6 +187,31 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::Discover(cmd)) => return discover::run(&client()?, cmd),
         Some(Command::Workspace(cmd)) => return workspace::run(&client()?, cmd),
         Some(Command::Settings(cmd)) => return settings::run(&client()?, cmd),
+        Some(Command::Mcp(cmd)) => {
+            let req = match cmd {
+                McpCommand::List => Request::McpList,
+                McpCommand::Status => Request::McpStatus,
+                McpCommand::Mode {
+                    id,
+                    mode,
+                    idle,
+                    apply,
+                } => Request::McpMode {
+                    id,
+                    mode,
+                    idle,
+                    review: apply,
+                },
+                McpCommand::Restart { instance } => Request::McpRestart { instance },
+                McpCommand::Connect { key, client } => {
+                    anyhow::ensure!(args.ssh.is_none(), "Connect locally on the destination");
+                    return crate::mcp::shared::connect(&key, &client);
+                }
+                McpCommand::Worker { key } => return crate::mcp::shared::worker(&key),
+            };
+            let c = client()?;
+            return c.print(&c.call(req)?);
+        }
         Some(Command::Expire) => Request::Expire,
         Some(Command::LoginWorker) => return crate::library::accounts::signin::worker(),
         Some(Command::Hook(HookCommand::Run { from, to, command })) => {

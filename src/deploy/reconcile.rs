@@ -180,7 +180,12 @@ impl Planner<'_> {
             self.harness,
             self.state.owned.get(path),
             claims,
-            self.inventory,
+            &crate::mcp::shared::Render {
+                inventory: self.inventory,
+                registry: &self.state.sharing,
+                change: None,
+                restore: None,
+            },
         ) {
             Ok(change) => {
                 self.fingerprint.extend(change.fingerprints);

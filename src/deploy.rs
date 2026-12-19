@@ -88,6 +88,8 @@ pub struct Plan {
     pub operations: Vec<Operation>,
     #[serde(skip)]
     pub next: Vec<Assignment>,
+    #[serde(skip)]
+    pub sharing: Option<crate::mcp::shared::Registry>,
 }
 
 pub enum Operation {
@@ -189,6 +191,7 @@ pub fn plan(
         review: String::new(),
         operations: vec![],
         next: state.assignments.clone(),
+        sharing: None,
     };
     let old = plan.next.iter().position(|a| a.target == target);
     ensure!(

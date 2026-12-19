@@ -364,3 +364,191 @@ fn hook_run_translates_between_dialects() {
         r.0.path().to_string_lossy()
     );
 }
+
+#[test]
+fn shared_mcp_routes_concurrent_clients_and_reaps_idle_servers() {
+    use std::{
+        io::{BufRead, BufReader},
+        sync::mpsc,
+        thread,
+        time::Duration,
+    };
+    use wait_timeout::ChildExt;
+    let r = Rig::new();
+    let home = r.0.path();
+    r.bin("fixture-mcp",r#"
+test -z "$PERSONAL_TOKEN" || exit 7
+echo "$$" >> "$HOME/starts"
+while IFS= read -r line; do
+ case "$line" in
+  *'"method":"initialize"'*)
+    echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-11-25","serverInfo":{"name":"demo","version":"1"},"capabilities":{"tools":{},"resources":{}}}}';;
+  *'"method":"tools/call"'*)
+    id=$(echo "$line" | /usr/bin/sed 's/.*"id":\([0-9]*\).*/\1/')
+    case "$line" in
+      *first*) first=$id;;
+      *second*) echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"text\":\"second\"}}"
+                echo "{\"jsonrpc\":\"2.0\",\"id\":$first,\"result\":{\"text\":\"first\"}}";;
+      *crash*) exit 3;;
+    esac;;
+  *'"method":"tools/list"'*)
+    id=$(echo "$line" | /usr/bin/sed 's/.*"id":\([0-9]*\).*/\1/')
+    echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"tools\":[]}}";;
+ esac
+done"#);
+    fs::write(
+        home.join(".claude.json"),
+        r#"{"mcpServers":{"demo":{"command":"fixture-mcp"}}}"#,
+    )
+    .unwrap();
+    let items = r.run(&["mcp", "list"]);
+    let id = items[0]["id"].as_str().unwrap();
+    r.run(&["collection", "create", "Dev"]);
+    r.run(&["collection", "add", "Dev", id]);
+    let apply = |args: &[&str]| {
+        let plan = r.run(args);
+        assert_eq!(plan["blocked"], json!([]));
+        r.run(&[args, &["--apply", plan["review"].as_str().unwrap()]].concat());
+    };
+    apply(&["switch", "Dev", "--harness", "Gemini CLI"]);
+    apply(&["mcp", "mode", id, "global", "--idle", "2"]);
+    apply(&["switch", "Dev", "--harness", "Cursor"]);
+    let config = |file: &str| {
+        serde_json::from_slice::<Value>(&fs::read(home.join(file)).unwrap()).unwrap()["mcpServers"]
+            ["demo"]
+            .clone()
+    };
+    let gemini = config(".gemini/settings.json");
+    let cursor = config(".cursor/mcp.json");
+    assert_eq!(gemini["args"][2], cursor["args"][2]);
+    let launch = |definition: &Value, cwd: &std::path::Path| {
+        let mut p = Command::new(definition["command"].as_str().unwrap())
+            .args(
+                definition["args"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_str().unwrap()),
+            )
+            .env_clear()
+            .env("HOME", home)
+            .env("PATH", home.join(".local/bin"))
+            .current_dir(cwd)
+            .env("PERSONAL_TOKEN", "must-stay-private")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (tx, rx) = mpsc::channel();
+        let stdout = p.stdout.take().unwrap();
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                tx.send(serde_json::from_str::<Value>(&line.unwrap()).unwrap())
+                    .unwrap();
+            }
+        });
+        let mut input = p.stdin.take().unwrap();
+        let send = move |msg: Value| writeln!(input, "{msg}").unwrap();
+        let read = move || rx.recv_timeout(Duration::from_secs(8)).unwrap();
+        (p, send, read)
+    };
+    let (mut a, mut send_a, read_a) = launch(&gemini, home);
+    let (mut b, mut send_b, read_b) = launch(&cursor, &home.join(".cursor"));
+    let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}});
+    let ready = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
+    send_a(init.clone());
+    send_b(init.clone());
+    for hello in [read_a(), read_b()] {
+        assert_eq!(hello["id"], 1);
+        assert_eq!(hello["result"]["capabilities"], json!({"tools":{}}));
+    }
+    send_a(ready.clone());
+    send_b(ready.clone());
+    let call = |name: &str| json!({"jsonrpc":"2.0","method":"tools/call","id":"same","params":{"name":name}});
+    send_a(call("first"));
+    send_a(json!({"jsonrpc":"2.0","method":"tools/list","id":3}));
+    assert_eq!(read_a()["id"], 3);
+    send_b(call("second"));
+    for (reply, text) in [(read_a(), "first"), (read_b(), "second")] {
+        assert_eq!(reply["id"], "same");
+        assert_eq!(reply["result"]["text"], text);
+    }
+    let status = r.run(&["mcp", "status"]);
+    assert_eq!(status.as_array().unwrap().len(), 1);
+    assert_eq!(status[0]["clients"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        fs::read_to_string(home.join("starts"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
+    drop(send_a);
+    assert!(a.wait().unwrap().success());
+    send_b(json!({"jsonrpc":"2.0","method":"tools/list","id":4}));
+    assert_eq!(read_b()["id"], 4);
+    send_b(call("crash"));
+    assert!(b.wait_timeout(Duration::from_secs(5)).unwrap().is_some());
+    drop(send_b);
+    for _ in 0..30 {
+        if r.run(&["mcp", "status"])[0]["error"].is_string() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(r.run(&["mcp", "status"])[0]["error"].is_string());
+    let (mut c, mut send_c, read_c) = launch(&cursor, home);
+    send_c(init.clone());
+    assert_eq!(read_c()["id"], 1);
+    let status = r.run(&["mcp", "status"]);
+    let instance = status[0]["instance"].as_str().unwrap();
+    assert_eq!(r.run(&["mcp", "restart", instance])["restarting"], true);
+    assert!(c.wait_timeout(Duration::from_secs(5)).unwrap().is_some());
+    drop(send_c);
+    assert_ne!(r.run(&["mcp", "status"])[0]["pid"], status[0]["pid"]);
+
+    let project = home.join("project");
+    let nested = project.join("nested");
+    let sub = project.join("src");
+    for dir in [&nested, &sub] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    for dir in [&project, &nested] {
+        r.run(&["path", "project", dir.to_str().unwrap()]);
+    }
+    apply(&["mcp", "mode", id, "project", "--idle", "2"]);
+    assert!(
+        !r.call(&["mcp", "connect", cursor["args"][2].as_str().unwrap()], "")
+            .status
+            .success()
+    );
+    let updated = config(".cursor/mcp.json");
+    let mut active = vec![];
+    for dir in [&sub, &nested, &project] {
+        let (p, mut send, read) = launch(&updated, dir);
+        send(init.clone());
+        assert_eq!(read()["id"], 1);
+        active.push((p, send));
+    }
+    let status = r.run(&["mcp", "status"]);
+    for (p, count) in [(&project, 2), (&nested, 1)] {
+        let found = status
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["cwd"] == p.to_str().unwrap())
+            .unwrap();
+        assert_eq!(found["clients"].as_array().unwrap().len(), count);
+    }
+    for (mut p, send) in active {
+        drop(send);
+        assert!(p.wait_timeout(Duration::from_secs(5)).unwrap().is_some());
+    }
+    for _ in 0..50 {
+        if r.run(&["mcp", "status"]) == json!([]) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(80));
+    }
+    panic!("idle worker was not reaped");
+}

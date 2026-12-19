@@ -1,13 +1,13 @@
 mod native;
+pub(crate) mod shared;
 use native::native;
 mod definition;
 use crate::{
     deploy::{Operation, Owned, hash},
-    inventory::{Inventory, read_text},
+    inventory::read_text,
 };
 use anyhow::{Context, Result, bail, ensure};
 pub use definition::canonical;
-use definition::convert;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -143,7 +143,7 @@ pub fn reconcile(
     h: &str,
     receipt: Option<&Owned>,
     claims: BTreeSet<&String>,
-    inventory: &Inventory,
+    render: &shared::Render,
 ) -> Result<Change> {
     let current = match fs::symlink_metadata(path) {
         Ok(_) => {
@@ -157,7 +157,8 @@ pub fn reconcile(
         claims.into_iter().partition(|id| id.starts_with("hook:"));
     if matches!(receipt, Some(Owned::Native { .. }))
         || claims.iter().any(|id| {
-            inventory
+            render
+                .inventory
                 .items
                 .iter()
                 .any(|item| item.id == **id && item.path == path)
@@ -167,7 +168,7 @@ pub fn reconcile(
             hook_claims.is_empty(),
             "Hooks cannot share a file with MCP entries managed where they are"
         );
-        return native(path, h, receipt, claims, inventory);
+        return native(path, h, receipt, claims, render);
     }
     let digest = current.as_ref().map(hash);
     let mut fingerprints = vec![digest.clone().unwrap_or_default()];
@@ -195,7 +196,7 @@ pub fn reconcile(
                 let key = server_key(h);
                 had_servers = !entries.is_empty();
                 for (id, name) in entries {
-                    if claims.contains(id) {
+                    if claims.contains(id) && render.change != Some(id) {
                         let prior = doc[key].get(name).context("Missing owned entry")?;
                         servers.insert(name.clone(), prior.clone());
                         names.insert(id.clone(), name.clone());
@@ -232,7 +233,13 @@ pub fn reconcile(
     }
     let mut hooks = BTreeMap::new();
     for id in &hook_claims {
-        let entries = match inventory.items.iter().find(|r| r.id == **id) {
+        // A sharing review must never refresh unrelated hook commands.
+        let entries = match render
+            .inventory
+            .items
+            .iter()
+            .find(|r| render.change.is_none() && r.id == **id)
+        {
             Some(item) => crate::hooks::render_item(item, h)?.entries,
             // Keep the reviewed version while its source is offline.
             None => owned_hooks
@@ -248,12 +255,13 @@ pub fn reconcile(
         if names.contains_key(id) {
             continue;
         }
-        let item = inventory
+        let item = render
+            .inventory
             .items
             .iter()
             .find(|r| r.id == *id)
             .context("Source missing")?;
-        let server = convert(h, &canonical(item)?)?;
+        let server = render.server(item, h)?;
         ensure!(
             servers.insert(item.name.clone(), server).is_none(),
             "Duplicate server name"

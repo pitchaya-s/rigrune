@@ -5,6 +5,17 @@ use std::{collections::BTreeSet, path::PathBuf};
 #[serde(tag = "action", rename_all = "lowercase")]
 pub(crate) enum Request {
     Expire,
+    McpList,
+    McpStatus,
+    McpRestart {
+        instance: String,
+    },
+    McpMode {
+        id: String,
+        mode: crate::mcp::shared::Mode,
+        idle: u64,
+        review: Option<String>,
+    },
     Preferences,
     SetPreferences {
         changes: serde_json::Map<String, serde_json::Value>,
