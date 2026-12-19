@@ -36,6 +36,8 @@ impl Planner<'_> {
             }
             let path = if let Some(server) = &item.server {
                 self.server_destination(item, server)?
+            } else if item.kind == "Hook" {
+                self.hook_destination(item, &mut exclusions)?
             } else if item.kind == "Skill" {
                 self.skill_destination(item, &mut exclusions)?
             } else {
@@ -192,6 +194,119 @@ impl Planner<'_> {
         }
         self.sources
             .insert(item.id.clone(), hash(read_text(&item.path)?));
+        Ok(Some(path))
+    }
+
+    fn hook_destination(
+        &mut self,
+        item: &Resource,
+        exclusions: &mut BTreeSet<String>,
+    ) -> Result<Option<PathBuf>> {
+        // A harness that already runs the hook from its file would run a
+        // second copy too. A home file reaches every project.
+        let reached = item.scope == "Home" || (self.project && item.path.starts_with(self.base));
+        if reached && crate::hooks::readers(item).contains(&self.harness) {
+            exclusions.insert(item.id.clone());
+            self.plan.changes.push(format!(
+                "Already read · {} runs {} from {}",
+                self.harness,
+                item.name,
+                item.path.display()
+            ));
+            return Ok(None);
+        }
+        if item.hook.is_none() {
+            self.plan.blocked.push(format!(
+                "{} · only {} runs this hook",
+                item.name,
+                crate::native::owner(item)
+            ));
+            return Ok(None);
+        }
+        let destination = match crate::hooks::destination(
+            &self.state.catalog,
+            self.harness,
+            self.base,
+            self.project,
+            &item.name,
+        ) {
+            Ok(destination) => destination,
+            Err(reason) => {
+                self.plan.blocked.push(format!("{} · {reason}", item.name));
+                return Ok(None);
+            }
+        };
+        let rendered = match crate::hooks::render_item(item, self.harness) {
+            Ok(rendered) => rendered,
+            Err(error) => {
+                self.plan.blocked.push(format!("{} · {error}", item.name));
+                return Ok(None);
+            }
+        };
+        let (crate::hooks::Destination::Patch(path) | crate::hooks::Destination::File(path)) =
+            &destination;
+        let path = path.clone();
+        if path == item.path {
+            exclusions.insert(item.id.clone());
+            self.plan
+                .changes
+                .push(format!("Already external · {}", path.display()));
+            return Ok(None);
+        }
+        self.plan.changes.push(format!(
+            "Hook · {} from {} runs commands for {}. Review the source before enabling",
+            item.name,
+            item.path.display(),
+            self.harness
+        ));
+        let trust = match self.harness {
+            "Codex" => Some("Codex asks you to trust new or changed hooks in /hooks"),
+            "Grok" if self.project => Some("Grok runs project hooks once you trust the folder"),
+            _ => None,
+        };
+        if let Some(trust) = trust
+            && !self.plan.changes.iter().any(|c| c == trust)
+        {
+            self.plan.changes.push(trust.into());
+        }
+        if !rendered.wider.is_empty() {
+            self.plan.changes.push(format!(
+                "Wider match · {} · {} runs it on {}",
+                item.name,
+                self.harness,
+                rendered.wider.join(", ")
+            ));
+        }
+        match destination {
+            crate::hooks::Destination::Patch(_) => {
+                self.fingerprint
+                    .push(hash(serde_json::to_vec(&rendered.entries)?));
+                if !rendered.dropped.is_empty() {
+                    self.plan.changes.push(format!(
+                        "Not carried over · {} · {}",
+                        item.name,
+                        rendered.dropped.join(", ")
+                    ));
+                }
+            }
+            crate::hooks::Destination::File(_) => {
+                let body = rendered.file.unwrap_or_default();
+                self.fingerprint.push(hash(&body));
+                self.translations.insert(
+                    path.clone(),
+                    (
+                        item.path.clone(),
+                        translate::Translation {
+                            file: format!("{}.json", item.name),
+                            name: item.name.clone(),
+                            body,
+                            dropped: rendered.dropped,
+                            tool_limits: false,
+                        },
+                    ),
+                );
+            }
+        }
         Ok(Some(path))
     }
 

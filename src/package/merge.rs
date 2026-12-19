@@ -33,6 +33,11 @@ pub fn merge(
         .chain(pack.servers.keys().map(|n| ("MCP", n.clone())))
         .chain(pack.agents.keys().map(|n| ("Agent", n.clone())))
         .chain(pack.commands.keys().map(|n| ("Command", n.clone())))
+        .chain(
+            pack.hooks
+                .keys()
+                .map(|n| ("Hook", n.trim_end_matches(".json").to_owned())),
+        )
         .collect::<Vec<_>>();
     for (kind, name) in entries {
         let key = format!("{kind}:{name}");
@@ -51,6 +56,11 @@ pub fn merge(
                             "Skill" => local.skills.get(&name) == pack.skills.get(&name),
                             "Agent" => local.agents.get(&name) == pack.agents.get(&name),
                             "Command" => local.commands.get(&name) == pack.commands.get(&name),
+                            "Hook" => {
+                                let file = format!("{name}.json");
+                                local.hooks.get(&file) == pack.hooks.get(&file)
+                                    && hook_files(&local, &name) == hook_files(&pack, &name)
+                            }
                             _ => local.servers.get(&name) == pack.servers.get(&name),
                         });
                 if !matches {
@@ -74,6 +84,11 @@ pub fn merge(
                     "Skill" => pack.skills.remove(&name).is_some(),
                     "Agent" => pack.agents.remove(&name).is_some(),
                     "Command" => pack.commands.remove(&name).is_some(),
+                    "Hook" => {
+                        let prefix = format!("{name}/");
+                        pack.hook_files.retain(|path, _| !path.starts_with(&prefix));
+                        pack.hooks.remove(&format!("{name}.json")).is_some()
+                    }
                     _ => pack.servers.remove(&name).is_some(),
                 };
             }
@@ -103,6 +118,7 @@ pub fn merge(
         || !pack.servers.is_empty()
         || !pack.agents.is_empty()
         || !pack.commands.is_empty()
+        || !pack.hooks.is_empty()
     {
         // The subset is a local snapshot. It cannot follow repository updates.
         pack.origin = None;
@@ -116,4 +132,13 @@ pub fn merge(
         meta.tags.extend(tags);
     }
     Ok(None)
+}
+
+/// A hook's scripts in a collection.
+fn hook_files<'a>(pack: &'a Package, name: &str) -> Vec<(&'a String, &'a String)> {
+    let prefix = format!("{name}/");
+    pack.hook_files
+        .iter()
+        .filter(|(path, _)| path.starts_with(&prefix))
+        .collect()
 }

@@ -56,6 +56,15 @@ pub enum Owned {
         len: usize,
         created: bool,
         entries: BTreeMap<String, String>,
+        /// Hook entries in the same file, by resource ID.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        hooks: BTreeMap<String, Vec<crate::hooks::Entry>>,
+    },
+    /// Hook entries in a settings file the harness also edits. RigRune owns
+    /// the entries, by resource ID, rather than the whole file.
+    Hooks {
+        created: bool,
+        entries: BTreeMap<String, Vec<crate::hooks::Entry>>,
     },
     Folder(String),
     Native {

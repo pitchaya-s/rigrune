@@ -138,8 +138,11 @@ impl Inventory {
         let Locations { roots, configs } = Locations::for_scope(scope);
         if matches!(scope, Scope::Source) {
             crate::native::discover_library(self, base);
+            crate::hooks::discover_library(self, base);
         } else {
-            crate::native::discover(self, catalog, base, matches!(scope, Scope::Project));
+            let project = matches!(scope, Scope::Project);
+            crate::native::discover(self, catalog, base, project);
+            crate::hooks::discover(self, catalog, base, project);
         }
         let (scope, location) = match scope {
             Scope::Home => ("Home", "Home"),

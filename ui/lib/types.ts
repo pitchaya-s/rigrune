@@ -30,7 +30,7 @@ export type Resource = {
     | "Command"
     | "Rule"
     | "Settings"
-    | "Hooks"
+    | "Hook"
     | "Plugins";
   scope: string;
   locations?: Record<string, string[]>;

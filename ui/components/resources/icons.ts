@@ -18,7 +18,7 @@ const defaults: Record<Resource["kind"], string> = {
   Command: "command",
   Rule: "rule",
   Settings: "settings",
-  Hooks: "hooks",
+  Hook: "hooks",
   Plugins: "plugins",
 };
 const reserved = new Set(topics.map(([id]) => id));

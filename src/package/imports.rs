@@ -90,7 +90,11 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
         .collect::<Vec<_>>();
     ensure!(
         entries.len()
-            == pack.skills.len() + pack.servers.len() + pack.agents.len() + pack.commands.len(),
+            == pack.skills.len()
+                + pack.servers.len()
+                + pack.agents.len()
+                + pack.commands.len()
+                + pack.hooks.len(),
         "Resources changed. Save as a separate collection."
     );
     for r in &entries {
@@ -107,6 +111,7 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
                 "MCP" => pack.servers.contains_key(&r.name),
                 "Agent" => pack.agents.contains_key(&r.name),
                 "Command" => pack.commands.contains_key(&r.name),
+                "Hook" => pack.hooks.contains_key(&format!("{}.json", r.name)),
                 _ => pack.skills.contains_key(&r.name),
             },
             "Resource names changed. Save separately."

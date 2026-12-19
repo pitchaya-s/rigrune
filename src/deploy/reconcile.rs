@@ -41,6 +41,19 @@ impl Planner<'_> {
                     .into(),
             );
         }
+        let hooked = assignment.claims.iter().any(|(path, ids)| {
+            path.ends_with(".claude/settings.json") && ids.iter().any(|id| id.starts_with("hook:"))
+        });
+        if hooked {
+            self.plan.changes.push(format!(
+                "Possible readers of .claude/settings.json hooks · Claude Code, Cursor and Grok{}",
+                if self.project {
+                    ", and Copilot CLI in this project"
+                } else {
+                    ""
+                }
+            ));
+        }
         if paths.iter().any(|path| path.ends_with(".cursor/mcp.json")) {
             self.plan
                 .changes
@@ -98,13 +111,18 @@ impl Planner<'_> {
                         .is_some_and(|(_, t)| hash(&t.body) != *digest)
                 {
                     self.write_translation(path, Some(digest.clone()));
+                } else if self.hooks_changed(path, ids) {
+                    self.reconcile_servers(path);
                 } else {
                     self.plan.changes.push(format!("Keep · {}", path.display()));
                 }
                 continue;
             }
 
-            if ids.iter().all(|id| id.starts_with("mcp:")) {
+            if ids.iter().all(|id| {
+                id.starts_with("mcp:")
+                    || (id.starts_with("hook:") && crate::hooks::patched(self.harness))
+            }) {
                 self.reconcile_servers(path);
                 continue;
             }
@@ -130,6 +148,23 @@ impl Planner<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Whether a hook's source changed since RigRune wrote its entries.
+    fn hooks_changed(&self, path: &Path, ids: &BTreeSet<String>) -> bool {
+        let (Some(Owned::Hooks { entries, .. }) | Some(Owned::Patch { hooks: entries, .. })) =
+            self.state.owned.get(path)
+        else {
+            return false;
+        };
+        ids.iter().filter(|id| id.starts_with("hook:")).any(|id| {
+            self.inventory
+                .items
+                .iter()
+                .find(|item| &item.id == id)
+                .and_then(|item| crate::hooks::render_item(item, self.harness).ok())
+                .is_some_and(|rendered| entries.get(id) != Some(&rendered.entries))
+        })
     }
 
     fn reconcile_servers(&mut self, path: &Path) {

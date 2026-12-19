@@ -1,6 +1,6 @@
 # Library and collections
 
-Open **All resources** to see what RigRune found on the selected machine. A resource can be a skill directory, an MCP server definition or a configuration file.
+Open **All resources** to see what RigRune found on the selected machine. A resource can be a skill directory, an MCP server definition, an agent, command or hook, or a configuration file.
 
 ![The Frontend collection with browser-testing selected and its potential readers listed](assets/library-light.png#only-light){ .preview loading=lazy }
 ![The Frontend collection with browser-testing selected and its potential readers listed](assets/library-dark.png#only-dark){ .preview loading=lazy }

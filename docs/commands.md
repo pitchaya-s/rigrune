@@ -34,6 +34,7 @@ Uppercase names in the guides are placeholders. Quote paths and collection names
 | [Check harness versions](versions.md) | `versions`, `upgrade` |
 | [Set device preferences](settings.md) | `settings`, `harnesses`, `harness` |
 | Send a JSON request on standard input | `request` |
+| [Run a hook written for another harness](deploy.md#share-hooks-between-harnesses) | `hook run` |
 
 ## Two ways to switch
 

@@ -74,6 +74,7 @@ impl Inventory {
                 scope: scope.to_string(),
                 description: format!("Server declared in {key}. Connection values stay private."),
                 server: Some(server.clone()),
+                hook: None,
             })
         }
         Ok(())

@@ -310,3 +310,57 @@ fn pairing_codes_and_addresses_are_checked_before_connecting() {
     assert_eq!(r.run(&["machines"]), json!([]));
     assert!(!r.0.path().join(".ssh").exists());
 }
+
+#[test]
+fn hook_run_translates_between_dialects() {
+    let r = Rig::new();
+    let hook = |from: &str, input: &str, script: &str| {
+        let mut p = Command::new(env!("CARGO_BIN_EXE_rigrune"))
+            .env_clear()
+            .env("HOME", r.0.path())
+            .args([
+                "hook", "run", "--from", from, "--to", "claude", "--", script,
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        p.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+        p.wait_with_output().unwrap()
+    };
+    // A Claude Code script sees Claude Code's names from Gemini CLI, and
+    // Gemini CLI reads its answer.
+    let script = r#"cat >&2; printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"No deletes"}}'"#;
+    let input = json!({"session_id":"s","cwd":r.0.path(),"hook_event_name":"BeforeTool","tool_name":"run_shell_command","tool_input":{"command":"rm -rf build"}});
+    let out = hook("gemini", &input.to_string(), script);
+    assert!(out.status.success());
+    let seen: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(
+        (seen["hook_event_name"].as_str(), seen["tool_name"].as_str()),
+        (Some("PreToolUse"), Some("Bash"))
+    );
+    let answer: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(answer, json!({"decision":"deny","reason":"No deletes"}));
+    // Antigravity has no blocking exit code, so exit 2 becomes a decision.
+    let input = json!({"conversationId":"c","hookEventName":"PreToolUse","toolCall":{"name":"run_command","args":{"command":"ls"}}});
+    let out = hook(
+        "antigravity",
+        &input.to_string(),
+        "echo 'Not here' >&2; exit 2",
+    );
+    assert!(out.status.success());
+    let answer: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(answer, json!({"decision":"deny","reason":"Not here"}));
+    // Claude Code's project folder is set for scripts that expect it.
+    let input = json!({"hook_event_name":"Stop","cwd":r.0.path()});
+    let out = hook(
+        "grok",
+        &input.to_string(),
+        "printf %s \"$CLAUDE_PROJECT_DIR\"",
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        r.0.path().to_string_lossy()
+    );
+}

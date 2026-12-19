@@ -42,7 +42,7 @@ const kindOrder = [
   "Rule",
   "Instructions",
   "Settings",
-  "Hooks",
+  "Hook",
   "Plugins",
 ];
 export const kindLabels: Record<string, string> = {
@@ -51,6 +51,7 @@ export const kindLabels: Record<string, string> = {
   Agent: "Agents",
   Command: "Commands",
   Rule: "Rules",
+  Hook: "Hooks",
 };
 /** Type filter options: every kind present, plus any still selected. */
 export function kindOptions(items: Resource[], selected: string[]) {
@@ -100,7 +101,7 @@ export function matches(item: Resource, labels: Labels, filter: Filter) {
 export function duplicateNames(items: Resource[]) {
   const matches = new Map<string, Resource[]>();
   for (const r of items) {
-    if (!["Skill", "MCP", "Agent", "Rule", "Command"].includes(r.kind))
+    if (!["Skill", "MCP", "Agent", "Rule", "Command", "Hook"].includes(r.kind))
       continue;
     const key = r.kind + ":" + r.name.toLowerCase().replace(/[-_. ]/g, "");
     const rows = matches.get(key) ?? [];

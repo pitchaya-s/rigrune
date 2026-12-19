@@ -1,6 +1,7 @@
 mod catalog;
 mod cli;
 mod deploy;
+mod hooks;
 mod inventory;
 mod library;
 mod mcp;

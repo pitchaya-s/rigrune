@@ -67,6 +67,44 @@ Translate those by hand, or clear the item in the member list to deploy the rest
 
 Each translation starts with a comment that points back to the original. Edit the original rather than the translation. A refresh then shows **Update translation**. If someone edits the translation directly, RigRune blocks the change instead of overwriting it. Disabling the assignment removes the translation.
 
+## Share hooks between harnesses
+
+A hook is a command a harness runs on an event, such as before a tool call or when a turn ends. RigRune lists each script as one hook, with every event that runs it. Hooks come from each harness's settings or hook folder, and from the `hooks/` folder of a library.
+
+| Harness | Hooks in a project | At home |
+| --- | --- | --- |
+| Claude Code | `.claude/settings.json` | `~/.claude/settings.json` |
+| Codex | `.codex/hooks.json` | `~/.codex/hooks.json` |
+| Gemini CLI | `.gemini/settings.json` | `~/.gemini/settings.json` |
+| Antigravity | `.agents/hooks.json` | `~/.gemini/config/hooks.json` |
+| GitHub Copilot | `.github/hooks/NAME.json` | `~/.copilot/hooks/NAME.json` |
+| Grok | `.grok/hooks/NAME.json` | `~/.grok/hooks/NAME.json` |
+| Kiro | `.kiro/hooks/NAME.json` | `~/.kiro/hooks/NAME.json` |
+
+RigRune also reads the hooks in Copilot's `settings.json`, at `.github/copilot/settings.json` in a project and `~/.copilot/settings.json` at home.
+
+Where a harness keeps hooks in its settings file, RigRune adds its entries to that file and keeps the rest as it is, comments included. RigRune owns only the entries it added, so the harness can go on changing its other settings. Disabling the assignment takes those entries out again.
+
+Each harness gets the hook in its own terms. Event and tool names change to the target's, so `PreToolUse` on `Bash` becomes `BeforeTool` on `run_shell_command` for Gemini CLI. The review lists:
+
+- **Not carried over** for events and settings the target lacks. An event the target doesn't have is left out. Copilot ignores context added by a `SessionStart` hook, and Grok ignores context from `SessionStart` and `UserPromptSubmit` hooks, so the review says so.
+- **Wider match** where the target can't match as narrowly. Kiro matches whole tool categories, so a hook on `Edit` runs for every write tool there.
+
+A matcher written as a pattern can't be translated to Gemini CLI, Antigravity or Kiro, so the review blocks it.
+
+Gemini CLI, Antigravity, Grok and Kiro send hooks different input from Claude Code's, or name their tools and arguments their own way. For them RigRune wraps the command in `rigrune hook run`. It translates the input, sets `CLAUDE_PROJECT_DIR`, and translates the command's answer back. Keep RigRune installed where it was when you deployed. If you move it, refresh the assignment.
+
+Codex sends Claude Code's input but doesn't set `CLAUDE_PROJECT_DIR`. In a command for Codex, RigRune writes `${CLAUDE_PROJECT_DIR:-$PWD}` instead, which falls back to the folder Codex runs the hook in.
+
+Some hooks need no copy:
+
+- Cursor and Grok run the hooks in Claude Code's settings, and Copilot CLI runs a project's. The review shows **Already read** for them.
+- A hook at home already runs in every project, so the same harness shows **Already read** in a project too. A second copy would run twice.
+- Cursor runs Claude Code's hooks, so deploy to Claude Code instead.
+- OpenCode runs hooks only as JavaScript plugins, and Kilo Code has none.
+
+Most harnesses run a project's hooks only once you trust the folder. Codex also asks you to trust each new or changed hook in `/hooks` before it runs it.
+
 ## Refresh an assignment
 
 After changing collection membership or a copied skill, check current assignments. Use the same project and harness as the original deployment.

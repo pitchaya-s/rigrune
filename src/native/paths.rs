@@ -120,7 +120,6 @@ const FILES: &[Native] = &[
     ),
     ("", ".vscode/mcp.json", "Settings", "Copilot · VS Code"),
     (".cursor/mcp.json", ".cursor/mcp.json", "Settings", "Cursor"),
-    (".codex/hooks.json", ".codex/hooks.json", "Hooks", "Codex"),
     (
         ".claude/plugins/installed_plugins.json",
         "",
@@ -132,7 +131,6 @@ const FOLDERS: &[Native] = &[
     (".claude/agents", ".claude/agents", "Agent", "Claude Code"),
     (".grok/agents", ".grok/agents", "Agent", "Grok"),
     (".grok/rules", ".grok/rules", "Rule", "Grok"),
-    (".grok/hooks", ".grok/hooks", "Hooks", "Grok"),
     (".agents/commands", "", "Command", "Grok"),
     (".codex/agents", ".codex/agents", "Agent", "Codex"),
     (".kiro/agents", ".kiro/agents", "Agent", "Kiro"),
@@ -186,7 +184,6 @@ const FOLDERS: &[Native] = &[
     (".cursor/rules", ".cursor/rules", "Rule", "Cursor"),
     (".kiro/steering", ".kiro/steering", "Rule", "Kiro"),
     ("", ".github/instructions", "Rule", "GitHub Copilot"),
-    ("", ".kiro/hooks", "Hooks", "Kiro"),
 ];
 
 /// Harnesses that read a native file where it is. The first owns its format.
@@ -234,15 +231,7 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
                 if entry.file_type().is_ok_and(|t| t.is_file())
                     && matches!(
                         item.extension().and_then(|s| s.to_str()),
-                        Some(
-                            "md" | "mdc"
-                                | "toml"
-                                | "json"
-                                | "jsonc"
-                                | "rules"
-                                | "kiro.hook"
-                                | "hook"
-                        )
+                        Some("md" | "mdc" | "toml" | "json" | "jsonc" | "rules")
                     )
                 {
                     let markdown = item.extension().is_some_and(|s| s == "md");
@@ -270,6 +259,7 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
             scope: if project { "Project" } else { "Home" }.into(),
             description: "Native file. Open to inspect the contents and review changes.".into(),
             server: None,
+            hook: None,
         });
     }
 }
@@ -319,6 +309,7 @@ pub fn discover_library(inv: &mut Inventory, root: &Path) {
                 scope: "Source".into(),
                 description,
                 server: None,
+                hook: None,
             });
         }
     }

@@ -2,7 +2,9 @@
 mod paths;
 mod settings;
 pub(crate) mod translate;
-pub(crate) use paths::{LIBRARY, destination, discover, discover_library, native_readers, owner};
+pub(crate) use paths::{
+    LIBRARY, LIBRARY_READER, destination, discover, discover_library, native_readers, owner,
+};
 
 use crate::{
     State,
@@ -46,6 +48,15 @@ pub fn external(file: PathBuf) -> Result<Value> {
     Ok(json!({}))
 }
 
+/// Whether RigRune owns the file itself. For hooks it owns only its own
+/// entries, so the rest stays editable.
+fn managed(state: &State, path: &Path) -> bool {
+    state
+        .owned
+        .get(path)
+        .is_some_and(|receipt| !matches!(receipt, crate::deploy::Owned::Hooks { .. }))
+}
+
 pub fn configure(
     file: &Path,
     state: &State,
@@ -57,7 +68,7 @@ pub fn configure(
         hash(&text) == expected,
         "File changed. Reopen before editing."
     );
-    ensure!(!state.owned.contains_key(file), "Managed file");
+    ensure!(!managed(state, file), "Managed file");
     crate::mcp::writable(file)?;
     let draft = settings::draft(&state.catalog.schema_path(file), &text, fields)?;
     Ok(json!({"text":draft}))
@@ -65,7 +76,7 @@ pub fn configure(
 
 pub fn inspect(path: &Path, state: &State) -> Result<Value> {
     let text = read_text(path)?;
-    let editable = !state.owned.contains_key(path) && crate::mcp::writable(path).is_ok();
+    let editable = !managed(state, path) && crate::mcp::writable(path).is_ok();
     Ok(json!({
         "path": path,
         "revision": hash(&text),
@@ -77,9 +88,11 @@ pub fn inspect(path: &Path, state: &State) -> Result<Value> {
 
 pub fn edit(path: PathBuf, state: &State, expected: String, text: String) -> Result<Plan> {
     ensure!(
-        !state.owned.contains_key(&path),
+        !managed(state, &path),
         "Remove managed assignments before editing this file"
     );
+    // Keep the receipt for RigRune's hook entries in this file.
+    let after = state.owned.get(&path).cloned();
     crate::mcp::writable(&path)?;
     ensure!(
         text.len() <= 2_000_000 && !text.contains('\0'),
@@ -112,7 +125,7 @@ pub fn edit(path: PathBuf, state: &State, expected: String, text: String) -> Res
             path,
             expected: Some(expected),
             body: Some(text),
-            after: None,
+            after,
         }],
     })
 }

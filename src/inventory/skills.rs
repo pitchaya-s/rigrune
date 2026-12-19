@@ -98,6 +98,7 @@ impl Inventory {
                 readers: readers.clone(),
                 description: description(&text),
                 server: None,
+                hook: None,
             });
         }
         Ok(())

@@ -19,6 +19,12 @@ pub fn matches_receipt(path: &Path, owned: &Owned) -> bool {
         Owned::Native { digest, .. } | Owned::Patch { digest, .. } | Owned::Document(digest) => {
             read_text(path).is_ok_and(|s| hash(s) == *digest)
         }
+        Owned::Hooks { entries, .. } => read_text(path).is_ok_and(|text| {
+            crate::hooks::contains(
+                &text,
+                &entries.values().flatten().cloned().collect::<Vec<_>>(),
+            )
+        }),
     }
 }
 

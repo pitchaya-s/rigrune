@@ -121,6 +121,7 @@ mod batch;
 mod composition;
 mod copies;
 mod harnesses;
+mod hooks;
 mod inventory;
 mod mcp;
 mod merge;

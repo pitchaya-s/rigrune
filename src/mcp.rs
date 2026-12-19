@@ -153,6 +153,8 @@ pub fn reconcile(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.into()),
     };
+    let (hook_claims, claims): (BTreeSet<&String>, BTreeSet<&String>) =
+        claims.into_iter().partition(|id| id.starts_with("hook:"));
     if matches!(receipt, Some(Owned::Native { .. }))
         || claims.iter().any(|id| {
             inventory
@@ -161,6 +163,10 @@ pub fn reconcile(
                 .any(|item| item.id == **id && item.path == path)
         })
     {
+        ensure!(
+            hook_claims.is_empty(),
+            "Hooks cannot share a file with MCP entries managed where they are"
+        );
         return native(path, h, receipt, claims, inventory);
     }
     let digest = current.as_ref().map(hash);
@@ -168,21 +174,26 @@ pub fn reconcile(
     let mut original = current.clone();
     let mut servers = BTreeMap::new();
     let mut names = BTreeMap::new();
+    let mut owned_hooks = BTreeMap::new();
+    let mut created_hooks = false;
+    let mut had_servers = false;
     if let Some(receipt) = receipt {
-        ensure!(
-            crate::deploy::matches_receipt(path, receipt),
-            "File changed outside RigRune"
-        );
         match receipt {
             Owned::Patch {
                 start,
                 len,
                 created,
                 entries,
+                hooks,
                 ..
             } => {
+                ensure!(
+                    crate::deploy::matches_receipt(path, receipt),
+                    "File changed outside RigRune"
+                );
                 let doc = crate::inventory::parse_config(path)?;
                 let key = server_key(h);
+                had_servers = !entries.is_empty();
                 for (id, name) in entries {
                     if claims.contains(id) {
                         let prior = doc[key].get(name).context("Missing owned entry")?;
@@ -190,6 +201,7 @@ pub fn reconcile(
                         names.insert(id.clone(), name.clone());
                     }
                 }
+                owned_hooks = hooks.clone();
                 if *created {
                     original = None
                 } else {
@@ -201,10 +213,37 @@ pub fn reconcile(
                     text.replace_range(*start..start + len, "");
                 }
             }
+            Owned::Hooks { created, entries } => {
+                owned_hooks = entries.clone();
+                created_hooks = *created;
+            }
             Owned::Document(_) => original = None,
             _ => bail!("Conflicting ownership"),
         }
     }
+    // Hook entries come out wherever they are now. The harness may have
+    // edited the rest of the file.
+    if let Some(text) = &original
+        && !owned_hooks.is_empty()
+    {
+        let written = owned_hooks.values().flatten().cloned().collect::<Vec<_>>();
+        let rest = crate::hooks::remove(text, &written)?;
+        original = (!(created_hooks && crate::hooks::empty(&rest))).then_some(rest);
+    }
+    let mut hooks = BTreeMap::new();
+    for id in &hook_claims {
+        let entries = match inventory.items.iter().find(|r| r.id == **id) {
+            Some(item) => crate::hooks::render_item(item, h)?.entries,
+            // Keep the reviewed version while its source is offline.
+            None => owned_hooks
+                .get(*id)
+                .cloned()
+                .context("Hook source missing")?,
+        };
+        hooks.insert((*id).clone(), entries);
+    }
+    let has_hooks = !hooks.is_empty() || !owned_hooks.is_empty();
+    let has_servers = !claims.is_empty() || had_servers;
     for id in claims {
         if names.contains_key(id) {
             continue;
@@ -221,10 +260,16 @@ pub fn reconcile(
         );
         names.insert(id.clone(), item.name.clone());
     }
-    let (body, after) = if servers.is_empty() {
-        (original, None)
-    } else {
-        let (text, start, len) = insert(original.as_deref(), h, &servers)?;
+    let mut text = original.clone();
+    if !hooks.is_empty() {
+        let written = hooks.values().flatten().cloned().collect::<Vec<_>>();
+        text = Some(crate::hooks::insert(
+            text.as_deref().unwrap_or("{}"),
+            &written,
+        )?);
+    }
+    let (body, after) = if !servers.is_empty() {
+        let (text, start, len) = insert(text.as_deref(), h, &servers)?;
         ensure!(text.len() <= 2_000_000, "Result exceeds 2 MB");
         let next = Owned::Patch {
             digest: hash(&text),
@@ -232,14 +277,29 @@ pub fn reconcile(
             len,
             created: original.is_none(),
             entries: names,
+            hooks,
         };
         (Some(text), Some(next))
+    } else if let Some(text) = text.filter(|_| !hooks.is_empty()) {
+        ensure!(text.len() <= 2_000_000, "Result exceeds 2 MB");
+        let next = Owned::Hooks {
+            created: original.is_none(),
+            entries: hooks,
+        };
+        (Some(text), Some(next))
+    } else {
+        (original, None)
+    };
+    let what = match (has_servers, has_hooks) {
+        (true, true) => "MCP entries and hooks",
+        (false, true) => "hooks",
+        _ => "MCP entries",
     };
     let action = match (&current, &body) {
-        (None, Some(_)) => "Create",
-        (Some(_), None) => "Retire",
-        _ if current == body => "Retain shared",
-        _ => "Update MCP entries in",
+        (None, Some(_)) => "Create".to_owned(),
+        (Some(_), None) => "Retire".to_owned(),
+        _ if current == body => "Retain shared".to_owned(),
+        _ => format!("Update {what} in"),
     };
     let op = if current == body {
         None

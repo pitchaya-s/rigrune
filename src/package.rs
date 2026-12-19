@@ -39,6 +39,12 @@ pub struct Package {
     pub agents: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub commands: BTreeMap<String, String>,
+    /// Hooks in Claude Code's format by file name, as in a plugin's `hooks`
+    /// folder, and the scripts they run by `NAME/PATH`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hooks: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hook_files: BTreeMap<String, String>,
     #[serde(default)]
     pub tags: BTreeMap<String, BTreeSet<String>>,
     #[serde(default)]
@@ -107,6 +113,16 @@ fn visit_files(
     Ok(())
 }
 
+/// A file a shell or interpreter runs.
+fn script(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(_, ext)| {
+        matches!(
+            ext,
+            "sh" | "bash" | "zsh" | "py" | "js" | "mjs" | "cjs" | "ts" | "rb" | "pl"
+        )
+    })
+}
+
 /// An agent or command file: a valid name ending in `.md`.
 fn document_name(name: &str) -> bool {
     deploy::valid_name(name)
@@ -123,8 +139,11 @@ impl Package {
 
     pub fn check(&self) -> Result<String> {
         ensure!(self.format == 1, "Unknown collection format");
-        let count =
-            self.skills.len() + self.servers.len() + self.agents.len() + self.commands.len();
+        let count = self.skills.len()
+            + self.servers.len()
+            + self.agents.len()
+            + self.commands.len()
+            + self.hooks.len();
         ensure!(
             (1..=500).contains(&count),
             "Select between 1 and 500 resources"
@@ -158,6 +177,26 @@ impl Package {
                     .with_context(|| format!("Cannot install {name}"))?;
             }
         }
+        for (name, text) in &self.hooks {
+            ensure!(
+                deploy::valid_name(name)
+                    && name.strip_suffix(".json").is_some_and(|s| !s.is_empty())
+                    && text.len() <= 2_000_000,
+                "Invalid hook file name"
+            );
+            crate::hooks::parse_library(text).with_context(|| format!("Cannot install {name}"))?;
+        }
+        for (path, text) in &self.hook_files {
+            ensure!(
+                safe_path(path)
+                    && path
+                        .split_once('/')
+                        .is_some_and(|(hook, _)| self.hooks.contains_key(&format!("{hook}.json")))
+                    && text.len() <= 2_000_000
+                    && !text.contains('\0'),
+                "Invalid hook script"
+            );
+        }
         ensure!(
             !self.skills.keys().any(|name| {
                 crate::native::LIBRARY
@@ -165,6 +204,10 @@ impl Package {
                     .any(|(folder, _)| name == folder)
             }) || self.agents.is_empty() && self.commands.is_empty(),
             "A skill named agents or commands cannot be installed with agents or commands"
+        );
+        ensure!(
+            !self.skills.contains_key("hooks") || self.hooks.is_empty(),
+            "A skill named hooks cannot be installed with hooks"
         );
         let data = serde_json::to_vec(self)?;
         ensure!(
@@ -235,10 +278,34 @@ impl Package {
                     item.kind.to_lowercase(),
                     item.name
                 );
+            } else if item.kind == "Hook" {
+                let text = crate::hooks::export(item)
+                    .with_context(|| format!("Cannot share {}", item.name))?;
+                // A library hook keeps its scripts beside it, in hooks/NAME/.
+                let scripts = item.path.with_file_name(&item.name);
+                if item.readers.first() == Some(&crate::native::LIBRARY_READER) && scripts.is_dir()
+                {
+                    let mut files = Files::new();
+                    collect(&scripts, Path::new(""), &mut files, &mut limit)?;
+                    for (path, body) in files {
+                        pack.hook_files
+                            .insert(format!("{}/{path}", item.name), body);
+                    }
+                }
+                limit = limit
+                    .checked_sub(text.len())
+                    .context("Bundle exceeds 6 MiB")?;
+                ensure!(
+                    pack.hooks
+                        .insert(format!("{}.json", item.name), text)
+                        .is_none(),
+                    "Two selected hooks are named {}",
+                    item.name
+                );
             } else {
                 ensure!(
                     item.kind == "Skill",
-                    "Export supports skills, portable MCP servers, agents and commands"
+                    "Export supports skills, portable MCP servers, agents, commands and hooks"
                 );
                 let mut files = Files::new();
                 collect(&item.path, Path::new(""), &mut files, &mut limit)?;
@@ -298,6 +365,18 @@ impl Package {
                 output.insert(key, text.as_bytes());
             }
         }
+        for (name, text) in &self.hooks {
+            let key = format!("hooks/{name}");
+            let stem = name.trim_end_matches(".json");
+            tags.insert(
+                format!("hook:{}#{stem}", dest.join(&key).display()),
+                format!("Hook:{stem}"),
+            );
+            output.insert(key, text.as_bytes());
+        }
+        for (path, text) in &self.hook_files {
+            output.insert(format!("hooks/{path}"), text.as_bytes());
+        }
         let servers;
         if !self.servers.is_empty() {
             servers = serde_json::to_vec_pretty(&json!({"mcpServers":self.servers}))?;
@@ -322,8 +401,13 @@ impl Package {
             for (path, text) in &output {
                 let file = temp.path().join(path);
                 fs::create_dir_all(file.parent().unwrap())?;
-                let mut handle = fs::File::create_new(file)?;
+                let mut handle = fs::File::create_new(&file)?;
                 handle.write_all(text)?;
+                // Hooks may run their scripts directly.
+                if path.starts_with("hooks/") && path.matches('/').count() > 1 && script(path) {
+                    use std::os::unix::fs::PermissionsExt;
+                    handle.set_permissions(fs::Permissions::from_mode(0o755))?;
+                }
                 handle.sync_all()?;
             }
             fs::rename(temp.path(), &dest)?;

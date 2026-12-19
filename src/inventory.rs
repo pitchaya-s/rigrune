@@ -33,6 +33,8 @@ pub struct Resource {
     pub description: String,
     #[serde(skip)]
     pub server: Option<Value>,
+    #[serde(skip)]
+    pub hook: Option<crate::hooks::Hook>,
 }
 
 #[derive(Default, Serialize)]
@@ -107,16 +109,34 @@ pub fn scan(home: &Path, catalog: &Catalog) -> Inventory {
 
 pub fn scan_state(home: &Path, state: &State) -> Inventory {
     let mut inv = collect(home, &state.catalog);
+    // Hooks RigRune wrote read back as hooks of the file's own harness.
+    // Keep only the bindings someone else wrote.
+    for item in &mut inv.items {
+        let (Some(hook), Some(Owned::Patch { hooks: entries, .. } | Owned::Hooks { entries, .. })) =
+            (&mut item.hook, state.owned.get(&item.path))
+        else {
+            continue;
+        };
+        let written =
+            crate::hooks::commands(&entries.values().flatten().cloned().collect::<Vec<_>>());
+        hook.bindings.retain(|b| !written.contains(&b.command));
+        item.description = hook.describe();
+    }
+    let server = |i: &Resource, entries: &BTreeMap<String, String>| {
+        entries
+            .values()
+            .any(|name| i.kind == "MCP" && name == &i.name)
+    };
+    let empty = |i: &Resource| i.hook.as_ref().is_some_and(|h| h.bindings.is_empty());
     inv.items.retain(|i| {
         !state.managed.contains_key(&i.path)
+            && !empty(i)
             && match state.owned.get(&i.path) {
                 Some(Owned::Patch { entries, .. })
                 | Some(Owned::Native {
                     imports: entries, ..
-                }) => !entries
-                    .values()
-                    .any(|name| i.kind == "MCP" && name == &i.name),
-                None => true,
+                }) => !server(i, entries),
+                Some(Owned::Hooks { .. }) | None => true,
                 _ => false,
             }
     });
@@ -140,6 +160,7 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
                             "Disabled in this file. Re-enable the collection to restore this entry."
                                 .into(),
                         server: Some(Value::Null),
+                        hook: None,
                     })
                 }
             }
@@ -162,6 +183,7 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
                 readers: vec!["Library"],
                 description: description(&text),
                 server: None,
+                hook: None,
             }),
             Err(_) => inv
                 .warnings

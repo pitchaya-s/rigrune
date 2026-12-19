@@ -81,6 +81,9 @@ enum Command {
     },
     #[command(hide = true)]
     LoginWorker,
+    /// Run hooks written for one harness in another
+    #[command(subcommand)]
+    Hook(HookCommand),
     /// Disable assignments whose time limit has elapsed on this machine
     Expire,
     /// List resources and private catalog metadata as JSON
@@ -126,6 +129,23 @@ enum Command {
     },
 }
 
+#[derive(Subcommand)]
+enum HookCommand {
+    /// Run a hook command for a harness that speaks another hook dialect.
+    /// RigRune writes these commands when it deploys hooks across harnesses
+    Run {
+        /// The dialect of the harness that runs this command
+        #[arg(long, value_enum)]
+        from: crate::hooks::Dialect,
+        /// The dialect the command reads and writes
+        #[arg(long, value_enum)]
+        to: crate::hooks::Dialect,
+        /// The shell command, after --
+        #[arg(last = true, required = true)]
+        command: String,
+    },
+}
+
 pub(crate) fn run() -> Result<()> {
     let args = Args::parse();
     let client = || Client::new(args.ssh.clone(), args.identity.clone(), args.json);
@@ -137,6 +157,9 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::Settings(cmd)) => return settings::run(&client()?, cmd),
         Some(Command::Expire) => Request::Expire,
         Some(Command::LoginWorker) => return crate::library::accounts::signin::worker(),
+        Some(Command::Hook(HookCommand::Run { from, to, command })) => {
+            std::process::exit(crate::hooks::run(from, to, &command)?)
+        }
         Some(Command::ServeStdio { paired }) => return remote::serve(paired),
         Some(Command::Scan) => Request::Scan,
         Some(Command::Pack { group }) => Request::Pack { group },

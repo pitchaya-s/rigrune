@@ -9,7 +9,7 @@ export const typeNames = {
   Command: "Commands",
   Rule: "Rules",
   Settings: "Settings",
-  Hooks: "Hooks",
+  Hook: "Hooks",
   Plugins: "Plugins",
 } satisfies Record<Kind, string>;
 export const typeStyles = {
@@ -20,7 +20,7 @@ export const typeStyles = {
   Command: "bg-[#e7ecf3] text-[#475772] dark:bg-[#303645] dark:text-[#c3cfe3]",
   Rule: "bg-[#fae4f2] text-[#a62f72] dark:bg-[#45223a] dark:text-[#f3a2d3]",
   Settings: "bg-[#e5f2fd] text-[#126788] dark:bg-[#17384a] dark:text-[#91d9fc]",
-  Hooks: "bg-[#ffead5] text-[#984b15] dark:bg-[#42301f] dark:text-[#f5b47e]",
+  Hook: "bg-[#ffead5] text-[#984b15] dark:bg-[#42301f] dark:text-[#f5b47e]",
   Plugins: "bg-[#e6f2da] text-[#467123] dark:bg-[#273921] dark:text-[#b6dc8d]",
 } satisfies Record<Kind, string>;
 export type IconColors = Partial<Record<Kind, string>>;

@@ -50,7 +50,7 @@ test("icon matching prefers brands within names, then specific topics and resour
     Plugins: "plugins",
     Rule: "rule",
     MCP: "server",
-    Hooks: "hooks",
+    Hook: "hooks",
     Settings: "settings",
   }))
     assert.equal(
