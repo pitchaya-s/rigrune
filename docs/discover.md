@@ -1,6 +1,6 @@
 # Discover and install
 
-Open **Discover** to search for individual skills, agents, commands or MCP servers. Choose **Install** on a result to select a collection directly, or open the result to review its contents first.
+Open **Discover** to search for individual skills, agents, commands, hooks or MCP servers. Choose **Install** on a result to select a collection directly, or open the result to review its contents first.
 
 ## Pick search sources
 
@@ -11,7 +11,7 @@ In **Settings → Workspace → Discover search sources**, enable the directorie
 | skills.sh | GitHub skills | `skills.sh` |
 | SkillsMP | Indexed skill folders | `skillsmp` |
 | AgentSkills.in | Agent Skills directory | `agentskills` |
-| aitmpl.com | Claude Code agents and commands from one curated repository | `aitmpl` |
+| aitmpl.com | Claude Code agents, commands and hooks from one curated repository | `aitmpl` |
 | claudeskills.info | Agents and commands from many GitHub repositories | `claudeskills` |
 | MCP Registry | Public MCP servers | `mcp` |
 
@@ -26,7 +26,7 @@ rigrune recommend
 ![Discover showing six sample results for frontend with Install buttons](assets/discover-light.png#only-light){ .preview loading=lazy }
 ![Discover showing six sample results for frontend with Install buttons](assets/discover-dark.png#only-dark){ .preview loading=lazy }
 
-Type a query and choose **Search online**. To restrict the results, select one or more of **Skills**, **Agents**, **Commands** and **MCP servers**. The result names and counts here are examples.
+Type a query and choose **Search online**. To restrict the results, select one or more of **Skills**, **Agents**, **Commands**, **Hooks** and **MCP servers**. The result names and counts here are examples.
 
 Search results depend on enabled sources, their indexing and pagination. Duplicate matches and **Hide items in library** can reduce the total. Turn off that option to find skills that share a name with something you already have.
 
@@ -65,6 +65,18 @@ rigrune install OWNER/REPO --path agents/reviewer.md --group Review
 ```
 
 The library keeps installed files in `agents/` and `commands/` folders, the same layout as a Claude Code plugin. A library folder you add yourself works the same way. [Deploying the collection](deploy.md#share-agents-and-commands-between-harnesses) links them for Claude Code and translates them for harnesses that use another format. Portable collections carry agents and commands too.
+
+## Install hooks
+
+A hook is a JSON file in Claude Code's format, plus any scripts it runs. Open a result to read the file, then choose each script under the warning to read it too. Harnesses run a hook's commands with your permissions on the events it lists, without asking.
+
+```bash
+rigrune search format --source aitmpl
+rigrune browse OWNER/REPO --path hooks/format.json --name format
+rigrune install OWNER/REPO --path hooks/format.json --group Review
+```
+
+The library keeps each hook as `hooks/NAME.json`, as a Claude Code plugin does, and its scripts in `hooks/NAME/`. Commands find those scripts through `${CLAUDE_PLUGIN_ROOT}`, which RigRune replaces with the library folder when it deploys the hook. [Deploying the collection](deploy.md#share-hooks-between-harnesses) adds the hook to each harness in its own format.
 
 ## Add an MCP server
 

@@ -10,22 +10,24 @@ export type Entry = {
   reason?: string;
   path?: string;
   revision?: string;
-  /** Set for agents and commands. Skills have a repo and no kind. */
-  kind?: "Agent" | "Command";
+  /** Set for agents, commands and hooks. Skills have a repo and no kind. */
+  kind?: DocumentKind;
 };
 
-export type EntryKind = "Skill" | "Agent" | "Command" | "MCP";
+export type DocumentKind = "Agent" | "Command" | "Hook";
+export type EntryKind = "Skill" | DocumentKind | "MCP";
 export const kindNames: Record<EntryKind, string> = {
   Skill: "Skill",
   Agent: "Agent",
   Command: "Command",
+  Hook: "Hook",
   MCP: "MCP server",
 };
 export function entryKind(entry: Entry): EntryKind {
   return entry.kind ?? (entry.repo ? "Skill" : "MCP");
 }
-export type Kinds = Record<string, "Agent" | "Command">;
-/** What a set of repository paths holds: skills, agents, commands or items. */
+export type Kinds = Record<string, DocumentKind>;
+/** What a set of repository paths holds: skills, agents, commands, hooks or items. */
 export function pathsNoun(paths: string[], kinds: Kinds = {}) {
   const found = new Set(paths.map((p) => kinds[p] ?? "Skill"));
   return found.size === 1
@@ -39,7 +41,7 @@ export function libraryName(entry: Entry) {
   const kind = entryKind(entry);
   return kind === "MCP"
     ? serverName(entry)
-    : kind === "Skill"
+    : kind === "Skill" || kind === "Hook"
       ? entry.name
       : entry.name + ".md";
 }
@@ -75,7 +77,7 @@ export function repositoryEntries(
       revision,
       path,
       ...(kind && { kind }),
-      name: kind ? name.replace(/\.md$/, "") : name,
+      name: kind ? name.replace(/\.(md|json)$/, "") : name,
       description: path === "." ? "Repository root" : path,
     };
   });

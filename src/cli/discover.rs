@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 #[derive(Subcommand)]
 pub(super) enum Discover {
-    /// Search enabled directories of skills, agents and commands, or the MCP registry
+    /// Search enabled directories of skills, agents, commands and hooks, or the MCP registry
     Search {
         query: String,
         #[arg(long,value_parser=["skills.sh","skillsmp","agentskills","aitmpl","claudeskills","mcp"])]
@@ -28,7 +28,7 @@ pub(super) enum Discover {
     },
     /// Suggest collection memberships without changing the catalog
     Organize,
-    /// Review a GitHub repository, or one skill, agent, command or file in it
+    /// Review a GitHub repository, or one skill, agent, command, hook or file in it
     Browse {
         repo: String,
         #[arg(long)]
@@ -40,7 +40,7 @@ pub(super) enum Discover {
         #[arg(long)]
         file: Option<String>,
     },
-    /// Install skills, agents or commands, or update an imported source
+    /// Install skills, agents, commands or hooks, or update an imported source
     Install {
         repo: String,
         #[arg(long, default_value = "Imported")]
@@ -239,6 +239,7 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
             // Agents and commands are listed by file name in the library.
             let (kind, candidate) = match (text(&entry["kind"]), repo.is_empty()) {
                 (kind @ ("Agent" | "Command"), _) => (kind, format!("{name}.md")),
+                ("Hook", _) => ("Hook", name.into()),
                 (_, true) => ("MCP", name.rsplit('/').next().unwrap_or(name).into()),
                 _ => ("Skill", name.into()),
             };

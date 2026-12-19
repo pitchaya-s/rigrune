@@ -348,7 +348,7 @@ export function WorkspaceSettings() {
       />
       <Switch
         title="aitmpl.com"
-        description="Third-party catalog of Claude Code agents and commands from one GitHub repository."
+        description="Third-party catalog of Claude Code agents, commands and hooks from one GitHub repository."
         setting={searchTemplates}
       />
       <Switch

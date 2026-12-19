@@ -18,7 +18,7 @@ RigRune keeps one library and deploys it to each harness as links or copies, on 
 ## What it does
 
 - **Library.** Scans the folders you already have and groups skills and MCP servers into collections.
-- **Discover.** Searches directories of skills, agents and commands, and the MCP Registry. Before you install, it shows every file and flags the ones that could run code.
+- **Discover.** Searches directories of skills, agents, commands and hooks, and the MCP Registry. Before you install, it shows every file and flags the ones that could run code.
 - **Deploy.** A grid of collections against harnesses and projects. Stage changes, review the exact file operations, apply, and recover if something is interrupted. Subagents, slash commands and hooks are translated into each harness's own format.
 - **Machines.** The same grid for other machines over SSH. Add one by address, or with a one-time code from `rigrune pair` when it has no SSH keys set up. The remote side needs only the CLI.
 - **Usage.** Token use and estimated cost from your harnesses' local logs, with a monthly budget alert.

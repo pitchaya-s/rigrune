@@ -194,7 +194,11 @@ fn templates(query: &str, page: u32) -> Result<Value> {
         Some(catalog) => catalog,
         None => {
             let mut items = Vec::new();
-            for (kind, file) in [("Agent", "agents"), ("Command", "commands")] {
+            for (kind, file) in [
+                ("Agent", "agents"),
+                ("Command", "commands"),
+                ("Hook", "hooks"),
+            ] {
                 let url = format!("https://www.aitmpl.com/api/v1/catalog/{file}.json");
                 let mut doc: Value = serde_json::from_slice(&fetch(&url, 6_000_000)?)?;
                 let list = doc["components"]
@@ -379,25 +383,29 @@ fn folder(path: &str, repo: &str) -> String {
 
 /// An agent or command in a repository: a Markdown file in a folder named
 /// `agents` or `commands`, or one category below it. This covers `.claude/`,
-/// Claude Code plugins and the larger collections.
+/// Claude Code plugins and the larger collections. Hooks are JSON files in a
+/// `hooks` folder, as in a plugin's `hooks/hooks.json`.
 fn document_kind(path: &str) -> Option<&'static str> {
     let (dirs, file) = path.rsplit_once('/')?;
-    let stem = file.strip_suffix(".md")?.to_ascii_lowercase();
-    if !crate::deploy::valid_name(file)
-        || matches!(
-            stem.as_str(),
-            "" | "readme"
-                | "changelog"
-                | "contributing"
-                | "license"
-                | "index"
-                | "claude"
-                | "agents"
-        )
-    {
+    if !crate::deploy::valid_name(file) {
         return None;
     }
-    dirs.rsplit('/').take(2).find_map(|dir| match dir {
+    let parents = || dirs.rsplit('/').take(2);
+    if let Some(stem) = file.strip_suffix(".json") {
+        let config = matches!(
+            stem,
+            "" | "package" | "package-lock" | "tsconfig" | "jsconfig" | "settings"
+        );
+        return (!config && parents().any(|dir| dir == "hooks")).then_some("Hook");
+    }
+    let stem = file.strip_suffix(".md")?.to_ascii_lowercase();
+    if matches!(
+        stem.as_str(),
+        "" | "readme" | "changelog" | "contributing" | "license" | "index" | "claude" | "agents"
+    ) {
+        return None;
+    }
+    parents().find_map(|dir| match dir {
         "agents" => Some("Agent"),
         "commands" => Some("Command"),
         _ => None,
@@ -438,8 +446,30 @@ fn github_document(url: Option<&str>, kind: &str) -> Option<Value> {
     if !valid_repo(repo) || !valid_folder(&path) || document_kind(&path) != Some(kind) {
         return None;
     }
-    let name = path.rsplit('/').next()?.strip_suffix(".md")?;
+    let file = path.rsplit('/').next()?;
+    let name = file
+        .strip_suffix(".md")
+        .or_else(|| file.strip_suffix(".json"))?;
     Some(json!({"name":name,"repo":repo,"path":path,"kind":kind}))
+}
+
+/// Point every command in a hooks object at scripts in the library.
+fn relocate(value: &mut Value, moves: &[(String, String)]) {
+    match value {
+        Value::Object(map) => {
+            for (key, v) in map.iter_mut() {
+                if key == "command"
+                    && let Some(command) = v.as_str()
+                {
+                    *v = json!(crate::hooks::relocate(command, moves));
+                } else {
+                    relocate(v, moves)
+                }
+            }
+        }
+        Value::Array(list) => list.iter_mut().for_each(|v| relocate(v, moves)),
+        _ => (),
+    }
 }
 
 // The fast path holds just a Git tree. An archive supplies the same index
@@ -723,6 +753,9 @@ impl Repository {
             Some(path) => (path.clone(), None),
             None => self.resolve(name)?,
         };
+        if self.document(&path) == Some("Hook") {
+            return self.hook_preview(&path, file, result);
+        }
         if let Some(kind) = self.document(&path) {
             let file_name = path.rsplit('/').next().unwrap_or(&path);
             ensure!(
@@ -776,6 +809,51 @@ impl Repository {
         Ok(result)
     }
 
+    /// A hook file in a catalog's format: Claude Code's, with the scripts it
+    /// installs listed under `supportingFiles`, relative to the file.
+    fn hook(&self, path: &str) -> Result<(Value, Vec<(String, String)>)> {
+        let text = String::from_utf8(self.read(".", path)?)
+            .ok()
+            .context("Hooks must be UTF-8 text")?;
+        crate::hooks::parse_library(&text)?;
+        let doc: Value = serde_json::from_str(&text)?;
+        let mut scripts = Vec::new();
+        for item in doc["supportingFiles"].as_array().into_iter().flatten() {
+            let source = item["source"].as_str().context("Missing script path")?;
+            ensure!(
+                safe_path(source) && crate::hooks::quote(source) == source,
+                "Unsupported script path: {source}"
+            );
+            let destination = item["destination"].as_str().unwrap_or_default();
+            scripts.push((source.to_owned(), destination.to_owned()));
+        }
+        ensure!(scripts.len() <= 64, "Too many hook scripts");
+        Ok((doc, scripts))
+    }
+
+    fn hook_preview(&self, path: &str, file: Option<&str>, mut result: Value) -> Result<Value> {
+        let file_name = path.rsplit('/').next().unwrap_or(path);
+        let dir = path.rsplit_once('/').map_or(".", |(dir, _)| dir);
+        let (doc, scripts) = self.hook(path)?;
+        let mut files = vec![file_name.to_owned()];
+        files.extend(scripts.iter().map(|(source, _)| source.clone()));
+        let document =
+            match file {
+                None => serde_json::to_string_pretty(&doc)?,
+                Some(f) if f == file_name => serde_json::to_string_pretty(&doc)?,
+                Some(f) if files.iter().any(|s| s == f) => String::from_utf8(self.read(dir, f)?)
+                    .ok()
+                    .context("Hook scripts must be UTF-8 text")?,
+                Some(_) => anyhow::bail!("Unknown hook file"),
+            };
+        result["path"] = json!(path);
+        result["kind"] = json!("Hook");
+        result["code"] = json!(files);
+        result["files"] = json!(files);
+        result["document"] = json!(document);
+        Ok(result)
+    }
+
     fn package(&self, paths: BTreeSet<String>) -> Result<Package> {
         ensure!(
             !paths.is_empty()
@@ -795,6 +873,42 @@ impl Repository {
         let mut remaining = TOTAL_LIMIT;
         let mut count = 0;
         for dir in &pack.paths {
+            if self.document(dir) == Some("Hook") {
+                let file = dir.rsplit('/').next().unwrap_or(dir);
+                let stem = file.trim_end_matches(".json");
+                let folder = dir.rsplit_once('/').map_or(".", |(d, _)| d);
+                let (mut doc, scripts) = self.hook(dir)?;
+                let mut moves = Vec::new();
+                for (source, destination) in scripts {
+                    let size = self
+                        .files
+                        .get(&format!("{folder}/{source}"))
+                        .copied()
+                        .flatten();
+                    remaining = remaining
+                        .checked_sub(size.unwrap_or_default())
+                        .context("Selection exceeds 64 MiB")?;
+                    let body = String::from_utf8(self.read(folder, &source)?)
+                        .ok()
+                        .filter(|s| !s.contains('\0'))
+                        .context("Hook scripts must be text")?;
+                    let target = format!("${{CLAUDE_PLUGIN_ROOT}}/hooks/{stem}/{source}");
+                    if !destination.is_empty() {
+                        moves.push((destination, target));
+                    }
+                    pack.hook_files.insert(format!("{stem}/{source}"), body);
+                }
+                if let Some(map) = doc.as_object_mut() {
+                    map.remove("supportingFiles");
+                }
+                relocate(&mut doc["hooks"], &moves);
+                let text = serde_json::to_string_pretty(&doc)? + "\n";
+                ensure!(
+                    pack.hooks.insert(file.to_owned(), text).is_none(),
+                    "Two selected hooks are named {stem}"
+                );
+                continue;
+            }
             if let Some(kind) = self.document(dir) {
                 let name = dir.rsplit('/').next().unwrap_or(dir).to_owned();
                 remaining = remaining

@@ -34,6 +34,7 @@ const kindLabels: [EntryKind, string][] = [
   ["Skill", "Skills"],
   ["Agent", "Agents"],
   ["Command", "Commands"],
+  ["Hook", "Hooks"],
   ["MCP", "MCP servers"],
 ];
 type NextPage = { source: Source; page: number };
@@ -100,6 +101,7 @@ export function Marketplace({
     Skill: skillsEnabled,
     Agent: documentsEnabled,
     Command: documentsEnabled,
+    Hook: templates,
     MCP: mcpEnabled,
   };
   const topics = useMemo(
@@ -311,7 +313,7 @@ export function Marketplace({
           aria-label="Search marketplace"
           placeholder={
             online
-              ? "Search skills, agents, commands and MCP servers…"
+              ? "Search skills, agents, commands, hooks and MCP servers…"
               : "Online search is off"
           }
           maxLength={96}

@@ -18,6 +18,7 @@ import {
   repositoryEntries,
   similarSkills,
   type Entry,
+  type DocumentKind,
   type Kinds,
 } from "./catalog";
 
@@ -36,8 +37,8 @@ type Preview = {
   files: string[];
   code?: string[];
   document: string | null;
-  /** Set when the selection is a single agent or command file. */
-  kind?: "Agent" | "Command";
+  /** Set when the selection is a single agent, command or hook file. */
+  kind?: DocumentKind;
   kinds?: Kinds;
 };
 
@@ -100,9 +101,16 @@ export function SkillReview({
       current = false;
     };
   }, [machine, repo, revision, entry.name, path, attempt]);
-  // An agent or command is one file. A skill opens on its SKILL.md.
+  // An agent or command is one file. A hook opens on its JSON and lists the
+  // scripts it runs. A skill opens on its SKILL.md.
   const main = result?.kind ? result.files[0] : "SKILL.md";
-  const file = result?.kind ? main : chosen;
+  const hook = result?.kind === "Hook";
+  const file =
+    result?.kind && !hook
+      ? main
+      : hook && !result.files.includes(chosen)
+        ? main
+        : chosen;
   const kind = result?.kind ?? entryKind(entry);
   const what = kind === "MCP" ? "skill" : kind.toLowerCase();
   const otherPaths = result?.paths.filter((p) => p !== result.path) ?? [];
@@ -189,16 +197,20 @@ export function SkillReview({
             <div role="note" className={cn(alert, "mt-5 text-sm")}>
               <p className="m-0 flex items-center gap-2 font-[550]">
                 <TriangleAlert className="shrink-0" />
-                {result.kind
-                  ? "This command runs shell commands when you use it"
-                  : result.code.length === 1
-                    ? "This skill includes a file an agent could run"
-                    : `This skill includes ${result.code.length} files an agent could run`}
+                {hook
+                  ? "This hook runs commands on its own"
+                  : result.kind
+                    ? "This command runs shell commands when you use it"
+                    : result.code.length === 1
+                      ? "This skill includes a file an agent could run"
+                      : `This skill includes ${result.code.length} files an agent could run`}
               </p>
               <p className="mt-1 mb-2">
-                {result.kind
-                  ? "Its !`…` lines run with your permissions before the agent reads the prompt. Read them before installing."
-                  : "Agents may execute scripts from a skill with your permissions. Read them before installing."}
+                {hook
+                  ? "Harnesses run its commands with your permissions on the events it lists, without asking. Read the file and its scripts before installing."
+                  : result.kind
+                    ? "Its !`…` lines run with your permissions before the agent reads the prompt. Read them before installing."
+                    : "Agents may execute scripts from a skill with your permissions. Read them before installing."}
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {result.code.map((name) => (
