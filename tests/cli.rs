@@ -552,3 +552,147 @@ done"#);
     }
     panic!("idle worker was not reaped");
 }
+
+#[test]
+fn consolidate_native_mcp_entries_preserves_names_and_original_files() {
+    let r = Rig::new();
+    let home = r.0.path();
+    let files = [
+        (
+            ".codex/config.toml",
+            "# leave this comment\n[mcp_servers.search]\ncommand = 'lookup'\nargs = ['docs']\n",
+        ),
+        (
+            ".cursor/mcp.json",
+            r#"{ "mcpServers": { "alternate": { "command": "lookup", "args": ["docs"] } }, "keep": true }"#,
+        ),
+        (
+            ".gemini/settings.json",
+            r#"{"mcpServers":{"search":{"command":"lookup","env":{"TOKEN":"hidden-value"}}}}"#,
+        ),
+    ];
+    for (path, text) in files {
+        let file = home.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, text).unwrap();
+    }
+    let rows = r.run(&["mcp", "list"]);
+    assert!(!rows.to_string().contains("hidden-value"));
+    let primary = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["name"] == "search" && v["program"] == "lookup")
+        .unwrap();
+    assert_eq!(primary["matches"].as_array().unwrap().len(), 1, "{rows}");
+    let id = primary["id"].as_str().unwrap();
+    let other = primary["matches"][0].as_str().unwrap();
+    let incompatible = primary["conflicts"][0]["id"].as_str().unwrap();
+    assert!(
+        !r.call(&["mcp", "consolidate", id, incompatible], "")
+            .status
+            .success()
+    );
+    let plan = r.run(&["mcp", "consolidate", id, other]);
+    assert_eq!(plan["blocked"], json!([]), "{plan}");
+    let apply = [
+        "mcp",
+        "consolidate",
+        id,
+        other,
+        "--apply",
+        plan["review"].as_str().unwrap(),
+    ];
+    let cursor = home.join(files[1].0);
+    fs::write(&cursor, files[1].1.replace("docs", "other")).unwrap();
+    assert!(!r.call(&apply, "").status.success());
+    assert_eq!(
+        fs::read_to_string(home.join(files[0].0)).unwrap(),
+        files[0].1
+    );
+    fs::write(&cursor, files[1].1).unwrap();
+    r.run(&apply);
+    let config = fs::read_to_string(home.join(files[0].0)).unwrap();
+    let cursor: Value = serde_json::from_slice(&fs::read(cursor).unwrap()).unwrap();
+    let key = cursor["mcpServers"]["alternate"]["args"][2]
+        .as_str()
+        .unwrap();
+    assert!(config.contains(key) && config.contains("connect") && config.contains("search"));
+    assert_eq!(cursor["keep"], true);
+    let after = r.run(&["mcp", "list"]);
+    assert_eq!(after.as_array().unwrap().len(), 2, "{after}");
+    let shared = after
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["id"] == id)
+        .unwrap();
+    assert_eq!(shared["members"].as_object().unwrap().len(), 2);
+    assert_eq!(shared["program"], "lookup", "{after}");
+    let restore = r.run(&["mcp", "mode", id, "dedicated"]);
+    r.run(&[
+        "mcp",
+        "mode",
+        id,
+        "dedicated",
+        "--apply",
+        restore["review"].as_str().unwrap(),
+    ]);
+    for (path, text) in files {
+        assert_eq!(fs::read_to_string(home.join(path)).unwrap(), text);
+    }
+    assert_eq!(r.run(&["mcp", "list"]), rows);
+}
+
+#[test]
+fn doctor_requires_a_current_review_and_only_lists_tools() {
+    let r = Rig::new();
+    let home = r.0.path();
+    let path = home.join(".claude.json");
+    fs::write(&path, r#"{"mcpServers":{"docs":{"command":"lookup"}}}"#).unwrap();
+    let id = format!("mcp:{}#docs", path.display());
+    let check = ["mcp", "doctor", &id];
+    assert!(r.run(&check)["reason"].as_str().unwrap().contains("PATH"));
+    r.bin("lookup",r#"
+while read -r request; do
+    echo "$request" >> "$HOME/log"
+    case "$request" in
+        *initialize\"*) echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-11-25","serverInfo":{},"capabilities":{"tools":{}}}}';;
+        *cursor*) echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"read"}]}}';;
+        *tools/list*) echo '{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"search"}],"nextCursor":"second"}}';;
+    esac
+done"#);
+    let preview = r.run(&check);
+    let run = [
+        "mcp",
+        "doctor",
+        &id,
+        "--test",
+        preview["review"].as_str().unwrap(),
+    ];
+    let log = home.join("log");
+    assert!(!log.exists());
+    assert_eq!(r.run(&run)["tools"], json!(["read", "search"]));
+    let messages = fs::read_to_string(&log).unwrap();
+    assert_eq!(messages.lines().count(), 4);
+    assert!(!messages.contains("tools/call"));
+    r.bin("lookup", "echo sensitive-data >&2; echo invalid");
+    assert!(!r.call(&run, "").status.success());
+    let second = r.run(&check);
+    let failed = r.call(
+        &[
+            "mcp",
+            "doctor",
+            &id,
+            "--test",
+            second["review"].as_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(!failed.status.success());
+    let error = String::from_utf8_lossy(&failed.stderr);
+    assert!(
+        error.contains("initialize") && !error.contains("sensitive-data"),
+        "{error}"
+    );
+}

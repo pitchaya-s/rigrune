@@ -608,3 +608,51 @@ fn sharing_rejects_unsafe_definitions_and_pins_the_reviewed_command() -> Result<
     );
     Ok(())
 }
+
+#[test]
+fn offline_source_can_be_separated_after_consolidation_and_undo() -> Result<()> {
+    let f = Fixture::new()?;
+    let source = f.source.join(".mcp.json");
+    let original = fs::read_to_string(&source)?;
+    let primary = format!("mcp:{}#docs", source.display());
+    let native = f.project.join("opencode.jsonc");
+    let native_text =
+        r#"{/*keep*/"mcp":{"lookup":{"type":"local","command":["example","private-canary"]}}}"#;
+    fs::write(&native, native_text)?;
+    f.apply("Work", true)?;
+    let deployed = f.project.join(".mcp.json");
+    let before = fs::read_to_string(&deployed)?;
+    let consolidate = |review| {
+        f.lib.execute(Request::McpConsolidate {
+            id: primary.clone(),
+            others: [format!("mcp:{}#lookup", native.display())].into(),
+            mode: Mode::Project,
+            idle: 300,
+            review,
+        })
+    };
+    for undo in [true, false] {
+        let plan = consolidate(None)?;
+        assert_eq!(plan["blocked"], json!([]));
+        assert!(!plan.to_string().contains("private-canary"));
+        let token = plan["review"].as_str().unwrap().to_owned();
+        consolidate(Some(token.clone()))?;
+        assert_eq!(fs::read_to_string(&source)?, original);
+        for path in [&native, &deployed] {
+            assert!(fs::read_to_string(path)?.contains("connect"));
+        }
+        if undo {
+            f.lib.execute(Request::Restore { id: token })?;
+        } else {
+            fs::remove_file(&source)?;
+            let rows = f.lib.execute(Request::McpList)?;
+            assert_eq!(rows[0]["id"], primary);
+            assert_eq!(rows[0]["scope"], "Missing");
+            f.set_mode(&primary, Mode::Dedicated)?;
+            assert!(!source.exists());
+        }
+        assert_eq!(fs::read_to_string(&native)?, native_text);
+        assert_eq!(fs::read_to_string(&deployed)?, before);
+    }
+    Ok(())
+}

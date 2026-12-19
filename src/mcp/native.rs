@@ -161,35 +161,47 @@ pub(super) fn native(
     let mut wrapped = BTreeMap::new();
     let current = crate::inventory::parse_config(path)?;
     let key = server_key(h);
-    for &id in &claims {
-        let (name, value) = if let Some(name) = previous_imports
-            .get(id)
-            .filter(|_| render.change != Some(id))
+    // A different RigRune binary may be handling this review. Only change
+    // the executable path for the group the user is actually reviewing.
+    let wrapper = |id: &str, name: &str, setting: &shared::Shared| {
+        if !render.changing(id)
+            && (setting.standalone(id) || render.change.is_some())
+            && let Some(existing) = current[key].get(name)
         {
-            // Keep the reviewed version even if its source has changed or gone offline.
-            (
-                name,
-                current[key]
-                    .get(name)
-                    .context("Missing imported server")?
-                    .clone(),
-            )
-        } else {
-            let item = render
-                .inventory
-                .items
-                .iter()
-                .find(|r| &r.id == id)
-                .context("Missing server")?;
-            if item.path == path {
-                entries.insert(id.clone(), item.name.clone());
-                if let Some(s) = render.registry.get(id) {
-                    wrapped.insert(item.name.clone(), s.wrapper(h)?);
+            return Ok(existing.clone());
+        }
+        setting.wrapper(h)
+    };
+    for (id, member, setting) in render.direct(path) {
+        wrapped.insert(member.name.clone(), wrapper(id, &member.name, setting)?);
+    }
+    for &id in &claims {
+        let (name, value) =
+            if let Some(name) = previous_imports.get(id).filter(|_| !render.changing(id)) {
+                // Keep the reviewed version even if its source has changed or gone offline.
+                (
+                    name,
+                    current[key]
+                        .get(name)
+                        .context("Missing imported server")?
+                        .clone(),
+                )
+            } else {
+                let item = render
+                    .inventory
+                    .items
+                    .iter()
+                    .find(|r| &r.id == id)
+                    .context("Missing server")?;
+                if item.path == path {
+                    entries.insert(id.clone(), item.name.clone());
+                    if let Some(s) = shared::lookup(render.registry, id) {
+                        wrapped.insert(item.name.clone(), wrapper(id, &item.name, s)?);
+                    }
+                    continue;
                 }
-                continue;
-            }
-            (&item.name, render.server(item, h)?)
-        };
+                (&item.name, render.server(item, h)?)
+            };
         ensure!(
             servers.insert(name.clone(), value).is_none(),
             "Duplicate MCP name"
@@ -207,6 +219,11 @@ pub(super) fn native(
         .collect();
     let omit = paused.iter().chain(wrapped.keys()).cloned().collect();
     let mut rendered = pause(&original, h, &omit)?;
+    ensure!(
+        !wrapped.keys().any(|name| servers.contains_key(name)),
+        "Conflicting native MCP name"
+    );
+    let release = entries.is_empty() && imports.is_empty() && wrapped.is_empty();
     servers.extend(wrapped);
     if !servers.is_empty() {
         rendered = insert(Some(&rendered), h, &servers)?.0;
@@ -230,16 +247,21 @@ pub(super) fn native(
             path: path.into(),
             expected: Some(expected),
             body: Some(rendered),
-            after: Some(after),
+            after: (!release).then_some(after),
         }
     };
     Ok(Change {
         op: Some(op),
         fingerprints,
-        message: format!(
-            "Manage existing MCP in {} · paused after change: {}",
-            path.display(),
-            if names.is_empty() { "none" } else { &names }
-        ),
+        message: if release {
+            format!("Restore original file · {}", path.display())
+        } else if names.is_empty() {
+            format!("Update MCP entries · {}", path.display())
+        } else {
+            format!(
+                "Update MCP entries · {} · paused after change: {names}",
+                path.display()
+            )
+        },
     })
 }

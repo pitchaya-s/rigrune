@@ -94,7 +94,11 @@ impl Planner<'_> {
                 document = alternate;
             }
         }
-        if let Some(s) = self.state.sharing.get(id) {
+        if let Some(s) = crate::mcp::shared::lookup(&self.state.sharing, id) {
+            if document == item.path && s.standalone(id) {
+                self.plan.blocked.push(format!("{} · already managed by consolidation. Switch it to Dedicated before adopting it in a collection.",item.name));
+                return Ok(None);
+            }
             self.plan.changes.push(format!(
                 "Shared MCP · {} · {:?} · tools only · {}s idle",
                 item.name, s.mode, s.idle

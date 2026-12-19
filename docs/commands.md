@@ -26,7 +26,7 @@ Uppercase names in the guides are placeholders. Quote paths and collection names
 | Manage scan paths and catalog | `path`, `root`, `catalog`, `save`, `scan` |
 | [Read and change a document](library.md#inspect-and-edit) | `inspect`, `configure`, `edit`, `external` |
 | [Deploy collections](deploy.md) | `deployment`, `assignments`, `switch`, `batch`, `expire` |
-| [Share MCP servers](shared-mcp.md) | `mcp list`, `mcp mode`, `mcp status`, `mcp restart` |
+| [Share MCP servers](shared-mcp.md) | `mcp list`, `mcp mode`, `mcp consolidate`, `mcp doctor`, `mcp status`, `mcp restart` |
 | Check or reverse a change | `history`, `outcome`, `restore` |
 | Transfer individual resources | `export`, `import`, `update` |
 | [Add machines, compare and transfer collections](machines.md) | `machines`, `machine`, `pair`, `digests`, `compare`, `pack`, `merge` |

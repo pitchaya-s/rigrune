@@ -55,10 +55,12 @@ impl Library {
             .find(|(_, s)| s.key == key)
             .context("Unknown or retired MCP deployment")?;
         ensure!(
-            state
-                .assignments
-                .iter()
-                .any(|a| a.claims.values().any(|ids| ids.contains(id))),
+            setting.members.values().any(|m| m.standalone.is_some())
+                || state.assignments.iter().any(|a| a
+                    .claims
+                    .values()
+                    .flatten()
+                    .any(|claim| claim == id || setting.members.contains_key(claim))),
             "No active assignments for this server"
         );
         // A home deployment can be launched from any directory. Use the
@@ -231,14 +233,52 @@ impl Session<'_> {
             | Request::Search { .. } => {
                 unreachable!()
             }
-            Request::McpList => return Ok(crate::mcp::shared::list(&self.scan(), state)),
+            Request::McpDoctor { id, project, test } => {
+                let probe = crate::mcp::shared::Probe::prepare(
+                    &self.scan(),
+                    state,
+                    &id,
+                    &self.library.home,
+                    project.as_deref(),
+                );
+                drop(self.store);
+                return match (probe, test) {
+                    (Ok(probe), Some(token)) => probe.run(&token),
+                    (Ok(probe), None) => Ok(probe.report()),
+                    (Err(error), None) => Ok(serde_json::json!({"reason":error.to_string()})),
+                    (Err(error), Some(_)) => Err(error),
+                };
+            }
+            Request::McpList => return Ok(crate::mcp::shared::list(self.scan(), state)),
+            Request::McpConsolidate {
+                id,
+                others,
+                mode,
+                idle,
+                review,
+            } => {
+                ensure!(!others.is_empty(), "Select at least one other entry");
+                let plan = crate::mcp::shared::plan(state, self.scan(), &id, mode, idle, &others)?;
+                return self.review_or_apply(
+                    plan,
+                    review,
+                    format!("Consolidate MCP servers · {id}"),
+                );
+            }
             Request::McpMode {
                 id,
                 mode,
                 idle,
                 review,
             } => {
-                let plan = crate::mcp::shared::plan(state, &self.scan(), &id, mode, idle)?;
+                let plan = crate::mcp::shared::plan(
+                    state,
+                    self.scan(),
+                    &id,
+                    mode,
+                    idle,
+                    &Default::default(),
+                )?;
                 return self.review_or_apply(plan, review, format!("MCP mode · {mode:?} · {id}"));
             }
             Request::Scan => return self.snapshot(),

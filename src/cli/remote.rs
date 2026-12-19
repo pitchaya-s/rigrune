@@ -228,6 +228,9 @@ fn respond(library: Library, frame: Frame) -> Result<Value> {
     ensure!(frame.protocol == PROTOCOL, "Protocol mismatch");
     match &frame.request {
         Request::Preferences | Request::SetPreferences { .. } => bail!("Device settings are local"),
+        Request::McpDoctor { test: Some(_), .. } => {
+            bail!("Start connection tests locally on the destination")
+        }
         Request::External { .. } => bail!("External editors require a local desktop"),
         Request::AccountAction { operation, .. }
             if !matches!(operation.as_str(), "identity" | "activate" | "recover") =>

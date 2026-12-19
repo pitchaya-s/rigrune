@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, readFileSync } from "node:fs";
+import { mkdirSync, existsSync, writeFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { desktop } from "./fixture.mjs";
 
@@ -156,4 +156,68 @@ test("MCP dashboard reports live shared clients and confirms a restart", async (
   await click("Disconnect and restart");
   await dialog.getByText("No clients", { exact: false }).waitFor();
   assert.notEqual(status()[0].pid, pid);
+});
+
+test("Consolidate equivalent native servers, inspect their tools and separate again", async (t) => {
+  const { left, page, click } = await desktop(t);
+  const script = join(left.home, "server.mjs");
+  const marker = join(left.home, "started");
+  writeFileSync(
+    script,
+    `
+    import {writeFileSync} from "node:fs";
+    import {createInterface} from "node:readline";
+    writeFileSync(process.env.HOME+"/started",process.cwd());
+    for await(const line of createInterface({input:process.stdin})){
+      const {id,method,params}=JSON.parse(line);
+      if(method==="initialize")console.log(JSON.stringify({jsonrpc:"2.0",id,result:{protocolVersion:params.protocolVersion,serverInfo:{},capabilities:{tools:{}}}}));
+      if(method==="tools/list")console.log(JSON.stringify({jsonrpc:"2.0",id,result:{tools:[{name:"search_docs"}]}}));
+    }
+  `,
+  );
+  const config = { command: "node", args: [script] };
+  for (const [dir, file, name] of [
+    [".cursor", "mcp.json", "docs"],
+    [".gemini", "settings.json", "lookup"],
+  ]) {
+    mkdirSync(join(left.home, dir), { recursive: true });
+    writeFileSync(
+      join(left.home, dir, file),
+      JSON.stringify({ mcpServers: { [name]: config } }),
+    );
+  }
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("button", { name: "MCP servers" })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const row = page.getByRole("row").filter({ hasText: "docs" });
+  await page.getByRole("button", { name: /With matches/ }).click();
+  await row.getByText("1 match").click();
+  await dialog.getByRole("checkbox", { name: /lookup/ }).check();
+  await click("Review consolidation");
+  await click("Apply changes");
+  await row.getByText("2 entries").waitFor();
+  await page
+    .getByRole("searchbox", { name: "Search MCP servers" })
+    .fill("lookup");
+  await row.click();
+  await click("Diagnostics");
+  await dialog.getByRole("button", { name: "Test connection" }).waitFor();
+  assert.equal(existsSync(marker), false);
+  await dialog.getByRole("combobox", { name: /Working directory/ }).click();
+  await page.getByRole("option", { name: /project/ }).click();
+  await click("Test connection");
+  await dialog.getByText("search_docs").waitFor();
+  assert.equal(readFileSync(marker, "utf8"), left.project);
+  await click("Sharing");
+  await dialog.getByRole("button", { name: /Dedicated/ }).click();
+  await click("Review changes");
+  await click("Apply changes");
+  await page
+    .getByRole("row")
+    .filter({ hasText: "lookup" })
+    .getByText("Dedicated")
+    .waitFor();
 });

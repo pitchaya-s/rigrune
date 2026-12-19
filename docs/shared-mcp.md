@@ -12,7 +12,7 @@ This feature is available in source builds after 0.1.0-alpha.1. Install the same
 | Shared per project | The nearest registered project containing the agent's working directory, falling back to that directory | Stateless tools that need a project folder |
 | Shared globally | Your home directory | Stateless tools that work across projects |
 
-Sharing is local to one Linux account and one machine. It applies to deployments of **one library entry**. Two sources with identical names stay separate. Different effective environments, including different search paths, also get separate processes.
+Sharing is local to one Linux account and one machine. It applies to one library entry or a group you explicitly consolidate. Matching names alone never enable sharing. Different effective environments, including different search paths, also get separate processes.
 
 !!! warning "Share only trusted, stateless tools"
     Agents share any state the server keeps, including files and account access. A project folder determines which process handles a call. It does not limit filesystem access. Keep servers that rely on separate sessions or permissions dedicated.
@@ -29,6 +29,19 @@ Sharing is local to one Linux account and one machine. It applies to deployments
 4. In [Deploy & sync](deploy.md), deploy that collection to the harnesses that should share the server. Review each change. An unmanaged source entry still launches its own copy. To include it, opt in to managing the existing entry during deployment where that harness supports it.
 5. Reconnect the agents. The first connection starts the worker and server.
 
+## Consolidate matching entries
+
+If you already configured the same server in several harnesses, open **MCP servers** and choose **With matches**. The count is the number of rows with compatible entries. Select the match count under a server's mode to compare the names, readers and paths.
+
+![A matching Cursor entry selected for consolidation with docs-lookup](assets/shared-mcp-matches-light.png#only-light){ .preview loading=lazy }
+![A matching Cursor entry selected for consolidation with docs-lookup](assets/shared-mcp-matches-dark.png#only-dark){ .preview loading=lazy }
+
+1. Check the command and arguments in the listed files. Tick only the entries that should share state. RigRune compares the executable name and ordered arguments across configuration formats. **Kept separate** explains conflicts such as a different argument or an environment override.
+2. Choose **Review consolidation**. Check each file RigRune will update. A new group defaults to **Shared per project** with a 300-second timeout. Adding entries to an existing group keeps that group's mode and timeout.
+3. Choose **Apply changes** and reconnect the agents. Each harness keeps its original name. You can search for any of those names in **MCP servers**. Open **Sharing** to change the timeout or choose **Dedicated** to separate the entire group.
+
+RigRune can update an existing native entry directly. Library folders, `.claude.json` and `.vscode/mcp.json` remain untouched and can participate through their managed deployments. For two sources that are already shared separately, switch one to **Dedicated** before adding it to the other. RigRune checks the files again when you apply a review.
+
 ## Check the connection
 
 Open **MCP servers**. In this example, **1 shared process · 2 clients** confirms that Codex and Gemini CLI are using the same `docs-lookup` server. Select the row to see the connected agents, process ID and uptime.
@@ -39,6 +52,17 @@ Open **MCP servers**. In this example, **1 shared process · 2 clients** confirm
 Closing the desktop app leaves the server running. The worker shuts down after the last client disconnects and the idle timeout passes.
 
 Select **Dedicated** and review again to turn off sharing. This restores the approved command to managed deployments. [History](deploy.md#recover-after-an-interruption) can also undo the latest change. Existing sessions keep using their current process until disconnected.
+
+## Test a server and inspect its tools
+
+Open **Diagnostics** on a server to check its executable and see why agents might be running separate processes. Opening this view never starts the command. For a project-specific test, choose a registered project as the working directory. A global server always runs from home.
+
+Review the source file before choosing **Test connection**. The test runs a temporary copy with your account's access and the shared worker's environment. A launcher such as `npx` may download software. RigRune initializes the session, lists the tools and stops the temporary process. It never invokes a tool or disconnects live clients.
+
+![A successful connection test showing the MCP version, elapsed time and three tool names](assets/shared-mcp-diagnostics-light.png#only-light){ .preview loading=lazy }
+![A successful connection test showing the MCP version, elapsed time and three tool names](assets/shared-mcp-diagnostics-dark.png#only-dark){ .preview loading=lazy }
+
+A successful test confirms that the command can start and advertise tools. Check the live client count separately to verify that agents have reconnected. If the test times out after ten seconds, check whether startup requires a download or interactive sign-in. For SSH machines, run the active test locally on the destination.
 
 ## Limits and troubleshooting
 
@@ -59,6 +83,16 @@ rigrune mcp list
 rigrune mcp mode "RESOURCE_ID" project --idle 300
 rigrune mcp mode "RESOURCE_ID" project --idle 300 --apply REVIEW_TOKEN
 rigrune mcp status
+
+# Choose a second ID from the first entry's matches
+rigrune mcp consolidate "RESOURCE_ID" "MATCH_ID"
+rigrune mcp consolidate "RESOURCE_ID" "MATCH_ID" --apply REVIEW_TOKEN
+
+# Check first, then start a temporary process with the returned token
+rigrune mcp doctor "RESOURCE_ID"
+rigrune mcp doctor "RESOURCE_ID" --test REVIEW_TOKEN
 ```
+
+For a working directory other than home, pass `--project /absolute/registered/path` to both doctor commands.
 
 The other mode names are `global` and `dedicated`. To restart a worker, use `rigrune mcp restart INSTANCE_ID` with its `instance` value from status. The generated harness configuration invokes `rigrune mcp connect` automatically.

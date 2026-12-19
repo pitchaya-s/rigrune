@@ -18,7 +18,7 @@ async function capture(name, target = page) {
       quickstart: 450,
       deploy: 520,
       settings: 595,
-      "shared-mcp": 450,
+      "shared-mcp": 520,
     }[name];
     const clip = height
       ? { ...(await target.boundingBox()), height }
@@ -262,6 +262,14 @@ try {
       },
     }),
   );
+  const cursor = left.home + "/.cursor";
+  mkdirSync(cursor, { recursive: true });
+  writeFileSync(
+    cursor + "/mcp.json",
+    JSON.stringify({
+      mcpServers: { "docs-search": { command: "docs-lookup" } },
+    }),
+  );
   const group = "Documentation";
   const id = "mcp:" + file + "#docs-lookup";
   const current = left.execute({ action: "scan" });
@@ -296,6 +304,10 @@ try {
     .click();
   await page.getByRole("row").filter({ hasText: "docs-lookup" }).click();
   const dialog = page.getByRole("dialog");
+  await click("Matches");
+  await dialog.getByRole("checkbox", { name: /docs-search/ }).check();
+  await capture("shared-mcp-matches", dialog);
+  await click("Sharing");
   await dialog.getByRole("button", { name: /Shared globally/ }).click();
   await capture("shared-mcp-mode", dialog);
 
@@ -326,6 +338,24 @@ try {
   await page.getByText("Running", { exact: true }).waitFor();
   await page.getByRole("cell", { name: "Shared globally" }).waitFor();
   await capture("shared-mcp", page.locator("main:visible"));
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, params) => {
+      if (params.request.action !== "mcpdoctor") return invoke(cmd, params);
+      return params.request.test
+        ? {
+            protocol: "2025-11-25",
+            elapsedMs: 186,
+            tools: ["find_reference", "list_sections", "search_docs"],
+          }
+        : { cwd: "~", executable: "/usr/bin/docs-lookup", review: "sample" };
+    };
+  });
+  await page.getByRole("row").filter({ hasText: "docs-lookup" }).click();
+  await click("Diagnostics");
+  await click("Test connection");
+  await dialog.getByText("search_docs").waitFor();
+  await capture("shared-mcp-diagnostics", dialog);
 } finally {
   for (const f of cleanup) await f();
 }

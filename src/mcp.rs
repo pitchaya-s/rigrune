@@ -155,7 +155,8 @@ pub fn reconcile(
     };
     let (hook_claims, claims): (BTreeSet<&String>, BTreeSet<&String>) =
         claims.into_iter().partition(|id| id.starts_with("hook:"));
-    if matches!(receipt, Some(Owned::Native { .. }))
+    if render.direct(path).next().is_some()
+        || matches!(receipt, Some(Owned::Native { .. }))
         || claims.iter().any(|id| {
             render
                 .inventory
@@ -196,7 +197,7 @@ pub fn reconcile(
                 let key = server_key(h);
                 had_servers = !entries.is_empty();
                 for (id, name) in entries {
-                    if claims.contains(id) && render.change != Some(id) {
+                    if claims.contains(id) && !render.changing(id) {
                         let prior = doc[key].get(name).context("Missing owned entry")?;
                         servers.insert(name.clone(), prior.clone());
                         names.insert(id.clone(), name.clone());

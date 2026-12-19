@@ -12,7 +12,14 @@ export async function call<T>(machine: Machine, payload: object): Promise<T> {
   // Persist before sending. A dropped reply can follow a successful commit.
   const pending =
     review &&
-    ["batch", "edit", "refresh", "switch", "mcpmode"].includes(action ?? "") &&
+    [
+      "batch",
+      "edit",
+      "refresh",
+      "switch",
+      "mcpmode",
+      "mcpconsolidate",
+    ].includes(action ?? "") &&
     (machine.alias || action === "batch")
       ? "pending:" + hostKey(machine) + ":" + review
       : undefined;

@@ -39,3 +39,5 @@ Commands for another machine run through your own `ssh` client. A machine added 
 ## Shared MCP servers
 
 When you enable [MCP sharing](shared-mcp.md), agents communicate with a local worker through a private Unix socket. RigRune stores the approved command and arguments in library state. The worker records its latest startup or connection failure locally without saving tool messages or server stderr. Server processes can access files and contact external services under your account. Check the server's behavior and permissions before sharing it.
+
+Opening **Diagnostics** checks local configuration and the executable path. **Test connection** runs the configured command on this machine. The temporary process has the same file and network access as a shared server. RigRune requests tool names without invoking tools. It discards server stderr and keeps the results out of library history.

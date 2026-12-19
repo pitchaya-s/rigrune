@@ -37,7 +37,8 @@ impl Client {
     }
     pub fn call(&self, req: Request) -> Result<Value> {
         let review = match &req {
-            Request::McpMode { review, .. }
+            Request::McpConsolidate { review, .. }
+            | Request::McpMode { review, .. }
             | Request::Batch { review, .. }
             | Request::Switch { review, .. }
             | Request::Refresh { review, .. }

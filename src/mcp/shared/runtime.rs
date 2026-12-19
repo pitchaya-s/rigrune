@@ -65,6 +65,12 @@ impl Directory {
 }
 
 fn identity(cwd: &Path, s: &Shared) -> Result<(String, BTreeMap<String, String>)> {
+    let vars = environment()?;
+    let name = hash(serde_json::to_vec(&(&s.key, &cwd, &vars))?);
+    Ok((name, vars))
+}
+
+pub(super) fn environment() -> Result<BTreeMap<String, String>> {
     let mut vars = ENV
         .iter()
         .filter_map(|&name| env::var(name).ok().map(|v| (name.to_owned(), v)))
@@ -79,18 +85,17 @@ fn identity(cwd: &Path, s: &Shared) -> Result<(String, BTreeMap<String, String>)
             .into_string()
             .map_err(|_| anyhow::anyhow!("Invalid PATH"))?,
     );
-    let name = hash(serde_json::to_vec(&(&s.key, &cwd, &vars))?);
-    Ok((name, vars))
+    Ok(vars)
 }
 
-fn send(mut out: impl Write, value: &Value) -> Result<()> {
+pub(super) fn send(mut out: impl Write, value: &Value) -> Result<()> {
     let mut bytes = serde_json::to_vec(value)?;
     bytes.push(b'\n');
     out.write_all(&bytes)?;
     out.flush()?;
     Ok(())
 }
-fn read(input: &mut impl BufRead) -> Result<Value> {
+pub(super) fn read(input: &mut impl BufRead) -> Result<Value> {
     let mut line = vec![];
     let n = input.take(LIMIT + 1).read_until(b'\n', &mut line)? as u64;
     ensure!(
@@ -203,7 +208,34 @@ pub fn restart(root: &Path, name: &str) -> Result<Value> {
     Ok(reply)
 }
 
-struct Server(Child);
+pub(super) struct Server(pub(super) Child);
+impl Server {
+    pub(super) fn start(
+        definition: &Value,
+        environment: &BTreeMap<String, String>,
+        cwd: &Path,
+    ) -> Result<Self> {
+        let program = definition["command"].as_str().context("Missing program")?;
+        let args = definition["args"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        Ok(Server(
+            Command::new(program)
+                .env_clear()
+                .envs(environment)
+                .current_dir(cwd)
+                .args(args)
+                .process_group(0)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .context("Could not start the server command. Check PATH and permissions.")?,
+        ))
+    }
+}
 impl Drop for Server {
     fn drop(&mut self) {
         use rustix::process::{Pid, Signal, WaitIdOptions, kill_process_group, waitid};
@@ -328,25 +360,7 @@ struct Worker<'a> {
 
 impl Worker<'_> {
     fn serve(&self) -> Result<bool> {
-        let definition = &self.setting.definition;
-        let program = definition["command"].as_str().context("Missing program")?;
-        let args = definition["args"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str);
-        let mut server = Server(
-            Command::new(program)
-                .env_clear()
-                .envs(self.environment)
-                .args(args)
-                .process_group(0)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()
-                .context("Could not start the server command. Check PATH and permissions.")?,
-        );
+        let mut server = Server::start(&self.setting.definition, self.environment, self.cwd)?;
         let (tx, rx) = mpsc::sync_channel(32);
         let (out, writes) = mpsc::sync_channel(32);
         reader(server.0.stdout.take().unwrap(), None, tx.clone());

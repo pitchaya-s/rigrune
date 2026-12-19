@@ -18,7 +18,7 @@ RigRune keeps one library and deploys it to each harness as links or copies, on 
 ## What it does
 
 - **Library.** Scans the folders you already have and groups skills and MCP servers into collections.
-- **Shared MCP (source builds).** [Reuse one local server](docs/shared-mcp.md) across agents in a project or across projects. Monitor clients and restart shared processes.
+- **Shared MCP (source builds).** [Reuse one local server](docs/shared-mcp.md) across agents in a project or across projects. Consolidate matching entries, test connections and inspect available tools.
 - **Discover.** Searches directories of skills, agents, commands and hooks, and the MCP Registry. Before you install, it shows every file and flags the ones that could run code.
 - **Deploy.** A grid of collections against harnesses and projects. Stage changes, review the exact file operations, apply, and recover if something is interrupted. Subagents, slash commands and hooks are translated into each harness's own format.
 - **Machines.** The same grid for other machines over SSH. Add one by address, or with a one-time code from `rigrune pair` when it has no SSH keys set up. The remote side needs only the CLI.

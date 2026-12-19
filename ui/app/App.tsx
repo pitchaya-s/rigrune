@@ -14,7 +14,7 @@ import { checkSnapshot, type Machine } from "../lib/hosts";
 import { type Target } from "../lib/types";
 import { useHarnesses } from "../settings/preferences";
 import { Settings } from "../settings/Settings";
-import { McpServers } from "./McpServers";
+import { McpServers } from "../mcp/McpServers";
 import { Usage } from "../usage/Usage";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { LibraryDialogs } from "./LibraryDialogs";

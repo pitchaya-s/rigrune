@@ -2,7 +2,7 @@ import { chromium } from "playwright-core";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
 
 function library(home) {
@@ -15,7 +15,13 @@ function library(home) {
   const execute = (request) =>
     JSON.parse(
       execFileSync(resolve("target/debug/rigrune"), ["request"], {
-        env: { HOME: home, XDG_DATA_HOME: join(home, "data") },
+        env: {
+          HOME: home,
+          XDG_DATA_HOME: join(home, "data"),
+          ...(request.action === "mcpdoctor" && {
+            PATH: dirname(process.execPath),
+          }),
+        },
         input: JSON.stringify(request),
         maxBuffer: 16 * 1024 * 1024,
       }),

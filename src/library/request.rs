@@ -6,9 +6,21 @@ use std::{collections::BTreeSet, path::PathBuf};
 pub(crate) enum Request {
     Expire,
     McpList,
+    McpDoctor {
+        id: String,
+        project: Option<PathBuf>,
+        test: Option<String>,
+    },
     McpStatus,
     McpRestart {
         instance: String,
+    },
+    McpConsolidate {
+        id: String,
+        others: BTreeSet<String>,
+        mode: crate::mcp::shared::Mode,
+        idle: u64,
+        review: Option<String>,
     },
     McpMode {
         id: String,

@@ -136,10 +136,30 @@ enum Command {
 enum McpCommand {
     /// Show definitions, sharing modes and current assignments
     List,
+    /// Check a command without starting it. Repeat with --test REVIEW to list tools
+    Doctor {
+        id: String,
+        #[arg(long)]
+        project: Option<std::path::PathBuf>,
+        #[arg(long)]
+        test: Option<String>,
+    },
     /// List worker IDs, connections, memory and recent errors
     Status,
     /// Restart a worker and disconnect its clients
     Restart { instance: String },
+    /// Combine equivalent entries under one reviewed command
+    Consolidate {
+        id: String,
+        #[arg(required = true)]
+        others: Vec<String>,
+        #[arg(long, value_enum, default_value = "project")]
+        mode: crate::mcp::shared::Mode,
+        #[arg(long, default_value_t = 300)]
+        idle: u64,
+        #[arg(long)]
+        apply: Option<String>,
+    },
     /// Preview a sharing mode. Repeat with --apply REVIEW to commit
     Mode {
         id: String,
@@ -190,7 +210,23 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::Mcp(cmd)) => {
             let req = match cmd {
                 McpCommand::List => Request::McpList,
+                McpCommand::Doctor { id, project, test } => {
+                    Request::McpDoctor { id, project, test }
+                }
                 McpCommand::Status => Request::McpStatus,
+                McpCommand::Consolidate {
+                    id,
+                    others,
+                    mode,
+                    idle,
+                    apply,
+                } => Request::McpConsolidate {
+                    id,
+                    others: others.into_iter().collect(),
+                    mode,
+                    idle,
+                    review: apply,
+                },
                 McpCommand::Mode {
                     id,
                     mode,
