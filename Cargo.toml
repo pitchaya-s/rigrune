@@ -1,6 +1,6 @@
 [package]
 name = "rigrune"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 edition = "2024"
 license = "MIT"
 description = "Manage coding agent skills, MCP servers, hooks and usage across Linux machines"
