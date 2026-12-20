@@ -2,7 +2,7 @@
 
 Two agents can use one running copy of a local MCP server. For example, Codex and Gemini CLI can look up documentation through the same process. Each agent still sees its own requests, results and progress updates.
 
-This feature is available in source builds after 0.1.0-alpha.1. Install the same build on each machine you manage.
+This feature is available from 0.1.0-alpha.2. Install the same version on each machine you manage.
 
 ## Choose a mode
 
