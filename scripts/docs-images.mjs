@@ -101,6 +101,14 @@ try {
   await page.keyboard.press("Control+,");
   await page.getByRole("combobox", { name: "UI size" }).waitFor();
   await capture("settings", page.locator("main:visible"));
+  await click("Deployment");
+  await capture(
+    "skill-sharing",
+    page
+      .locator("main:visible ul")
+      .filter({ has: page.getByRole("switch") })
+      .first(),
+  );
   await click("Back");
   await click("Deploy & sync");
   await click("Review demo · This computer · Home · Codex · Off");

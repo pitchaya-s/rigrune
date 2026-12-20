@@ -58,6 +58,9 @@ Turning off the assignment that writes the shared folder takes the skill from th
 
 To stop a skill deployed to Claude Code showing up in other harnesses, open **Settings → Deployment → Skill sharing** and turn on **Keep skills separate** for each harness. Each change is reviewed, recorded in History, and can be restored there. Start a new session in the harness to see it.
 
+![Skill sharing switches for OpenCode, GitHub Copilot, Kilo Code, Cursor and Grok](assets/skill-sharing-light.png#only-light){ .preview loading=lazy }
+![Skill sharing switches for OpenCode, GitHub Copilot, Kilo Code, Cursor and Grok](assets/skill-sharing-dark.png#only-dark){ .preview loading=lazy }
+
 | Harness | What RigRune changes |
 | --- | --- |
 | GitHub Copilot | Adds `.claude/skills` to `ignoredSkillsLocations` in `~/.copilot/settings.json`. Copilot then skips that folder in every project, including skills you put there yourself, and RigRune gives it its own copies. |
