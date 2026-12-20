@@ -8,7 +8,7 @@ use crate::{Catalog, State, deploy::Owned};
 use anyhow::{Result, ensure};
 pub(crate) use config::read_bytes;
 pub use config::{parse_config, read_text};
-pub use harnesses::{harnesses, readers};
+pub use harnesses::{harnesses, readers, skill_folders};
 use locations::Scope;
 pub use locations::home_readers;
 use serde::Serialize;
@@ -44,6 +44,9 @@ pub struct Inventory {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub declared_names: BTreeMap<String, String>,
     pub warnings: Vec<String>,
+    /// Harness and folder pairs a compatibility switch turned off.
+    #[serde(skip)]
+    pub ignored: Vec<(&'static str, &'static str)>,
     #[serde(skip)]
     pending_links: BTreeMap<PathBuf, (String, Vec<&'static str>)>,
 }
@@ -63,6 +66,13 @@ impl Resource {
 }
 
 impl Inventory {
+    /// Harnesses that read a skill folder, less those switched off.
+    pub fn readers(&self, path: &str, project: bool) -> Vec<&'static str> {
+        let mut names = readers(path, project);
+        names.retain(|h| !self.ignored.contains(&(*h, path)));
+        names
+    }
+
     pub fn single(item: Resource) -> Self {
         Self {
             items: vec![item],
@@ -72,7 +82,10 @@ impl Inventory {
 }
 
 fn collect(home: &Path, catalog: &Catalog) -> Inventory {
-    let mut inventory = Inventory::default();
+    let mut inventory = Inventory {
+        ignored: crate::compat::ignored(home),
+        ..Default::default()
+    };
     for root in catalog.roots.values() {
         if !crate::catalog::roots::available(root) {
             inventory.warnings.push(format!(
@@ -206,6 +219,7 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
 fn add_assignment_readers(inv: &mut Inventory, state: &State) {
     // Pair each reader with its scope. A source assigned to two projects
     // can have a different set of consumers in each.
+    let ignored = inv.ignored.clone();
     let mut by_id = inv
         .items
         .iter_mut()
@@ -223,7 +237,9 @@ fn add_assignment_readers(inv: &mut Inventory, state: &State) {
             .and_then(Path::to_str)
             .unwrap_or("Home");
         let project = a.target.project.is_some();
-        let skill_readers = readers(if project { h.project } else { h.user }, project);
+        let folder = if project { h.project } else { h.user };
+        let mut skill_readers = readers(folder, project);
+        skill_readers.retain(|r| !ignored.contains(&(*r, folder)));
         for id in a.claims.values().flatten() {
             if let Some(item) = by_id.get_mut(id) {
                 if item.kind == "Skill" {

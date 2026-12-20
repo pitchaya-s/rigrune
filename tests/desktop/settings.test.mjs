@@ -274,12 +274,13 @@ test("harness selection and order persist across Readers, filters and Deploy", a
   await page.getByRole("button", { name: /^All resources/ }).click();
   await page.reload();
   await page
-    .locator('main [draggable=true] [title="Grok, Kilo Code"]')
+    .locator('main [draggable=true] [title="Antigravity, Grok, Kilo Code"]')
     .waitFor();
   assert.equal(await page.locator("main [draggable=true]").count(), 1);
   await page.getByRole("combobox", { name: "Filter by reader" }).click();
   assert.deepEqual(await page.getByRole("option").allTextContents(), [
     "All readers",
+    "Antigravity",
     "Grok",
     "Kilo Code",
   ]);

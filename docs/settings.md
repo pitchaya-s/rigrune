@@ -10,7 +10,7 @@ Press **Ctrl+,** to open Settings. Check the destination shown in the panel befo
 | Editor | Source font size and line wrapping |
 | Workspace | Discover directories, related skills, result sorting, deployment layout and saved account switching |
 | Machines | Machines added by address or pairing code |
-| Deployment | Links or copies for future deployments |
+| Deployment | Links or copies for future deployments, and which harnesses [keep skills separate](deploy.md#keep-skills-separate) |
 | Projects | Project roots on the selected machine |
 | Resource folders | Extra scan locations |
 

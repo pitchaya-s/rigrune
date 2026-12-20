@@ -43,6 +43,10 @@ export type Target = { group: string; project: string | null; harness: string };
 export type Assignment = {
   copies?: string[];
   copyUpdates?: string[];
+  // Skills this harness reads from another harness's folder, by ID.
+  provided?: Record<string, string>;
+  // Skills left in a folder the harness no longer reads. An update moves them.
+  moved?: string[];
   excluded?: string[] | null;
   expires: number | null;
   target: Target;
@@ -68,6 +72,10 @@ export type Snapshot = {
   assignments: Assignment[];
   rootChoices: string[];
   rootReaders?: Record<string, string[]>;
+  // The harnesses whose skill folders each harness also reads.
+  skillSources?: Record<string, { home: string[]; project: string[] }>;
+  // Settings that stop a harness reading skills meant for other harnesses.
+  compat?: SkillSwitch[];
   harnesses: {
     name: string;
     user: string;
@@ -76,6 +84,14 @@ export type Snapshot = {
     mcp_project: string | null;
   }[];
   home: string;
+};
+export type SkillSwitch = {
+  harness: string;
+  on: boolean;
+  file: string;
+  // Folders the harness stops reading. Empty when it hides skills by name.
+  folders: string[];
+  denied?: string[];
 };
 export type Plan = { changes: string[]; blocked: string[]; review: string };
 export function getLabels(catalog: Catalog, id: string): Labels {
@@ -86,4 +102,15 @@ export function belongs(groups: string[], group: string) {
 }
 export function toggle(list: string[], v: string) {
   return list.includes(v) ? list.filter((i) => i !== v) : [...list, v];
+}
+
+// Skills an assignment has: its own copies plus those it reads from another
+// harness's folder. A copy of a skill read elsewhere is a duplicate.
+export function assignmentSkills(active?: Assignment) {
+  const claimed = new Set(Object.values(active?.claims ?? {}).flat());
+  const provided = Object.keys(active?.provided ?? {});
+  return {
+    current: new Set([...claimed, ...provided]),
+    duplicates: provided.filter((id) => claimed.has(id)),
+  };
 }

@@ -11,9 +11,10 @@ import {
 import type { RefObject } from "react";
 import { type ReactNode } from "react";
 import { CollectionFolder } from "../components/CollectionFolder";
+import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { cn } from "../components/ui";
 import { type Machine } from "../lib/hosts";
-import { type Assignment, type Target } from "../lib/types";
+import { assignmentSkills, type Assignment, type Target } from "../lib/types";
 import {
   describe,
   where,
@@ -23,6 +24,17 @@ import {
 import { staging } from "./StagedChanges";
 import { label, rowKey, type Row, type Station } from "./stations";
 import { rowHead, tone as toneClass } from "./styles";
+
+// Resource kinds by ID, built once per scan.
+const kindCache = new WeakMap<Station["data"], Map<string, string>>();
+function kindsOf(data: Station["data"]) {
+  let kinds = kindCache.get(data);
+  if (!kinds) {
+    kinds = new Map(data.inventory.items.map((r) => [r.id, r.kind]));
+    kindCache.set(data, kinds);
+  }
+  return kinds;
+}
 
 // Nearest parent first: "A/B/C" gives "A/B", then "A".
 const parents = (group: string) =>
@@ -59,6 +71,9 @@ const sockets: Record<string, string> = {
     "bg-accent text-white shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_20%,transparent)]",
   Changed:
     "bg-warn text-surface shadow-[0_0_0_3px_color-mix(in_srgb,var(--warn)_22%,transparent)]",
+  // Off, with its skills already provided: half lit.
+  Partial:
+    "border-[1.5px] border-[color-mix(in_srgb,var(--line),var(--muted)_28%)] bg-[linear-gradient(90deg,color-mix(in_srgb,var(--muted)_45%,transparent)_50%,transparent_50%)] text-muted [&>svg]:opacity-0 group-hover:[&>svg]:opacity-100 group-focus-visible:[&>svg]:opacity-100 group-hover:border-purple group-hover:bg-none group-hover:text-purple",
 };
 function Socket({ state }: { state: keyof typeof sockets }) {
   return (
@@ -135,20 +150,50 @@ export function buildDeploymentRows({
   };
   // A harness reads Home in every project, and a collection includes its
   // nested collections, so either can already provide a cell.
-  function coveredBy(p: Place, group: string, harness: string) {
+  // Where the cell's collection already reaches this harness. `partial`
+  // means only its skills do, so the cell can still be turned on for the rest.
+  function coveredBy(
+    p: Place,
+    group: string,
+    harness: string,
+  ): { via: string[]; harnesses?: boolean; partial?: boolean } {
     const m = p.station.machine;
     const parent = parents(group).find((g) =>
       on(m, { group: g, project: p.project, harness }),
     );
-    if (parent) return parent.split("/").at(-1)!;
+    if (parent) return { via: [parent.split("/").at(-1)!] };
+    const lineage = [group, ...parents(group)];
     if (
       p.project !== null &&
-      [group, ...parents(group)].some((g) =>
-        on(m, { group: g, project: null, harness }),
+      lineage.some((g) => on(m, { group: g, project: null, harness }))
+    )
+      return { via: ["Home"] };
+    // Another harness's skill folder that this one reads, such as Claude
+    // Code's .claude/skills, covers a collection of skills only. A harness
+    // that hides skills meant for others reads none until it's turned on.
+    const { data } = p.station;
+    if (
+      data.compat?.some(
+        (s) => s.harness === harness && s.on && !s.folders.length,
       )
     )
-      return "Home";
-    return "";
+      return { via: [] };
+    const members = Object.keys(data.memberships[group] ?? {});
+    const kinds = kindsOf(data);
+    if (!members.some((id) => kinds.get(id) === "Skill")) return { via: [] };
+    const partial = members.some((id) => kinds.get(id) !== "Skill");
+    const sources = data.skillSources?.[harness];
+    const at = (project: string | null, names: string[] = []) =>
+      names.filter((name) =>
+        lineage.some((g) => on(m, { group: g, project, harness: name })),
+      );
+    const via = [
+      ...new Set([
+        ...(p.project !== null ? at(p.project, sources?.project) : []),
+        ...at(null, sources?.home),
+      ]),
+    ];
+    return { via, harnesses: true, partial };
   }
 
   const inUse = new Set(
@@ -193,7 +238,7 @@ export function buildDeploymentRows({
     const target = { group, project, harness };
     const key = rowKey(machine, target);
     const active = index.get(key);
-    const claim = new Set(Object.values(active?.claims ?? {}).flat());
+    const { current: claim, duplicates } = assignmentSkills(active);
     const excluded =
       active?.excluded ??
       (active ? Object.keys(members).filter((id) => !claim.has(id)) : []);
@@ -203,14 +248,35 @@ export function buildDeploymentRows({
     const pending =
       active &&
       (active.copyUpdates?.length ||
+        active.moved?.length ||
+        duplicates.length ||
         expected.length !== claim.size ||
         expected.some((id) => !claim.has(id)));
     const staged = draft[key]?.action;
     const state = pending ? "Changed" : active ? "Enabled" : "Off";
     const name = [group, describe(p), harness];
-    const via = !active && !staged ? coveredBy(p, group, harness) : "";
+    const covered =
+      !active && !staged ? coveredBy(p, group, harness) : { via: [] };
+    const { partial } = covered;
+    const via = covered.via.join(" and ");
+    // Cursor can't be told to skip Claude Code's or Codex's folder.
+    const fixed =
+      harness === "Cursor" &&
+      covered.via.some((n) => n === "Claude Code" || n === "Codex")
+        ? " Cursor reads their skills, and RigRune can't turn that off."
+        : "";
+    // Harnesses show as logos, which keeps the column narrow.
+    const source = covered.harnesses ? (
+      <span className="inline-flex items-center gap-0.5">
+        {covered.via.map((n) => (
+          <HarnessLogo key={n} name={n} className="size-3.5" />
+        ))}
+      </span>
+    ) : (
+      <span>{via}</span>
+    );
     targets.set(key, { station, target, active: !!active });
-    if (via)
+    if (via && !partial)
       return (
         <td key={harness} className={gridCell} data-harness={harness}>
           <span
@@ -218,10 +284,10 @@ export function buildDeploymentRows({
             role="img"
             data-key={key}
             aria-label={[...name, "Provided by " + via].join(" · ")}
-            title={"Provided by " + via + ". Change it there."}
+            title={"Provided by " + via + "." + (fixed || " Change it there.")}
           >
             <CornerDownRight />
-            <span>{via}</span>
+            {source}
           </span>
         </td>
       );
@@ -246,7 +312,11 @@ export function buildDeploymentRows({
           )}
           data-key={key}
           aria-pressed={!!staged}
-          aria-label={[...name, status].join(" · ")}
+          aria-label={[
+            ...name,
+            status,
+            ...(via ? ["Skills provided by " + via] : []),
+          ].join(" · ")}
           title={
             staged
               ? "Staged · select again to unstage"
@@ -254,7 +324,12 @@ export function buildDeploymentRows({
                 ? pending
                   ? "Changes available · stage an update"
                   : "Enabled · stage deactivation"
-                : "Stage activation"
+                : via
+                  ? "Its skills are provided by " +
+                    via +
+                    ". Stage activation for the rest." +
+                    fixed
+                  : "Stage activation"
           }
         >
           {staged === "enable" && (
@@ -270,7 +345,15 @@ export function buildDeploymentRows({
               Update
             </>
           )}
-          {!staged && <Socket state={state} />}
+          {!staged && (
+            <Socket state={via && state === "Off" ? "Partial" : state} />
+          )}
+          {via && (
+            <span className="inline-flex items-center gap-0.5 [&>svg]:size-3.25!">
+              <CornerDownRight />
+              {source}
+            </span>
+          )}
         </button>
       </td>
     );
@@ -496,7 +579,11 @@ export function GridLegend() {
         >
           <CornerDownRight />
         </i>
-        Provided by Home or a parent
+        Provided by Home, a parent or another harness
+      </span>
+      <span>
+        <Socket state="Partial" />
+        Off · skills provided
       </span>
       <span>
         <i className={cn(legendKey, stagedOn)}>

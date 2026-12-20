@@ -315,6 +315,19 @@ impl Session<'_> {
                 expected,
                 fields,
             } => return native::configure(&self.document(&id)?, state, &expected, fields),
+            Request::Compat {
+                harness,
+                on,
+                review,
+            } => {
+                let inv = self.scan();
+                let plan = crate::compat::plan(&self.library.home, state, &inv, &harness, on)?;
+                let title = format!(
+                    "{} {harness} skill sharing",
+                    if on { "Limit" } else { "Restore" }
+                );
+                return self.review_or_apply(plan, review, title);
+            }
             Request::Edit {
                 id,
                 expected,

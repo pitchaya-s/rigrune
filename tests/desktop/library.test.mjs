@@ -54,7 +54,7 @@ test("collection merge, divergence and recovery after a lost deployment reply", 
   );
   for (const { project, execute } of [left, right]) {
     assert.equal(execute({ action: "scan" }).history.events.length, 1);
-    for (const dir of [".agents", ".claude"])
+    for (const dir of [".codex", ".claude"])
       assert(lstatSync(join(project, dir, "skills/alpha")).isSymbolicLink());
   }
 });

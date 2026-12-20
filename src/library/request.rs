@@ -80,6 +80,11 @@ pub(crate) enum Request {
         expected: String,
         fields: std::collections::BTreeMap<String, String>,
     },
+    Compat {
+        harness: String,
+        on: bool,
+        review: Option<String>,
+    },
     Edit {
         id: String,
         expected: String,

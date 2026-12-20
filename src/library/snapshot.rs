@@ -25,7 +25,21 @@ impl Session<'_> {
         // Copy status belongs to the current scan, not the persisted assignment.
         let mut assignments = serde_json::to_value(&state.assignments)?;
         let mut digests = std::collections::BTreeMap::new();
+        let memberships = state.catalog.resolve(&inventory)?;
         for (i, assignment) in state.assignments.iter().enumerate() {
+            // Skills this harness reads from another harness's folder now.
+            let provided = deploy::coverage::provided(
+                &state.catalog,
+                &self.library.home,
+                &inventory,
+                &memberships,
+                &state.owned,
+                &state.assignments,
+                assignment,
+            );
+            if !provided.is_empty() {
+                assignments[i]["provided"] = json!(provided);
+            }
             let mut copies = Vec::new();
             let mut updates = Vec::new();
             for (path, ids) in &assignment.claims {
@@ -47,6 +61,12 @@ impl Session<'_> {
                 assignments[i]["copies"] = json!(copies);
                 assignments[i]["copyUpdates"] = json!(updates);
             }
+            // Skills left in a folder the harness no longer uses. An update
+            // moves them.
+            let moved = moved_skills(self.library.home.as_path(), state, &inventory, assignment);
+            if !moved.is_empty() {
+                assignments[i]["moved"] = json!(moved);
+            }
         }
         let imports = state
             .imported
@@ -66,14 +86,67 @@ impl Session<'_> {
             "now": self.now,
             "history": state.journal.summary(),
             "imports": imports,
-            "memberships": state.catalog.resolve(&inventory)?,
+            "memberships": memberships,
             "catalog": state.catalog,
             "inventory": inventory,
             "assignments": assignments,
             "harnesses": inventory::harnesses(),
             "rootChoices": roots::CHOICES,
             "rootReaders": inventory::home_readers(),
+            "skillSources": skill_sources(&inventory),
+            "compat": crate::compat::switches(&self.library.home, state),
             "home": self.library.home,
         }))
     }
+}
+
+fn moved_skills(
+    home: &std::path::Path,
+    state: &crate::State,
+    inv: &inventory::Inventory,
+    assignment: &deploy::Assignment,
+) -> Vec<String> {
+    let target = &assignment.target;
+    let Some(h) = inventory::harnesses()
+        .into_iter()
+        .find(|h| h.name == target.harness)
+    else {
+        return vec![];
+    };
+    let root = match target.project.as_deref() {
+        Some(base) => state.catalog.resolve_path(base, true, h.project),
+        None => state.catalog.resolve_path(home, false, h.user),
+    };
+    let skill = |id: &String| inv.items.iter().any(|i| &i.id == id && i.kind == "Skill");
+    assignment
+        .claims
+        .iter()
+        .filter(|(path, ids)| path.parent() != Some(root.as_path()) && ids.iter().any(skill))
+        .flat_map(|(_, ids)| ids.iter().filter(|id| skill(id)).cloned())
+        .collect()
+}
+
+/// For each harness, the harnesses whose skill folders it also reads, at
+/// home and in a project. A project also reads every home folder.
+fn skill_sources(inv: &inventory::Inventory) -> Value {
+    let all = inventory::harnesses();
+    let sources = |reader: &str, project: bool| {
+        all.iter()
+            .filter(|h| h.name != reader)
+            .filter(|h| {
+                let folder = if project { h.project } else { h.user };
+                inv.readers(folder, project).contains(&reader)
+            })
+            .map(|h| h.name)
+            .collect::<Vec<_>>()
+    };
+    all.iter()
+        .map(|h| {
+            (
+                h.name.to_string(),
+                json!({ "home": sources(h.name, false), "project": sources(h.name, true) }),
+            )
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
 }

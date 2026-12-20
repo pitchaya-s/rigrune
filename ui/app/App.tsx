@@ -295,6 +295,8 @@ export function App() {
           manage={manageMachines}
           clearError={() => setProblem("")}
           save={savePaths}
+          setBusy={setBusy}
+          changed={setSnapshot}
         />
       )}
     </>

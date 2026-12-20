@@ -2,6 +2,7 @@
 //! them to the previous assignment and the receipts on disk.
 pub(crate) mod batch;
 mod claims;
+pub(crate) mod coverage;
 mod files;
 mod reconcile;
 pub(crate) mod recovery;
@@ -172,6 +173,36 @@ pub fn plan(
     adopt: bool,
     exclude: &BTreeSet<String>,
 ) -> Result<Plan> {
+    let mut plan = plan_among(
+        home,
+        state,
+        inv,
+        &state.assignments,
+        &[],
+        target,
+        action,
+        adopt,
+        exclude,
+    )?;
+    crate::compat::sync(home, state, inv, &mut plan)?;
+    Ok(plan)
+}
+
+/// Plan one target against `others`, the assignments it will sit beside.
+/// A batch passes the result of the rows planned before it. Rows in
+/// `reviewed` get no notes about this target, since they are planned too.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn plan_among(
+    home: &Path,
+    state: &State,
+    inv: &Inventory,
+    others: &[Assignment],
+    reviewed: &[&Target],
+    target: Target,
+    action: Action,
+    adopt: bool,
+    exclude: &BTreeSet<String>,
+) -> Result<Plan> {
     let h = harnesses()
         .into_iter()
         .find(|h| h.name == target.harness)
@@ -210,9 +241,14 @@ pub fn plan(
         target: target.clone(),
         claims: BTreeMap::new(),
     };
+    let shared = coverage::shared_folders(&state.catalog, home, inv, &target);
     let mut planner = Planner {
         state,
         inventory: inv,
+        others,
+        shared,
+        target: target.clone(),
+        covered: 0,
         base,
         project,
         harness: h.name,
@@ -230,6 +266,27 @@ pub fn plan(
         next.insert(old.unwrap_or(next.len()), assignment.clone());
     }
     planner.reconcile(previous.as_ref(), &assignment, action)?;
+    // Other harnesses may read this target's skills from its folder.
+    let mut after: Vec<Assignment> = others
+        .iter()
+        .filter(|a| a.target != target)
+        .cloned()
+        .collect();
+    if action != Action::Disable {
+        after.push(assignment.clone());
+    }
+    let resolved = state.catalog.resolve(inv)?;
+    let notes = coverage::effects(
+        &state.catalog,
+        home,
+        inv,
+        &resolved,
+        &state.owned,
+        others,
+        &after,
+        reviewed,
+    );
+    planner.plan.changes.extend(notes);
     let Planner {
         mut plan,
         sources,
@@ -252,6 +309,13 @@ pub fn plan(
 struct Planner<'a> {
     state: &'a State,
     inventory: &'a Inventory,
+    /// Assignments beside this one, for skills read from shared folders.
+    others: &'a [Assignment],
+    /// Skill folders of other harnesses that this harness reads too.
+    shared: Vec<(PathBuf, &'static str)>,
+    target: Target,
+    /// Skills skipped because the harness already reads them.
+    covered: usize,
     base: &'a Path,
     project: bool,
     harness: &'static str,

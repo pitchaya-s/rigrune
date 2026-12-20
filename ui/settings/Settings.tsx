@@ -39,6 +39,8 @@ import {
 import { type CatalogSettings, Paths } from "./Paths";
 import { HarnessSettings } from "./HarnessSettings";
 import { DeploymentSettings } from "./DeploymentSettings";
+import { SkillSharing } from "./SkillSharing";
+import type { Snapshot } from "../lib/types";
 import { RootMappings } from "./RootMappings";
 
 const panels = {
@@ -58,6 +60,8 @@ type Props = CatalogSettings &
   MachineActions & {
     start: Panel;
     close: () => void;
+    setBusy: (v: boolean) => void;
+    changed: (snapshot: Snapshot) => void;
     manage: () => void;
     clearError: () => void;
   };
@@ -76,6 +80,8 @@ export function Settings({
   busy,
   snapshot,
   save,
+  setBusy,
+  changed,
 }: Props) {
   const [panel, select] = useState(start);
   const catalog = { snapshot, save, busy };
@@ -222,7 +228,25 @@ export function Settings({
                 {problem}
               </p>
             )}
-            {panel === "deployment" && <DeploymentSettings {...catalog} />}
+            {panel === "deployment" && (
+              <>
+                <DeploymentSettings {...catalog} />
+                <h3>Skill sharing</h3>
+                <p className="mt-0 mb-3">
+                  Some harnesses also load skills from other harnesses&apos;
+                  folders, so a skill deployed to Claude Code can show up in
+                  them too. Keep skills separate so each harness loads only what
+                  you deploy to it.
+                </p>
+                <SkillSharing
+                  machine={machine}
+                  snapshot={snapshot}
+                  busy={busy}
+                  setBusy={setBusy}
+                  changed={changed}
+                />
+              </>
+            )}
             {panel === "appearance" && <Appearance />}
             {panel === "harnesses" && (
               <HarnessSettings harnesses={snapshot.harnesses} />

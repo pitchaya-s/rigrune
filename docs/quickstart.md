@@ -54,7 +54,7 @@ echo "$demo"
 
     Read `changes`, check that `blocked` is empty and keep the `review` value. This command only previews the assignment.
 
-Look for the destination path and the list of possible readers. If the destination is a shared folder such as `.agents/skills`, other tools may pick up the skill too.
+Look for the destination path and the list of possible readers. If the destination is a folder other harnesses also read, such as `.claude/skills`, they may pick up the skill too. See [Skills in shared folders](deploy.md#skills-in-shared-folders).
 
 ![Review deployments screen showing the proposed live link for review-notes and its possible readers](assets/quickstart-light.png#only-light){ .preview loading=lazy }
 ![Review deployments screen showing the proposed live link for review-notes and its possible readers](assets/quickstart-dark.png#only-dark){ .preview loading=lazy }

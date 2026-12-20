@@ -91,6 +91,8 @@ fn discovers_harness_specific_and_shared_skill_directories() -> Result<()> {
     for harness in ["Codex", "GitHub Copilot", "Gemini CLI"] {
         assert!(shared.contains(&json!(harness)) && personal.contains(&json!(harness)));
     }
-    assert!(personal.contains(&json!("Grok")) && !shared.contains(&json!("Grok")));
+    for harness in ["Grok", "Antigravity", "Cursor"] {
+        assert!(shared.contains(&json!(harness)) && personal.contains(&json!(harness)));
+    }
     Ok(())
 }

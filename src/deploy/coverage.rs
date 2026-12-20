@@ -1,0 +1,162 @@
+//! Skills a harness already reads from another harness's folder. Several
+//! harnesses read `.agents/skills` or `.claude/skills` as well as their own
+//! folder, so a second copy would load the same skill twice.
+use super::{Assignment, Owned, Target};
+use crate::{
+    Catalog,
+    catalog::Memberships,
+    inventory::{Inventory, Resource, harnesses},
+};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+
+/// Skill folders other harnesses write that this target's harness also reads,
+/// each with the harness that writes it. Home folders reach every project.
+pub(crate) fn shared_folders(
+    catalog: &Catalog,
+    home: &Path,
+    inv: &Inventory,
+    target: &Target,
+) -> Vec<(PathBuf, &'static str)> {
+    let all = harnesses();
+    let Some(own) = all.iter().find(|h| h.name == target.harness) else {
+        return vec![];
+    };
+    let base = target.project.as_deref();
+    let own_folder = match base {
+        Some(base) => catalog.resolve_path(base, true, own.project),
+        None => catalog.resolve_path(home, false, own.user),
+    };
+    let mut folders: Vec<(PathBuf, &'static str)> = vec![];
+    // A harness's own home folder is the Home destination, not another writer.
+    for h in all.iter().filter(|h| h.name != own.name) {
+        let mut reached = vec![];
+        if inv.readers(h.user, false).contains(&own.name) {
+            reached.push(catalog.resolve_path(home, false, h.user));
+        }
+        if let Some(base) = base
+            && inv.readers(h.project, true).contains(&own.name)
+        {
+            reached.push(catalog.resolve_path(base, true, h.project));
+        }
+        for folder in reached {
+            if folder != own_folder && !folders.iter().any(|(f, _)| *f == folder) {
+                folders.push((folder, h.name));
+            }
+        }
+    }
+    folders
+}
+
+/// Where the harness already reads this skill: its source, a link someone
+/// made, or another assignment's copy. RigRune's own links count through
+/// their assignments, so a staged removal is seen.
+pub(crate) fn provider(
+    folders: &[(PathBuf, &'static str)],
+    owned: &BTreeMap<PathBuf, Owned>,
+    others: &[Assignment],
+    target: &Target,
+    item: &Resource,
+) -> Option<(&'static str, PathBuf)> {
+    if item.kind != "Skill" || folders.is_empty() {
+        return None;
+    }
+    let links = item.links.iter().filter(|l| !owned.contains_key(*l));
+    let claimed = others
+        .iter()
+        .filter(|a| a.target != *target)
+        .flat_map(|a| &a.claims)
+        .filter(|(_, ids)| ids.contains(&item.id))
+        .map(|(path, _)| path);
+    std::iter::once(&item.path)
+        .chain(links)
+        .chain(claimed)
+        .find_map(|path| {
+            let parent = path.parent()?;
+            let (_, by) = folders.iter().find(|(f, _)| f == parent)?;
+            Some((*by, path.clone()))
+        })
+}
+
+/// Skill IDs each assignment reads from another harness's folder right now.
+pub(crate) fn provided(
+    catalog: &Catalog,
+    home: &Path,
+    inv: &Inventory,
+    resolved: &Memberships,
+    owned: &BTreeMap<PathBuf, Owned>,
+    assignments: &[Assignment],
+    assignment: &Assignment,
+) -> BTreeMap<String, &'static str> {
+    let folders = shared_folders(catalog, home, inv, &assignment.target);
+    let excluded = assignment.exclusions(catalog);
+    resolved
+        .get(&assignment.target.group)
+        .into_iter()
+        .flat_map(|members| members.keys())
+        .filter(|id| !excluded.contains(*id))
+        .filter_map(|id| {
+            let item = inv.items.iter().find(|i| &i.id == id)?;
+            let (by, _) = provider(&folders, owned, assignments, &assignment.target, item)?;
+            Some((id.clone(), by))
+        })
+        .collect()
+}
+
+/// Review notes for other assignments whose skills change source because of
+/// this one. Targets reviewed in the same batch are planned on their own.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn effects(
+    catalog: &Catalog,
+    home: &Path,
+    inv: &Inventory,
+    resolved: &Memberships,
+    owned: &BTreeMap<PathBuf, Owned>,
+    before: &[Assignment],
+    after: &[Assignment],
+    reviewed: &[&Target],
+) -> Vec<String> {
+    let mut notes = vec![];
+    for other in after.iter().filter(|a| !reviewed.contains(&&a.target)) {
+        let was = provided(catalog, home, inv, resolved, owned, before, other);
+        let now = provided(catalog, home, inv, resolved, owned, after, other);
+        if was == now {
+            continue;
+        }
+        let place = other
+            .target
+            .project
+            .as_deref()
+            .map_or("Home".into(), |p| p.display().to_string());
+        let claimed = |id: &String| other.claims.values().any(|ids| ids.contains(id));
+        let name = |id: &String| {
+            inv.items
+                .iter()
+                .find(|i| &i.id == id)
+                .map_or(id.clone(), |i| i.name.clone())
+        };
+        for id in was
+            .keys()
+            .filter(|id| !now.contains_key(*id) && !claimed(id))
+        {
+            notes.push(format!(
+                "Loses skill · {} at {place} no longer reads {}. Update its assignment to give it a copy",
+                other.target.harness,
+                name(id)
+            ));
+        }
+        for (id, by) in now
+            .iter()
+            .filter(|(id, _)| !was.contains_key(*id) && claimed(id))
+        {
+            notes.push(format!(
+                "Duplicate skill · {} at {place} also reads {} from {by}. Update its assignment to remove its copy",
+                other.target.harness,
+                name(id)
+            ));
+        }
+    }
+    notes
+}

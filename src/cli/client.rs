@@ -42,6 +42,7 @@ impl Client {
             | Request::Batch { review, .. }
             | Request::Switch { review, .. }
             | Request::Refresh { review, .. }
+            | Request::Compat { review, .. }
             | Request::Edit { review, .. } => review.clone(),
             _ => None,
         };

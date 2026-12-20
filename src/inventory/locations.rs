@@ -1,5 +1,5 @@
 //! Resolve the skill directories and MCP files scanned in each scope.
-use super::{Inventory, harnesses, readers};
+use super::{Inventory, harnesses, skill_folders};
 use crate::Catalog;
 use anyhow::{Context, Result, ensure};
 use std::{collections::BTreeMap, path::Path};
@@ -25,9 +25,8 @@ impl Locations {
             configs.push((".mcp.json", "Local folder", "mcpServers"));
         } else {
             let project = matches!(scope, Scope::Project);
+            roots.extend(skill_folders(project));
             for h in harnesses() {
-                let dir = if project { h.project } else { h.user };
-                roots.insert(dir, readers(dir, project));
                 if let Some(path) = if project { h.mcp_project } else { h.mcp_user }
                     && matches!(h.name, "Cursor" | "Claude Code" | "Kiro")
                 {
@@ -35,14 +34,6 @@ impl Locations {
                 }
             }
             if !project {
-                for (dir, reader) in [
-                    (".codex/skills", "Codex"),
-                    (".kilocode/skills", "Kilo Code"),
-                    (".gemini/antigravity/skills", "Antigravity"),
-                    (".gemini/antigravity-cli/skills", "Antigravity"),
-                ] {
-                    roots.insert(dir, vec![reader]);
-                }
                 configs.extend([
                     (".claude.json", "Claude Code", "mcpServers"),
                     (".copilot/mcp-config.json", "Copilot CLI", "mcpServers"),
@@ -149,7 +140,8 @@ impl Inventory {
             Scope::Source => ("Source", "Source"),
             Scope::Project => ("Project", base.to_str().context("Non UTF-8 project path")?),
         };
-        for (dir, readers) in roots {
+        for (dir, mut readers) in roots {
+            readers.retain(|h| !self.ignored.contains(&(*h, dir)));
             let root = resolve(dir);
             if let Err(e) = self.skills(&root, scope, location, readers) {
                 self.warnings.push(format!("{} · {e}", root.display()));

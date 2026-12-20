@@ -330,3 +330,54 @@ test("workspace panels resize, collapse and remember their widths", async (t) =>
   await divider("details").press("Home");
   assert.equal(await width("details"), details);
 });
+
+test("a harness reading Claude Code's skill folder shows the collection as provided", async (t) => {
+  const { page, click, left } = await desktop(t);
+  const target = { group: "Review", harness: "Claude Code", project: null };
+  const preview = left.execute({ action: "switch", target, enable: true });
+  left.execute({
+    action: "switch",
+    target,
+    enable: true,
+    review: preview.review,
+  });
+  await click("Rescan");
+  await click("Deploy & sync");
+  // OpenCode reads ~/.claude/skills, so Claude Code already gives it the skill.
+  const provided = page.getByRole("img", {
+    name: "Review · This computer · Home · OpenCode · Provided by Claude Code",
+  });
+  await provided.waitFor();
+  assert.equal(
+    await provided.getAttribute("title"),
+    "Provided by Claude Code. Change it there.",
+  );
+  // Codex reads only its own folder and stays available.
+  await page
+    .getByRole("button", {
+      name: "Review · This computer · Home · Codex · Off",
+    })
+    .waitFor();
+
+  // Keeping OpenCode separate hides the skill, so its cell turns on again.
+  await click("Settings");
+  await click("Deployment");
+  const panel = page.getByRole("main", { name: "Deployment" });
+  const opencode = panel.getByRole("switch", {
+    name: "OpenCode · Keep skills separate",
+  });
+  await opencode.click();
+  const review = panel.getByRole("group", { name: "Review OpenCode" });
+  await review
+    .getByText("OpenCode hides alpha · deployed to other harnesses only")
+    .waitFor();
+  await review.getByRole("button", { name: "Apply" }).click();
+  await panel.getByText("Hiding alpha").waitFor();
+  assert.equal(await opencode.getAttribute("aria-checked"), "true");
+  await click("Back");
+  await page
+    .getByRole("button", {
+      name: "Review · This computer · Home · OpenCode · Off",
+    })
+    .waitFor();
+});

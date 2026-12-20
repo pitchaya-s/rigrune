@@ -5,6 +5,7 @@ import { useState } from "react";
 import { CheckCircle2, ChevronRight, RefreshCw } from "lucide-react";
 import { call, type Machine } from "../lib/hosts";
 import {
+  assignmentSkills,
   toggle,
   type Assignment,
   type Plan,
@@ -33,7 +34,7 @@ function membership(
   overrides?: string[],
 ) {
   const members = Object.keys(memberships[group] ?? {});
-  const current = new Set(Object.values(active?.claims ?? {}).flat());
+  const { current, duplicates } = assignmentSkills(active);
   const excluded =
     overrides ??
     active?.excluded ??
@@ -41,7 +42,11 @@ function membership(
   const omitted = new Set(excluded);
   const desired = new Set(members.filter((id) => !omitted.has(id)));
   const added = [...desired].filter((id) => !current.has(id));
-  const removed = [...current].filter((id) => !desired.has(id));
+  // A copy of a skill read from another folder goes on the next update.
+  const removed = [
+    ...[...current].filter((id) => !desired.has(id)),
+    ...duplicates.filter((id) => desired.has(id)),
+  ];
   return { members, excluded, desired, current, added, removed };
 }
 

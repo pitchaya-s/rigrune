@@ -54,7 +54,7 @@ impl Planner<'_> {
                 .insert(id.clone());
         }
         assignment.excluded = Some(exclusions);
-        if assignment.claims.is_empty() {
+        if assignment.claims.is_empty() && self.covered == 0 {
             self.plan.blocked.push(
                 "No installable members. Disable the assignment to remove all resources.".into(),
             )
@@ -374,6 +374,24 @@ impl Planner<'_> {
             self.plan.changes.push(format!(
                 "Already external · {} stays in place",
                 path.display()
+            ));
+            return Ok(None);
+        }
+        // The harness already reads this skill from a shared folder, such as
+        // `.agents/skills`. A second copy would load it twice.
+        if let Some((by, found)) = super::coverage::provider(
+            &self.shared,
+            &self.state.owned,
+            self.others,
+            &self.target,
+            item,
+        ) {
+            self.covered += 1;
+            self.plan.changes.push(format!(
+                "Already read · {} reads {} from {} ({by})",
+                self.harness,
+                item.name,
+                found.parent().unwrap_or(&found).display()
             ));
             return Ok(None);
         }

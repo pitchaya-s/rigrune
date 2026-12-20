@@ -1,5 +1,6 @@
 //! Collections, labels, saved filters and per-machine scan paths.
 mod composition;
+pub(crate) use composition::Memberships;
 pub(crate) mod roots;
 
 use crate::State;

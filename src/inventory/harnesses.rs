@@ -9,12 +9,11 @@ pub struct Harness {
 }
 
 pub fn harnesses() -> Vec<Harness> {
-    let shared = ".agents/skills";
     [
         (
             "Codex",
-            shared,
-            shared,
+            ".codex/skills",
+            ".codex/skills",
             Some(".codex/config.toml"),
             Some(".codex/config.toml"),
         ),
@@ -42,7 +41,7 @@ pub fn harnesses() -> Vec<Harness> {
         (
             "Antigravity",
             ".gemini/config/skills",
-            shared,
+            "_agents/skills",
             Some(".gemini/config/mcp_config.json"),
             None,
         ),
@@ -93,40 +92,58 @@ pub fn harnesses() -> Vec<Harness> {
     .collect()
 }
 
-pub fn readers(path: &str, project: bool) -> Vec<&'static str> {
-    let mut names: Vec<_> = harnesses()
-        .into_iter()
-        .filter(|h| {
-            if project {
-                h.project == path
-            } else {
-                h.user == path
-            }
-        })
-        .map(|h| h.name)
-        .collect();
-    match path {
-        ".agents/skills" => {
-            names.extend([
-                "GitHub Copilot",
-                "Kiro",
-                "Gemini CLI",
-                "OpenCode",
-                "Kilo Code",
-            ]);
-            if !project {
-                names.push("Grok")
-            }
-        }
-        ".claude/skills" => {
-            names.extend(["OpenCode", "Kilo Code", "Grok"]);
-            if project {
-                names.push("GitHub Copilot")
-            }
-        }
-        _ => (),
+/// Every skill folder some harness scans, with the harnesses that read it at
+/// home and in a project. Several harnesses also read other tools' folders.
+pub fn skill_folders(project: bool) -> Vec<(&'static str, Vec<&'static str>)> {
+    let agents = vec![
+        "Antigravity",
+        "Codex",
+        "Cursor",
+        "Gemini CLI",
+        "GitHub Copilot",
+        "Grok",
+        "Kilo Code",
+        "Kiro",
+        "OpenCode",
+    ];
+    let mut claude = vec!["Claude Code", "Cursor", "Grok", "Kilo Code", "OpenCode"];
+    if project {
+        claude.push("GitHub Copilot")
     }
-    names.sort();
-    names.dedup();
-    names
+    let mut codex = vec!["Codex"];
+    if !project {
+        codex.push("Cursor")
+    }
+    let mut folders = vec![
+        (".agents/skills", agents),
+        (".claude/skills", claude),
+        (".codex/skills", codex),
+        (".cursor/skills", vec!["Cursor", "Grok"]),
+    ];
+    for h in harnesses() {
+        let dir = if project { h.project } else { h.user };
+        if !folders.iter().any(|(d, _)| *d == dir) {
+            folders.push((dir, vec![h.name]));
+        }
+    }
+    if !project {
+        folders.extend([
+            (".kilocode/skills", vec!["Kilo Code"]),
+            (".gemini/antigravity/skills", vec!["Antigravity"]),
+            (".gemini/antigravity-cli/skills", vec!["Antigravity"]),
+        ]);
+    }
+    for (_, names) in &mut folders {
+        names.sort_unstable();
+    }
+    folders
+}
+
+/// Harnesses that read a skill folder by default.
+pub fn readers(path: &str, project: bool) -> Vec<&'static str> {
+    skill_folders(project)
+        .into_iter()
+        .find(|(dir, _)| *dir == path)
+        .map(|(_, names)| names)
+        .unwrap_or_default()
 }

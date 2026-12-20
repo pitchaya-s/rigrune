@@ -3,7 +3,6 @@
 use super::{
     Action, Assignment, Operation, Owned, Planner, files::folder_hash, hash, matches_receipt,
 };
-use crate::inventory::readers;
 use anyhow::{Context, Result, ensure};
 use std::{collections::BTreeSet, fs, path::Path};
 
@@ -32,7 +31,7 @@ impl Planner<'_> {
             self.plan.changes.push(format!(
                 "Possible readers of {} · {}",
                 self.skills,
-                readers(self.skills, self.project).join(", ")
+                self.inventory.readers(self.skills, self.project).join(", ")
             ));
         }
         if self.project && paths.iter().any(|path| path.ends_with(".mcp.json")) {

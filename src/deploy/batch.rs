@@ -2,7 +2,7 @@
 use crate::{
     State, Target,
     deploy::{self, Action, Operation, Owned, Plan},
-    inventory::Inventory,
+    inventory::{Inventory, harnesses},
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -52,11 +52,29 @@ pub fn plan(
     let mut affected = BTreeMap::<PathBuf, Vec<(Action, BTreeSet<String>)>>::new();
     let mut operations = BTreeMap::new();
     for (i, row) in rows.iter().enumerate() {
-        let target = &row.target;
         ensure!(
-            !rows[..i].iter().any(|s| s.target == *target),
+            !rows[..i].iter().any(|s| s.target == row.target),
             "Duplicate assignment in review"
         );
+    }
+    // Rows writing folders that other harnesses read go first, so the rest
+    // can skip the skills they already get from them.
+    let shares = |s: &Selection| {
+        let project = s.target.project.is_some();
+        harnesses()
+            .into_iter()
+            .find(|h| h.name == s.target.harness)
+            .is_some_and(|h| {
+                inv.readers(if project { h.project } else { h.user }, project)
+                    .len()
+                    > 1
+            })
+    };
+    let mut ordered: Vec<&Selection> = rows.iter().collect();
+    ordered.sort_by_key(|s| !shares(s));
+    let reviewed: Vec<&Target> = rows.iter().map(|s| &s.target).collect();
+    for row in ordered {
+        let target = &row.target;
         let before = state.assignments.iter().find(|a| a.target == *target);
         if row.action == Action::Refresh {
             ensure!(
@@ -72,10 +90,12 @@ pub fn plan(
                 .map(|a| a.exclusions(&state.catalog))
                 .unwrap_or_default()
         });
-        let plan = deploy::plan(
+        let plan = deploy::plan_among(
             home,
             state,
             inv,
+            &combined.next,
+            &reviewed,
             target.clone(),
             row.action,
             row.adopt,
@@ -188,5 +208,6 @@ pub fn plan(
         &combined.changes,
         &combined.blocked,
     ))?);
+    crate::compat::sync(home, state, inv, &mut combined)?;
     Ok(combined)
 }

@@ -37,6 +37,43 @@ Repeat with `--apply REVIEW_TOKEN` using the returned `review` value. The deskto
 !!! warning "An existing file blocks the change"
     Inspect both versions before proceeding. The `--adopt` option moves existing target skills into managed storage and creates live links. Review the proposed moves before applying.
 
+## Skills in shared folders
+
+Each harness gets its own skill folder, but some harnesses also read other tools' folders.
+
+| Folder | Written for | Also read by |
+| --- | --- | --- |
+| `.claude/skills` | Claude Code | OpenCode, Kilo Code, Grok, Cursor, and GitHub Copilot in a project |
+| `.cursor/skills` | Cursor | Grok |
+| `.codex/skills` | Codex | Cursor at home |
+| `.agents/skills` | No harness. RigRune writes nothing here | Codex, GitHub Copilot, Kiro, Gemini CLI, OpenCode, Kilo Code, Grok, Antigravity and Cursor |
+
+Codex skills go to `.codex/skills` and Antigravity project skills to `_agents/skills`, so they no longer appear in every harness that reads `.agents/skills`. Deployments made to `.agents/skills` by earlier versions show **Changed**. Update them to move the skills.
+
+RigRune gives a harness no second copy of a skill it already reads, so the skill loads once. The review lists each one as **Already read**. In the grid, a collection of skills that a harness gets this way shows an arrow and the logo of the harness that provides it. Change it on that harness's column. When the collection also holds other resources, the cell shows a half-filled socket with the arrow and logo: it's off, but the harness already has the collection's skills. Turning the cell on adds the rest.
+
+Turning off the assignment that writes the shared folder takes the skill from the other harnesses too. The review warns **Loses skill**, and their cells show an update. Apply it to give them their own copy. When a harness has its own copy and the shared folder gains the same skill, the review warns **Duplicate skill**, and updating that harness removes its copy.
+
+### Keep skills separate
+
+To stop a skill deployed to Claude Code showing up in other harnesses, open **Settings → Deployment → Skill sharing** and turn on **Keep skills separate** for each harness. Each change is reviewed, recorded in History, and can be restored there. Start a new session in the harness to see it.
+
+| Harness | What RigRune changes |
+| --- | --- |
+| GitHub Copilot | Adds `.claude/skills` to `ignoredSkillsLocations` in `~/.copilot/settings.json`. Copilot then skips that folder in every project, including skills you put there yourself, and RigRune gives it its own copies. |
+| Grok | Sets `skills = false` under `[compat.claude]` and `[compat.cursor]` in `~/.grok/config.toml`. Grok then skips both folders. |
+| OpenCode | Adds a `deny` rule under `permission.skill` in `~/.config/opencode/config.json` for each skill RigRune deployed to other harnesses but not to OpenCode. Skills you add to `.claude/skills` yourself stay visible. RigRune updates the rules with every deployment. |
+| Kilo Code | The same rules, in `~/.config/kilo/config.json`. |
+| Cursor | RigRune can't change this. In the Cursor app, turn off **Settings → Rules, Skills, Subagents → Include third-party Plugins, Skills, and other configs**. The Cursor CLI always reads Claude Code's skills. |
+
+OpenCode and Kilo Code have no setting to skip a folder, so their rules work by skill name:
+
+- A denied skill is left out of the skill list the model sees, and the skill tool refuses it. Typing `/name` still runs it.
+- The rules apply everywhere. A skill deployed to OpenCode in any location stays visible in every project.
+- A `"*": "allow"` rule in your own `opencode.json` comes later and overrides RigRune's rules. Remove it, since allow is already the default.
+
+From the command line, use `rigrune compat HARNESS` to turn a switch on and `rigrune compat HARNESS --off` to turn it off. Both print a review. Repeat with `--apply REVIEW` to apply it.
+
 ## Share agents and commands between harnesses
 
 Each harness keeps subagents and slash commands in its own format. When a collection reaches a harness that cannot read the original, RigRune writes a translation in that harness's format. The review lists each one as **Translate**.

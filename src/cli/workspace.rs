@@ -106,6 +106,16 @@ pub(super) enum Workspace {
         #[arg(long)]
         apply: Option<String>,
     },
+    /// Stop a harness reading skills deployed to other harnesses, or undo it
+    /// with --off. Repeat with --apply REVIEW
+    Compat {
+        #[arg(value_parser=["GitHub Copilot","Grok","Kilo Code","OpenCode"])]
+        harness: String,
+        #[arg(long)]
+        off: bool,
+        #[arg(long)]
+        apply: Option<String>,
+    },
     /// Open a local document in the external editor
     External { id: String },
     /// Export selected resource IDs as a portable package
@@ -551,6 +561,15 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
             id,
             expected,
             text: input()?,
+            review: apply,
+        },
+        Compat {
+            harness,
+            off,
+            apply,
+        } => Request::Compat {
+            harness,
+            on: !off,
             review: apply,
         },
         External { id } => Request::External { id },
