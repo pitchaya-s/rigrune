@@ -38,7 +38,7 @@ test("device preferences update the library and editor across reloads", async (t
   await toggle("Sidebar counts");
   await click("Editor");
   await click("16 px");
-  await click("Reset panel");
+  await click("Restore defaults");
   assert.equal(
     await page
       .getByRole("button", { name: "14 px" })
@@ -68,7 +68,12 @@ test("device preferences update the library and editor across reloads", async (t
   );
   await row.click();
   await click("Inspect file");
-  const editor = page.locator(".cm-content");
+  const pane = page.getByRole("complementary", { name: "File editor" });
+  const editor = pane.locator(".cm-content");
+  await pane.getByText(/SKILL.md/).waitFor();
+  await click("Full screen");
+  assert.equal((await pane.boundingBox()).width, page.viewportSize().width);
+  await click("Exit full screen");
   await editor.waitFor();
   assert.equal(
     await editor.evaluate((e) => getComputedStyle(e).fontSize),
@@ -129,7 +134,10 @@ test("projects, resource folders and home mappings only change the selected mach
   await click("Machines");
   await click("lab");
   await page.getByRole("button", { name: "Machine: lab" }).waitFor();
-  await click("Add folder");
+  await page
+    .locator('header[data-page="library"]')
+    .getByRole("button", { name: "Add folder" })
+    .click();
   const settings = page.locator('[data-page="settings"]');
   await settings.getByLabel("Folder path").fill("~/extra/");
   await settings.getByRole("button", { name: "Add folder" }).click();
@@ -288,7 +296,7 @@ test("harness selection and order persist across Readers, filters and Deploy", a
   assert.deepEqual(await columns(), ["Antigravity", "Kilo Code"]);
   await click("Settings");
   await click("Harnesses");
-  await click("Reset panel");
+  await click("Restore defaults");
   await click("Back");
   assert.deepEqual((await columns()).slice(0, 2), ["Codex", "Claude Code"]);
 });
@@ -301,7 +309,7 @@ test("hiding an active harness leaves the installation and assignment intact", a
   await page.getByRole("switch", { name: "Kiro" }).click();
   await click("Back");
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
-  await click("Manage activation");
+  await click("Activate");
   const harness = page.getByRole("combobox", { name: "Harness" });
   await harness.click();
   assert.deepEqual(await page.getByRole("option").allTextContents(), [
@@ -361,7 +369,7 @@ test("deployment method is machine-local and copies update only after review", a
   assert.equal(installed(), "Example");
   await page.reload();
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
-  await click("Manage activation");
+  await click("Activate");
   await click("Review update");
   await page.getByText(/^Update copy · /).waitFor();
   assert.equal(installed(), "Example");
@@ -376,12 +384,12 @@ test("settings match workspace spacing and opens Add machine in a dialog", async
   const sidebarWidth = async () => (await sidebar.boundingBox()).width;
   const width = await sidebarWidth();
   const heading = page.locator("main:visible h1");
-  const titleSize = () =>
-    heading.evaluate((el) => getComputedStyle(el).fontSize);
-  const size = await titleSize();
+  const barHeight = async () =>
+    (await page.locator("header:visible").boundingBox()).height;
+  const height = await barHeight();
   await click("Settings");
   assert.equal(await sidebarWidth(), width);
-  assert.equal(await titleSize(), size);
+  assert.equal(await barHeight(), height);
   await click("Machines");
   const dialog = page.getByRole("dialog", { name: "Add machine" });
   await click("Add machine");
@@ -399,32 +407,31 @@ test("settings match workspace spacing and opens Add machine in a dialog", async
   await dialog.waitFor({ state: "hidden" });
 });
 
-test("Add machine works across Deploy, Compare, Machines and the sidebar", async (t) => {
+test("Add machine lives in Machines and the machine picker, not in Deploy or Compare", async (t) => {
   const { page, click } = await desktop(t);
   const dialog = page.getByRole("dialog", { name: "Add machine" });
+  const add = page.locator("main:visible").getByRole("button", {
+    name: "Add machine",
+    exact: true,
+  });
   await click("Machine: This computer");
   await click("Add machine");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await click("Deploy & sync");
-  for (const tab of ["Deploy", "Compare", "Machines"]) {
+  for (const tab of ["Deploy", "Compare"]) {
     await click(tab);
-    await click("Add machine");
-    await dialog.waitFor();
-    if (tab !== "Machines") {
-      await click("Cancel");
-      continue;
-    }
-    await dialog.getByLabel("Address").fill("staging");
-    await dialog.getByRole("button", { name: "Connect", exact: true }).click();
-    await dialog.waitFor({ state: "hidden" });
-    await page
-      .locator("main:visible section:visible")
-      .getByText("staging", { exact: true })
-      .waitFor();
-    await page
-      .getByRole("button", { name: "Machine: This computer" })
-      .waitFor();
+    assert.equal(await add.count(), 0);
   }
+  await click("Machines");
+  await add.click();
+  await dialog.getByLabel("Address").fill("staging");
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await page
+    .locator("main:visible section:visible")
+    .getByText("staging", { exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Machine: This computer" }).waitFor();
 });
 
 test("Add machine confirms a new host key, installs RigRune and pairs with a code", async (t) => {
@@ -572,7 +579,7 @@ test("icon color defaults and independent resource overrides persist and reset",
   await color("#2864bf");
   assert.equal(await icon.getAttribute("data-resource-icon"), "react");
   await settings();
-  await click("Reset panel");
+  await click("Restore defaults");
   assert.equal(await preview.getAttribute("data-icon-color"), null);
   await click("Back");
   assert.equal(await icon.getAttribute("data-icon-color"), null);

@@ -1,3 +1,4 @@
+import { DetailsButton } from "../components/WorkspacePanels";
 import { CollectionFolder } from "../components/CollectionFolder";
 import { ExternalLink, FileText, Plus, Boxes, X, Tags } from "lucide-react";
 import { type Open, type Navigate, short, all } from "../app/navigation";
@@ -32,6 +33,7 @@ export function Inspector({
   item,
   setInspector,
   open,
+  inspect,
   machine,
   request,
   setProblem,
@@ -47,6 +49,7 @@ export function Inspector({
   item: Resource | undefined;
   setInspector: (v: boolean) => void;
   open: Open;
+  inspect: (id: string) => void;
   machine: Machine;
   request: (payload: object) => Promise<unknown>;
   setProblem: (s: string) => void;
@@ -63,20 +66,17 @@ export function Inspector({
   active: (id: string) => Assignment[];
 }) {
   const { catalog: c, home, memberships } = snapshot;
+  const suggestions = item
+    ? suggested(item).filter((t) => !labels(item.id).tags.includes(t))
+    : [];
   return (
     <section className="overflow-auto border-l border-line px-5.5 pt-4 pb-8 [scrollbar-width:thin] max-[1150px]:p-3.75 motion-full:animate-panel-in motion-full:*:animate-content-in">
+      <div className={line}>
+        <h3 className="m-0">Details</h3>
+        <DetailsButton open onClick={() => setInspector(false)} />
+      </div>
       {item ? (
         <React.Fragment key={item.id}>
-          <div className={line}>
-            <h3 className="m-0">Details</h3>
-            <button
-              aria-label="Hide inspector"
-              title="Hide details"
-              onClick={() => setInspector(false)}
-            >
-              <X />
-            </button>
-          </div>
           <div className="mt-3.5 mb-1 flex items-center gap-3">
             <IconPicker
               item={item}
@@ -90,8 +90,10 @@ export function Inspector({
                 })
               }
             />
-            <div>
-              <h2>{item.name}</h2>
+            <div className="min-w-0">
+              <h2 className="truncate" title={item.name}>
+                {item.name}
+              </h2>
               <small className="mt-0.5 block">
                 {item.kind === "MCP" ? "MCP server" : item.kind}
                 <span className="ml-2.5 text-muted">{item.scope}</span>
@@ -102,7 +104,7 @@ export function Inspector({
             {item.description || "No description in the skill header."}
           </p>
           <div className="flex flex-wrap items-center gap-2.25">
-            <button className={outline} onClick={() => open("editor")}>
+            <button className={outline} onClick={() => inspect(item.id)}>
               <FileText />
               Inspect file
             </button>
@@ -121,7 +123,7 @@ export function Inspector({
             )}
           </div>
           <h3>{item.scope} location</h3>
-          <code>{short(item.path, home)}</code>
+          <Location path={item.path} home={home} />
           {Object.entries(c.origins ?? {})
             .filter(([dir]) => item.path.startsWith(dir + "/"))
             .map(([dir, origin]) => (
@@ -133,7 +135,7 @@ export function Inspector({
             <>
               <h3>Linked locations</h3>
               {item.links.map((path) => (
-                <code key={path}>{short(path, home)}</code>
+                <Location key={path} path={path} home={home} />
               ))}
             </>
           )}
@@ -141,7 +143,10 @@ export function Inspector({
           {Object.keys(item.locations ?? {}).length > 1 ? (
             Object.entries(item.locations!).map(([place, names]) => (
               <div key={place} className="mt-2 mb-3 text-sm">
-                <b className="mb-1.5 block font-[590] text-ink">
+                <b
+                  className="mb-1.5 block truncate font-[590] text-ink"
+                  title={place}
+                >
                   {short(place, home)}
                 </b>
                 <Readers names={names} />
@@ -170,24 +175,16 @@ export function Inspector({
             {labels(item.id).groups.map((g) => (
               <button
                 key={g}
-                className={chip}
+                className={cn(chip, "max-w-full")}
                 title={memberships[g]?.[item.id]?.join(", ")}
                 onClick={() => navigate("group:" + g)}
               >
                 <CollectionFolder name={g} catalog={c} />
-                {g}
+                <span>{g}</span>
               </button>
             ))}
             {!labels(item.id).groups.length && (
-              <button
-                className={chip}
-                onClick={() => {
-                  setSelected([]);
-                  open("organize");
-                }}
-              >
-                Add to collection
-              </button>
+              <small className="py-0.5">Not in a collection.</small>
             )}
           </div>
           {similar.has(item.id) && (
@@ -205,7 +202,7 @@ export function Inspector({
                       setFocus(r.id);
                     }}
                   >
-                    <code>{short(r.path, home)}</code>
+                    <Location path={r.path} home={home} />
                   </button>
                 ))}
             </>
@@ -218,14 +215,14 @@ export function Inspector({
             {labels(item.id).tags.map((t) => (
               <button
                 key={t}
-                className={chip}
+                className={cn(chip, "max-w-full")}
                 title="Remove tag"
                 aria-label={"Remove tag " + t}
                 onClick={() =>
                   update([item.id], (l) => (l.tags = toggle(l.tags, t)))
                 }
               >
-                {t}
+                <span>{t}</span>
                 <X />
               </button>
             ))}
@@ -256,19 +253,21 @@ export function Inspector({
               />
             </label>
           </form>
-          <div className={cn(chips, "mt-2.25")}>
-            {suggested(item)
-              .filter((t) => !labels(item.id).tags.includes(t))
-              .map((t) => (
+          {suggestions.length > 0 && (
+            <div className={cn(chips, "mt-2.25 items-center")}>
+              <small>Suggested</small>
+              {suggestions.map((t) => (
                 <button
                   key={t}
                   className={cn(chip, "bg-bg text-muted")}
+                  title={"Add tag " + t}
                   onClick={() => update([item.id], (l) => l.tags.push(t))}
                 >
-                  + {t}
+                  <span>+ {t}</span>
                 </button>
               ))}
-          </div>
+            </div>
+          )}
           <h3>Assigned through</h3>
           {active(item.id).map((a) => (
             <p key={JSON.stringify(a.target)} className={paragraph}>
@@ -295,6 +294,14 @@ export function Inspector({
         </div>
       )}
     </section>
+  );
+}
+
+function Location({ path, home }: { path: string; home: string }) {
+  return (
+    <code className="truncate text-left" title={path} dir="rtl">
+      <bdi>{short(path, home)}</bdi>
+    </code>
   );
 }
 

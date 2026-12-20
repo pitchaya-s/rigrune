@@ -12,13 +12,15 @@ pub(super) enum Workspace {
         query: Option<String>,
         #[arg(long)]
         group: Option<String>,
+        /// One reader, such as Codex, or several separated by commas
         #[arg(long)]
         reader: Option<String>,
         /// One type, such as Skill, or several separated by commas
         #[arg(long)]
         kind: Option<String>,
+        /// A scope such as Home or a project path. Repeat for several
         #[arg(long)]
-        location: Option<String>,
+        location: Vec<String>,
         #[arg(long)]
         favorites: bool,
         #[arg(long)]
@@ -34,10 +36,12 @@ pub(super) enum Workspace {
         /// One type, such as Skill, or several separated by commas
         #[arg(long)]
         kind: Option<String>,
+        /// One reader, such as Codex, or several separated by commas
         #[arg(long)]
         reader: Option<String>,
+        /// A scope such as Home or a project path. Repeat for several
         #[arg(long)]
-        location: Option<String>,
+        location: Vec<String>,
         #[arg(long)]
         delete: bool,
     },
@@ -171,6 +175,11 @@ pub(super) enum Collection {
     Recipe {
         name: String,
     },
+    /// Set a library icon ID or omit it to restore the folder
+    Icon {
+        name: String,
+        icon: Option<String>,
+    },
     /// Set a hex color or omit to clear
     Color {
         name: String,
@@ -207,7 +216,11 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
         .to_lowercase();
     let kind = kind.as_deref().unwrap_or(text(&saved["kind"]));
     let reader = reader.as_deref().unwrap_or(text(&saved["reader"]));
-    let location = location.as_deref().unwrap_or(text(&saved["location"]));
+    let location = if location.is_empty() {
+        text(&saved["location"]).to_owned()
+    } else {
+        location.join("\n")
+    };
     let members = group
         .as_ref()
         .map(|g| scan["memberships"].get(g).context("Unknown collection"))
@@ -244,14 +257,33 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
         {
             continue;
         }
-        let readers = if location.is_empty() {
-            &item["readers"]
+        // Saved scopes are separated by line breaks and readers by commas.
+        let readers: Vec<&str> = if location.is_empty() {
+            match item["readers"].as_array() {
+                Some(list) => list.iter().map(text).collect(),
+                None => continue,
+            }
         } else {
-            &item["locations"][location]
+            let mut found = Vec::new();
+            for place in location.split('\n') {
+                for r in item["locations"][place].as_array().into_iter().flatten() {
+                    if !found.contains(&text(r)) {
+                        found.push(text(r));
+                    }
+                }
+            }
+            if found.is_empty() {
+                continue;
+            }
+            found
         };
-        if !readers.as_array().is_some_and(|list| {
-            reader.is_empty() || list.iter().any(|r| text(r).eq_ignore_ascii_case(reader))
-        }) {
+        if !reader.is_empty()
+            && !reader.split(',').any(|wanted| {
+                readers
+                    .iter()
+                    .any(|r| r.eq_ignore_ascii_case(wanted.trim()))
+            })
+        {
             continue;
         }
         let words = format!("{item} {labels}").to_lowercase();
@@ -309,7 +341,7 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
                         query: query.unwrap_or_default(),
                         kind: kind.unwrap_or_else(|| "All".into()),
                         reader: reader.unwrap_or_default(),
-                        location: location.unwrap_or_default(),
+                        location: location.join("\n"),
                     },
                 );
             }
@@ -322,6 +354,7 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
                 | Add { name, .. }
                 | Remove { name, .. }
                 | Color { name, .. }
+                | Icon { name, .. }
                 | Recipe { name }
                 | Delete { name } => name,
             };
@@ -349,11 +382,12 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
                     );
                     catalog.groups = updated;
                     catalog.add_group(&to);
-                    catalog.folder_colors = catalog
-                        .folder_colors
-                        .into_iter()
-                        .map(|(s, v)| (rename(&s), v))
-                        .collect();
+                    for map in [&mut catalog.folder_colors, &mut catalog.folder_icons] {
+                        *map = std::mem::take(map)
+                            .into_iter()
+                            .map(|(s, v)| (rename(&s), v))
+                            .collect();
+                    }
                     for labels in catalog.labels.values_mut() {
                         labels.groups = labels.groups.iter().map(|s| rename(s)).collect();
                     }
@@ -388,6 +422,13 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
                 Recipe { name } => {
                     catalog.recipes.insert(name, read_json()?);
                 }
+                Icon { name, icon } => {
+                    if let Some(icon) = icon {
+                        catalog.folder_icons.insert(name, icon);
+                    } else {
+                        catalog.folder_icons.remove(&name);
+                    }
+                }
                 Color { name, color } => {
                     catalog.folder_colors.remove(&name);
                     if let Some(color) = color {
@@ -404,6 +445,7 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
                     );
                     catalog.groups.remove(&name);
                     catalog.recipes.remove(&name);
+                    catalog.folder_icons.remove(&name);
                     catalog.folder_colors.remove(&name);
                     for label in catalog.labels.values_mut() {
                         label.groups.remove(&name);

@@ -500,7 +500,7 @@
 /* The code editor fills its frame. CodeMirror injects its own unlayered
    styles, so these stay unlayered too. */
 .cm-editor {
-  height: calc(58vh / var(--ui-scale));
+  height: 100%;
   font-family: var(--font-mono);
   font-size: inherit;
   line-height: 1.6;

@@ -7,6 +7,8 @@ Open **All resources** to see what RigRune found on the selected machine. A reso
 
 The example skill lives in a shared folder. **Potential readers** lists tools that can discover it there. It does not prove that a running session loaded it.
 
+The name before search shows the current view or collection. Hover over a shortened name to see it in full. Use the button at the top of each panel to hide it. Its button moves to the toolbar so you can reopen it. Drag either divider or focus it and use the left and right arrow keys. RigRune remembers the widths on this device. Double-click a divider or press **Home** to reset it.
+
 ## Choose what to scan
 
 | Location | When to use it | Where to configure it |
@@ -15,21 +17,26 @@ The example skill lives in a shared folder. **Potential readers** lists tools th
 | Project | A repository with project-specific agent files | Settings → Projects |
 | Source | A separate folder of reusable skills | Settings → Resource folders |
 
-Register the project directory itself. For a source like `~/skills/review/SKILL.md`, add `~/skills`. Rescan with **F5** after changing files outside RigRune. Open **Scan notices** to check for skipped paths.
+Register the project directory itself. For a source like `~/skills/review/SKILL.md`, add `~/skills`. Rescan with **F5** after changing files outside RigRune. If RigRune skips any paths, **Scan notices** appears at the bottom of the sidebar.
 
 ```bash
 rigrune path project "$HOME/work/shop"
 rigrune path source "$HOME/skills"
-rigrune list --reader Codex
+rigrune list --reader Codex,Cursor
+rigrune list --location Home --location "$HOME/work/shop"
 rigrune list '#frontend'
 rigrune list --kind Agent,Command
 ```
 
 ## Organize resources
 
-Use **Inbox** to find resources awaiting organization. Press **Ctrl+K** to search, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. **Similar names** helps locate possible duplicates. Compare the actual paths and contents before removing anything.
+Use **Inbox** to find resources awaiting organization. The gray pill beside the view name shows the total resource count. To review suggested groupings for Inbox skills and MCP servers, choose **New collection** (**+** beside **Collections**) and then **Suggest collections**. The count below the list reflects your current search and filters. Press **Ctrl+K** to search, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. The scope and reader menus also take several choices: a resource shows when it matches any of them. **Similar names** appears in the sidebar when resources share a name, to help locate possible duplicates. **Assigned** appears once a collection is active. Compare the actual paths and contents before removing anything.
 
 Create a collection with the **+** next to **Collections**, then drag a resource onto its name. A resource can belong to multiple collections. Removing a membership leaves the original file intact.
+
+Click the collection name in the toolbar once or double-click it in the sidebar to rename it. Press **Enter** or click away to save. Press **Esc** to cancel.
+
+Drag a collection onto another collection in the sidebar to make it a child. To move it back to the top level, drag it onto the **Collections** heading. Its children, icons, colors and resource memberships move with it. Disable active assignments on the collection and its children before moving or renaming them.
 
 ```bash
 rigrune collection create Frontend
@@ -40,9 +47,27 @@ rigrune organize
 
 `organize` suggests groupings without changing the catalog. A collection recipe can include other collections and saved filters or omit particular resources. Check memberships before [refreshing an assignment](deploy.md#refresh-an-assignment).
 
+## Choose a collection icon
+
+Click the icon before the collection name in the toolbar, or right-click the collection in the sidebar and choose **Change collection icon…**. When creating a collection, use **Choose icon**.
+
+Search by name or filter by icon library. Pick a color first if you want one, then select an icon to save both choices. **Apply color** changes only the color. **Automatic** restores the folder and keeps your color.
+
+![Choosing a React icon for the Frontend collection](assets/collection-icon-light.png#only-light){ .preview loading=lazy }
+![Choosing a React icon for the Frontend collection](assets/collection-icon-dark.png#only-dark){ .preview loading=lazy }
+
+The CLI accepts an icon ID. Omit the ID to restore the folder.
+
+```bash
+rigrune collection icon Frontend react
+rigrune collection icon Frontend
+```
+
 ## Inspect and edit
 
-Select a row to see details. Check its path and readers before editing. Changes to a linked source can affect every reader immediately.
+Select a row and choose **Inspect file** to open the editor in the right sidebar. Choose **Full screen** for more room. Press **Esc** to return to the sidebar with your draft intact.
+
+Check its path and readers before editing. Changes to a linked source can affect every reader immediately.
 
 To review a proposed edit from the terminal, inspect the resource, copy its current revision and prepare the replacement text as `draft.md`. Substitute the actual resource ID and revision below.
 

@@ -1,11 +1,9 @@
 import {
-  AlertTriangle,
-  PanelRight,
-  Plus,
-  RefreshCw,
-  Search,
-  X,
-} from "lucide-react";
+  NavigationButton,
+  DetailsButton,
+  ResizablePanel,
+} from "../components/WorkspacePanels";
+import { AlertTriangle, Plus, RefreshCw, Search, X } from "lucide-react";
 import React from "react";
 import {
   alert,
@@ -13,10 +11,18 @@ import {
   cn,
   inputBox,
   line,
+  countPill,
   primary,
 } from "../components/ui";
+import { CollectionNameInput } from "../library/CollectionNameInput";
+import { CollectionFolder } from "../components/CollectionFolder";
+import { DetailPane } from "../library/DetailPane";
 import { Inspector } from "../library/Inspector";
-import { LibraryToolbar } from "../library/LibraryToolbar";
+import {
+  CollectionActions,
+  LibraryAction,
+  LibraryToolbar,
+} from "../library/LibraryToolbar";
 import { ResourceTable } from "../library/ResourceTable";
 import type { LibraryWorkspace } from "./useLibraryWorkspace";
 
@@ -36,6 +42,7 @@ export function LibraryPage({
     snapshot,
     source,
     inspector,
+    editor,
     setInspector,
     lastSort,
     setLastSort,
@@ -43,91 +50,142 @@ export function LibraryPage({
     group,
     subset,
     visible,
-    inboxItems,
-    library: { machine, request, stale, setProblem, busy, load },
+    library: {
+      machine,
+      request,
+      stale,
+      setProblem,
+      busy,
+      setBusy,
+      setSnapshot,
+      load,
+    },
     index: { active, labels, similar },
     filters: {
       view,
       query,
       setQuery,
       kinds,
-      setKinds,
-      location,
-      setLocation,
-      filter,
-      setFilter,
-      displayedLocation,
+      locations,
+      readers,
+      displayedLocations,
     },
     selection: { item, setFocus, selected, setSelected },
-    dialogs: { setValue, open },
-    actions: { save, update, navigate, groupAssignments, showSwitch },
+    dialogs: { open },
+    actions: { update, navigate },
   } = model;
+  const [renaming, setRenaming] = React.useState(false);
+  const title = group || (view.startsWith("saved:") ? view.slice(6) : view);
   const items = snapshot.inventory.items;
   const pageError = "mx-6.5 mt-0 mb-3";
   return (
     <>
       <header
+        inert={!!editor.item && busy}
         data-page="library"
-        className="col-[2/-1] flex items-center gap-2.25 border-b border-line px-6.5"
+        className="@container col-[2/-1] min-w-0 border-b border-line px-6.5 max-[1150px]:px-3.5"
       >
-        <label className={cn(inputBox, "mr-auto w-[min(53%,530px)]")}>
-          <Search />
-          <input
-            className={bareInput}
-            type="search"
-            placeholder="Search resources, tags, paths…"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSelected([]);
-            }}
-          />
-          <kbd>Ctrl K</kbd>
-        </label>
-        <button
-          className={headerButton}
-          title="Rescan (F5)"
-          aria-label="Rescan"
-          disabled={busy}
-          onClick={() => load(undefined, () => setSelected([]))}
-        >
-          <RefreshCw className={busy ? "animate-spin" : ""} />
-        </button>
-        <button
-          className={headerButton}
-          title={inspector ? "Hide details" : "Show details"}
-          aria-label="Details panel"
-          aria-pressed={inspector}
-          onClick={() => setInspector(!inspector)}
-        >
-          <PanelRight />
-        </button>
-        <button className={primary} onClick={() => open("add")}>
-          <Plus />
-          Add folder
-        </button>
+        <div className="flex h-full items-center gap-2.25 @max-[880px]:gap-1.5 @max-[680px]:gap-1 @max-[540px]:flex-wrap @max-[540px]:content-center @max-[540px]:gap-y-0 [&>button]:shrink-0">
+          <div className="flex min-w-0 items-center gap-[inherit] @max-[540px]:w-full">
+            <NavigationButton />
+            <div className="flex min-w-0 items-center gap-2 pr-1">
+              {group && (
+                <button
+                  className="shrink-0 p-1"
+                  title="Change collection icon"
+                  aria-label="Change collection icon"
+                  onClick={() => open("collectionIcon")}
+                >
+                  <CollectionFolder
+                    name={group}
+                    catalog={snapshot.catalog}
+                    className="size-5.5"
+                  />
+                </button>
+              )}
+              {renaming && group ? (
+                <CollectionNameInput
+                  className="w-[min(18ch,17cqw)] font-semibold"
+                  path={group}
+                  rename={model.actions.moveCollection}
+                  close={() => setRenaming(false)}
+                />
+              ) : (
+                <h1
+                  title={title}
+                  className="max-w-[min(18ch,17cqw)] truncate text-base font-semibold tracking-normal @max-[880px]:max-w-[12cqw] @max-[540px]:max-w-[48cqw]"
+                >
+                  {group ? (
+                    <button
+                      className="block w-full cursor-text truncate rounded-sm p-0 text-base font-semibold hover:underline"
+                      onClick={() => setRenaming(true)}
+                    >
+                      {title}
+                    </button>
+                  ) : (
+                    title
+                  )}
+                </h1>
+              )}
+              <span className={countPill}>
+                {subset.length}
+                <span className="sr-only">
+                  {subset.length === 1 ? " resource" : " resources"}
+                </span>
+              </span>
+            </div>
+            {group && <CollectionActions model={model} />}
+          </div>
+          <label
+            className={cn(
+              inputBox,
+              "mr-auto w-[clamp(150px,calc(50cqw-175px),360px)] min-w-0 shrink-0 @max-[540px]:w-[calc(100cqw-202px)]",
+            )}
+          >
+            <Search className="@max-[610px]:hidden" />
+            <input
+              className={cn(bareInput, "min-w-0 flex-1 text-ellipsis")}
+              aria-label="Search resources, tags, paths"
+              type="search"
+              placeholder="Search resources…"
+              title="Search resources, tags, paths (Ctrl K)"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSelected([]);
+              }}
+            />
+            <kbd className="@max-[1030px]:hidden">Ctrl K</kbd>
+          </label>
+          <button
+            className={headerButton}
+            title="Rescan (F5)"
+            aria-label="Rescan"
+            disabled={busy}
+            onClick={() => load(undefined, () => setSelected([]))}
+          >
+            <RefreshCw className={busy && !editor.item ? "animate-spin" : ""} />
+          </button>
+          <LibraryAction model={model} />
+          {!inspector && !editor.item && (
+            <DetailsButton onClick={() => setInspector(true)} />
+          )}
+          <button
+            title="Add folder"
+            aria-label="Add folder"
+            className={cn(primary, "@max-[720px]:px-2")}
+            onClick={() => open("add")}
+          >
+            <Plus />
+            <span className="@max-[720px]:hidden">Add folder</span>
+          </button>
+        </div>
       </header>
-      <main className="flex min-w-0 flex-col motion-full:animate-page-in">
-        <LibraryToolbar
-          snapshot={snapshot}
-          group={group}
-          view={view}
-          subset={subset}
-          inboxItems={inboxItems}
-          open={open}
-          save={save}
-          navigate={navigate}
-          setValue={setValue}
-          groupAssignments={groupAssignments}
-          showSwitch={showSwitch}
-          kinds={kinds}
-          setKinds={setKinds}
-          setSelected={setSelected}
-          setLocation={setLocation}
-          filter={filter}
-          setFilter={setFilter}
-          displayedLocation={displayedLocation}
-        />
+      <main
+        inert={!!editor.item && busy}
+        className="col-start-2 row-start-2 flex min-w-0 flex-col motion-full:animate-page-in"
+      >
+        <LibraryToolbar model={model} />
         {error}
         {lastSort && lastSort.version === snapshot.version && (
           <div
@@ -191,16 +249,22 @@ export function LibraryPage({
           visible={visible}
           labels={labels}
           active={active}
-          item={item}
-          inspector={inspector}
+          item={editor.item ?? item}
+          inspector={inspector || !!editor.item}
+          inspect={editor.inspect}
           setFocus={setFocus}
-          setInspector={setInspector}
-          displayedLocation={displayedLocation}
+          setInspector={(show) => {
+            editor.close();
+            setInspector(show);
+          }}
+          displayedLocations={displayedLocations}
           navigate={navigate}
           view={view}
           hiddenResources={source.inventory.items.length > items.length}
           manageHarnesses={manageHarnesses}
-          filtered={!!(query || filter || location || kinds.length)}
+          filtered={
+            !!(query || readers.length || locations.length || kinds.length)
+          }
         />
         <div className="flex items-center justify-between gap-2.25 border-t border-line px-6.5 py-2.5 text-xs text-muted tabular-nums">
           <span>
@@ -208,7 +272,7 @@ export function LibraryPage({
             {selected.length ? " · " + selected.length + " selected" : ""}
           </span>
           <span>
-            {busy
+            {busy && !editor.item
               ? "Reading library…"
               : stale
                 ? "Last result · refresh to verify"
@@ -216,31 +280,67 @@ export function LibraryPage({
           </span>
         </div>
       </main>
-      {inspector && (
-        <div
+      {editor.item ? (
+        <ResizablePanel
+          name="editor"
           className={
             model.narrow
-              ? "fixed right-0 bottom-0 top-18 z-10 w-72 bg-surface shadow-xl [&>section]:h-full"
-              : "contents"
+              ? "fixed inset-y-0 right-0 z-10 w-[480px] max-w-[90cqw] shadow-xl"
+              : "col-start-3 row-start-2 w-[clamp(380px,38cqw,640px)] max-w-[42cqw]"
           }
         >
-          <Inspector
-            snapshot={snapshot}
-            item={item}
-            setInspector={setInspector}
-            open={open}
+          <DetailPane
+            key={editor.item.id}
+            label="File editor"
+            title={editor.item.name}
+            path={
+              editor.item.kind === "Skill"
+                ? editor.item.path + "/SKILL.md"
+                : editor.item.path
+            }
+            home={snapshot.home}
             machine={machine}
-            request={request}
-            setProblem={setProblem}
-            labels={labels}
-            setSelected={setSelected}
-            navigate={navigate}
-            similar={similar}
-            setFocus={setFocus}
-            update={update}
-            active={active}
+            file={editor.item}
+            busy={busy}
+            setBusy={setBusy}
+            changed={setSnapshot}
+            close={editor.close}
+            hide={() => {
+              editor.close();
+              setInspector(false);
+            }}
+            className="h-full"
           />
-        </div>
+        </ResizablePanel>
+      ) : (
+        inspector && (
+          <ResizablePanel
+            name="details"
+            className={
+              model.narrow
+                ? "fixed right-0 bottom-0 top-15 z-10 w-72 max-w-[90cqw] bg-surface shadow-xl [&>section]:h-full"
+                : "col-start-3 row-start-2 w-[clamp(264px,23cqw,340px)] max-w-[38cqw] max-[1150px]:w-[250px] [&>section]:h-full"
+            }
+          >
+            <Inspector
+              snapshot={snapshot}
+              item={item}
+              setInspector={setInspector}
+              open={open}
+              inspect={editor.inspect}
+              machine={machine}
+              request={request}
+              setProblem={setProblem}
+              labels={labels}
+              setSelected={setSelected}
+              navigate={navigate}
+              similar={similar}
+              setFocus={setFocus}
+              update={update}
+              active={active}
+            />
+          </ResizablePanel>
+        )
       )}
     </>
   );

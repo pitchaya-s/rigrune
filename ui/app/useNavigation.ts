@@ -45,7 +45,7 @@ export function useNavigation({
   }, [setProblem]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (document.querySelector("dialog[open]")) return;
+      if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
       if (settings) {
         if (e.key === "F5") e.preventDefault();
         if (e.key === "Escape" && !busy) {
@@ -60,6 +60,11 @@ export function useNavigation({
         }
       }
       if ((e.metaKey || e.ctrlKey) && ["k", "f"].includes(e.key)) {
+        if (
+          busy ||
+          (e.target instanceof Element && e.target.closest(".cm-editor"))
+        )
+          return;
         const input = Array.from(
           document.querySelectorAll<HTMLInputElement>('input[type="search"]'),
         ).find((el) => el.getClientRects().length && !el.disabled);

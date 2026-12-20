@@ -93,7 +93,7 @@ export function Diagnostics({
             {w.error}
           </p>
         ))}
-      <dl className="my-4 grid grid-cols-[auto_1fr] items-center gap-x-5 gap-y-3 border-y border-line py-4 [&_dt]:text-muted">
+      <dl className="my-4 grid grid-cols-[auto_1fr] items-center gap-x-5 gap-y-3 @max-[320px]/pane:grid-cols-1 @max-[320px]/pane:gap-y-1 border-y border-line py-4 [&_dt]:text-muted [&_dd]:ml-0 @max-[320px]/pane:[&_dt:not(:first-child)]:mt-2">
         <dt>Executable</dt>
         <dd className="font-mono text-xs">
           {check && "executable" in check
@@ -133,7 +133,7 @@ export function Diagnostics({
         <>
           {result ? (
             <div role="status">
-              <div className={line}>
+              <div className={cn(line, "flex-wrap")}>
                 <strong className="flex items-center gap-2">
                   <CheckCircle2 className="text-green" />
                   Connected in {result.elapsedMs} ms

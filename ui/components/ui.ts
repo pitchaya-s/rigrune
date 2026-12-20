@@ -27,6 +27,10 @@ export const segButton =
 // Small sentence-case heading, as used by <h3> and table heads.
 export const eyebrow = "text-xs font-[640] text-muted";
 
+// The count beside a page title.
+export const countPill =
+  "min-w-5 shrink-0 rounded-full bg-black/[0.065] px-1.5 text-center text-xs leading-5 font-medium text-muted tabular-nums dark:bg-white/10";
+
 // Floating menus.
 export const menuPanel =
   "fixed z-50 max-w-80 rounded-xl border border-line bg-surface p-1.25 text-sm text-ink shadow-[0_10px_30px_#08082229,0_2px_6px_#08082214] origin-top-left animate-menu-in motion-full:animate-menu-grow";
@@ -120,7 +124,7 @@ export const adopt =
 
 // Page tabs: a heading on the left, underlined tab buttons on the right.
 export const tabs =
-  "mb-6 flex min-h-18 flex-wrap items-center gap-5 border-b border-line max-[1100px]:gap-2.5";
+  "mb-6 flex min-h-15 flex-wrap items-center gap-5 border-b border-line max-[1100px]:gap-2.5";
 export const tab =
   "-mb-px self-stretch rounded-none border-b-2 border-transparent px-0.75 py-3 font-[570] text-muted hover:border-b-line hover:bg-transparent hover:text-ink aria-pressed:border-purple aria-pressed:text-purple [&_svg]:w-4";
 

@@ -26,9 +26,23 @@ export type Filter = {
   query: string;
   /** "All", or resource kinds separated by commas. */
   kind: string;
+  /** Readers separated by commas. Empty means any reader. */
   reader: string;
+  /** Scopes separated by line breaks, since paths may contain commas. */
   location?: string;
 };
+// Multi-select menus: "" clears the choice, any other value toggles.
+export const toggleChoice = (list: string[], value: string) =>
+  !value
+    ? []
+    : list.includes(value)
+      ? list.filter((v) => v !== value)
+      : [...list, value];
+export const readerField = (readers: string[]) => readers.join(",");
+export const readerList = (field?: string) => (field ? field.split(",") : []);
+export const locationField = (scopes: string[]) => scopes.join("\n");
+export const locationList = (field?: string) =>
+  field ? field.split("\n") : [];
 // Saved filters keep their types in one text field.
 export const kindField = (kinds: string[]) => kinds.join(",") || "All";
 export const kindList = (field: string) =>
@@ -47,7 +61,7 @@ const kindOrder = [
 ];
 export const kindLabels: Record<string, string> = {
   Skill: "Skills",
-  MCP: "MCP servers",
+  MCP: "MCP",
   Agent: "Agents",
   Command: "Commands",
   Rule: "Rules",
@@ -62,17 +76,27 @@ export function kindOptions(items: Resource[], selected: string[]) {
     .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
     .map((value) => ({ value, label: kindLabels[value] ?? value }));
 }
-export function readersAt(item: Resource, location?: string) {
-  if (!location) return item.readers;
-  return (
-    item.locations?.[location] ?? (item.scope === location ? item.readers : [])
-  );
+// Readers of a resource in any of the given scopes, or everywhere.
+export function readersAt(item: Resource, scopes: string[] = []) {
+  if (!scopes.length) return item.readers;
+  return [
+    ...new Set(
+      scopes.flatMap(
+        (scope) =>
+          item.locations?.[scope] ?? (item.scope === scope ? item.readers : []),
+      ),
+    ),
+  ];
 }
 export function matches(item: Resource, labels: Labels, filter: Filter) {
   const kinds = kindList(filter.kind);
   if (kinds.length && !kinds.includes(item.kind)) return false;
-  const readers = readersAt(item, filter.location);
-  if (!readers.length || (filter.reader && !readers.includes(filter.reader)))
+  const readers = readersAt(item, locationList(filter.location));
+  const wanted = readerList(filter.reader);
+  if (
+    !readers.length ||
+    (wanted.length && !wanted.some((r) => readers.includes(r)))
+  )
     return false;
   if (!filter.query.trim()) return true;
   const text = [
@@ -160,7 +184,12 @@ export function propose(items: Resource[], catalog: Catalog): Proposal[] {
           "Saved filter · " + key,
           key,
           item,
-          [filter.kind, filter.reader, filter.location, filter.query]
+          [
+            kindList(filter.kind).join(", "),
+            readerList(filter.reader).join(", "),
+            locationList(filter.location).join(", "),
+            filter.query,
+          ]
             .filter(Boolean)
             .join(" · "),
         );

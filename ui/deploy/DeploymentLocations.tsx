@@ -1,14 +1,10 @@
-import { Check, Monitor, Plus, Server } from "lucide-react";
+import { Monitor, Plus, Server } from "lucide-react";
 import { short } from "../app/navigation";
-import { cn } from "../components/ui";
+import { cn, seg, segButton } from "../components/ui";
 import { type Machine } from "../lib/hosts";
 import { isStrings, useStored } from "../lib/stored";
 import { hostKey, label, type Station } from "./stations";
-import {
-  addMachine,
-  connect as connectButton,
-  tone as toneClass,
-} from "./styles";
+import { connect as connectButton, tone as toneClass } from "./styles";
 
 // A place is one machine's Home or one of its projects.
 export type Place = { station: Station; project: string | null; key: string };
@@ -22,7 +18,7 @@ function MachineChip({ machine, tone }: { machine: Machine; tone: number }) {
   return (
     <span
       className={cn(
-        "inline-flex h-6.5 flex-none items-center gap-1.5 rounded-md bg-(--tone) px-2.25 text-[12.5px] font-[650] whitespace-nowrap text-white dark:text-[#191a28] [&_svg]:size-3.5",
+        "inline-flex flex-none items-center gap-1.5 px-2 text-xs font-[600] whitespace-nowrap text-ink [&_svg]:size-3.5 [&_svg]:text-(--tone)",
         toneClass(tone),
       )}
     >
@@ -66,14 +62,12 @@ export function DeploymentLocations({
   locations,
   enabled,
   connect,
-  onAddMachine,
 }: {
   stations: Station[];
   all: Machine[];
   locations: Locations;
   enabled: (name: string) => boolean;
   connect: (machine: Machine) => void;
-  onAddMachine: () => void;
 }) {
   const { tone, places, shown, inView, show, connected } = locations;
   return (
@@ -86,10 +80,7 @@ export function DeploymentLocations({
       {stations.map((s) => (
         <div
           key={hostKey(s.machine)}
-          className={cn(
-            "flex flex-wrap items-center gap-1.5 rounded-[11px] border border-[color-mix(in_srgb,var(--tone)_40%,var(--line))] bg-[color-mix(in_srgb,var(--tone)_6%,var(--surface))] p-1.25",
-            toneClass(tone(s.machine)),
-          )}
+          className={cn(seg, "flex-wrap", toneClass(tone(s.machine)))}
         >
           <MachineChip machine={s.machine} tone={tone(s.machine)} />
           {places
@@ -103,7 +94,10 @@ export function DeploymentLocations({
               return (
                 <button
                   key={p.key}
-                  className="h-7 gap-1.25 rounded-full border border-line bg-surface px-2.5 py-0 text-[12.5px] font-[560] text-ink hover:border-(--tone) disabled:opacity-100 aria-pressed:border-(--tone) aria-pressed:bg-[color-mix(in_srgb,var(--tone)_14%,var(--surface))] aria-pressed:text-(--tone) [&_small]:text-[11.5px] [&_small]:font-[550] [&_small]:text-muted aria-pressed:[&_small]:text-inherit [&_svg]:size-3.25"
+                  className={cn(
+                    segButton,
+                    "gap-1.5 px-2.5 disabled:opacity-100 [&_small]:text-[11px] [&_small]:text-muted [&_small]:tabular-nums",
+                  )}
                   aria-pressed={visible}
                   aria-label={describe(p)}
                   disabled={visible && shown.length === 1}
@@ -118,7 +112,6 @@ export function DeploymentLocations({
                   }
                   onClick={() => show([p.key], !visible)}
                 >
-                  {visible && <Check />}
                   {p.project ? p.project.split("/").at(-1) : "Home"}
                   <small>{n}</small>
                 </button>
@@ -138,14 +131,6 @@ export function DeploymentLocations({
             Connect {label(m)}
           </button>
         ))}
-      <button
-        className={addMachine}
-        aria-haspopup="dialog"
-        onClick={onAddMachine}
-      >
-        <Server />
-        Add machine
-      </button>
     </div>
   );
 }

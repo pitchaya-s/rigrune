@@ -1,3 +1,4 @@
+import { WorkspaceBar } from "../components/WorkspacePanels";
 import { useEffect, useState } from "react";
 import {
   LayoutGrid,
@@ -6,7 +7,6 @@ import {
   Plus,
   Check,
   ArrowLeft,
-  Server,
 } from "lucide-react";
 import { AddMachineDialog } from "../app/AddMachineDialog";
 import { Activation } from "./Activation";
@@ -16,14 +16,8 @@ import { MachineStatus } from "./MachineStatus";
 import { Compare } from "./Compare";
 import { DeploymentGrid } from "./DeploymentGrid";
 import { label, hostKey, readStation, type Station } from "./stations";
-import { addMachine, connect } from "./styles";
-import {
-  alert,
-  change,
-  goBack,
-  tab as tabButton,
-  tabs as tabBar,
-} from "../components/ui";
+import { connect } from "./styles";
+import { alert, change, goBack, tab as tabButton } from "../components/ui";
 
 const tabs = {
   Deploy: LayoutGrid,
@@ -115,8 +109,7 @@ export function Workspace({
       className="mx-auto my-0 max-w-[1580px] min-w-0 border-0 p-0 wrap-anywhere"
       disabled={busy}
     >
-      <div className={tabBar}>
-        <h1 className="mr-auto">Deploy &amp; sync</h1>
+      <WorkspaceBar title="Deploy &amp; sync">
         {(Object.keys(tabs) as Mode[]).map((tab) => {
           const Icon = tabs[tab];
           return (
@@ -138,7 +131,7 @@ export function Workspace({
             </button>
           );
         })}
-      </div>
+      </WorkspaceBar>
       {error && (
         <p role="alert" className={alert}>
           {error}
@@ -176,14 +169,6 @@ export function Workspace({
               </button>
             ),
           )}
-          <button
-            className={addMachine}
-            aria-haspopup="dialog"
-            onClick={() => setAdding(true)}
-          >
-            <Server />
-            Add machine
-          </button>
         </div>
       )}
       {adding && (
@@ -250,7 +235,6 @@ export function Workspace({
           all={all}
           initial={initial}
           manageHarnesses={manageHarnesses}
-          onAddMachine={() => setAdding(true)}
           connect={(m) =>
             run(async () => {
               store(await readStation(m));

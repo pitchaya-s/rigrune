@@ -1,3 +1,4 @@
+import { WorkspaceBar } from "../components/WorkspacePanels";
 import { useVersions } from "./HarnessVersions";
 import { AccountActions, AddAccount } from "./AccountActions";
 import { useAccountHistory } from "./useAccountHistory";
@@ -11,16 +12,7 @@ import {
 import { useEffect, useState } from "react";
 import { SelectField } from "../components/FilterMenu";
 import { SwitchButton } from "../components/SwitchButton";
-import {
-  alert,
-  change,
-  cn,
-  line,
-  outline,
-  placeholder,
-  tab,
-  tabs,
-} from "../components/ui";
+import { alert, change, cn, line, placeholder, tab } from "../components/ui";
 import { local, type Machine } from "../lib/hosts";
 import { useStored } from "../lib/stored";
 import { AccountList } from "./Accounts";
@@ -126,11 +118,9 @@ export function Usage({
     reload((n) => n + 1);
   };
   const filters = section === "Usage";
-  const localUsage = filters && !all && !signInMachine.alias;
   return (
     <>
-      <div className={tabs}>
-        <h1 className="mr-auto">Usage &amp; accounts</h1>
+      <WorkspaceBar title="Usage &amp; accounts">
         {sections.map((name, i) => {
           const Icon = icons[i];
           return (
@@ -145,7 +135,7 @@ export function Usage({
             </button>
           );
         })}
-      </div>
+      </WorkspaceBar>
       <AccountActions
         machine={signInMachine}
         tools={section === "Accounts" ? tools : []}
@@ -163,9 +153,7 @@ export function Usage({
           {known.length > 0 && (
             <SelectField
               label={expanded ? "Switch machine" : "Machine scope"}
-              className={
-                localUsage ? "w-15 justify-between [&>span]:hidden" : "w-44"
-              }
+              className="w-44"
               value={all && !expanded ? "*" : signInMachine.alias}
               options={[
                 ...available.map((m) => ({
@@ -210,9 +198,14 @@ export function Usage({
             {filters && period.controls}
             {expanded && versions.control}
             {section === "Accounts" && <AddAccount />}
-            <button className={outline} disabled={loading} onClick={refreshAll}>
+            <button
+              className="text-muted hover:text-ink"
+              title="Refresh"
+              aria-label="Refresh"
+              disabled={loading}
+              onClick={refreshAll}
+            >
               <RefreshCw className={loading ? "animate-spin" : ""} />
-              Refresh
             </button>
           </div>
         </div>

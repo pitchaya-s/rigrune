@@ -1,13 +1,8 @@
+import { NavigationPanel, ResizablePanel } from "../components/WorkspacePanels";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { RuneMark } from "../components/RuneMark";
-import {
-  alert,
-  cn,
-  outline,
-  workspaceColumns,
-  workspacePage,
-} from "../components/ui";
+import { alert, cn, outline, workspacePage } from "../components/ui";
 import { Workspace, type Mode } from "../deploy/Workspace";
 import { Exchange } from "../discover/Exchange";
 import { checkSnapshot, type Machine } from "../lib/hosts";
@@ -33,6 +28,7 @@ const pageClass = cn(
 );
 export function App() {
   const library = useLibrary();
+  const [hidden, setHidden] = useState(false);
   const {
     machine,
     known,
@@ -101,14 +97,13 @@ export function App() {
     );
   const {
     snapshot,
-    inspector,
     group,
     setLastSort,
     index: { inView },
     filters: { view },
     selection: { selected },
     dialogs: { modal, setModal, open },
-    actions: { savePaths, navigate, organize, collectionMenu },
+    actions: { savePaths, navigate, organize, collectionMenu, moveCollection },
   } = model;
   async function connect(next: Machine) {
     if (!(await switchMachine(next))) return false;
@@ -145,123 +140,137 @@ export function App() {
     );
   // A message at the top of a page rather than inside a dialog.
   const pageError = "mx-6.5 mt-0 mb-3";
-  const wide = page !== "library" || !inspector || model.narrow;
   const workspace = (
-    <div
-      className={cn(
-        "grid h-full grid-rows-[72px_minmax(0,1fr)] overflow-hidden",
-        wide
-          ? workspaceColumns
-          : "grid-cols-[222px_minmax(0,1fr)_clamp(264px,23vw,340px)] max-[1150px]:grid-cols-[195px_minmax(0,1fr)_250px]",
-        settings && "hidden",
-      )}
+    <NavigationPanel.Provider
+      value={{ hidden, toggle: () => setHidden(!hidden) }}
     >
-      <Sidebar
-        snapshot={snapshot}
-        collectionMenu={collectionMenu}
-        machineMenu={
-          <MachineMenu
-            {...machines}
-            dismiss={() => setProblem("")}
-            manage={manageMachines}
-          />
-        }
-        busy={busy}
-        open={open}
-        navigate={navigate}
-        page={page}
-        changePage={changePage}
-        view={view}
-        inView={inView}
-        selected={selected}
-        organize={organize}
-      />
-      {page === "library" && (
-        <LibraryPage
-          model={model}
-          error={!modal && error(pageError)}
-          manageHarnesses={() => showSettings("harnesses")}
-        />
-      )}
-      {page === "mcp" && (
-        <main data-page="mcp" className={pageClass}>
-          {error(pageError)}
-          <McpServers
-            key={machine.alias}
-            machine={machine}
-            snapshot={source}
-            changed={setSnapshot}
-            setBusy={setBusy}
-          />
-        </main>
-      )}
-      {page === "usage" && (
-        <main data-page="usage" className={pageClass}>
-          {error(pageError)}
-          <Usage
-            key={machine.alias}
-            machine={machine}
-            known={known}
-            harnesses={layout.visible.map((h) => h.name)}
-          />
-        </main>
-      )}
-      {visited.has("discover") && (
-        <main
-          data-page="discover"
-          hidden={page !== "discover"}
-          className={pageClass}
-        >
-          {!modal && page === "discover" && error(pageError)}
-          <Exchange
-            machine={machine}
-            known={known}
-            snapshot={source}
-            ids={[]}
-            collection={group}
-            sharing={false}
-            setWorking={setBusy}
-            done={(data, g, stay) => {
-              setSnapshot(checkSnapshot(data));
-              if (stay) return;
-              navigate(g ? "group:" + g : all);
-              setVisited((prev) => {
-                const next = new Set(prev);
-                next.delete("discover");
-                return next;
-              });
-            }}
-          />
-        </main>
-      )}
-      {visited.has("deploy") && (
-        <main
-          data-page="deploy"
-          hidden={page !== "deploy"}
-          className={pageClass}
-        >
-          {!modal && page === "deploy" && error(pageError)}
-          <Workspace
+      <div
+        className={cn(
+          "@container/frame grid h-full grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[60px_minmax(0,1fr)] overflow-hidden",
+          settings && "hidden",
+        )}
+      >
+        {!hidden && (
+          <ResizablePanel
+            name="navigation"
+            className="row-[1/3] w-[222px] max-w-[max(188px,26cqw)] max-[1150px]:w-[195px]"
+          >
+            <Sidebar
+              snapshot={snapshot}
+              collectionMenu={collectionMenu}
+              machineMenu={
+                <MachineMenu
+                  {...machines}
+                  dismiss={() => setProblem("")}
+                  manage={manageMachines}
+                />
+              }
+              busy={busy}
+              open={open}
+              navigate={navigate}
+              page={page}
+              changePage={changePage}
+              view={view}
+              inView={inView}
+              selected={selected}
+              organize={organize}
+              moveCollection={moveCollection}
+            />
+          </ResizablePanel>
+        )}
+        {page === "library" && (
+          <LibraryPage
+            model={model}
+            error={!modal && error(pageError)}
             manageHarnesses={() => showSettings("harnesses")}
-            mode={mode}
-            setMode={(next) => {
-              setActivation(undefined);
-              setMode(next);
-            }}
-            activation={activation}
-            selectAssignment={setActivation}
-            remember={remember}
-            current={{ machine, data: source }}
-            known={known}
-            initial={group}
-            busy={busy}
-            setBusy={setBusy}
-            changed={setSnapshot}
           />
-        </main>
-      )}
-      {modal && <LibraryDialogs model={model} modal={modal} error={error()} />}
-    </div>
+        )}
+        {page === "mcp" && (
+          <main
+            data-page="mcp"
+            className="col-[2/-1] row-[1/-1] flex min-w-0 flex-col overflow-hidden"
+          >
+            {error(pageError)}
+            <McpServers
+              key={machine.alias}
+              machine={machine}
+              snapshot={source}
+              changed={setSnapshot}
+              busy={busy}
+              setBusy={setBusy}
+            />
+          </main>
+        )}
+        {page === "usage" && (
+          <main data-page="usage" className={pageClass}>
+            {error(pageError)}
+            <Usage
+              key={machine.alias}
+              machine={machine}
+              known={known}
+              harnesses={layout.visible.map((h) => h.name)}
+            />
+          </main>
+        )}
+        {visited.has("discover") && (
+          <main
+            data-page="discover"
+            hidden={page !== "discover"}
+            className={pageClass}
+          >
+            {!modal && page === "discover" && error(pageError)}
+            <Exchange
+              machine={machine}
+              known={known}
+              snapshot={source}
+              ids={[]}
+              collection={group}
+              sharing={false}
+              setWorking={setBusy}
+              done={(data, g, stay) => {
+                setSnapshot(checkSnapshot(data));
+                if (stay) return;
+                navigate(g ? "group:" + g : all);
+                setVisited((prev) => {
+                  const next = new Set(prev);
+                  next.delete("discover");
+                  return next;
+                });
+              }}
+            />
+          </main>
+        )}
+        {visited.has("deploy") && (
+          <main
+            data-page="deploy"
+            hidden={page !== "deploy"}
+            className={pageClass}
+          >
+            {!modal && page === "deploy" && error(pageError)}
+            <Workspace
+              manageHarnesses={() => showSettings("harnesses")}
+              mode={mode}
+              setMode={(next) => {
+                setActivation(undefined);
+                setMode(next);
+              }}
+              activation={activation}
+              selectAssignment={setActivation}
+              remember={remember}
+              current={{ machine, data: source }}
+              known={known}
+              initial={group}
+              busy={busy}
+              setBusy={setBusy}
+              changed={setSnapshot}
+            />
+          </main>
+        )}
+        {modal && (
+          <LibraryDialogs model={model} modal={modal} error={error()} />
+        )}
+      </div>
+    </NavigationPanel.Provider>
   );
   return (
     <>

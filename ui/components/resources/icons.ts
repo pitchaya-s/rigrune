@@ -80,6 +80,10 @@ for (const [alias, id] of Object.entries(aliases)) {
 }
 byId.set("playwright", byId.get("testing")!);
 
+export function iconById(id: string) {
+  return byId.get(id);
+}
+
 const popular =
   "react github docker rust figma typescript python claude openai gemini codex testing security database layout design docs api workflow code cloud writing search"
     .split(" ")

@@ -34,7 +34,9 @@ export type Instance = {
   error?: string;
   time: number;
 };
+export type Panel = "Sharing" | "Matches" | "Diagnostics" | "File";
 export type DashboardProps = {
+  busy: boolean;
   machine: Machine;
   snapshot: Snapshot;
   changed: (s: Snapshot) => void;

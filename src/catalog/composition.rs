@@ -25,14 +25,25 @@ impl Filter {
         if self.kind != "All" && !self.kind.split(',').any(|kind| kind == r.kind) {
             return false;
         }
-        let readers = if self.location.is_empty() {
-            &r.readers
-        } else if let Some(readers) = r.locations.get(&self.location) {
-            readers
+        // Scopes are separated by line breaks, since paths may contain commas.
+        // Readers are separated by commas. A resource matches any of them.
+        let readers: Vec<&str> = if self.location.is_empty() {
+            r.readers.clone()
         } else {
-            return false;
+            let mut found = Vec::new();
+            for location in self.location.split('\n') {
+                for reader in r.locations.get(location).into_iter().flatten() {
+                    if !found.contains(reader) {
+                        found.push(*reader);
+                    }
+                }
+            }
+            if found.is_empty() {
+                return false;
+            }
+            found
         };
-        if !self.reader.is_empty() && !readers.contains(&self.reader.as_str()) {
+        if !self.reader.is_empty() && !self.reader.split(',').any(|name| readers.contains(&name)) {
             return false;
         }
         let mut fields = vec![

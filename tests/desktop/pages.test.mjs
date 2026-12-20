@@ -46,7 +46,7 @@ test("marketplace and deployment keep their work across main pages", async (t) =
     1,
   );
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
-  await click("Manage activation");
+  await click("Activate");
   await page.getByRole("button", { name: "Review activation" }).waitFor();
   assert.equal(await page.locator("dialog").count(), 0);
   await click("Review activation");
@@ -68,24 +68,37 @@ test("marketplace and deployment keep their work across main pages", async (t) =
   await click("Grid");
 });
 
-test("library filters support keyboard and pointer selection without native popups", async (t) => {
+test("library scope and reader filters combine several choices without native popups", async (t) => {
   const { page } = await desktop(t);
+  const rows = page.locator("main [draggable=true]");
   const scope = page.getByRole("combobox", { name: "Filter by scope" });
+  const option = (name) => page.getByRole("option", { name, exact: true });
   await scope.click();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
+  // The menu stays open so several scopes can be ticked in a row.
   assert.equal(await scope.innerText(), "Home");
-  await scope.click();
-  await page.getByRole("option", { name: "Sources" }).click();
-  assert.equal(await page.locator("main [draggable=true]").count(), 0);
-  await scope.click();
+  const home = await rows.count();
+  await option("Sources").click();
+  assert.equal(await scope.innerText(), "2 scopes");
+  assert.equal(await rows.count(), home);
+  await option("Home").click();
+  assert.equal(await scope.innerText(), "Sources");
+  assert.equal(await rows.count(), 0);
   await page.keyboard.press("Escape");
   assert.equal(await scope.innerText(), "Sources");
   await scope.click();
-  await page.getByRole("option", { name: "All scopes" }).click();
-  await page.getByRole("combobox", { name: "Filter by reader" }).click();
-  await page.getByRole("option", { name: "Kiro" }).click();
-  assert.equal(await page.locator("main [draggable=true]").count(), 1);
+  await option("All scopes").click();
+  await page.keyboard.press("Escape");
+  assert.equal(await scope.innerText(), "All scopes");
+  const reader = page.getByRole("combobox", { name: "Filter by reader" });
+  await reader.click();
+  await option("Kiro").click();
+  assert.equal(await rows.count(), 1);
+  assert.equal(await reader.innerText(), "Kiro");
+  await option("All readers").click();
+  await page.keyboard.press("Escape");
+  assert.equal(await reader.innerText(), "All readers");
 });
 
 test("the type filter combines types and moves the ones that don't fit into More", async (t) => {
@@ -282,4 +295,38 @@ test("reader icons and collection labels fill the space as the divider moves", a
   await page.mouse.up();
   await icons.locator("small").waitFor();
   await chips.locator("small").waitFor({ state: "hidden" });
+});
+
+test("workspace panels resize, collapse and remember their widths", async (t) => {
+  const { page, click } = await desktop(t);
+  const divider = (name) =>
+    page.getByRole("separator", { name: "Resize " + name, exact: true });
+  const width = (name) =>
+    divider(name).evaluate((el) => el.parentElement.offsetWidth);
+  const before = await width("navigation");
+  const box = await divider("navigation").boundingBox();
+  await page.mouse.move(box.x + 4, box.y + 70);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 44, box.y + 70, { steps: 4 });
+  await page.mouse.up();
+  assert.equal(await width("navigation"), before + 40);
+  const details = await width("details");
+  await divider("details").press("ArrowLeft");
+  assert.equal(await width("details"), details + 16);
+  await page.locator("section").getByTitle("Hide details").click();
+  await divider("details").waitFor({ state: "hidden" });
+  await page.locator("header").getByTitle("Show details").click();
+  await click("Discover");
+  await page.locator("aside").getByTitle("Hide navigation").click();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .waitFor({ state: "hidden" });
+  await click("Show navigation");
+  assert.equal(await width("navigation"), before + 40);
+  await page.reload();
+  assert.equal(await width("details"), details + 16);
+  await divider("navigation").dblclick();
+  assert.equal(await width("navigation"), before);
+  await divider("details").press("Home");
+  assert.equal(await width("details"), details);
 });

@@ -12,12 +12,19 @@ import { type MenuItem } from "../components/ContextMenu";
 import { libraryView } from "../lib/harnesses";
 import {
   getLabels,
+  belongs,
   type Catalog,
   type Labels,
   type Target,
 } from "../lib/types";
 import { libraryIndex } from "../library/libraryIndex";
-import { kindField, matches } from "../library/organization";
+import {
+  kindField,
+  locationField,
+  locationList,
+  matches,
+  readerField,
+} from "../library/organization";
 import { useHarnesses, usePreferences } from "../settings/preferences";
 import { all, type Modal, type Open } from "./navigation";
 import type { useLibrary } from "./useLibrary";
@@ -63,21 +70,27 @@ export function useLibraryWorkspace(
   const [selected, setSelected] = useState<string[]>([]);
   const [modal, setModal] = useState<Modal>();
   const [value, setValue] = useState("");
-  const [locked, setLocked] = useState(false);
+  const [editorId, setEditorId] = useState<string>();
+  React.useEffect(() => setEditorId(undefined), [navigation.page, machine]);
+  function inspect(id: string) {
+    setFocus(id);
+    setEditorId(id);
+  }
   const [lastSort, setLastSort] = useState<{
     catalog: Catalog;
     count: number;
     version: number;
   }>();
-  const [location, setLocation] = useState("");
-  const [filter, setFilter] = useState("");
+  const [locations, setLocations] = useState<string[]>([]);
+  const [readers, setReaders] = useState<string[]>([]);
 
   const index = React.useMemo(
     () => snapshot && libraryIndex(snapshot),
     [snapshot],
   );
   React.useEffect(() => {
-    if (filter && !layout.enabled(filter)) setFilter("");
+    if (readers.some((r) => !layout.enabled(r)))
+      setReaders(readers.filter((r) => layout.enabled(r)));
     if (activation && !layout.enabled(activation.harness))
       setActivation(undefined);
     if (selected.length && snapshot) {
@@ -95,26 +108,26 @@ export function useLibraryWorkspace(
   const { labels, inView } = index;
   const group = view.startsWith("group:") ? view.slice(6) : "";
   const subset = items.filter((r) => inView(r, view));
-  const displayedLocation =
-    location ||
-    (view.startsWith("saved:") && c.filters[view.slice(6)]?.location) ||
-    "";
+  // A saved filter's scopes apply until the toolbar chooses others.
+  const displayedLocations = locations.length
+    ? locations
+    : view.startsWith("saved:")
+      ? locationList(c.filters[view.slice(6)]?.location)
+      : [];
   const visible = subset.filter((r) =>
     matches(r, labels(r.id), {
       query,
       kind: kindField(kinds),
-      reader: filter,
-      location: displayedLocation,
+      reader: readerField(readers),
+      location: locationField(displayedLocations),
     }),
   );
-  const inboxItems =
+  // Suggestions cover the Inbox as shown, or all of it from another view.
+  const inboxItems = (
     view === "Inbox"
-      ? visible.filter(
-          (r) =>
-            (!selected.length || selected.includes(r.id)) &&
-            (r.kind === "Skill" || r.kind === "MCP"),
-        )
-      : [];
+      ? visible.filter((r) => !selected.length || selected.includes(r.id))
+      : items.filter((r) => inView(r, "Inbox"))
+  ).filter((r) => r.kind === "Skill" || r.kind === "MCP");
   const item = visible.find((r) => r.id === focus) ?? visible[0];
   const save = (edit: (d: Catalog) => void, after?: () => void) => {
     const catalog = structuredClone(c);
@@ -126,14 +139,15 @@ export function useLibraryWorkspace(
     save(
       (d) => {
         edit(d);
-        removedScope =
-          c.projects.includes(location) && !d.projects.includes(location);
+        removedScope = locations.some(
+          (l) => c.projects.includes(l) && !d.projects.includes(l),
+        );
       },
       () => {
         setSelected([]);
         if (removedScope) {
-          setLocation("");
-          setFilter("");
+          setLocations([]);
+          setReaders([]);
         }
         after?.();
       },
@@ -152,14 +166,15 @@ export function useLibraryWorkspace(
       }
     }, after);
   const navigate = (v: string) => {
+    setEditorId(undefined);
     changePage("library");
     setView(v);
     setKinds([]);
     setSelected([]);
     setQuery("");
     setFocus("");
-    setFilter("");
-    setLocation("");
+    setReaders([]);
+    setLocations([]);
   };
   const open: Open = (m) => {
     if (m === "settings" || m === "add")
@@ -169,10 +184,6 @@ export function useLibraryWorkspace(
     setModal(m);
   };
   const close = () => {
-    if (locked) {
-      setProblem("Save or discard the current draft before closing.");
-      return;
-    }
     if (!busy) {
       setModal(undefined);
       setProblem("");
@@ -189,6 +200,63 @@ export function useLibraryWorkspace(
         setModal(undefined);
       },
     );
+  function moveCollection(fromPath: string, name: string) {
+    if (!c.groups.includes(fromPath)) return;
+    if (
+      !name ||
+      name.split("/").some((part) => !part || part.trim() !== part) ||
+      name.startsWith(fromPath + "/")
+    ) {
+      setProblem("Choose a valid collection name outside its own subtree.");
+      return;
+    }
+    if (c.groups.includes(name)) {
+      setProblem("A collection named “" + name + "” already exists.");
+      return;
+    }
+    if (assignments.some((a) => belongs([a.target.group], fromPath))) {
+      setProblem(
+        "Disable assignments for this collection and its children before renaming or moving it.",
+      );
+      return;
+    }
+    const replace = (v: string) =>
+      belongs([v], fromPath) ? name + v.slice(fromPath.length) : v;
+    save(
+      (d) => {
+        d.groups = d.groups.map(replace);
+        for (const key of ["folder_colors", "folder_icons"] as const) {
+          const map = d[key];
+          if (map)
+            d[key] = Object.fromEntries(
+              Object.entries(map).map(([path, value]) => [
+                replace(path),
+                value,
+              ]),
+            );
+        }
+        d.recipes = Object.fromEntries(
+          Object.entries(d.recipes).map(([key, r]) => [
+            replace(key),
+            { ...r, includes: r.includes.map(replace) },
+          ]),
+        );
+        const parts = name.split("/");
+        for (let i = 1; i < parts.length; i++) {
+          const parent = parts.slice(0, i).join("/");
+          if (!d.groups.includes(parent)) d.groups.push(parent);
+        }
+        Object.values(d.labels).forEach(
+          (l) => (l.groups = l.groups.map(replace)),
+        );
+      },
+      () => {
+        if (group && belongs([group], fromPath))
+          setView("group:" + replace(group));
+        setModal(undefined);
+      },
+    );
+  }
   const groupAssignments = assignments.filter((a) => a.target.group === group);
   const collectionMenu = (g: string): MenuItem[] => {
     const go = (m: Modal) => () => {
@@ -204,15 +272,15 @@ export function useLibraryWorkspace(
       },
       "separator",
       {
-        label: "Folder color…",
+        label: "Change collection icon…",
         icon: <Palette />,
-        onSelect: go("folderColor"),
+        onSelect: go("collectionIcon"),
       },
       { label: "Rename…", icon: <Pencil />, onSelect: go("rename") },
       { label: "Compose…", icon: <Combine />, onSelect: go("composition") },
       { label: "Share…", icon: <Share2 />, onSelect: go("share") },
       {
-        label: "Manage activation",
+        label: "Activate",
         icon: <Power />,
         onSelect: () =>
           showSwitch(
@@ -238,6 +306,11 @@ export function useLibraryWorkspace(
     snapshot,
     source,
     narrow,
+    editor: {
+      item: items.find((r) => r.id === editorId),
+      inspect,
+      close: () => setEditorId(undefined),
+    },
     inspector,
     setInspector,
     lastSort,
@@ -255,14 +328,14 @@ export function useLibraryWorkspace(
       setQuery,
       kinds,
       setKinds,
-      location,
-      setLocation,
-      filter,
-      setFilter,
-      displayedLocation,
+      locations,
+      setLocations,
+      readers,
+      setReaders,
+      displayedLocations,
     },
     selection: { item, setFocus, selected, setSelected, ids },
-    dialogs: { modal, setModal, value, setValue, setLocked, open, close },
+    dialogs: { modal, setModal, value, setValue, open, close },
     actions: {
       save,
       savePaths,
@@ -272,6 +345,7 @@ export function useLibraryWorkspace(
       groupAssignments,
       showSwitch,
       collectionMenu,
+      moveCollection,
     },
   };
 }

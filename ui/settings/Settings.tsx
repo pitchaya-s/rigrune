@@ -115,7 +115,7 @@ export function Settings({
       className={cn(workspaceColumns, "grid h-full overflow-hidden")}
     >
       <aside className={cn(sidebar, "overflow-auto")}>
-        <div className="grid h-18 shrink-0 grid-cols-[37px_minmax(0,1fr)] items-center text-md font-[650] text-ink short:h-15">
+        <div className="grid h-15 shrink-0 grid-cols-[37px_minmax(0,1fr)] items-center text-md font-[650] text-ink">
           <RuneMark className="size-6 justify-self-center text-(--rail-accent)" />{" "}
           Settings
         </div>
@@ -188,7 +188,7 @@ export function Settings({
                 onClick={() => resetPanel(panel)}
                 title={"Restore defaults for " + panels[panel][0]}
               >
-                <RotateCcw /> Reset panel
+                <RotateCcw /> Restore defaults
               </button>
             )}
           </header>

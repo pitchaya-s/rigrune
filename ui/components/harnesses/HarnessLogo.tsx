@@ -12,6 +12,7 @@ import kiro from "@lobehub/icons-static-svg/icons/kiro-color.svg";
 import openrouter from "@lobehub/icons-static-svg/icons/openrouter.svg";
 import openai from "@lobehub/icons-static-svg/icons/openai.svg";
 import opencode from "@lobehub/icons-static-svg/icons/opencode.svg";
+import { Folder } from "lucide-react";
 import { cn } from "../ui";
 
 // Single-colour marks follow the text colour so they stay legible in dark mode.
@@ -47,6 +48,14 @@ export function HarnessLogo({
   className?: string;
 }) {
   const logo = logos[name];
+  // A library folder isn't a harness, so it gets a plain folder.
+  if (name === "Local folder")
+    return (
+      <Folder
+        className={cn(base, "rounded-none text-muted", className)}
+        aria-hidden="true"
+      />
+    );
   if (!logo)
     return (
       <span
@@ -92,5 +101,30 @@ export function HarnessLogo({
       alt=""
       draggable={false}
     />
+  );
+}
+
+// Several harnesses as a row of logos, for compact captions. Past `max`,
+// the rest collapse into +N. The names stay available as text.
+export function HarnessLogos({
+  names,
+  max = 4,
+}: {
+  names: string[];
+  max?: number;
+}) {
+  const shown = names.length > max ? names.slice(0, max - 1) : names;
+  return (
+    <span className="flex items-center gap-1.5" title={names.join(", ")}>
+      {shown.map((name) => (
+        <HarnessLogo key={name} name={name} />
+      ))}
+      {names.length > shown.length && (
+        <small className="text-xs text-muted tabular-nums" aria-hidden="true">
+          +{names.length - shown.length}
+        </small>
+      )}
+      <span className="sr-only">{names.join(", ")}</span>
+    </span>
   );
 }

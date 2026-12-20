@@ -54,11 +54,14 @@ export function FilterMenu({
   className,
   selected,
   caption,
+  captionIcon,
 }: Props & {
   field?: boolean;
   className?: string;
   selected?: string[];
   caption?: ReactNode;
+  // The caption brings its own icons, such as harness logos.
+  captionIcon?: boolean;
 }) {
   const id = useId();
   const multiple = !!selected;
@@ -221,7 +224,8 @@ export function FilterMenu({
           className,
         )}
       >
-        {(!multiple && options[active]?.icon) || (Icon && <Icon />)}
+        {(!multiple && options[active]?.icon) ||
+          (Icon && !(multiple && captionIcon) && <Icon />)}
         <span>
           {multiple ? caption : (options[active]?.label ?? "No options")}
         </span>

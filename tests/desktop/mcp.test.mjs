@@ -36,22 +36,24 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
     .getByRole("button", { name: "MCP servers" })
     .click();
   const row = (name) => page.getByRole("row").filter({ hasText: name });
-  const dialog = page.getByRole("dialog");
+  const pane = page.getByRole("complementary", { name: "MCP server details" });
   await row("private").click();
   assert.equal(
-    await dialog.getByRole("button", { name: /Shared globally/ }).isDisabled(),
+    await pane.getByRole("button", { name: /Shared globally/ }).isDisabled(),
     true,
   );
-  assert.doesNotMatch(await dialog.innerText(), /secret-canary/);
-  await dialog
-    .getByRole("button", { name: "Close", exact: true })
+  await click("File");
+  await pane.getByText(/private account state/).waitFor();
+  assert.doesNotMatch(await pane.innerText(), /secret-canary/);
+  await pane
+    .getByRole("button", { name: "Details panel", exact: true })
     .first()
     .click();
   await row("context7").click();
-  await dialog.getByRole("button", { name: /Shared per project/ }).click();
-  await dialog.getByLabel("Idle timeout in seconds").fill("60");
+  await pane.getByRole("button", { name: /Shared per project/ }).click();
+  await pane.getByLabel("Idle timeout in seconds").fill("60");
   await click("Review changes");
-  await dialog.getByText(/tools only/).waitFor();
+  await pane.getByText(/tools only/).waitFor();
   const deployed = () =>
     readFileSync(join(left.home, ".codex/config.toml"), "utf8");
   const before = deployed();
@@ -62,10 +64,10 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
   assert.equal(readFileSync(file, "utf8"), original);
   await row("context7").click();
   assert.equal(
-    await dialog.getByLabel("Idle timeout in seconds").inputValue(),
+    await pane.getByLabel("Idle timeout in seconds").inputValue(),
     "60",
   );
-  await dialog.getByRole("button", { name: /Dedicated/ }).click();
+  await pane.getByRole("button", { name: /Dedicated/ }).click();
   await click("Review changes");
   await click("Apply changes");
   await row("context7").getByText("Dedicated").waitFor();
@@ -147,14 +149,14 @@ test("MCP dashboard reports live shared clients and confirms a restart", async (
     .click();
   await page.getByText(/1 shared process · 2 clients/).waitFor();
   await page.getByRole("row").filter({ hasText: "Running" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByText(/Gemini CLI, Cursor/).waitFor();
+  const pane = page.getByRole("complementary", { name: "MCP server details" });
+  await pane.getByText(/Gemini CLI, Cursor/).waitFor();
   const status = () => left.execute({ action: "mcpstatus" });
   const pid = status()[0].pid;
   await click("Restart");
   assert.equal(status()[0].pid, pid);
   await click("Disconnect and restart");
-  await dialog.getByText("No clients", { exact: false }).waitFor();
+  await pane.getByText("No clients", { exact: false }).waitFor();
   assert.notEqual(status()[0].pid, pid);
 });
 
@@ -191,11 +193,23 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("button", { name: "MCP servers" })
     .click();
-  const dialog = page.getByRole("dialog");
+  const pane = page.getByRole("complementary", { name: "MCP server details" });
   const row = page.getByRole("row").filter({ hasText: "docs" });
   await page.getByRole("button", { name: /With matches/ }).click();
   await row.getByText("1 match").click();
-  await dialog.getByRole("checkbox", { name: /lookup/ }).check();
+  const divider = page.getByRole("separator", { name: "Resize MCP details" });
+  const { x, y } = await divider.boundingBox();
+  await page.mouse.move(x + 4, y + 100);
+  await page.mouse.down();
+  await page.mouse.move(page.viewportSize().width - 100, y + 100, { steps: 6 });
+  await page.mouse.up();
+  assert.equal((await pane.boundingBox()).width, 240);
+  const tabs = pane.getByRole("group", { name: "Server details" });
+  const positions = await tabs
+    .getByRole("button")
+    .evaluateAll((buttons) => buttons.map((button) => button.offsetTop));
+  assert.equal(new Set(positions).size, 1);
+  await pane.getByRole("checkbox", { name: /lookup/ }).check();
   await click("Review consolidation");
   await click("Apply changes");
   await row.getByText("2 entries").waitFor();
@@ -204,15 +218,15 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
     .fill("lookup");
   await row.click();
   await click("Diagnostics");
-  await dialog.getByRole("button", { name: "Test connection" }).waitFor();
+  await pane.getByRole("button", { name: "Test connection" }).waitFor();
   assert.equal(existsSync(marker), false);
-  await dialog.getByRole("combobox", { name: /Working directory/ }).click();
+  await pane.getByRole("combobox", { name: /Working directory/ }).click();
   await page.getByRole("option", { name: /project/ }).click();
   await click("Test connection");
-  await dialog.getByText("search_docs").waitFor();
+  await pane.getByText("search_docs").waitFor();
   assert.equal(readFileSync(marker, "utf8"), left.project);
   await click("Sharing");
-  await dialog.getByRole("button", { name: /Dedicated/ }).click();
+  await pane.getByRole("button", { name: /Dedicated/ }).click();
   await click("Review changes");
   await click("Apply changes");
   await page
@@ -220,4 +234,47 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
     .filter({ hasText: "lookup" })
     .getByText("Dedicated")
     .waitFor();
+});
+
+test("server paths open the editor alongside the list and full screen preserves drafts", async (t) => {
+  const { left, page, click } = await desktop(t);
+  const file = join(left.home, ".cursor/mcp.json");
+  mkdirSync(dirname(file), { recursive: true });
+  const config = {
+    mcpServers: { docs: { command: "lookup" }, search: { command: "search" } },
+  };
+  writeFileSync(file, JSON.stringify(config, null, 2));
+  await page.setViewportSize({ width: 980, height: 650 });
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("button", { name: "MCP servers" })
+    .click();
+  const pane = page.getByRole("complementary", { name: "MCP server details" });
+  await click("search");
+  await pane.getByRole("heading", { name: "search" }).waitFor();
+  await click("Inspect file for docs");
+  const editor = pane.locator(".cm-content");
+  await editor.waitFor();
+  const table = await page.getByRole("table").boundingBox();
+  assert.ok(table.x + table.width <= (await pane.boundingBox()).x);
+  await editor.click();
+  await page.keyboard.press("Control+a");
+  config.mcpServers.docs.command = "lookup-v2";
+  await page.keyboard.insertText(JSON.stringify(config, null, 2));
+  await pane.getByText("Unsaved changes").waitFor();
+  assert.ok(
+    await pane.getByRole("button", { name: "Details panel" }).isDisabled(),
+  );
+  await click("Full screen");
+  assert.equal((await pane.boundingBox()).width, 980);
+  await page.keyboard.press("Escape");
+  await pane
+    .getByRole("button", { name: "Full screen", exact: true })
+    .waitFor();
+  assert.match(await editor.innerText(), /lookup-v2/);
+  await click("Review changes");
+  await click("Save with backup");
+  await pane.waitFor({ state: "hidden" });
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), config);
 });

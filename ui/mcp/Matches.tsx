@@ -89,12 +89,12 @@ export function Matches({
         </>
       )}
       {row.matches.length > 0 && (
-        <div className={cn(line, "mt-5")}>
+        <div className={cn(line, "mt-5 flex-wrap")}>
           <span className="text-muted">{others.length} selected</span>
           <button
             disabled={busy || !others.length}
             onClick={review}
-            className={primary}
+            className={cn(primary, "ml-auto")}
           >
             Review consolidation
           </button>

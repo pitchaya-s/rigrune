@@ -8,6 +8,7 @@ export type Labels = {
 export type Recipe = { includes: string[]; filters: string[]; omit: string[] };
 export type Catalog = {
   copy_deployments?: boolean;
+  folder_icons?: Record<string, string>;
   folder_colors?: Record<string, string>;
   roots: Record<string, string>;
   recipes: Record<string, Recipe>;

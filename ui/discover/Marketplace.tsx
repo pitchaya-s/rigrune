@@ -1,15 +1,17 @@
 import { ArrowDownWideNarrow, Check, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toggleChoice } from "../library/organization";
 import { FilterMenu } from "../components/FilterMenu";
 import { ViewToggle } from "../components/ViewToggle";
 import { TypeFilter } from "../components/TypeFilter";
 import {
   alert,
+  bareInput,
   change,
   cn,
+  inputBox,
   line,
   placeholder,
-  primary,
 } from "../components/ui";
 import { type Machine } from "../lib/hosts";
 import { sorts, usePreferences } from "../settings/preferences";
@@ -35,12 +37,14 @@ const kindLabels: [EntryKind, string][] = [
   ["Agent", "Agents"],
   ["Command", "Commands"],
   ["Hook", "Hooks"],
-  ["MCP", "MCP servers"],
+  ["MCP", "MCP"],
 ];
 type NextPage = { source: Source; page: number };
-// Rounded toggle buttons beside the type filter.
+const searchDelayMs = 500;
+
+// Toggle buttons beside the type filter, sized like the filter menus.
 const pill =
-  "h-8.75 rounded-[20px] border border-line px-3 py-0 text-xs font-[510] text-muted hover:border-[color-mix(in_srgb,var(--line),var(--muted)_35%)] hover:bg-transparent hover:text-ink aria-pressed:border-purple aria-pressed:bg-pale aria-pressed:text-purple";
+  "h-8.75 rounded-lg border border-line bg-surface px-2.5 py-0 text-xs font-normal text-ink hover:border-[color-mix(in_srgb,var(--line),var(--muted)_35%)] hover:bg-transparent hover:text-ink aria-pressed:border-purple aria-pressed:bg-pale aria-pressed:text-purple";
 const title = (e: Entry) => (e.title ?? e.name).toLowerCase();
 const order: Record<string, (a: Entry, b: Entry) => number> = {
   installs: (a, b) =>
@@ -65,13 +69,15 @@ export function Marketplace({
   // No selection shows every kind.
   const [kinds, setKinds] = useState<EntryKind[]>([]);
   const [refresh, setRefresh] = useState(0);
-  const [topic, setTopic] = useState("");
+  const [topic, setTopic] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Entry[]>();
   const [more, setMore] = useState<NextPage[]>([]);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
+  const timer = useRef<number | undefined>(undefined);
+  const composing = useRef(false);
   const {
     discoverView: [view, setView],
     sort: [sort, setSort],
@@ -179,25 +185,39 @@ export function Marketplace({
   const filters = topics.filter((t) =>
     recommendations.some((entry) => entry.topic === t),
   );
-  const selectedTopic =
-    filters.length > 1 && filters.includes(topic) ? topic : "";
+  // Topics combine like the type filter. Choosing all of them shows everything.
+  const chosen =
+    filters.length > 1 ? topic.filter((t) => filters.includes(t)) : [];
+  const selectedTopics = chosen.length === filters.length ? [] : chosen;
   const sourceHint = topics.length
     ? "Based on " + topics.join(" and ") + " in your library"
     : "From " + sources.map((key) => sourceNames[key]).join(", ");
+  function scheduleSearch(input: HTMLInputElement) {
+    window.clearTimeout(timer.current);
+    if (composing.current || !online || input.value.trim().length < 2) return;
+    timer.current = window.setTimeout(() => {
+      // Discover remains mounted while other pages are open.
+      if (input.getClientRects().length && !input.matches(":disabled"))
+        input.form?.requestSubmit();
+    }, searchDelayMs);
+  }
   function reset() {
+    window.clearTimeout(timer.current);
+    request.current++;
+    setLoading(false);
     setResults(undefined);
     setMore([]);
     setNotice("");
   }
   useEffect(() => {
     // Settings can change while a search is still running on a remote host.
-    request.current++;
     setKinds([]);
-    setTopic("");
+    setTopic([]);
     reset();
-    setLoading(false);
+    return () => window.clearTimeout(timer.current);
   }, [skillsSh, skillsMp, agentSkills, templates, components, mcpEnabled]);
   async function search(append = false) {
+    window.clearTimeout(timer.current);
     const q = query.trim();
     if (!online || q.length < 2 || loading) return;
     const id = ++request.current;
@@ -205,7 +225,7 @@ export function Marketplace({
       ? more
       : sources.map((source) => ({ source, page: 0 }));
     setLoading(true);
-    setTopic("");
+    setTopic([]);
     setNotice("");
     const responses = await Promise.allSettled(
       requests.map(({ source, page }) => searchPage(machine, source, q, page)),
@@ -246,7 +266,8 @@ export function Marketplace({
   const entries =
     results ??
     recommendations.filter((entry) => {
-      if (selectedTopic && entry.topic !== selectedTopic) return false;
+      if (selectedTopics.length && !selectedTopics.includes(entry.topic ?? ""))
+        return false;
       const text = [
         entry.name,
         entry.title,
@@ -300,34 +321,49 @@ export function Marketplace({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void search();
+          if (!composing.current) void search();
         }}
-        className="flex items-center gap-3 rounded-2xl border border-line bg-surface py-1.75 pr-2 pl-4.25 shadow-[0_2px_7px_#1d204009] focus-within:border-purple"
+        className={inputBox}
       >
-        <Search className="size-5 text-muted" />
+        {loading ? (
+          <RefreshCw
+            className="animate-spin"
+            role="status"
+            aria-label="Searching online"
+          />
+        ) : (
+          <Search />
+        )}
         <input
-          className="border-0 bg-transparent px-0 py-1.5 text-md outline-none"
+          className={cn(bareInput, "min-w-0 flex-1 text-ellipsis")}
           type="search"
           value={query}
-          disabled={loading || !online}
-          aria-label="Search marketplace"
+          disabled={!online}
+          aria-label="Search marketplace online"
+          enterKeyHint="search"
           placeholder={
             online
-              ? "Search skills, agents, commands, hooks and MCP servers…"
+              ? "Search online for skills, agents, commands, hooks and MCP servers…"
               : "Online search is off"
           }
           maxLength={96}
+          onCompositionStart={() => {
+            composing.current = true;
+            window.clearTimeout(timer.current);
+          }}
+          onCompositionEnd={(e) => {
+            composing.current = false;
+            scheduleSearch(e.currentTarget);
+          }}
           onChange={(e) => {
             setQuery(e.target.value);
             reset();
+            scheduleSearch(e.currentTarget);
           }}
         />
-        <button
-          className={cn(primary, "flex-none")}
-          disabled={!online || query.trim().length < 2 || loading}
-        >
-          {loading ? "Searching…" : "Search online"}
-        </button>
+        {online && !loading && !results && query.trim().length >= 2 && (
+          <kbd>Enter</kbd>
+        )}
       </form>
       <div className="mt-4 mb-6.5 flex flex-wrap items-center gap-3">
         <TypeFilter
@@ -347,9 +383,9 @@ export function Marketplace({
             <button
               key={t}
               className={cn(pill, "capitalize")}
-              aria-pressed={selectedTopic === t}
+              aria-pressed={selectedTopics.includes(t)}
               disabled={loading}
-              onClick={() => setTopic(t === selectedTopic ? "" : t)}
+              onClick={() => setTopic(toggleChoice(selectedTopics, t))}
             >
               {t}
             </button>
@@ -374,14 +410,13 @@ export function Marketplace({
             onChange={setSort}
           />
         </div>
-        {(results || selectedTopic || query) && (
+        {(results || selectedTopics.length > 0 || query) && (
           <button
-            disabled={loading}
             className="text-xs font-[510] text-muted"
             onClick={() => {
               reset();
               setQuery("");
-              setTopic("");
+              setTopic([]);
               setKinds([]);
             }}
           >
@@ -434,13 +469,15 @@ export function Marketplace({
             ? "Enable a search source in Settings → Workspace to get recommendations and search online."
             : loading || (!results && pending)
               ? "Finding matches…"
-              : hideOwned && matching.length
-                ? "Everything here is already in your library."
-                : results
-                  ? "No matching results. Try a different search."
-                  : query
-                    ? "No matching recommendations. Search online or clear your filters."
-                    : "No new recommendations. Try an online search or refresh."}
+              : query.trim().length === 1
+                ? "Type at least two characters to search online."
+                : hideOwned && matching.length
+                  ? "Everything here is already in your library."
+                  : results
+                    ? "No matching results. Try a different search."
+                    : query
+                      ? "No matching recommendations."
+                      : "No new recommendations. Try an online search or refresh."}
         </p>
       )}
       <Cards

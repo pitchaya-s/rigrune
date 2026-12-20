@@ -43,6 +43,8 @@ pub(crate) struct Catalog {
     pub(crate) groups: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) folder_colors: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) folder_icons: BTreeMap<String, String>,
     pub(crate) labels: BTreeMap<String, Labels>,
     pub(crate) projects: BTreeSet<PathBuf>,
     pub(crate) sources: BTreeSet<PathBuf>,
@@ -87,9 +89,16 @@ impl Catalog {
         ensure!(
             self.folder_colors
                 .keys()
+                .chain(self.folder_icons.keys())
                 .all(|group| self.groups.contains(group)),
             "Unknown collection"
         );
+        for icon in self.folder_icons.values() {
+            ensure!(
+                !icon.trim().is_empty() && icon.len() <= 256 && !icon.chars().any(char::is_control),
+                "Invalid collection icon"
+            );
+        }
         for color in self.folder_colors.values().chain(
             self.labels
                 .values()

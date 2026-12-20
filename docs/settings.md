@@ -18,7 +18,7 @@ Press **Ctrl+,** to open Settings. Check the destination shown in the panel befo
 
 Choose **Appearance → UI size**. The options are 80%, 90%, 100% (default), 110%, 125% and 150%. Text, controls and icons resize immediately. On narrow layouts, selecting a resource opens details over the list. Close the panel to return to the full list.
 
-UI size stays in the local GUI. To enlarge only source text, use **Editor → Font size** instead. **Reset panel** restores all settings in the current panel.
+UI size stays in the local GUI. To enlarge only source text, use **Editor → Font size** instead. **Restore defaults** resets all settings in the current panel.
 
 ![Appearance panel showing System, Light and Dark themes, UI size at 100 percent, accent colors and motion levels](assets/settings-light.png#only-light){ .preview loading=lazy }
 ![Appearance panel showing System, Light and Dark themes, UI size at 100 percent, accent colors and motion levels](assets/settings-dark.png#only-dark){ .preview loading=lazy }

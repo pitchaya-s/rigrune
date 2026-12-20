@@ -2,7 +2,7 @@ import { usePreferences } from "../settings/preferences";
 import { useEffect, useRef, useState } from "react";
 import { basicSetup } from "codemirror";
 import { EditorView } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { StreamLanguage } from "@codemirror/language";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { isDark } from "../lib/theme";
@@ -25,7 +25,7 @@ type Document = {
 };
 type Props = {
   machine: Machine;
-  item: Resource;
+  item: Pick<Resource, "id" | "name" | "kind" | "path">;
   done: (snapshot: Snapshot) => void;
   lock: (dirty: boolean) => void;
 };
@@ -42,25 +42,23 @@ export default function Editor({ machine, item, done, lock }: Props) {
   const [draft, setDraft] = useState("");
   const [review, setReview] = useState("");
   const holder = useRef<HTMLDivElement>(null);
-  const load = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      const data = await call<Document>(machine, {
-        action: "inspect",
-        id: item.id,
-      });
-      setDoc(data);
-      setDraft(data.text);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const [attempt, retry] = useState(0);
   useEffect(() => {
-    if (item.kind === "Skill" || item.kind === "Instructions") void load();
-  }, []);
+    let active = true;
+    setError("");
+    call<Document>(machine, { action: "inspect", id: item.id })
+      .then((data) => {
+        if (!active) return;
+        setDoc(data);
+        setDraft(data.text);
+      })
+      .catch((e) => {
+        if (active) setError(String(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [machine, item.id, attempt]);
   useEffect(() => {
     if (!doc || !holder.current || review) return;
     const lang = doc.path.endsWith(".toml")
@@ -68,6 +66,8 @@ export default function Editor({ machine, item, done, lock }: Props) {
       : /\.(jsonc?|hook)$/.test(doc.path)
         ? json()
         : markdown();
+    const theme = new Compartment();
+    const colors = () => (isDark() ? oneDark : []);
     const view = new EditorView({
       parent: holder.current,
       doc: draft,
@@ -77,7 +77,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
         wrap ? EditorView.lineWrapping : [],
         EditorState.readOnly.of(!doc.editable),
         EditorView.editable.of(doc.editable),
-        isDark() ? oneDark : [],
+        theme.of(colors()),
         EditorView.updateListener.of((change) => {
           if (change.docChanged) {
             const value = change.state.doc.toString();
@@ -88,7 +88,16 @@ export default function Editor({ machine, item, done, lock }: Props) {
         }),
       ],
     });
-    return () => view.destroy();
+    const observer = new MutationObserver(() =>
+      view.dispatch({ effects: theme.reconfigure(colors()) }),
+    );
+    observer.observe(document.documentElement, {
+      attributeFilter: ["data-theme"],
+    });
+    return () => {
+      observer.disconnect();
+      view.destroy();
+    };
   }, [doc, review, fieldsOpen, wrap]);
   const fieldChanges = Object.keys(changes).length > 0;
   const dirty = fieldChanges || (doc !== undefined && draft !== doc.text);
@@ -114,7 +123,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
   useEffect(() => {
     lock(dirty || busy);
     return () => lock(false);
-  }, [dirty, busy]);
+  }, [dirty, busy, lock]);
   const save = async () => {
     setError("");
     setBusy(true);
@@ -139,27 +148,30 @@ export default function Editor({ machine, item, done, lock }: Props) {
     ? diffLines(doc!.text, draft, { timeout: 250, maxEditLength: 3000 })
     : undefined;
   return (
-    <div>
-      <code className="mb-2.5">
-        {doc?.path || item.path}
-        {machine.alias && " on " + machine.alias}
-      </code>
-      {error && <p className={alert}>{error}</p>}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {error && (
+        <p role="alert" className={cn(alert, "mx-4 my-3")}>
+          {error}
+        </p>
+      )}
       {!doc ? (
-        <>
-          <p>
-            This file can contain private settings. Opening it displays the full
-            text on this computer.
-          </p>
-          <button className={primary} disabled={busy} onClick={load}>
-            Open file
+        error ? (
+          <button
+            className={cn(outline, "mx-4 self-start")}
+            onClick={() => retry((n) => n + 1)}
+          >
+            Retry
           </button>
-        </>
+        ) : (
+          <p className="p-5" role="status">
+            Loading file…
+          </p>
+        )
       ) : (
         <>
           {doc.editable && !!doc.fields?.length && !review && !dirty && (
             <button
-              className={cn(outline, "mt-3.5")}
+              className={cn(outline, "m-3 self-start")}
               onClick={() => setFieldsOpen(!fieldsOpen)}
             >
               {fieldsOpen ? "Text editor" : "Edit common settings"}
@@ -167,7 +179,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
           )}
           {fieldsOpen ? (
             <fieldset
-              className="m-0 min-w-0 border-0 p-0 wrap-anywhere"
+              className="m-0 min-h-0 min-w-0 flex-1 overflow-auto border-0 p-4 wrap-anywhere"
               disabled={busy}
             >
               <SettingsFields
@@ -177,7 +189,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
               />
             </fieldset>
           ) : review ? (
-            <div className="h-[calc(58vh/var(--ui-scale))] overflow-auto">
+            <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
               {parts?.map((part, i) => (
                 <pre
                   key={i}
@@ -197,11 +209,16 @@ export default function Editor({ machine, item, done, lock }: Props) {
             <div
               ref={holder}
               style={{ fontSize }}
-              className="h-[calc(58vh/var(--ui-scale))]"
+              className="min-h-0 flex-1 overflow-hidden"
             />
           )}
-          <div className={line}>
-            <p>
+          <div
+            className={cn(
+              line,
+              "shrink-0 flex-wrap border-t border-line px-4 py-3",
+            )}
+          >
+            <p className="m-0 mr-auto text-xs">
               {!doc.editable
                 ? "Read only. This file is managed or protected."
                 : review
@@ -212,38 +229,40 @@ export default function Editor({ machine, item, done, lock }: Props) {
                       ? "No changes"
                       : "Ctrl+F to search"}
             </p>
-            {dirty && (
-              <button
-                onClick={() => {
-                  setDoc({ ...doc });
-                  setChanges({});
-                  setError("");
-                  setDraft(doc.text);
-                  setReview("");
-                }}
-                disabled={busy}
-              >
-                Discard draft
-              </button>
-            )}
-            {review && (
-              <button onClick={() => setReview("")} disabled={busy}>
-                Back
-              </button>
-            )}
-            {doc.editable && (
-              <button
-                className={primary}
-                onClick={fieldsOpen ? configure : save}
-                disabled={!dirty || busy || (!!review && !parts)}
-              >
-                {fieldsOpen
-                  ? "Preview in editor"
-                  : review
-                    ? "Save with backup"
-                    : "Review changes"}
-              </button>
-            )}
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+              {dirty && (
+                <button
+                  onClick={() => {
+                    setDoc({ ...doc });
+                    setChanges({});
+                    setError("");
+                    setDraft(doc.text);
+                    setReview("");
+                  }}
+                  disabled={busy}
+                >
+                  Discard draft
+                </button>
+              )}
+              {review && (
+                <button onClick={() => setReview("")} disabled={busy}>
+                  Back
+                </button>
+              )}
+              {doc.editable && (
+                <button
+                  className={primary}
+                  onClick={fieldsOpen ? configure : save}
+                  disabled={!dirty || busy || (!!review && !parts)}
+                >
+                  {fieldsOpen
+                    ? "Preview in editor"
+                    : review
+                      ? "Save with backup"
+                      : "Review changes"}
+                </button>
+              )}
+            </div>
           </div>
         </>
       )}

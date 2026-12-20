@@ -1,195 +1,163 @@
-import { CollectionFolder } from "../components/CollectionFolder";
-import { cn, danger, line, outline, primary } from "../components/ui";
+import { cn, danger, line, outline } from "../components/ui";
 import { FilterMenu } from "../components/FilterMenu";
 import { TypeFilter } from "../components/TypeFilter";
+import { useState } from "react";
 import {
   BookMarked,
-  Pencil,
-  Share2,
   Folder,
-  ListChecks,
-  Combine,
   Power,
   ListFilter,
   Trash2,
+  Ellipsis,
 } from "lucide-react";
-import { type Open, type Navigate, short, all } from "../app/navigation";
-import {
-  type Snapshot,
-  type Resource,
-  type Catalog,
-  type Target,
-  type Assignment,
-} from "../lib/types";
-
+import { ContextMenu, type MenuAnchor } from "../components/ContextMenu";
+import { short, all } from "../app/navigation";
+import type { LibraryWorkspace } from "../app/useLibraryWorkspace";
 import { useHarnesses } from "../settings/preferences";
-import { kindOptions, readersAt } from "./organization";
-import { HarnessLogo } from "../components/harnesses/HarnessLogo";
+import { kindOptions, readersAt, toggleChoice } from "./organization";
+import { HarnessLogo, HarnessLogos } from "../components/harnesses/HarnessLogo";
 
 import { AssignmentRow } from "../deploy/Activation";
 
 const iconAction = "text-muted hover:text-ink";
 
-export function LibraryToolbar({
-  snapshot,
-  group,
-  view,
-  subset,
-  inboxItems,
-  open,
-  save,
-  navigate,
-  setValue,
-  groupAssignments,
-  showSwitch,
-  kinds,
-  setKinds,
-  setSelected,
-  setLocation,
-  filter,
-  setFilter,
-  displayedLocation,
-}: {
-  snapshot: Snapshot;
-  group: string;
-  view: string;
-  subset: Resource[];
-  inboxItems: Resource[];
-  open: Open;
-  save: (edit: (c: Catalog) => void, after?: () => void) => void;
-  navigate: Navigate;
-  setValue: (s: string) => void;
-  groupAssignments: Assignment[];
-  showSwitch: (t: Target) => void;
-  kinds: string[];
-  setKinds: (v: string[]) => void;
-  setSelected: (ids: string[]) => void;
-  setLocation: (v: string) => void;
-  filter: string;
-  setFilter: (v: string) => void;
-  displayedLocation: string;
-}) {
+type Props = { model: LibraryWorkspace };
+
+// The sidebar's collection menu, minus what the header already offers.
+export function CollectionActions({ model }: Props) {
+  const {
+    group,
+    actions: { collectionMenu },
+  } = model;
+  const [at, setAt] = useState<MenuAnchor>();
+  const items = collectionMenu(group).filter(
+    (item) =>
+      typeof item === "string" ||
+      !("label" in item) ||
+      !["Open", "Activate"].includes(item.label),
+  );
+  return (
+    <>
+      <button
+        className={iconAction}
+        title="Collection actions"
+        aria-label="Collection actions"
+        aria-haspopup="menu"
+        aria-expanded={!!at}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setAt(at ? undefined : { x: r.left, y: r.bottom + 4 });
+        }}
+      >
+        <Ellipsis />
+      </button>
+      {at && (
+        <ContextMenu
+          label={"Collection " + group}
+          at={at}
+          items={items[0] === "separator" ? items.slice(1) : items}
+          onClose={() => setAt(undefined)}
+        />
+      )}
+    </>
+  );
+}
+
+export function LibraryAction({ model }: Props) {
+  const {
+    snapshot,
+    group,
+    filters: { view },
+    dialogs: { open },
+    actions: { save, navigate, groupAssignments, showSwitch },
+  } = model;
+  const { preferred } = useHarnesses(snapshot.harnesses);
+  if (group)
+    return (
+      <button
+        className={cn(outline, "@max-[720px]:px-2")}
+        title="Activate"
+        aria-label="Activate"
+        onClick={() =>
+          showSwitch(
+            groupAssignments[0]?.target ?? {
+              group,
+              harness: preferred,
+              project: null,
+            },
+          )
+        }
+      >
+        <Power />
+        <span className="@max-[720px]:hidden">Activate</span>
+      </button>
+    );
+  return view.startsWith("saved:") ? (
+    <button
+      title="Delete saved filter"
+      aria-label="Delete saved filter"
+      className={cn(outline, danger, "@max-[720px]:px-2")}
+      onClick={() =>
+        save(
+          (d) => {
+            delete d.filters[view.slice(6)];
+          },
+          () => navigate(all),
+        )
+      }
+    >
+      <Trash2 />
+      <span className="@max-[720px]:hidden">Delete filter</span>
+    </button>
+  ) : (
+    <button
+      title="Save filter"
+      aria-label="Save filter"
+      className={cn(outline, "@max-[720px]:px-2")}
+      onClick={() => open("filter")}
+    >
+      <BookMarked />
+      <span className="@max-[720px]:hidden">Save filter</span>
+    </button>
+  );
+}
+
+export function LibraryToolbar({ model }: Props) {
+  const {
+    snapshot,
+    group,
+    filters: {
+      view,
+      kinds,
+      setKinds,
+      setLocations,
+      readers,
+      setReaders,
+      displayedLocations,
+    },
+    selection: { setSelected },
+    actions: { groupAssignments, showSwitch },
+  } = model;
   const {
     home,
     memberships,
     catalog: c,
     inventory: { items },
   } = snapshot;
-  const { compare, preferred } = useHarnesses(snapshot.harnesses);
+  const { compare } = useHarnesses(snapshot.harnesses);
+  const scopes = [
+    { value: "Home", label: "Home" },
+    { value: "Source", label: "Sources" },
+    { value: "Managed", label: "Managed" },
+    { value: "Paused", label: "Paused" },
+    ...c.projects.map((value) => ({ value, label: short(value, home) })),
+  ];
+  const scopeLabel = (value: string) =>
+    scopes.find((s) => s.value === value)?.label ?? short(value, home);
   return (
     <>
-      <div
-        className={cn(
-          line,
-          "flex-wrap gap-4 px-6.5 pt-5.5 pb-4 max-[1150px]:px-3.5",
-        )}
-      >
-        <h1>
-          {group || (view.startsWith("saved:") ? view.slice(6) : view)}
-          <em>{subset.length}</em>
-        </h1>
-        <div className="flex flex-wrap items-center gap-2.25">
-          {!!inboxItems.length && (
-            <button className={primary} onClick={() => open("suggest")}>
-              <ListChecks />
-              Suggest collections
-            </button>
-          )}
-          {!group &&
-            (view.startsWith("saved:") ? (
-              <button
-                title="Delete saved filter"
-                aria-label="Delete saved filter"
-                className={cn(outline, danger)}
-                onClick={() =>
-                  save(
-                    (d) => {
-                      delete d.filters[view.slice(6)];
-                    },
-                    () => navigate(all),
-                  )
-                }
-              >
-                <Trash2 />
-                Delete filter
-              </button>
-            ) : (
-              <button
-                title="Save current search"
-                className={outline}
-                onClick={() => open("filter")}
-              >
-                <BookMarked />
-                Save filter
-              </button>
-            ))}
-          {group && (
-            <>
-              <div className="mr-0.5 flex items-center gap-0.5 border-r border-line pr-2">
-                <button
-                  title="Change folder color"
-                  aria-label="Change folder color"
-                  onClick={() => open("folderColor")}
-                >
-                  <CollectionFolder name={group} catalog={c} />
-                </button>
-                <button
-                  className={iconAction}
-                  title="Rename collection"
-                  aria-label="Rename collection"
-                  onClick={() => {
-                    open("rename");
-                    setValue(group);
-                  }}
-                >
-                  <Pencil />
-                </button>
-                <button
-                  className={iconAction}
-                  title="Compose collection"
-                  aria-label="Compose collection"
-                  onClick={() => open("composition")}
-                >
-                  <Combine />
-                </button>
-                <button
-                  className={iconAction}
-                  title="Share collection"
-                  aria-label="Share collection"
-                  onClick={() => open("share")}
-                >
-                  <Share2 />
-                </button>
-                <button
-                  title="Delete collection"
-                  aria-label="Delete collection"
-                  className={cn(iconAction, danger)}
-                  onClick={() => open("remove")}
-                >
-                  <Trash2 />
-                </button>
-              </div>
-              <button
-                className={outline}
-                onClick={() =>
-                  showSwitch(
-                    groupAssignments[0]?.target ?? {
-                      group,
-                      harness: preferred,
-                      project: null,
-                    },
-                  )
-                }
-              >
-                <Power />
-                Manage activation
-              </button>
-            </>
-          )}
-        </div>
-      </div>
       {!!group && groupAssignments.length > 0 && (
-        <div className="mx-6.5 mt-0 mb-4 max-h-33 flex-none overflow-auto rounded-xl bg-bg">
+        <div className="mx-6.5 mt-4 max-h-33 flex-none overflow-auto rounded-xl bg-bg">
           {groupAssignments.map((a) => (
             <AssignmentRow
               key={JSON.stringify(a.target)}
@@ -204,7 +172,7 @@ export function LibraryToolbar({
       <div
         className={cn(
           line,
-          "flex-wrap gap-2.5 px-6.5 pt-0 pb-4 max-[1150px]:px-3.5",
+          "flex-wrap gap-2.5 px-6.5 py-4 max-[1150px]:px-3.5",
         )}
       >
         <TypeFilter
@@ -219,39 +187,54 @@ export function LibraryToolbar({
           <FilterMenu
             icon={Folder}
             label="Filter by scope"
-            value={displayedLocation}
+            value=""
+            selected={displayedLocations.length ? displayedLocations : [""]}
+            caption={
+              <span title={displayedLocations.map(scopeLabel).join(", ")}>
+                {displayedLocations.length === 0
+                  ? "All scopes"
+                  : displayedLocations.length === 1
+                    ? scopeLabel(displayedLocations[0])
+                    : displayedLocations.length + " scopes"}
+              </span>
+            }
             disabled={
               !!(
                 view.startsWith("saved:") && c.filters[view.slice(6)]?.location
               )
             }
-            options={[
-              { value: "", label: "All scopes" },
-              { value: "Home", label: "Home" },
-              { value: "Source", label: "Sources" },
-              { value: "Managed", label: "Managed" },
-              { value: "Paused", label: "Paused" },
-              ...c.projects.map((value) => ({
-                value,
-                label: short(value, home),
-              })),
-            ]}
+            options={[{ value: "", label: "All scopes" }, ...scopes]}
             onChange={(value) => {
-              setLocation(value);
-              setFilter("");
+              setLocations(toggleChoice(displayedLocations, value));
               setSelected([]);
             }}
           />
           <FilterMenu
             icon={ListFilter}
             label="Filter by reader"
-            value={filter}
+            value=""
+            selected={readers.length ? readers : [""]}
+            captionIcon={readers.length > 0}
+            caption={
+              readers.length === 0 ? (
+                "All readers"
+              ) : readers.length === 1 ? (
+                <span className="flex items-center gap-1.75">
+                  <HarnessLogo name={readers[0]} />
+                  {readers[0]}
+                </span>
+              ) : (
+                <HarnessLogos names={[...readers].sort(compare)} />
+              )
+            }
             options={[
               { value: "", label: "All readers" },
               ...[
-                ...new Set(
-                  items.flatMap((r) => readersAt(r, displayedLocation)),
-                ),
+                ...new Set([
+                  ...items.flatMap((r) => readersAt(r, displayedLocations)),
+                  // Keep choices visible after a scope change, so they can be cleared.
+                  ...readers,
+                ]),
               ]
                 .sort(compare)
                 .map((value) => ({
@@ -261,7 +244,7 @@ export function LibraryToolbar({
                 })),
             ]}
             onChange={(value) => {
-              setFilter(value);
+              setReaders(toggleChoice(readers, value));
               setSelected([]);
             }}
           />

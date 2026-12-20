@@ -719,3 +719,24 @@ fn launcher_is_idempotent_and_respects_custom_entries() {
     assert!(!r.call(&args, "").status.success());
     assert_eq!(fs::read_to_string(file).unwrap(), custom);
 }
+
+#[test]
+fn collection_icons_follow_renames_and_reset_independently() {
+    let r = Rig::new();
+    r.run(&["collection", "create", "Work/Docs"]);
+    r.run(&["collection", "icon", "Work/Docs", "lucide:telescope"]);
+    r.run(&["collection", "color", "Work/Docs", "#335577"]);
+    r.run(&["collection", "rename", "Work", "Team"]);
+    let report = r.run(&["catalog"]);
+    assert_eq!(
+        report["catalog"]["folder_icons"],
+        json!({"Team/Docs":"lucide:telescope"})
+    );
+    r.run(&["collection", "icon", "Team/Docs"]);
+    let report = r.run(&["catalog"]);
+    assert!(report["catalog"].get("folder_icons").is_none());
+    assert_eq!(report["catalog"]["folder_colors"]["Team/Docs"], "#335577");
+    r.run(&["collection", "icon", "Team/Docs", "react"]);
+    r.run(&["collection", "delete", "Team/Docs"]);
+    assert!(r.run(&["catalog"])["catalog"].get("folder_icons").is_none());
+}

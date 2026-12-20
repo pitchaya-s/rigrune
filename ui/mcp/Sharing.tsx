@@ -52,7 +52,7 @@ export function Sharing({
                 mode === m && "border-4 border-purple bg-surface",
               )}
             />
-            <span>
+            <span className="whitespace-normal">
               {modes[m]}
               <small className="mt-0.5 block font-normal text-muted">
                 {descriptions[m]}
@@ -72,7 +72,7 @@ export function Sharing({
           <label className={cn(line, "my-3")}>
             Idle timeout in seconds
             <input
-              className="w-28"
+              className="w-28 @max-[320px]/pane:w-20"
               disabled={busy}
               type="number"
               min={1}

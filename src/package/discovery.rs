@@ -40,6 +40,23 @@ fn github_token() -> Option<String> {
         .clone()
 }
 
+// Renamed repositories redirect from /repos/owner/name to /repositories/id.
+// Only retry the same API operation, including the revision and query string.
+// Never send the authorization header to a location chosen by a redirect.
+fn github_repository_move(from: &str, to: &str) -> bool {
+    let Some(operation) = from
+        .strip_prefix("https://api.github.com/repos/")
+        .and_then(|path| path.splitn(3, '/').nth(2))
+    else {
+        return false;
+    };
+    to.strip_prefix("https://api.github.com/repositories/")
+        .and_then(|path| path.split_once('/'))
+        .is_some_and(|(id, rest)| {
+            !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) && rest == operation
+        })
+}
+
 pub(crate) fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
     // The token goes to api.github.com only, through curl's stdin config so
     // it never appears on a command line.
@@ -63,7 +80,7 @@ pub(crate) fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
             "--user-agent",
             "RigRune",
             "--write-out",
-            "%{stderr}%{http_code}",
+            "%{stderr}%{http_code} %{redirect_url}",
             "--config",
             "-",
             "--",
@@ -83,9 +100,9 @@ pub(crate) fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
     }
     let mut stderr = child.stderr.take().unwrap();
     let status = std::thread::spawn(move || {
-        let mut code = String::new();
-        let _ = stderr.read_to_string(&mut code);
-        code.trim().parse::<u16>().unwrap_or(0)
+        let mut metadata = String::new();
+        let _ = stderr.read_to_string(&mut metadata);
+        metadata
     });
     let mut bytes = Vec::new();
     child
@@ -94,9 +111,21 @@ pub(crate) fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
         .unwrap()
         .take(limit as u64 + 1)
         .read_to_end(&mut bytes)?;
-    let ok = child.wait()?.success();
-    let code = status.join().unwrap_or(0);
-    if !ok || bytes.len() > limit {
+    let exit = child.wait()?;
+    let metadata = status.join().unwrap_or_default();
+    let (code, redirect) = metadata.split_once(' ').unwrap_or_default();
+    let code = code.parse::<u16>().unwrap_or(0);
+    if bytes.len() > limit || exit.code() == Some(63) {
+        anyhow::bail!("Download exceeds the {limit} byte limit.");
+    }
+    if exit.code() == Some(28) {
+        anyhow::bail!("Download timed out. Check your connection and retry.");
+    }
+    if exit.success() && code == 301 && github_repository_move(url, redirect) {
+        // The numeric destination can never match the named source above.
+        return fetch(redirect, limit);
+    }
+    if !exit.success() || !(200..=299).contains(&code) {
         let github = url.starts_with("https://api.github.com/");
         anyhow::bail!(match code {
             403 | 429 if github && token.is_none() =>
@@ -105,9 +134,8 @@ pub(crate) fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
             429 => "This source is rate limiting requests. Wait a few minutes and retry.",
             404 => "Not found. Check the repository, path or revision.",
             0 => "Network unavailable or the source did not respond.",
-            _ if bytes.len() > limit => "Download is larger than RigRune allows.",
-            200..=299 =>
-                "Download stopped early. It may exceed the size limit, or the network timed out.",
+            200..=299 => "Download stopped before the transfer completed. Retry the download.",
+            300..=399 => "The source moved. Check the repository or source address.",
             _ => "Download failed. Check the repository, network or source status.",
         });
     }
@@ -993,13 +1021,8 @@ fn repository(repo: &str, rev: &str, full: bool) -> Result<Arc<Repository>> {
     Ok(tree)
 }
 
-pub fn download(
-    repo: &str,
-    revision: Option<String>,
-    mut paths: BTreeSet<String>,
-    name: Option<String>,
-) -> Result<Package> {
-    let rev = revision.as_deref().unwrap_or("HEAD");
+// Path-only previews and installs should use the same bounded download.
+fn selection_tree(repo: &str, rev: &str, paths: &BTreeSet<String>) -> Result<Arc<Repository>> {
     // A small skill in a very large repository does not need a full archive.
     // Bound the number of raw requests for larger, asset-heavy skills.
     if paths.len() == 1
@@ -1008,16 +1031,26 @@ pub fn download(
         && let Ok(tree) = Repository::tree(repo, rev, Some(index_folder(path)))
         && (tree.document(path).is_some() || tree.members(path).take(7).count() <= 6)
     {
-        return tree.package(paths);
+        return Ok(Arc::new(tree));
     }
     // Agents and commands are single files. A few need no archive either.
-    if (2..=20).contains(&paths.len())
+    if (1..=20).contains(&paths.len())
         && paths.iter().all(|path| document_kind(path).is_some())
         && let Ok(tree) = repository(repo, rev, false)
     {
-        return tree.package(paths);
+        return Ok(tree);
     }
-    let tree = repository(repo, rev, true)?;
+    repository(repo, rev, true)
+}
+
+pub fn download(
+    repo: &str,
+    revision: Option<String>,
+    mut paths: BTreeSet<String>,
+    name: Option<String>,
+) -> Result<Package> {
+    let rev = revision.as_deref().unwrap_or("HEAD");
+    let tree = selection_tree(repo, rev, &paths)?;
     if paths.is_empty() {
         paths.insert(tree.resolve(&name.context("Choose a skill")?)?.0);
     }
@@ -1033,7 +1066,7 @@ pub fn browse(
 ) -> Result<Value> {
     let rev = revision.as_deref().unwrap_or("HEAD");
     if name.is_none() && !paths.is_empty() {
-        let tree = repository(repo, rev, true)?;
+        let tree = selection_tree(repo, rev, &paths)?;
         let pack = tree.package(paths)?;
         pack.check()?;
         if pack.assets.is_empty() {
@@ -1067,6 +1100,30 @@ pub fn browse(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn renamed_repository_keeps_the_same_github_api_request() {
+        for operation in [
+            "commits/HEAD",
+            "git/trees/HEAD?recursive=1",
+            "git/trees/abc:.kiro/agents?recursive=1",
+        ] {
+            let from = format!("https://api.github.com/repos/owner/old/{operation}");
+            let to = format!("https://api.github.com/repositories/123/{operation}");
+            assert!(github_repository_move(&from, &to));
+            assert!(!github_repository_move(&to, &to));
+            for invalid in [
+                to.replace("api.github.com", "api.github.com.example.org"),
+                to.replace("https:", "http:"),
+                to.replace("/123/", "/../"),
+                to.replace("/123/", "//"),
+                format!("{to}&other=1"),
+                to.replace(operation, "contents/other"),
+            ] {
+                assert!(!github_repository_move(&from, &invalid));
+            }
+        }
+    }
 
     #[test]
     fn directories_keep_github_paths_and_page_independently() -> Result<()> {

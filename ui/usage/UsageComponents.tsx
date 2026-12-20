@@ -1,6 +1,6 @@
 import { LayoutGrid } from "lucide-react";
 import { FilterMenu } from "../components/FilterMenu";
-import { HarnessLogo } from "../components/harnesses/HarnessLogo";
+import { HarnessLogo, HarnessLogos } from "../components/harnesses/HarnessLogo";
 import { cn, line } from "../components/ui";
 import type { Account } from "./data";
 
@@ -16,11 +16,11 @@ export function HarnessFilter({
   onChange: (names: string[]) => void;
 }) {
   const all = value.length === 0;
-  const caption = all
-    ? "All harnesses"
-    : value.length === 1
-      ? value[0]
-      : value.length + " harnesses";
+  // Keep the list order, and any choice the list no longer offers.
+  const chosen = [
+    ...harnesses.filter((name) => value.includes(name)),
+    ...value.filter((name) => !harnesses.includes(name)),
+  ];
   function toggle(name: string) {
     if (!name) onChange([]);
     else if (value.includes(name))
@@ -35,19 +35,19 @@ export function HarnessFilter({
       value=""
       selected={all ? [""] : value}
       caption={
-        <span
-          className="flex items-center gap-2"
-          title={value.join(", ") || caption}
-        >
-          {all ? (
+        all ? (
+          <span className="flex items-center gap-2">
             <LayoutGrid className="text-muted" />
-          ) : (
-            value
-              .slice(0, 2)
-              .map((name) => <HarnessLogo key={name} name={name} />)
-          )}
-          <span className="truncate">{caption}</span>
-        </span>
+            All harnesses
+          </span>
+        ) : chosen.length === 1 ? (
+          <span className="flex items-center gap-2">
+            <HarnessLogo name={chosen[0]} />
+            <span className="truncate">{chosen[0]}</span>
+          </span>
+        ) : (
+          <HarnessLogos names={chosen} max={6} />
+        )
       }
       onChange={toggle}
       options={[

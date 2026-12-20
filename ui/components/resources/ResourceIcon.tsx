@@ -19,7 +19,7 @@ function imageUrl(index: number) {
   }
   return asset;
 }
-function Glyph({ index, color }: { index: number; color: boolean }) {
+export function Glyph({ index, color }: { index: number; color: boolean }) {
   const [url, setUrl] = useState<string>();
   useEffect(() => {
     let active = true;

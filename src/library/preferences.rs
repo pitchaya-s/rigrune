@@ -51,7 +51,7 @@ fn valid(key: &str, v: &Value) -> bool {
                     .as_str()
                     .is_some_and(|id| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()))
         }),
-        "library:column-widths" => v
+        "library:column-widths" | "mcp:column-widths" => v
             .as_array()
             .is_some_and(|a| a.len() == 2 && a.iter().all(positive)),
         "resource:icon-colors-by-type" => v.is_object(),

@@ -39,7 +39,6 @@ type Props = {
   stations: Station[];
   all: Machine[];
   initial: string;
-  onAddMachine: () => void;
   connect: (m: Machine) => void;
   open: (station: Station, target: Target) => void;
   setBusy: (v: boolean) => void;
@@ -50,7 +49,6 @@ export function DeploymentGrid({
   all,
   initial,
   manageHarnesses,
-  onAddMachine,
   connect,
   open,
   setBusy,
@@ -176,7 +174,6 @@ export function DeploymentGrid({
         all={all}
         enabled={enabled}
         connect={connect}
-        onAddMachine={onAddMachine}
         locations={locations}
       />{" "}
       <div className="flex items-start gap-2.5">

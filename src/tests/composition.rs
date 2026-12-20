@@ -70,3 +70,41 @@ fn a_saved_filter_can_match_several_kinds() -> Result<()> {
     assert_eq!(s["memberships"]["Both"].as_object().unwrap().len(), 2);
     Ok(())
 }
+
+#[test]
+fn a_saved_filter_can_match_several_readers_and_scopes() -> Result<()> {
+    let f = Fixture::new()?;
+    let filters = [
+        ("One", "Local folder", "Source"),
+        ("Either", "Nobody,Local folder", "Nowhere\nSource"),
+        ("Neither", "Nobody", "Source"),
+        ("Elsewhere", "Local folder", "Nowhere"),
+    ];
+    f.change_catalog(|c| {
+        for (name, reader, location) in filters {
+            c.groups.insert(name.into());
+            c.filters.insert(
+                name.into(),
+                serde_json::from_value(
+                    json!({"kind":"All","query":"","reader":reader,"location":location}),
+                )
+                .unwrap(),
+            );
+            c.recipes.insert(
+                name.into(),
+                serde_json::from_value(json!({"filters":[name]})).unwrap(),
+            );
+        }
+    })?;
+    let s = f.lib.execute(Request::Scan)?;
+    let count = |name: &str| {
+        s["memberships"][name]
+            .as_object()
+            .map_or(0, |members| members.len())
+    };
+    assert!(count("One") > 0);
+    assert_eq!(count("Either"), count("One"));
+    assert_eq!(count("Neither"), 0);
+    assert_eq!(count("Elsewhere"), 0);
+    Ok(())
+}

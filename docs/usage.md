@@ -9,7 +9,7 @@ In this example, two harnesses logged 406.5K tokens across 14 sessions. **Estima
 
 Open **All harnesses** to select one or more harnesses. The chart and totals update with each selection. Choose **All harnesses** again to clear the filter.
 
-Choose a preset to fill in both dates, or edit either date to update the report. The menu shows the matching preset or **Custom**. You can select any period within the last 366 days. Both endpoints count, and dates use UTC.
+Choose a preset, or click the dates beside it to pick a range on the calendar: click the first day, then the last. Arrow keys move by day and Page Up or Page Down by month. The menu shows the matching preset or **Custom**. You can select any period within the last 366 days. Both endpoints count, and dates use UTC.
 
 Choose **Daily** or **Weekly** on the chart for any date range. RigRune remembers your choice on this device. Weekly bars group tokens into seven-day intervals starting on the first selected date. Hover over a bar to see its dates or choose **Group by → Day** for daily totals. History depends on the logs each machine retains.
 

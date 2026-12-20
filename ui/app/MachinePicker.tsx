@@ -147,7 +147,7 @@ export function MachineMenu({
         {machine.alias ? (
           <Server />
         ) : (
-          <Monitor className="max-[1150px]:hidden" />
+          <Monitor className="@max-[222px]:hidden" />
         )}
         <span className="truncate">{host}</span>
         <ChevronDown

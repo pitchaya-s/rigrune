@@ -1,3 +1,4 @@
+import { WorkspaceBar } from "../components/WorkspacePanels";
 import { SelectField } from "../components/FilterMenu";
 import { CollectionField } from "../components/CollectionChoice";
 import { CollectionReview } from "./CollectionReview";
@@ -34,7 +35,6 @@ import {
   placeholder,
   primary,
   tab,
-  tabs,
 } from "../components/ui";
 
 // Each source shows a narrow panel below the tabs.
@@ -280,8 +280,7 @@ export function Exchange({
       )}
     >
       {!sharing && (
-        <div className={tabs}>
-          <h1 className="mr-auto">Discover</h1>
+        <WorkspaceBar title="Discover">
           {!selection &&
             !tree &&
             !review &&
@@ -305,7 +304,7 @@ export function Exchange({
                 </button>
               );
             })}
-        </div>
+        </WorkspaceBar>
       )}
       {busy && (
         <p

@@ -17,6 +17,15 @@ Sharing is local to one Linux account and one machine. It applies to one library
 !!! warning "Share only trusted, stateless tools"
     Agents share any state the server keeps, including files and account access. A project folder determines which process handles a call. It does not limit filesystem access. Keep servers that rely on separate sessions or permissions dedicated.
 
+## Inspect a server
+
+Select a server name to see its sharing settings, matches and diagnostics in the right sidebar. Click the file path under the name to open the configuration directly, or choose **File** in the sidebar.
+
+![The server list beside the docs-lookup configuration editor](assets/shared-mcp-file-light.png#only-light){ .preview loading=lazy }
+![The server list beside the docs-lookup configuration editor](assets/shared-mcp-file-dark.png#only-dark){ .preview loading=lazy }
+
+Choose **Full screen** to expand the editor. Press **Esc** to return to the sidebar. A file can define several servers, so check the server name before editing. RigRune keeps private account files such as `.claude.json` closed.
+
 ## Enable sharing
 
 1. Pick **one** local stdio definition in the Library and inspect its command and arguments. Add it to a collection. For a clean starting point, use a library folder containing a `.mcp.json` file.
@@ -44,7 +53,7 @@ RigRune can update an existing native entry directly. Library folders, `.claude.
 
 ## Check the connection
 
-Open **MCP servers**. In this example, **1 shared process · 2 clients** confirms that Codex and Gemini CLI are using the same `docs-lookup` server. Select the row to see the connected agents, process ID and uptime.
+Open **MCP servers**. In this example, `docs-lookup` is **Running** with **2** clients, which confirms that Codex and Gemini CLI are using the same process. The status bar below the list totals shared processes, clients and memory. Select a column heading to sort, or select the row to see the connected agents, process ID and uptime.
 
 ![MCP servers showing docs-lookup running with two clients, Playwright dedicated and repo-search idle](assets/shared-mcp-light.png#only-light){ .preview loading=lazy }
 ![MCP servers showing docs-lookup running with two clients, Playwright dedicated and repo-search idle](assets/shared-mcp-dark.png#only-dark){ .preview loading=lazy }
@@ -69,7 +78,7 @@ A successful test confirms that the command can start and advertise tools. Check
 - The shared connection supports synchronous tool discovery and calls, progress, cancellation and tool list changes. Use Dedicated for resources, prompts, sampling, elicitation, tasks or client-provided roots. RigRune cannot determine whether a tool keeps private state from its definition.
 - Sharing accepts portable local commands with plain arguments. HTTP, custom environment settings, conditional activation, credentials and permission overrides are excluded. Review arguments for secrets yourself. RigRune keeps the approved command and arguments in local library state.
 - A shared worker inherits only `HOME`, absolute `PATH` entries, `LANG`, `LC_ALL`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `SSL_CERT_FILE` and `SSL_CERT_DIR` if set. Keep the same RigRune data directory available to each agent. Tools needing additional variables should use Dedicated.
-- **Untracked** means the harness manages its own process. Memory reports the resident size of the shared server process alone. For a launcher such as `npx`, child processes may use additional memory.
+- **Per harness** means each harness starts and stops its own process, so RigRune doesn't track it. Memory reports the resident size of the shared server process alone. For a launcher such as `npx`, child processes may use additional memory.
 - RigRune writes the absolute path to its binary into managed configs. If you move it, review the mode again with the installed binary. If a source command changes, review it again before new deployments. The worker uses the last approved command until then.
 - Each connection accepts newline-delimited messages up to 4 MiB. A worker supports up to 64 clients and 256 outstanding requests. Initialization times out after 30 seconds.
 - **Restart** disconnects all clients of that process. After a crash, reconnect to start a fresh server. Check whether an interrupted tool call completed before retrying. RigRune never replays it automatically.

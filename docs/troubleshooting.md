@@ -2,7 +2,7 @@
 
 ## My skill is missing
 
-Check the selected machine, clear search and scope filters, then press **F5**. Look in **Scan notices**. Verify that the skill folder contains a readable `SKILL.md` and that its parent is in [Resource folders](library.md#choose-what-to-scan).
+Check the selected machine, clear search and scope filters, then press **F5**. If **Scan notices** appears at the bottom of the sidebar, open it. Verify that the skill folder contains a readable `SKILL.md` and that its parent is in [Resource folders](library.md#choose-what-to-scan).
 
 ![Scan notices reporting permission denied for a sample SKILL.md](assets/troubleshooting-light.png#only-light){ .preview loading=lazy }
 ![Scan notices reporting permission denied for a sample SKILL.md](assets/troubleshooting-dark.png#only-dark){ .preview loading=lazy }

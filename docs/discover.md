@@ -26,7 +26,7 @@ rigrune recommend
 ![Discover showing six sample results for frontend with Install buttons](assets/discover-light.png#only-light){ .preview loading=lazy }
 ![Discover showing six sample results for frontend with Install buttons](assets/discover-dark.png#only-dark){ .preview loading=lazy }
 
-Type a query and choose **Search online**. To restrict the results, select one or more of **Skills**, **Agents**, **Commands**, **Hooks** and **MCP servers**. The result names and counts here are examples.
+Type at least two characters. Discover searches online after half a second without typing. Press **Enter** to search immediately. To restrict the results, select one or more of **Skills**, **Agents**, **Commands**, **Hooks** and **MCP**. The result names and counts here are examples.
 
 Search results depend on enabled sources, their indexing and pagination. Duplicate matches and **Hide items in library** can reduce the total. Turn off that option to find skills that share a name with something you already have.
 

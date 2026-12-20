@@ -189,7 +189,7 @@ test("Discover installs from a result without opening review or activating a har
 test("Discover opens the chosen skill, reviews siblings at the same revision and keeps search state", async (t) => {
   const { page, click, right } = await discover(t);
   await page.getByLabel("Search marketplace").fill("frontend");
-  await click("Search online");
+  await page.getByLabel("Search marketplace").press("Enter");
   await click("Review frontend-one");
   await page.getByText("Instructions for skills/one").waitFor();
   await page.getByRole("heading", { name: /From the same repo/ }).waitFor();
@@ -252,7 +252,7 @@ test("Workspace source switches control online requests and persist until reset"
   await settings();
   await source("MCP Registry").click();
   await click("Back");
-  await click("Search online");
+  await page.getByLabel("Search marketplace").press("Enter");
   await page.getByRole("button", { name: "Review frontend-one" }).waitFor();
   const first = [false, "skillsmp", "agentskills", "aitmpl", "claudeskills"];
   assert.deepEqual(await requests(), first);
@@ -268,15 +268,16 @@ test("Workspace source switches control online requests and persist until reset"
   ])
     await source(name).click();
   await click("Back");
-  await click("Search online");
+  await page.getByLabel("Search marketplace").press("Enter");
   await page.getByText("0 servers from MCP Registry").waitFor();
   assert.deepEqual(await requests(), [...first, true]);
 
   await settings();
   await source("MCP Registry").click();
   await click("Back");
-  assert.ok(
-    await page.getByRole("button", { name: "Search online" }).isDisabled(),
+  assert.equal(
+    await page.getByRole("button", { name: "Search online" }).count(),
+    0,
   );
   await page.getByText(/Enable a search source/).waitFor();
   assert.equal(await page.getByRole("article").count(), 0);
@@ -295,7 +296,7 @@ test("Workspace source switches control online requests and persist until reset"
   ];
   for (const name of all)
     assert.equal(await source(name).getAttribute("aria-checked"), "false");
-  await click("Reset panel");
+  await click("Restore defaults");
   for (const name of all)
     assert.equal(await source(name).getAttribute("aria-checked"), "true");
 });
@@ -342,7 +343,7 @@ test("recommendations refresh only enabled sources and skip installed names", as
 test("skill review limits both sections and expands only this repository", async (t) => {
   const { page, click } = await discover(t);
   await page.getByLabel("Search marketplace").fill("frontend");
-  await click("Search online");
+  await page.getByLabel("Search marketplace").press("Enter");
   await click("Review frontend-one");
   const cards = page.getByRole("article");
   const siblings = cards.filter({ hasText: "test/tools" });
@@ -381,7 +382,7 @@ test("skill review limits both sections and expands only this repository", async
   await click("Settings");
   await click("Workspace");
   assert.equal(await count.inputValue(), "3");
-  await click("Reset panel");
+  await click("Restore defaults");
   assert.equal(await count.inputValue(), "6");
 });
 
@@ -438,7 +439,7 @@ test("review can select an existing collection on the destination before install
 test("directory search merges duplicates, pages independently and installs by folder", async (t) => {
   const { page, click, left } = await discover(t);
   await page.getByLabel("Search marketplace").fill("frontend");
-  await click("Search online");
+  await page.getByLabel("Search marketplace").press("Enter");
   const widget = page.getByRole("article").filter({ hasText: "ui-widget" });
   await widget
     .getByTitle("AgentSkills.in, SkillsMP", { exact: true })
@@ -473,7 +474,7 @@ test("an individual directory can search alone and a failed source leaves other 
     await toggle(name);
   await click("Back");
   await page.getByLabel("Search marketplace").fill("frontend");
-  await click("Search online");
+  await page.getByLabel("Search marketplace").press("Enter");
   await page.getByRole("button", { name: "Review new-panel" }).waitFor();
   assert.deepEqual(
     await page.evaluate(() =>
@@ -495,7 +496,7 @@ test("an individual directory can search alone and a failed source leaves other 
         ? Promise.reject(new Error("Rate limited"))
         : invoke(command, params);
   });
-  await click("Search online");
+  await page.getByLabel("Search marketplace").press("Enter");
   await page.getByText("Couldn’t search SkillsMP: Rate limited").waitFor();
   await page.getByRole("button", { name: "Review new-panel" }).waitFor();
 });
@@ -503,7 +504,7 @@ test("an individual directory can search alone and a failed source leaves other 
 test("agents and commands are found, reviewed and installed as single files", async (t) => {
   const { page, click, left } = await discover(t);
   await page.getByLabel("Search marketplace").fill("frontend");
-  await click("Search online");
+  await page.getByLabel("Search marketplace").press("Enter");
   await page.getByRole("button", { name: "Review ui-reviewer" }).waitFor();
   const types = page.getByRole("group", { name: "Filter by type" });
   const pressed = async () =>
@@ -550,4 +551,47 @@ test("agents and commands are found, reviewed and installed as single files", as
   assert.deepEqual(scan.imports[0].paths, ["agents/ui-reviewer.md"]);
   // Install returns to the agent results, now matched to the library.
   await cards.getByText("Name in library").waitFor();
+});
+
+test("Discover waits for a typing pause, ignores late results and submits Enter once", async (t) => {
+  const { page } = await discover(t);
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.queries = [];
+    let release;
+    const slow = new Promise((resolve) => {
+      release = resolve;
+    });
+    window.finishSearch = () => release({ results: [] });
+    window.__TAURI_INTERNALS__.invoke = (command, params) => {
+      const { action, query } = params.request;
+      if (action === "search" && ["fro", "slow", "frontend"].includes(query)) {
+        window.queries.push(query);
+        if (query === "slow") return slow;
+        if (query === "fro") return Promise.resolve({ results: [] });
+      }
+      return invoke(command, params);
+    };
+  });
+  const input = page.getByLabel("Search marketplace");
+  const queries = () => page.evaluate(() => window.queries);
+  await input.fill("fro");
+  await input.fill("slow");
+  assert.deepEqual(await queries(), []);
+  await page.waitForFunction(() => window.queries.includes("slow"));
+  assert.ok(await input.isEditable());
+  await input.fill("frontend");
+  await input.press("Enter");
+  const result = page.getByRole("button", { name: "Review frontend-one" });
+  await result.waitFor();
+  const sent = await queries();
+  assert.ok(!sent.includes("fro"));
+  await page.evaluate(() => window.finishSearch());
+  await page.waitForTimeout(650);
+  assert.deepEqual(await queries(), sent);
+  assert.ok(await result.isVisible());
+  await input.fill("fro");
+  await input.clear();
+  await page.waitForTimeout(650);
+  assert.deepEqual(await queries(), sent);
 });

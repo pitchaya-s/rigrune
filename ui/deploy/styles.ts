@@ -18,7 +18,6 @@ export const card =
 
 // Machine buttons beside the machine list.
 export const connect = cn(outline, "min-h-8 px-2.75 text-sm [&_svg]:size-3.75");
-export const addMachine = "ml-auto text-purple [&_svg]:size-3.75";
 
 // Introductory text under a heading.
 export const lead = "mt-0 mb-4 max-w-[760px]";

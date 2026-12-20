@@ -7,7 +7,8 @@ import { chooseOption, desktop } from "./fixture.mjs";
 test("collection merge, divergence and recovery after a lost deployment reply", async (t) => {
   const { page, left, right, click } = await desktop(t);
   await page.locator("aside button").filter({ hasText: "Review" }).click();
-  await page.getByTitle("Share collection").click();
+  await page.getByRole("button", { name: "Collection actions" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
   await click("Review and share");
   const destination = page.getByRole("combobox", { name: "Destination" });
   await destination.click();
@@ -170,8 +171,8 @@ test("collection folder colors persist, follow nested renames, and reset indepen
   await click("Create collection");
   await sidebar("Review/Notes").waitFor();
   await sidebar("Review").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Folder color…" }).click();
-  await page.getByLabel("Custom folder color").fill("#335577");
+  await page.getByRole("menuitem", { name: "Change collection icon…" }).click();
+  await page.getByLabel("Custom icon color").fill("#335577");
   await click("Apply color");
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(colors(), { Review: "#335577", "Review/Notes": "#b43579" });
@@ -183,9 +184,9 @@ test("collection folder colors persist, follow nested renames, and reset indepen
       .evaluate((el) => getComputedStyle(el).color),
     "rgb(51, 85, 119)",
   );
-  await click("Rename collection");
-  await dialog.getByRole("textbox").fill("Work");
-  await click("Rename");
+  await sidebar("Review").dblclick();
+  await page.getByLabel("Rename collection").fill("Work");
+  await page.getByLabel("Rename collection").press("Enter");
   await sidebar("Work/Notes").waitFor();
   assert.deepEqual(colors(), { Work: "#335577", "Work/Notes": "#b43579" });
   await click("Deploy & sync");
@@ -194,13 +195,230 @@ test("collection folder colors persist, follow nested renames, and reset indepen
     .first()
     .waitFor();
   await sidebar("Work").click();
-  await click("Change folder color");
+  await click("Change collection icon");
   await click("Use automatic folder color");
   await click("Apply color");
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(colors(), { "Work/Notes": "#b43579" });
-  await click("Delete collection");
+  await click("Collection actions");
+  await page.getByRole("menuitem", { name: "Delete…" }).click();
   await dialog.getByRole("button", { name: "Delete collection" }).click();
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(colors(), {});
+});
+
+test("Inbox keeps search, count and actions together at the minimum window width", async (t) => {
+  const { page, left, click } = await desktop(t);
+  const { catalog, version } = left.execute({ action: "scan" });
+  catalog.labels = {};
+  left.execute({ action: "save", catalog, version });
+  await page.setViewportSize({ width: 980, height: 700 });
+  await page.reload();
+  await page.getByRole("button", { name: /^Inbox/ }).click();
+  const bar = page.locator('header[data-page="library"]');
+  const count = bar.getByText("1 resource", { exact: true });
+  await count.waitFor();
+  const nameBox = await bar
+    .getByRole("heading", { name: "Inbox" })
+    .boundingBox();
+  const pill = await count.boundingBox();
+  assert.ok(nameBox.x + nameBox.width <= pill.x);
+  assert.ok(
+    pill.x + pill.width <= (await bar.getByRole("searchbox").boundingBox()).x,
+  );
+  const search = bar.getByRole("searchbox");
+  const center = async (el) => {
+    const { y, height } = await el.boundingBox();
+    return y + height / 2;
+  };
+  for (const name of ["Save filter"]) {
+    const action = bar.getByText(name, { exact: true });
+    await action.waitFor();
+    assert.ok(Math.abs((await center(action)) - (await center(search))) < 2);
+  }
+  assert.ok(await bar.evaluate((el) => el.scrollWidth === el.clientWidth));
+  const initialWidth = (await search.boundingBox()).width;
+  const rescan = bar.getByRole("button", { name: "Rescan" });
+  const nextAction = () =>
+    rescan.evaluate((el) => el.nextElementSibling.getAttribute("aria-label"));
+  assert.equal(await nextAction(), "Save filter");
+  assert.equal(await bar.getByRole("button", { name: /Suggest/ }).count(), 0);
+  await page.getByRole("button", { name: "New collection" }).first().click();
+  await page.getByRole("button", { name: /^Suggest collections/ }).click();
+  await page.getByRole("dialog", { name: "Suggested collections" }).waitFor();
+  await page.keyboard.press("Escape");
+  await search.fill("unmatched");
+  await page.getByText("0 shown", { exact: true }).waitFor();
+  assert.equal((await search.boundingBox()).width, initialWidth);
+  await page.locator("aside").getByTitle("Review", { exact: true }).click();
+  const actions = bar.getByRole("button", { name: "Collection actions" });
+  const box = await actions.boundingBox();
+  const icon = await bar
+    .getByRole("button", { name: "Change collection icon" })
+    .boundingBox();
+  const title = await bar
+    .getByRole("heading", { name: "Review" })
+    .boundingBox();
+  assert.ok(icon.x + icon.width <= title.x);
+  const collectionSearch = await search.boundingBox();
+  assert.ok(box.x + box.width <= collectionSearch.x);
+  assert.equal(collectionSearch.width, initialWidth);
+  assert.equal(await nextAction(), "Activate");
+  await page
+    .locator("aside")
+    .getByTitle("All resources", { exact: true })
+    .click();
+  assert.equal((await search.boundingBox()).width, initialWidth);
+});
+
+test("long collection names stay on one line in navigation and before search", async (t) => {
+  const { page, left } = await desktop(t);
+  const name = "Shared workspace tools and documentation for web development";
+  const { catalog, version } = left.execute({ action: "scan" });
+  catalog.groups.push(name);
+  left.execute({ action: "save", catalog, version });
+  await page.setViewportSize({ width: 980, height: 700 });
+  await page.reload();
+  const collection = page.locator("aside").getByTitle(name);
+  await collection.click();
+  const title = page.getByRole("heading", { name, exact: true });
+  await title.waitFor();
+  for (const label of [collection.locator("span"), title.locator("button")]) {
+    assert.ok(
+      await label.evaluate(
+        (el) =>
+          el.scrollWidth > el.clientWidth &&
+          getComputedStyle(el).whiteSpace === "nowrap" &&
+          getComputedStyle(el).textOverflow === "ellipsis",
+      ),
+    );
+  }
+  const heading = await title.boundingBox();
+  const search = await page.getByRole("searchbox").boundingBox();
+  assert.ok(
+    heading.x + heading.width < search.x &&
+      heading.y >= search.y &&
+      heading.y < search.y + search.height,
+  );
+});
+
+test("collection icons appear across views and can be reset without losing color", async (t) => {
+  const { page, click, left } = await desktop(t);
+  const sidebar = (name) =>
+    page.locator("aside").getByTitle(name, { exact: true });
+  const icons = () =>
+    left.execute({ action: "scan" }).catalog.folder_icons ?? {};
+  await click("New collection");
+  await page.getByLabel("Collection name").fill("Review/Notes");
+  await click("Choose icon");
+  await page.getByLabel("Search icons").fill("telescope");
+  await click("Telescope");
+  await click("Create collection");
+  const telescope = '[data-collection-icon="lucide:telescope"]';
+  await sidebar("Review/Notes").locator(telescope).waitFor();
+  await sidebar("Review").click();
+  await click("Change collection icon");
+  await click("Pink");
+  await page.getByLabel("Search icons").fill("React");
+  await click("React");
+  const react = '[data-collection-icon="react"]';
+  await sidebar("Review").locator(react).waitFor();
+  await page.reload();
+  await sidebar("Review").click();
+  const header = page.locator("header:visible");
+  const icon = header.locator(react);
+  await icon.locator('[style*="mask-image"]').waitFor();
+  assert.equal((await icon.boundingBox()).width, 22);
+  assert.equal(
+    (await sidebar("Review").locator(react).boundingBox()).width,
+    17,
+  );
+  await header.getByRole("heading", { name: "Review" }).click();
+  await header.getByLabel("Rename collection").fill("Team");
+  await header.getByLabel("Rename collection").press("Enter");
+  await sidebar("Team/Notes").locator(telescope).waitFor();
+  assert.deepEqual(icons(), {
+    Team: "react",
+    "Team/Notes": "lucide:telescope",
+  });
+  await click("Deploy & sync");
+  await page
+    .locator('tr[data-group="Team"] th')
+    .locator(react)
+    .first()
+    .waitFor();
+  await sidebar("Team").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Change collection icon…" }).click();
+  await click("Automatic");
+  await sidebar("Team").locator('svg[fill="#b4357933"]').waitFor();
+  assert.deepEqual(icons(), { "Team/Notes": "lucide:telescope" });
+  await click("Collection actions");
+  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Delete collection" })
+    .click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.deepEqual(icons(), {});
+});
+
+test("dragging a collection moves its subtree and preserves the active child and references", async (t) => {
+  const { page, left } = await desktop(t);
+  const { catalog, version } = left.execute({ action: "scan" });
+  catalog.groups.push("Review/Notes", "Work", "Other");
+  catalog.folder_icons = { "Review/Notes": "react" };
+  catalog.folder_colors = { Review: "#335577" };
+  catalog.recipes.Other = { includes: ["Review/Notes"], omit: [], filters: [] };
+  left.execute({ action: "save", catalog, version });
+  await page.reload();
+  const nav = page.locator("aside");
+  const row = (name) => nav.getByTitle(name, { exact: true });
+  const heading = page.locator("header h1");
+  const scan = () => left.execute({ action: "scan" }).catalog;
+  await row("Review/Notes").click();
+  await row("Review").dragTo(row("Review/Notes"));
+  assert.deepEqual(scan().groups.sort(), catalog.groups.sort());
+  await row("Review").dragTo(row("Work"));
+  await row("Work/Review/Notes").waitFor();
+  assert.equal(await heading.innerText(), "Work/Review/Notes");
+  const moved = scan();
+  assert.deepEqual(moved.folder_icons, { "Work/Review/Notes": "react" });
+  assert.deepEqual(moved.folder_colors, { "Work/Review": "#335577" });
+  assert.deepEqual(moved.recipes.Other.includes, ["Work/Review/Notes"]);
+  assert.deepEqual(Object.values(moved.labels)[0].groups, ["Work/Review"]);
+  await row("Work/Review/Notes").dblclick();
+  const input = nav.getByLabel("Rename collection");
+  assert.equal(await input.inputValue(), "Notes");
+  await input.fill("Canceled");
+  await input.press("Escape");
+  await row("Work/Review/Notes").waitFor();
+  await heading.click();
+  await page.getByLabel("Rename collection").fill("Ideas");
+  await page.getByLabel("Rename collection").press("Enter");
+  await row("Work/Review/Ideas").waitFor();
+  await row("Work/Review").dragTo(nav.locator("h3").last());
+  await row("Review/Ideas").waitFor();
+  assert.equal(await heading.innerText(), "Review/Ideas");
+  assert.deepEqual(scan().recipes.Other.includes, ["Review/Ideas"]);
+});
+
+test("collection drops reject name collisions and resource drops still add membership", async (t) => {
+  const { page, left } = await desktop(t);
+  const { catalog, version } = left.execute({ action: "scan" });
+  catalog.groups.push("Team", "Team/Review");
+  left.execute({ action: "save", catalog, version });
+  await page.reload();
+  const row = (name) => page.locator("aside").getByTitle(name, { exact: true });
+  await row("Review").dragTo(row("Team"));
+  await page.getByRole("alert").filter({ hasText: "already exists" }).waitFor();
+  assert.equal(left.execute({ action: "scan" }).version, version + 1);
+  await page
+    .locator("main [draggable=true]")
+    .first()
+    .dragTo(row("Team/Review"));
+  await row("Team/Review").getByText("1", { exact: true }).waitFor();
+  assert.deepEqual(
+    Object.values(left.execute({ action: "scan" }).catalog.labels)[0].groups,
+    ["Review", "Team/Review"],
+  );
 });

@@ -1,5 +1,5 @@
-import { ArrowRight } from "lucide-react";
 import { useState } from "react";
+import { DateRangePicker } from "../components/DateRangePicker";
 import { SelectField } from "../components/FilterMenu";
 import { days, ranges, rangeLength } from "./data";
 
@@ -20,17 +20,15 @@ export function useUsageRange(now: number) {
   const through = fixed ? selection.through : today;
   const from = fixed ? selection.from : day(rangeLength(selection, now) - 1);
   const count = span(from, through);
+  // The picker keeps dates in order. A range can still age out over days.
   const error =
-    !from || !through
-      ? "Enter both dates."
-      : from < earliest || through < earliest || from > today || through > today
-        ? "Choose dates within the last 366 days."
-        : from > through
-          ? "Start date must be on or before end date."
-          : "";
+    from < earliest || through > today
+      ? "Choose dates within the last 366 days."
+      : "";
   const dates = error ? [] : days(count, Date.parse(through));
   // Keep the current month's budget and reuse previously loaded history.
   const historyDays = error ? history : Math.max(history, span(from, today));
+  // Edited dates show the preset they match, or Custom.
   const range =
     typeof selection === "string"
       ? selection
@@ -38,27 +36,9 @@ export function useUsageRange(now: number) {
           !error &&
           ranges.find((name) => rangeLength(name, now) === count)) ||
         "Custom";
-
   function select(next: typeof selection) {
     setHistory(historyDays);
     setSelection(next);
-  }
-  function dateInput(key: keyof Interval, name: string) {
-    return (
-      <input
-        aria-label={name}
-        title={name + " (UTC)"}
-        type="date"
-        required
-        className="h-8 min-h-0 w-36 border-0 bg-transparent px-2 py-0 tabular-nums"
-        min={earliest}
-        max={today}
-        value={key === "from" ? from : through}
-        onChange={(e) =>
-          select({ from, through, [key]: e.currentTarget.value })
-        }
-      />
-    );
   }
   const controls = (
     <div
@@ -73,11 +53,14 @@ export function useUsageRange(now: number) {
         onChange={select}
         options={range === "Custom" ? [...ranges, "Custom"] : ranges}
       />
-      <div className="flex h-9 items-center rounded-lg border border-line bg-surface focus-within:border-purple">
-        {dateInput("from", "Start date")}
-        <ArrowRight aria-hidden className="size-3.5 shrink-0 text-muted" />
-        {dateInput("through", "End date")}
-      </div>
+      <DateRangePicker
+        label="Usage dates"
+        from={from}
+        through={through}
+        min={earliest}
+        max={today}
+        onChange={(from, through) => select({ from, through })}
+      />
     </div>
   );
   return { dates, historyDays, controls, error };

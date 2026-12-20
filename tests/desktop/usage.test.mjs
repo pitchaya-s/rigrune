@@ -95,7 +95,11 @@ test("usage separates account actions, machine scope, token categories and prici
   await option("Codex").click();
   await page.getByRole("cell", { name: "Codex" }).waitFor();
   const filter = page.getByRole("combobox", { name: "Harness filter" });
-  assert.equal(await filter.innerText(), "2 harnesses");
+  // Several harnesses show as logos, with their names for screen readers.
+  const caption = await filter.innerText();
+  assert.match(caption, /Codex/);
+  assert.match(caption, /Cursor/);
+  assert.doesNotMatch(caption, /harnesses/);
   assert.equal(await page.getByRole("option", { selected: true }).count(), 2);
   await option("Codex").click();
   await page.getByText(/No synced Cursor usage found/).waitFor();
@@ -329,17 +333,33 @@ test("long usage windows include old logs and preserve daily breakdowns", async 
   await page.getByText("Token usage").waitFor();
   assert.equal(
     await page.getByRole("combobox", { name: "Machine scope" }).innerText(),
-    "",
+    "This computer",
   );
 
   await chooseOption(page, "Group by", "Day");
   const cells = () => page.locator("tbody tr td:first-child").allTextContents();
   const preset = page.getByRole("combobox", { name: "Date range" });
-  const start = page.getByLabel("Start date");
-  const end = page.getByLabel("End date");
+  const picker = page.getByRole("button", { name: "Usage dates" });
+  const calendar = page.getByRole("dialog", { name: "Usage dates" });
+  // Click two days in the calendar, paging to each one's month.
+  async function pick(...dates) {
+    await picker.click();
+    for (const date of dates) {
+      for (;;) {
+        const month = await calendar.getAttribute("data-month");
+        if (month === date.slice(0, 7)) break;
+        await calendar
+          .getByRole("button", {
+            name: month > date ? "Previous month" : "Next month",
+          })
+          .click();
+      }
+      await calendar.locator(`[data-date="${date}"]`).click();
+    }
+    await calendar.waitFor({ state: "detached" });
+  }
+  assert.equal(await page.locator('input[type="date"]').count(), 0);
   assert.equal(await page.getByRole("spinbutton").count(), 0);
-  assert.equal(await start.inputValue(), day(6));
-  assert.equal(await end.inputValue(), day(0));
   const bars = page.locator('div[title*=" input · "]');
   const activeInterval = (name) =>
     page.getByRole("button", { name, exact: true, pressed: true }).waitFor();
@@ -370,36 +390,48 @@ test("long usage windows include old logs and preserve daily breakdowns", async 
       assert.equal(area[0], area[1]);
       await click("Weekly");
     }
-    assert.equal(await start.inputValue(), day(count - 1));
-    assert.equal(await end.inputValue(), day(0));
     assert.deepEqual((await cells()).sort(), offsets.map(day).sort());
   }
 
   await click("Daily");
-  await start.fill(day(366));
-  await page.getByText("Choose dates within the last 366 days.").waitFor();
-  await start.fill(day(365));
+  // Presets keep their dates editable. Days past the history limit are off.
+  await picker.click();
+  while ((await calendar.getAttribute("data-month")) > day(366).slice(0, 7))
+    await calendar.getByRole("button", { name: "Previous month" }).click();
+  assert.equal(
+    await calendar.locator(`[data-date="${day(366)}"]`).isDisabled(),
+    true,
+  );
+  await page.keyboard.press("Escape");
+  await pick(day(365), day(0));
   await page.getByRole("cell", { name: day(365) }).waitFor();
   assert.equal((await cells()).length, 5);
   assert.equal(await bars.count(), 366);
-  await start.fill(day(89));
+  await pick(day(89), day(0));
   assert.equal(await preset.innerText(), "Last 90 days");
-  await start.fill(day(90));
+  await pick(day(90), day(0));
   assert.deepEqual((await cells()).sort(), [90, 89, 0].map(day));
-  await end.fill(day(91));
-  await page.getByText("Start date must be on or before end date.").waitFor();
-  await end.fill(day(89));
+  // Clicking the later day first still gives an ordered range.
+  await pick(day(89), day(90));
   assert.equal(await preset.innerText(), "Custom");
   assert.deepEqual((await cells()).sort(), [day(90), day(89)]);
-  await start.fill(day(89));
+  await pick(day(89), day(89));
   assert.deepEqual(await cells(), [day(89)]);
-  await end.fill(day(0));
-  assert.equal(await preset.innerText(), "Last 90 days");
-  await start.fill(day(6));
+  await pick(day(6), day(0));
   assert.equal(await preset.innerText(), "Last 7 days");
-  assert.equal(await start.inputValue(), day(6));
-  await end.fill(day(1));
+  // Escape after one click keeps the previous range.
+  await picker.click();
+  await calendar.locator(`[data-date="${day(0)}"]`).click();
+  await page.keyboard.press("Escape");
+  await calendar.waitFor({ state: "detached" });
+  assert.equal(await preset.innerText(), "Last 7 days");
+  // The keyboard moves by day and picks with Enter.
+  await picker.click();
+  for (const key of ["ArrowLeft", "Enter", "ArrowRight", "Enter"])
+    await page.keyboard.press(key);
+  await calendar.waitFor({ state: "detached" });
   assert.equal(await preset.innerText(), "Custom");
+  assert.deepEqual(await cells(), [day(0)]);
   await chooseOption(page, "Date range", "Year to date");
   assert.deepEqual(
     (await cells()).sort(),

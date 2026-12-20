@@ -1,19 +1,29 @@
-import { CollectionFolder } from "../components/CollectionFolder";
+import { Dialog } from "../components/Dialog";
+import { IconChoices } from "./IconPicker";
+import {
+  CollectionFolder,
+  CollectionGlyph,
+} from "../components/CollectionFolder";
 import { useState } from "react";
 import { ColorChoices } from "../components/resources/ColorChoices";
 import { isIconColor } from "../components/resources/iconColors";
-import { Plus, Check } from "lucide-react";
-import { type Modal, type Open, type Navigate } from "../app/navigation";
+import { Plus, Check, ChevronRight, ListChecks } from "lucide-react";
+import { type Modal, type Open, type Navigate, short } from "../app/navigation";
 import {
   type Snapshot,
   type Catalog,
   type Labels,
   toggle,
   getLabels,
-  belongs,
 } from "../lib/types";
 
-import { kindField, kindLabels, suggested } from "./organization";
+import {
+  kindField,
+  kindLabels,
+  locationField,
+  readerField,
+  suggested,
+} from "./organization";
 
 import { Composition } from "./Composition";
 import { cn, option, outline, primary } from "../components/ui";
@@ -28,17 +38,19 @@ export function OrganizeDialogs({
   update,
   save,
   setModal,
-  filter,
+  readers,
   kinds,
-  location,
+  locations,
   query,
   setProblem,
   navigate,
   group,
   ids,
   organize,
+  moveCollection,
   open,
   busy,
+  suggestions,
 }: {
   snapshot: Snapshot;
   modal: Modal;
@@ -53,87 +65,79 @@ export function OrganizeDialogs({
   ) => void;
   save: (edit: (c: Catalog) => void, after?: () => void) => void;
   setModal: (m?: Modal) => void;
-  filter: string;
+  readers: string[];
   kinds: string[];
-  location: string;
+  locations: string[];
   query: string;
   setProblem: (s: string) => void;
   navigate: Navigate;
   group: string;
   ids: string[];
+  moveCollection: (from: string, to: string) => void;
   organize: (ids: string[], g: string) => void;
   open: Open;
+  suggestions: number;
   busy: boolean;
 }) {
   const {
     inventory: { items },
     catalog: c,
   } = snapshot;
-  const stored = modal === "folderColor" ? c.folder_colors?.[group] : undefined;
-  const [color, setColor] = useState(isIconColor(stored) ? stored : undefined);
-  const folderName = modal === "new" ? value.trim() : group;
-  const choices = (
-    <div className="my-3 grid gap-2.5">
-      <div className="flex items-center gap-2 font-medium">
-        <CollectionFolder name={folderName} preview={color} />
-        <span className="truncate">
-          {modal === "new" ? "Folder color" : group}
-        </span>
-      </div>
-      <ColorChoices
-        label="Folder color"
-        value={color}
-        resetLabel="Use automatic folder color"
-        onChange={setColor}
-      />
-    </div>
+  const creating = modal === "new";
+  const folderName = creating ? value.trim() : group;
+  const storedColor = creating ? undefined : c.folder_colors?.[group];
+  const [color, setColor] = useState(
+    isIconColor(storedColor) ? storedColor : undefined,
   );
-  function setFolderColor(d: Catalog) {
-    if (color) d.folder_colors = { ...d.folder_colors, [folderName]: color };
+  const [icon, setIcon] = useState<string | undefined>(
+    creating ? undefined : c.folder_icons?.[group],
+  );
+  const [choosing, setChoosing] = useState(false);
+  function setAppearance(d: Catalog, nextIcon?: string, nextColor?: string) {
+    if (nextIcon)
+      d.folder_icons = { ...d.folder_icons, [folderName]: nextIcon };
+    else if (d.folder_icons) delete d.folder_icons[folderName];
+    if (nextColor)
+      d.folder_colors = { ...d.folder_colors, [folderName]: nextColor };
     else if (d.folder_colors) delete d.folder_colors[folderName];
   }
-  const rename = () => {
-    const name = value.trim();
-    if (
-      !name ||
-      name === group ||
-      c.groups.includes(name) ||
-      name.startsWith(group + "/")
-    ) {
-      setProblem("Choose an unused collection name.");
-      return;
-    }
-    const replace = (v: string) =>
-      belongs([v], group) ? name + v.slice(group.length) : v;
-    save(
-      (d) => {
-        d.groups = d.groups.map(replace);
-        if (d.folder_colors)
-          d.folder_colors = Object.fromEntries(
-            Object.entries(d.folder_colors).map(([key, color]) => [
-              replace(key),
-              color,
-            ]),
+  const iconChoices = (
+    <IconChoices
+      current={icon}
+      savedColor={color}
+      defaultColor="Automatic color"
+      resetLabel="Use automatic folder color"
+      preview={(tint) => (
+        <CollectionGlyph
+          name={folderName}
+          icon={icon}
+          color={tint}
+          className="size-8"
+        />
+      )}
+      automatic={
+        <CollectionGlyph
+          name={folderName}
+          color={color}
+          className="mx-1.5 size-5"
+        />
+      }
+      choose={(id, tint) => {
+        if (creating) {
+          setIcon(id);
+          setColor(tint);
+          setChoosing(false);
+        } else if (id === icon && tint === color) {
+          setModal(undefined);
+        } else {
+          save(
+            (d) => setAppearance(d, id, tint),
+            () => setModal(undefined),
           );
-        d.recipes = Object.fromEntries(
-          Object.entries(d.recipes).map(([key, r]) => [
-            replace(key),
-            { ...r, includes: r.includes.map(replace) },
-          ]),
-        );
-        const parts = name.split("/");
-        for (let i = 1; i < parts.length; i++)
-          d.groups.push(parts.slice(0, i).join("/"));
-        Object.values(d.labels).forEach(
-          (l) => (l.groups = l.groups.map(replace)),
-        );
-      },
-      () => {
-        navigate("group:" + name);
-        setModal(undefined);
-      },
-    );
-  };
+        }
+      }}
+    />
+  );
   const addGroup = () => {
     const name = value.trim();
     if (!name || c.groups.includes(name)) {
@@ -142,7 +146,7 @@ export function OrganizeDialogs({
     }
     save(
       (d) => {
-        setFolderColor(d);
+        setAppearance(d, icon, color);
         const parts = name.split("/");
         for (let n = 1; n <= parts.length; n++) {
           const path = parts.slice(0, n).join("/");
@@ -242,9 +246,9 @@ export function OrganizeDialogs({
               (d) => {
                 d.filters[key] = {
                   query,
-                  reader: filter,
+                  reader: readerField(readers),
                   kind: kindField(kinds),
-                  location,
+                  location: locationField(locations),
                 };
               },
               () => {
@@ -257,11 +261,12 @@ export function OrganizeDialogs({
           <p>
             Saves the current view:{" "}
             {[
-              location || "All scopes",
+              locations.map((l) => short(l, snapshot.home)).join(", ") ||
+                "All scopes",
               kinds.length
                 ? kinds.map((k) => kindLabels[k] ?? k).join(", ")
                 : "All types",
-              filter || "All readers",
+              readers.join(", ") || "All readers",
               query ? "“" + query + "”" : "Any text",
             ].join(" · ")}
           </p>
@@ -274,23 +279,25 @@ export function OrganizeDialogs({
           <button className={cn(primary, "mt-3")}>Save filter</button>
         </form>
       )}
-      {modal === "folderColor" && (
-        <>
-          {choices}
-          <button
-            className={primary}
-            disabled={busy || color === stored}
-            onClick={() => save(setFolderColor, () => setModal(undefined))}
-          >
-            Apply color
-          </button>
-        </>
+      {modal === "collectionIcon" && (
+        <fieldset className="m-0 min-w-0 border-0 p-0" disabled={busy}>
+          {iconChoices}
+        </fieldset>
+      )}
+      {choosing && (
+        <Dialog
+          title="Choose collection icon"
+          close={() => setChoosing(false)}
+          className="w-[420px]"
+        >
+          {iconChoices}
+        </Dialog>
       )}
       {modal === "rename" && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            rename();
+            moveCollection(group, value.trim());
           }}
         >
           <p>
@@ -325,10 +332,48 @@ export function OrganizeDialogs({
             onChange={(e) => setValue(e.target.value)}
             required
           />
-          {choices}
+          <div className="my-3 grid gap-2.5">
+            <button
+              type="button"
+              className={cn(outline, "justify-self-start")}
+              onClick={() => setChoosing(true)}
+            >
+              <CollectionGlyph
+                name={folderName}
+                icon={icon}
+                color={color}
+                className="size-5"
+              />
+              Choose icon
+            </button>
+            <ColorChoices
+              label="Folder color"
+              value={color}
+              resetLabel="Use automatic folder color"
+              onChange={setColor}
+            />
+          </div>
           <button className={cn(primary, "mt-3")} disabled={busy}>
             Create collection
           </button>
+          {suggestions > 0 && !selected.length && (
+            <button
+              type="button"
+              className="mt-5 -mb-1 w-full justify-start gap-3 rounded-lg border border-line px-3 py-2.5 text-left font-normal hover:bg-bg"
+              onClick={() => open("suggest")}
+            >
+              <ListChecks className="text-purple" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-[590] text-ink">
+                  Suggest collections
+                </span>
+                <small className="block text-xs text-muted">
+                  Review groupings for resources in your Inbox
+                </small>
+              </span>
+              <ChevronRight className="text-muted" />
+            </button>
+          )}
         </form>
       )}
       {modal === "composition" && (

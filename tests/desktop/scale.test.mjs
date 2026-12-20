@@ -44,12 +44,12 @@ test("UI size scales the app, keeps menus anchored and resets with Appearance", 
   await page.locator("main [draggable=true]").first().waitFor();
   assert.ok((await page.locator("main").boundingBox()).width > 500);
   await page.locator("main [draggable=true]").first().click();
-  await click("Hide inspector");
+  await click("Details panel");
   const bounds = await page.locator("aside").first().boundingBox();
   assert.ok(Math.abs(bounds.height - 630) < 1);
   await page.keyboard.press("Control+,");
   await field.getByText("125%").waitFor();
-  await click("Reset panel");
+  await click("Restore defaults");
   await field.getByText("100% (default)").waitFor();
   assert.equal((await field.boundingBox()).height, initial);
 });

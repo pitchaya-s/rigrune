@@ -1,10 +1,9 @@
 export type Page = "library" | "discover" | "deploy" | "usage" | "mcp";
 export type Modal =
-  | "editor"
   | "share"
   | "tags"
   | "filter"
-  | "folderColor"
+  | "collectionIcon"
   | "rename"
   | "history"
   | "new"

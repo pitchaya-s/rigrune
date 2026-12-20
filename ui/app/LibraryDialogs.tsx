@@ -11,7 +11,6 @@ import { Activity } from "./Activity";
 import { all, type Modal } from "./navigation";
 import type { LibraryWorkspace } from "./useLibraryWorkspace";
 
-const Editor = React.lazy(() => import("../library/Editor"));
 export function LibraryDialogs({
   model,
   modal,
@@ -30,10 +29,10 @@ export function LibraryDialogs({
     subset,
     inboxItems,
     library: { machine, known, setSnapshot, setProblem, busy, load },
-    filters: { query, kinds, location, filter },
-    selection: { item, selected, setSelected, ids },
-    dialogs: { setModal, value, setValue, setLocked, open, close },
-    actions: { save, update, navigate, organize },
+    filters: { query, kinds, locations, readers },
+    selection: { selected, setSelected, ids },
+    dialogs: { setModal, value, setValue, open, close },
+    actions: { save, update, navigate, organize, moveCollection },
   } = model;
   const c = snapshot.catalog;
   return (
@@ -41,10 +40,9 @@ export function LibraryDialogs({
       title={
         {
           share: "Share resources",
-          editor: item?.name || "Editor",
           tags: "Bulk tags",
           filter: "Save a smart filter",
-          folderColor: "Folder color",
+          collectionIcon: "Choose collection icon",
           rename: "Rename collection",
           history: "History",
           new: "New collection",
@@ -59,9 +57,8 @@ export function LibraryDialogs({
       className={cn(
         dialogScope,
         {
+          collectionIcon: "w-[420px]",
           share: "w-[min(670px,calc(90vw/var(--ui-scale)))]",
-          editor:
-            "max-h-[calc(95vh/var(--ui-scale))] w-[min(1024px,calc(94vw/var(--ui-scale)))]",
           suggest:
             "max-h-[calc(92vh/var(--ui-scale))] w-[min(680px,calc(94vw/var(--ui-scale)))]",
           composition:
@@ -84,20 +81,6 @@ export function LibraryDialogs({
             setModal(undefined);
           }}
         />
-      )}
-      {modal === "editor" && item && (
-        <React.Suspense fallback="Opening editor…">
-          <Editor
-            item={item}
-            lock={setLocked}
-            machine={machine}
-            done={(next) => {
-              setSnapshot(checkSnapshot(next));
-              setModal(undefined);
-              setProblem("");
-            }}
-          />
-        </React.Suspense>
       )}
       {modal === "suggest" && (
         <InboxReview
@@ -131,17 +114,19 @@ export function LibraryDialogs({
         update={update}
         save={save}
         setModal={setModal}
-        filter={filter}
+        readers={readers}
         kinds={kinds}
-        location={location}
+        locations={locations}
         query={query}
         setProblem={setProblem}
         navigate={navigate}
         group={group}
         ids={ids}
         organize={organize}
+        moveCollection={moveCollection}
         open={open}
         busy={busy}
+        suggestions={inboxItems.length}
       />
       {modal === "remove" && (
         <>
@@ -156,9 +141,10 @@ export function LibraryDialogs({
                 (d) => {
                   const keep = (g: string) => !belongs([g], group);
                   d.groups = d.groups.filter(keep);
-                  if (d.folder_colors)
-                    for (const key of Object.keys(d.folder_colors))
-                      if (!keep(key)) delete d.folder_colors[key];
+                  for (const map of [d.folder_colors, d.folder_icons])
+                    if (map)
+                      for (const key of Object.keys(map))
+                        if (!keep(key)) delete map[key];
                   d.recipes = Object.fromEntries(
                     Object.entries(d.recipes)
                       .filter(([key]) => keep(key))

@@ -19,6 +19,9 @@ async function capture(name, target = page) {
       deploy: 520,
       settings: 595,
       "shared-mcp": 520,
+      "shared-mcp-matches": 480,
+      "shared-mcp-mode": 790,
+      "shared-mcp-diagnostics": 590,
     }[name];
     const clip = height
       ? { ...(await target.boundingBox()), height }
@@ -76,11 +79,25 @@ try {
     .getByText("accessibility-audit", { exact: true })
     .first()
     .waitFor();
-  await click("Hide inspector");
+  await click("Details panel");
   await capture("index");
   await page.locator("aside").getByTitle("Frontend", { exact: true }).click();
   await page.getByText("browser-testing", { exact: true }).first().click();
+  await click("Change collection icon");
+  const picker = page.getByRole("dialog", { name: "Choose collection icon" });
+  await picker.getByLabel("Search icons").fill("React");
+  await picker
+    .locator('[data-resource-icon="react"] [style*="mask-image"]')
+    .waitFor();
+  await capture("collection-icon", picker);
+  await click("React");
+  await page
+    .locator('header [data-collection-icon="react"] [style*="mask-image"]')
+    .waitFor();
   await capture("library");
+  await click("Change collection icon");
+  await click("Automatic");
+  await picker.waitFor({ state: "hidden" });
   await page.keyboard.press("Control+,");
   await page.getByRole("combobox", { name: "UI size" }).waitFor();
   await capture("settings", page.locator("main:visible"));
@@ -214,7 +231,7 @@ try {
   });
   await click("Discover");
   await page.getByLabel("Search marketplace").fill("frontend");
-  await click("Search online");
+  await page.getByLabel("Search marketplace").press("Enter");
   await page
     .getByText("frontend-performance", { exact: true })
     .first()
@@ -254,13 +271,17 @@ try {
   const file = source + "/.mcp.json";
   writeFileSync(
     file,
-    JSON.stringify({
-      mcpServers: {
-        "docs-lookup": { command: "docs-lookup" },
-        playwright: { command: "playwright-mcp" },
-        "repo-search": { command: "repo-search" },
+    JSON.stringify(
+      {
+        mcpServers: {
+          "docs-lookup": { command: "docs-lookup" },
+          playwright: { command: "playwright-mcp" },
+          "repo-search": { command: "repo-search" },
+        },
       },
-    }),
+      null,
+      2,
+    ),
   );
   const cursor = left.home + "/.cursor";
   mkdirSync(cursor, { recursive: true });
@@ -303,13 +324,13 @@ try {
     .getByRole("button", { name: "MCP servers" })
     .click();
   await page.getByRole("row").filter({ hasText: "docs-lookup" }).click();
-  const dialog = page.getByRole("dialog");
+  const pane = page.getByRole("complementary", { name: "MCP server details" });
   await click("Matches");
-  await dialog.getByRole("checkbox", { name: /docs-search/ }).check();
-  await capture("shared-mcp-matches", dialog);
+  await pane.getByRole("checkbox", { name: /docs-search/ }).check();
+  await capture("shared-mcp-matches", pane);
   await click("Sharing");
-  await dialog.getByRole("button", { name: /Shared globally/ }).click();
-  await capture("shared-mcp-mode", dialog);
+  await pane.getByRole("button", { name: /Shared globally/ }).click();
+  await capture("shared-mcp-mode", pane);
 
   // Keep process counts and memory reproducible without launching external tools.
   await page.evaluate(
@@ -354,8 +375,12 @@ try {
   await page.getByRole("row").filter({ hasText: "docs-lookup" }).click();
   await click("Diagnostics");
   await click("Test connection");
-  await dialog.getByText("search_docs").waitFor();
-  await capture("shared-mcp-diagnostics", dialog);
+  await pane.getByText("search_docs").waitFor();
+  await capture("shared-mcp-diagnostics", pane);
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await click("File");
+  await pane.locator(".cm-editor").waitFor();
+  await capture("shared-mcp-file", page.locator("main:visible"));
 } finally {
   for (const f of cleanup) await f();
 }

@@ -11,8 +11,6 @@ import {
   PanelRight,
   FileText,
   Copy,
-  ArrowUp,
-  ArrowDown,
 } from "lucide-react";
 import { type Open, type Navigate, type Modal, all } from "../app/navigation";
 import {
@@ -35,10 +33,14 @@ import { ResourceIcon } from "../components/resources/ResourceIcon";
 import { resolveIcon } from "../components/resources/icons";
 import { readersAt } from "./organization";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
-import { cn, empty, eyebrow, option, outline } from "../components/ui";
+import { cn, empty, option, outline } from "../components/ui";
 
-const row =
-  "grid min-h-13.5 cursor-pointer items-center gap-3 border-b border-line pr-4.75 pl-6.5 text-sm [transition:background-color_0.12s] max-[1150px]:gap-2 max-[1150px]:px-3";
+import {
+  gridHeader,
+  gridRow,
+  sortRows,
+  useTableSort,
+} from "../components/ResourceGrid";
 
 type SortKey = "name" | "readers" | "collections";
 const columns: { key: SortKey; label: string }[] = [
@@ -52,6 +54,7 @@ export function ResourceTable({
   selected,
   setSelected,
   open,
+  inspect,
   update,
   visible,
   labels,
@@ -60,7 +63,7 @@ export function ResourceTable({
   inspector,
   setFocus,
   setInspector,
-  displayedLocation,
+  displayedLocations,
   navigate,
   view,
   filtered,
@@ -71,6 +74,7 @@ export function ResourceTable({
   selected: string[];
   setSelected: (ids: string[]) => void;
   open: Open;
+  inspect: (id: string) => void;
   update: (
     ids: string[],
     edit: (l: Labels) => void,
@@ -83,7 +87,7 @@ export function ResourceTable({
   inspector: boolean;
   setFocus: (id: string) => void;
   setInspector: (v: boolean) => void;
-  displayedLocation: string;
+  displayedLocations: string[];
   navigate: Navigate;
   view: string;
   filtered: boolean;
@@ -96,42 +100,24 @@ export function ResourceTable({
   const maxReaders = useMemo(
     () =>
       visible.reduce(
-        (most, r) => Math.max(most, readersAt(r, displayedLocation).length),
+        (most, r) => Math.max(most, readersAt(r, displayedLocations).length),
         0,
       ),
-    [visible, displayedLocation],
+    [visible, displayedLocations],
   );
   const { header, grid, divider, readerLimit, collectionWidth, resetButton } =
     useResourceColumns(maxReaders);
   const [limit, setLimit] = useState(150);
   const [menu, setMenu] = useState<MenuAnchor & { id: string }>();
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>();
+  const { sort, heading } = useTableSort<SortKey>();
   const sortValue = {
     name: (r: Resource) => r.name.toLowerCase(),
     // Most readers first reads better than fewest, so this one starts high.
-    readers: (r: Resource) => -readersAt(r, displayedLocation).length,
+    readers: (r: Resource) => -readersAt(r, displayedLocations).length,
     collections: (r: Resource) =>
       labels(r.id).groups[0]?.toLowerCase() ?? "\uffff",
   };
-  const rows = sort
-    ? [...visible].sort((a, b) => {
-        const [x, y] = [sortValue[sort.key](a), sortValue[sort.key](b)];
-        const order =
-          (x < y ? -1 : x > y ? 1 : 0) ||
-          a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-        return sort.desc ? -order : order;
-      })
-    : visible;
-  // Each header cycles ascending, descending, then back to the scan order.
-  function cycle(key: SortKey) {
-    setSort(
-      sort?.key !== key
-        ? { key, desc: false }
-        : sort.desc
-          ? undefined
-          : { key, desc: true },
-    );
-  }
+  const rows = sortRows(visible, sort, sortValue);
   // Like a file manager: a right-click inside the selection acts on all of
   // it, anywhere else it acts on that row alone.
   function rowMenu(r: Resource): MenuItem[] {
@@ -160,10 +146,7 @@ export function ResourceTable({
             {
               label: "Inspect file",
               icon: <FileText />,
-              onSelect: () => {
-                setFocus(r.id);
-                open("editor");
-              },
+              onSelect: () => inspect(r.id),
             },
             "separator",
           ] as MenuItem[])),
@@ -234,15 +217,7 @@ export function ResourceTable({
         </div>
       )}
       <div className="flex-1 overflow-auto [scrollbar-width:thin]">
-        <div
-          ref={header}
-          style={grid}
-          className={cn(
-            row,
-            eyebrow,
-            "sticky top-0 z-1 min-h-9 cursor-default border-t bg-bg text-[10.5px]",
-          )}
-        >
+        <div ref={header} style={grid} className={gridHeader}>
           <input
             type="checkbox"
             aria-label="Select visible"
@@ -252,48 +227,17 @@ export function ResourceTable({
               setSelected(isVisibleSelection ? [] : visible.map((r) => r.id))
             }
           />
-          {columns.map(({ key, label }, index) => {
-            const active = sort?.key === key;
-            const direction = active
-              ? sort.desc === (key === "readers")
-                ? "ascending"
-                : "descending"
-              : "";
-            return (
-              <div
-                key={key}
-                className="relative flex items-center self-stretch"
-              >
-                <button
-                  className={cn(
-                    "-mx-1.5 inline-flex items-center gap-1 justify-self-start rounded-[5px] px-1.5 py-1 [font:inherit] [letter-spacing:inherit] [text-transform:inherit] text-inherit hover:bg-transparent hover:text-ink [&_svg]:size-3",
-                    active && "text-ink",
-                  )}
-                  title={
-                    "Sort by " +
-                    label.toLowerCase() +
-                    (active && sort.desc ? " · click again for scan order" : "")
-                  }
-                  aria-label={
-                    "Sort by " +
-                    label.toLowerCase() +
-                    (direction ? ", sorted " + direction : "")
-                  }
-                  onClick={() => cycle(key)}
-                >
-                  <span>{label}</span>
-                  {direction === "ascending" && <ArrowUp />}
-                  {direction === "descending" && <ArrowDown />}
-                </button>
-                {(index === 0 || index === 1) && divider(index, label)}
-              </div>
-            );
-          })}
+          {columns.map(({ key, label }, index) => (
+            <div key={key} className="relative flex items-center self-stretch">
+              {heading(key, label, key === "readers")}
+              {(index === 0 || index === 1) && divider(index, label)}
+            </div>
+          ))}
           {resetButton}
         </div>
         {rows.slice(0, limit).map((r) => {
           const l = labels(r.id);
-          const readers = readersAt(r, displayedLocation);
+          const readers = readersAt(r, displayedLocations);
           const shown = readerLimit(readers.length);
           const current = item?.id === r.id && inspector;
           return (
@@ -304,14 +248,7 @@ export function ResourceTable({
               onDragStart={(e) =>
                 e.dataTransfer.setData("application/x-rigrune", r.id)
               }
-              className={cn(
-                row,
-                "group hover:bg-bg",
-                compact && "min-h-10.5",
-                selectedIds.has(r.id) && "bg-checked",
-                current &&
-                  "bg-pale shadow-[inset_3px_0_var(--accent)] hover:bg-pale",
-              )}
+              className={gridRow(compact, current, selectedIds.has(r.id))}
               onClick={() => {
                 setFocus(r.id);
                 setInspector(true);
