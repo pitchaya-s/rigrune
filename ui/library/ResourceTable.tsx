@@ -1,3 +1,4 @@
+import { inspectLabel } from "./inspection";
 import { usePreferences } from "../settings/preferences";
 import { useMemo, useState } from "react";
 import {
@@ -144,7 +145,7 @@ export function ResourceTable({
               },
             },
             {
-              label: "Inspect file",
+              label: inspectLabel(r.kind),
               icon: <FileText />,
               onSelect: () => inspect(r.id),
             },

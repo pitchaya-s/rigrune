@@ -83,10 +83,10 @@ export function LibraryPage({
       <header
         inert={!!editor.item && busy}
         data-page="library"
-        className="@container col-[2/-1] min-w-0 border-b border-line px-6.5 max-[1150px]:px-3.5"
+        className="@container col-start-2 row-start-1 min-w-0 border-b border-line px-6.5 max-[1150px]:px-3.5"
       >
-        <div className="flex h-full items-center gap-2.25 @max-[880px]:gap-1.5 @max-[680px]:gap-1 @max-[540px]:flex-wrap @max-[540px]:content-center @max-[540px]:gap-y-0 [&>button]:shrink-0">
-          <div className="flex min-w-0 items-center gap-[inherit] @max-[540px]:w-full">
+        <div className="flex h-full items-center gap-2.25 @max-[880px]:gap-1.5 @max-[680px]:gap-1 @max-[440px]:flex-wrap @max-[440px]:content-center @max-[440px]:gap-y-0 @max-[440px]:py-1.5 [&>button]:shrink-0">
+          <div className="flex min-w-0 items-center gap-[inherit] @max-[440px]:w-full">
             <NavigationButton />
             <div className="flex min-w-0 items-center gap-2 pr-1">
               {group && (
@@ -113,7 +113,7 @@ export function LibraryPage({
               ) : (
                 <h1
                   title={title}
-                  className="max-w-[min(18ch,17cqw)] truncate text-base font-semibold tracking-normal @max-[880px]:max-w-[12cqw] @max-[540px]:max-w-[48cqw]"
+                  className="max-w-[min(18ch,17cqw)] truncate text-base font-semibold tracking-normal @max-[880px]:max-w-[12cqw] @max-[440px]:max-w-[48cqw]"
                 >
                   {group ? (
                     <button
@@ -139,7 +139,7 @@ export function LibraryPage({
           <label
             className={cn(
               inputBox,
-              "mr-auto w-[clamp(150px,calc(50cqw-175px),360px)] min-w-0 shrink-0 @max-[540px]:w-[calc(100cqw-202px)]",
+              "mr-auto w-[clamp(150px,calc(50cqw-175px),360px)] min-w-0 shrink-0 @max-[440px]:w-[calc(100cqw-140px)]",
             )}
           >
             <Search className="@max-[610px]:hidden" />
@@ -286,7 +286,7 @@ export function LibraryPage({
           className={
             model.narrow
               ? "fixed inset-y-0 right-0 z-10 w-[480px] max-w-[90cqw] shadow-xl"
-              : "col-start-3 row-start-2 w-[clamp(380px,38cqw,640px)] max-w-[42cqw]"
+              : "col-start-3 row-[1/-1] w-[clamp(380px,38cqw,640px)] max-w-[42cqw]"
           }
         >
           <DetailPane
@@ -318,8 +318,8 @@ export function LibraryPage({
             name="details"
             className={
               model.narrow
-                ? "fixed right-0 bottom-0 top-15 z-10 w-72 max-w-[90cqw] bg-surface shadow-xl [&>section]:h-full"
-                : "col-start-3 row-start-2 w-[clamp(264px,23cqw,340px)] max-w-[38cqw] max-[1150px]:w-[250px] [&>section]:h-full"
+                ? "fixed inset-y-0 right-0 z-10 w-72 max-w-[90cqw] bg-surface shadow-xl [&>section]:h-full"
+                : "col-start-3 row-[1/-1] w-[clamp(264px,23cqw,340px)] max-w-[38cqw] max-[1150px]:w-[250px] [&>section]:h-full"
             }
           >
             <Inspector

@@ -34,7 +34,7 @@ export type Instance = {
   error?: string;
   time: number;
 };
-export type Panel = "Details" | "Matches" | "Config" | "File";
+export type Panel = "Details" | "Matches" | "File";
 export type DashboardProps = {
   update: (ids: string[], edit: (labels: Labels) => void) => void;
   busy: boolean;

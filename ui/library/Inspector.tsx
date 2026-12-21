@@ -81,6 +81,7 @@ export function Inspector({
             {item.description || "No description in the skill header."}
           </p>
           <FileActions
+            kind={item.kind}
             id={item.id}
             machine={machine}
             inspect={() => inspect(item.id)}

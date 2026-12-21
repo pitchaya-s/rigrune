@@ -1,11 +1,11 @@
 import { FileActions } from "../library/FileActions";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Settings2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { DetailPane } from "../library/DetailPane";
 import { IconPicker } from "../library/IconPicker";
 import { DetailsHeader, ResourceHeading } from "../library/ResourceHeading";
 import { short } from "../app/navigation";
-import { alert, change, cn, line, outline, primary } from "../components/ui";
+import { alert, change, cn, line, primary } from "../components/ui";
 import { call, checkSnapshot } from "../lib/hosts";
 import type { Plan, Snapshot } from "../lib/types";
 import type { Instance, DashboardProps, ServerRow, Panel, Mode } from "./model";
@@ -58,7 +58,8 @@ export function Inspector({
     mode !== row.mode ||
     (shared && (seconds !== row.idle || row.changed));
   const hasEntries = Object.keys(row.members ?? {}).length > 0;
-  const editing = panel === "File" || panel === "Config";
+  const editing = panel === "File";
+  const sharedConfig = row.mode !== "dedicated";
   const item = snapshot.inventory.items.find((i) => i.id === row.id);
 
   useEffect(() => {
@@ -117,16 +118,20 @@ export function Inspector({
   return (
     <DetailPane
       label="MCP server details"
-      title={plan ? "Review sharing" : editing ? row.name : undefined}
-      path={plan ? undefined : row.path}
+      title={
+        plan
+          ? "Review sharing"
+          : editing
+            ? sharedConfig
+              ? "Shared config · " + row.name
+              : row.name
+            : undefined
+      }
+      path={plan || sharedConfig ? undefined : row.path}
       home={snapshot.home}
       machine={machine}
       changed={changed}
-      file={
-        editing
-          ? { ...row, kind: "MCP", config: panel === "Config" }
-          : undefined
-      }
+      file={editing ? { ...row, kind: "MCP", config: sharedConfig } : undefined}
       busy={busy}
       setBusy={setBusy}
       close={close}
@@ -179,7 +184,11 @@ export function Inspector({
         ) : (
           <>
             <DetailsHeader close={close} busy={busy} />
-            <ResourceHeading name={row.name} kind="MCP" scope={item?.scope}>
+            <ResourceHeading
+              name={row.name}
+              kind="MCP"
+              scope={sharedConfig ? "Shared" : item?.scope}
+            >
               {item && (
                 <IconPicker
                   item={item}
@@ -189,29 +198,24 @@ export function Inspector({
                 />
               )}
             </ResourceHeading>
-            <p className="mt-2.5 mb-3.5 text-muted" title={row.path}>
-              {short(row.path, snapshot.home)}
-              {machine.alias && " on " + machine.alias}
-            </p>
-            <FileActions
-              id={row.id}
-              machine={machine}
-              busy={busy}
-              inspect={() => setPanel("File")}
-              request={(payload) => call(machine, payload)}
-              setProblem={problem}
-            >
-              {row.mode !== "dedicated" && (
-                <button
-                  className={outline}
-                  disabled={busy}
-                  onClick={() => setPanel("Config")}
-                >
-                  <Settings2 />
-                  Edit shared config
-                </button>
-              )}
-            </FileActions>
+            {!sharedConfig && (
+              <p className="mt-2.5 text-muted" title={row.path}>
+                {short(row.path, snapshot.home)}
+                {machine.alias && " on " + machine.alias}
+              </p>
+            )}
+            <div className="mt-3.5">
+              <FileActions
+                kind="MCP"
+                id={row.id}
+                machine={machine}
+                busy={busy}
+                inspect={() => setPanel("File")}
+                request={(payload) => call(machine, payload)}
+                setProblem={problem}
+                sharedConfig={sharedConfig}
+              />
+            </div>
             <h3 className="mt-5 mb-2">Deployments</h3>
             <Sharing
               row={row}

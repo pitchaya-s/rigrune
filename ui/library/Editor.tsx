@@ -1,3 +1,4 @@
+import { hasConfigEntry } from "./inspection";
 import { usePreferences } from "../settings/preferences";
 import { useEffect, useRef, useState } from "react";
 import { basicSetup } from "codemirror";
@@ -57,7 +58,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
   const [attempt, retry] = useState(0);
   // MCP servers and hooks share files with other settings. Open on their own
   // entry, and fall back to the whole file when it has no separate entry.
-  const scoped = !item.config && (item.kind === "MCP" || item.kind === "Hook");
+  const scoped = !item.config && hasConfigEntry(item.kind);
   const [entry, setEntry] = useState(scoped);
   const [fileOnly, setFileOnly] = useState(!scoped);
   useEffect(() => {

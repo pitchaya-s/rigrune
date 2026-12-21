@@ -1,3 +1,4 @@
+import { inspectLabel } from "../library/inspection";
 import { ChevronRight } from "lucide-react";
 import { MemberIcon } from "../components/resources/ResourceIcon";
 import {
@@ -138,18 +139,20 @@ export function ServerTable({
                 <button className="block max-w-full justify-start truncate p-0 text-left font-[590] text-ink hover:bg-transparent hover:text-purple">
                   {row.name}
                 </button>
-                <button
-                  title={"Inspect file · " + row.path}
-                  aria-label={"Inspect file for " + row.name}
-                  className="mt-0.5 block w-full truncate p-0 text-left text-[11.5px] font-normal text-muted hover:bg-transparent hover:text-purple hover:underline"
-                  dir="rtl"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    open(row.id, "File");
-                  }}
-                >
-                  <bdi>{short(row.path, snapshot.home)}</bdi>
-                </button>
+                {row.mode === "dedicated" && (
+                  <button
+                    title={inspectLabel("MCP") + " · " + row.path}
+                    aria-label={inspectLabel("MCP") + " for " + row.name}
+                    className="mt-0.5 block w-full truncate p-0 text-left text-[11.5px] font-normal text-muted hover:bg-transparent hover:text-purple hover:underline"
+                    dir="rtl"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      open(row.id, "File");
+                    }}
+                  >
+                    <bdi>{short(row.path, snapshot.home)}</bdi>
+                  </button>
+                )}
               </span>
             </div>
             <div role="cell" className="min-w-0">

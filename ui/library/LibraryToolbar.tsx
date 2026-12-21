@@ -117,7 +117,7 @@ export function LibraryAction({ model }: Props) {
       onClick={() => open("filter")}
     >
       <BookMarked />
-      <span className="@max-[720px]:hidden">Save filter</span>
+      <span className="@max-[500px]:hidden">Save filter</span>
     </button>
   );
 }

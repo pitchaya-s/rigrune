@@ -11,8 +11,10 @@ test("marketplace and deployment keep their work across main pages", async (t) =
     .getByRole("heading", { name: "Library", exact: true })
     .waitFor();
   assert.equal(
-    await sidebar.getByRole("button", { name: "Library", exact: true }).count(),
-    0,
+    await sidebar
+      .getByRole("button", { name: "Library", exact: true, expanded: true })
+      .count(),
+    1,
   );
   await click("Discover");
   await page.getByRole("heading", { name: "Discover" }).waitFor();
@@ -297,6 +299,41 @@ test("reader icons and collection labels fill the space as the divider moves", a
   await chips.locator("small").waitFor({ state: "hidden" });
 });
 
+test("resource details and file editor span the workspace beside the toolbar", async (t) => {
+  const { page, click } = await desktop(t);
+  const bar = page.locator('header[data-page="library"]');
+  await page.setViewportSize({ width: 980, height: 700 });
+  await page.locator("aside").getByTitle("Review", { exact: true }).click();
+  for (const name of ["details", "file editor"]) {
+    if (name === "file editor") await click("Inspect file");
+    const divider = page.getByRole("separator", {
+      name: "Resize " + name,
+      exact: true,
+    });
+    const pane = await divider.evaluate((el) =>
+      el.parentElement.getBoundingClientRect().toJSON(),
+    );
+    assert.equal(pane.y, 0);
+    assert.equal(pane.bottom, 700);
+    assert.ok(
+      await bar.evaluate((el, x) => {
+        const bounds = el.getBoundingClientRect();
+        return (
+          bounds.right === x &&
+          [...el.querySelectorAll("button,input")].every((control) => {
+            const box = control.getBoundingClientRect();
+            return (
+              box.top >= bounds.top &&
+              box.bottom <= bounds.bottom &&
+              box.right <= bounds.right
+            );
+          })
+        );
+      }, pane.x),
+    );
+  }
+});
+
 test("workspace panels resize, collapse and remember their widths", async (t) => {
   const { page, click } = await desktop(t);
   const divider = (name) =>
@@ -426,4 +463,49 @@ test("Readers follow deployed skill rules and respond to a switch change", async
     "Cursor",
     "OpenCode",
   ]);
+});
+
+test("resource actions distinguish config entries from whole files", async (t) => {
+  const { page, left } = await desktop(t);
+  const folder = join(left.home, ".claude");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(
+    join(folder, "settings.json"),
+    JSON.stringify({
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "Bash",
+            hooks: [
+              { type: "command", command: "~/.claude/hooks/guard-shell.sh" },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  writeFileSync(
+    join(left.home, ".claude.json"),
+    JSON.stringify({ mcpServers: { lookup: { command: "docs" } } }),
+  );
+  await page.reload();
+  for (const [name, label] of [
+    ["alpha", "Inspect file"],
+    ["lookup", "Inspect config"],
+    ["guard-shell", "Inspect config"],
+  ]) {
+    const row = page
+      .locator("main [draggable=true]")
+      .filter({
+        has: page.getByRole("checkbox", {
+          name: "Select " + name,
+          exact: true,
+        }),
+      });
+    await row.click();
+    await page.getByRole("button", { name: label, exact: true }).waitFor();
+    await row.click({ button: "right" });
+    await page.getByRole("menuitem", { name: label, exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+  }
 });

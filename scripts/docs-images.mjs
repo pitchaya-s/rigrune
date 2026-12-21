@@ -382,7 +382,7 @@ try {
   await pane.getByText("search_docs").scrollIntoViewIfNeeded();
   await capture("shared-mcp-diagnostics", pane);
   await page.setViewportSize({ width: 1280, height: 640 });
-  await click("Inspect file");
+  await click("Inspect config");
   await pane.locator(".cm-editor").waitFor();
   await capture("shared-mcp-file", page.locator("main:visible"));
 } finally {

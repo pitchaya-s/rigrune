@@ -65,7 +65,7 @@ rigrune collection icon Frontend
 
 ## Inspect and edit
 
-Select a row and choose **Inspect file** to open the editor in the right sidebar. Choose **Full screen** for more room. Press **Esc** to return to the sidebar with your draft intact.
+Select a row and choose **Inspect config** for an MCP server or hook, or **Inspect file** for a whole file. The editor opens in the right sidebar. Choose **Full screen** for more room. Press **Esc** to return to the sidebar with your draft intact.
 
 Check its path and readers before editing. Changes to a linked source can affect every reader immediately.
 

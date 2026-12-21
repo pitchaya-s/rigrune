@@ -146,7 +146,7 @@ export function App() {
     >
       <div
         className={cn(
-          "@container/frame grid h-full grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[60px_minmax(0,1fr)] overflow-hidden",
+          "@container/frame grid h-full grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(60px,auto)_minmax(0,1fr)] overflow-hidden",
           settings && "hidden",
         )}
       >

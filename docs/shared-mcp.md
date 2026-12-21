@@ -19,12 +19,12 @@ Sharing is local to one Linux account and one machine. It applies to one library
 
 ## Inspect a server
 
-Select a server name to see its sharing settings, matches and diagnostics in the right sidebar. Use the pencil on the icon to change its appearance in both MCP servers and Resources. Click the file path in the server list to open the configuration directly, or choose **Inspect file** in the sidebar. For local files, the adjacent **Open in external editor** button opens the file in your configured editor.
+Select a server name to see its sharing settings, matches and diagnostics in the right sidebar. Use the pencil on the icon to change its appearance in both MCP servers and Resources. Choose **Inspect config** to open the shared configuration or the dedicated server’s entry. For dedicated servers you can also click the file path in the server list. For local dedicated servers, the adjacent **Open in external editor** button opens the file in your configured editor.
 
-![The server list beside the docs-lookup configuration editor](assets/shared-mcp-file-light.png#only-light){ .preview loading=lazy }
-![The server list beside the docs-lookup configuration editor](assets/shared-mcp-file-dark.png#only-dark){ .preview loading=lazy }
+![The server list beside the docs-lookup shared configuration editor](assets/shared-mcp-file-light.png#only-light){ .preview loading=lazy }
+![The server list beside the docs-lookup shared configuration editor](assets/shared-mcp-file-dark.png#only-dark){ .preview loading=lazy }
 
-Choose **Full screen** to expand the editor. Press **Esc** to return to the sidebar. **Inspect file** opens on **This entry**, which shows only the selected server's entry. Saving changes only that entry and keeps the rest of the file, comments included. Choose **Whole file** to see everything else in the file.
+Choose **Full screen** to expand the editor. Press **Esc** to return to the sidebar. For dedicated servers, **Inspect config** opens on **This entry**, which shows only the selected server's entry. Saving changes only that entry and keeps the rest of the file, comments included. Choose **Whole file** to see everything else in the file.
 
 Entries in private account files such as `.claude.json` can be viewed and edited this way, because the rest of the file stays hidden. The whole file stays closed unless you turn on **Settings → Editor → Show private files**. Even then it opens read-only.
 
@@ -59,7 +59,7 @@ RigRune can update an existing native entry directly. Library folders, `.claude.
 
 A shared server starts from one config: its `command`, `args`, `env` and `cwd`. RigRune builds it from the server you share. When you consolidate, the selected server's values win. Variables that only another entry sets are added. The review lists each difference by variable name and never shows values.
 
-Choose **Edit shared config** on a shared server to read or edit it. Saving goes through a review and updates the connection in each harness entry, so running workers retire and the next connection starts the new config. A relative `cwd` starts from the folder the server would run in.
+Choose **Inspect config** on a shared server to read or edit it. Saving goes through a review and updates the connection in each harness entry, so running workers retire and the next connection starts the new config. A relative `cwd` starts from the folder the server would run in.
 
 ```json
 {
