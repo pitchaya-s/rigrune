@@ -1,6 +1,7 @@
 import { CollectionNameInput } from "../library/CollectionNameInput";
 import { NavigationButton } from "../components/WorkspacePanels";
 import { CollectionFolder } from "../components/CollectionFolder";
+import { isStrings, useStored } from "../lib/stored";
 import { usePreferences } from "../settings/preferences";
 import { RuneMark } from "../components/RuneMark";
 import {
@@ -90,6 +91,11 @@ export function Sidebar({
     counts: [counts],
   } = usePreferences();
   const activeView = page === "library" ? view : undefined;
+  const [closedSections, setClosedSections] = useStored<string[]>(
+    "sidebar:closed-sections",
+    [],
+    isStrings,
+  );
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [target, setTarget] = useState<string>();
   const [dragging, setDragging] = useState("");
@@ -99,6 +105,30 @@ export function Sidebar({
     catalog: c,
     inventory: { items, warnings },
   } = snapshot;
+  function sectionHeading(name: "Library" | "Collections") {
+    const expanded = !closedSections.includes(name);
+    return (
+      <h3 className="m-0 min-w-0 flex-1">
+        <button
+          className="w-full justify-start gap-1.5 px-2.5 py-1 text-[12.5px] font-[640] hover:text-ink"
+          aria-expanded={expanded}
+          onClick={() => setClosedSections(toggle(closedSections, name))}
+        >
+          <ChevronRight
+            className={cn(
+              "size-3.5! shrink-0 motion-safe:transition-transform",
+              expanded && "rotate-90",
+            )}
+          />
+          <span>
+            {name === "Collections" && dragging.includes("/")
+              ? "Move to top level"
+              : name}
+          </span>
+        </button>
+      </h3>
+    );
+  }
   // The empty path is the top level, available on the Collections heading.
   function dropTarget(parent: string) {
     const leaf = dragging.slice(dragging.lastIndexOf("/") + 1);
@@ -181,155 +211,164 @@ export function Sidebar({
           <span>Deploy &amp; sync</span>
         </button>
       </nav>
-      <div className="min-h-0 flex-1 overflow-auto [scrollbar-width:thin]">
-        <h3 className="mx-2.5 mt-4 mb-1.5">Library</h3>
-        {views.map((name, i) => {
-          const Icon = icons[i];
-          const size = items.filter((r) => inView(r, name)).length;
-          // Views that only fill up in some libraries stay out of the way.
-          if (!size && optional.includes(name) && activeView !== name)
-            return null;
-          return (
+      <div className="-ml-2 min-h-0 flex-1 overflow-auto pl-2 [scrollbar-width:thin]">
+        <div className="mt-3 mb-0.5">{sectionHeading("Library")}</div>
+        <div hidden={closedSections.includes("Library")}>
+          {views.map((name, i) => {
+            const Icon = icons[i];
+            const size = items.filter((r) => inView(r, name)).length;
+            // Views that only fill up in some libraries stay out of the way.
+            if (!size && optional.includes(name) && activeView !== name)
+              return null;
+            return (
+              <button
+                key={name}
+                title={name}
+                aria-current={activeView === name ? "page" : undefined}
+                className={cn(railItem, activeView === name && chosen)}
+                onClick={() => navigate(name)}
+              >
+                <Icon />
+                <span>{name}</span>
+                {counts && <small className={count}>{size}</small>}
+              </button>
+            );
+          })}
+          {Object.keys(c.filters).map((name) => (
             <button
+              aria-current={activeView === "saved:" + name ? "page" : undefined}
+              className={cn(railItem, activeView === "saved:" + name && chosen)}
               key={name}
               title={name}
-              aria-current={activeView === name ? "page" : undefined}
-              className={cn(railItem, activeView === name && chosen)}
-              onClick={() => navigate(name)}
+              onClick={() => navigate("saved:" + name)}
             >
-              <Icon />
+              <BookMarked />
               <span>{name}</span>
-              {counts && <small className={count}>{size}</small>}
+              {counts && (
+                <small className={count}>
+                  {items.filter((r) => inView(r, "saved:" + name)).length}
+                </small>
+              )}
             </button>
-          );
-        })}
-        {Object.keys(c.filters).map((name) => (
-          <button
-            aria-current={activeView === "saved:" + name ? "page" : undefined}
-            className={cn(railItem, activeView === "saved:" + name && chosen)}
-            key={name}
-            title={name}
-            onClick={() => navigate("saved:" + name)}
-          >
-            <BookMarked />
-            <span>{name}</span>
-            {counts && (
-              <small className={count}>
-                {items.filter((r) => inView(r, "saved:" + name)).length}
-              </small>
-            )}
-          </button>
-        ))}
+          ))}
+        </div>
         <div
-          className={cn(line, "rounded-md", target === "" && dropHighlight)}
+          className={cn(
+            line,
+            "mt-3 rounded-md short:mt-1.5",
+            target === "" && dropHighlight,
+          )}
           {...dropTarget("")}
         >
-          <h3 className="mx-2.5 mt-4.5 mb-1.5 short:mt-3">
-            {dragging.includes("/") ? "Move to top level" : "Collections"}
-          </h3>
+          {sectionHeading("Collections")}
           <button
-            className="mx-0 mt-3 mb-0 px-1.25 py-1.75 hover:bg-bg hover:text-ink short:mt-1.5 short:py-1.25"
+            className="m-0 shrink-0 px-1.25 py-1.75 hover:bg-bg hover:text-ink short:py-1.25"
             title="New collection"
             aria-label="New collection"
-            onClick={() => open("new")}
+            onClick={() => {
+              if (closedSections.includes("Collections"))
+                setClosedSections(toggle(closedSections, "Collections"));
+              open("new");
+            }}
           >
             <Plus />
           </button>
         </div>
-        {c.groups.length === 0 && (
-          <button
-            className={cn(railItem, "text-xs font-[450] text-muted")}
-            onClick={() => open("new")}
-          >
-            <FolderPlus />
-            <span>New collection</span>
-          </button>
-        )}
-        {c.groups
-          .filter((g) => !collapsed.some((t) => g.startsWith(t + "/")))
-          .map((g) => {
-            const parts = g.split("/"),
-              nested = c.groups.some((x) => x.startsWith(g + "/"));
-            return (
-              <div
-                key={g}
-                className={cn(
-                  "my-px flex items-center rounded-md hover:bg-bg",
-                  activeView === "group:" + g && chosen,
-                  dragging === g && "opacity-50",
-                  target === g && dropHighlight,
-                )}
-                style={{ paddingLeft: Math.min(50, (parts.length - 1) * 14) }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setMenu({ ...anchorOf(e), group: g });
-                }}
-                {...dropTarget(g)}
-              >
-                {nested ? (
-                  <button
-                    // The arrow fits the 10px before the icon, so collection
-                    // icons line up with the navigation icons above.
-                    className="m-0 -ml-0.5 w-3 flex-none justify-start gap-2 p-0 hover:bg-transparent"
-                    aria-label={"Expand or collapse " + g}
-                    aria-expanded={!collapsed.includes(g)}
-                    onClick={() => setCollapsed(toggle(collapsed, g))}
-                  >
-                    <ChevronRight
-                      className={cn(
-                        "size-3! [transition:rotate_0.15s]",
-                        !collapsed.includes(g) && "rotate-90",
-                      )}
+        <div hidden={closedSections.includes("Collections")}>
+          {c.groups.length === 0 && (
+            <button
+              className={cn(railItem, "text-xs font-[450] text-muted")}
+              onClick={() => open("new")}
+            >
+              <FolderPlus />
+              <span>New collection</span>
+            </button>
+          )}
+          {c.groups
+            .filter((g) => !collapsed.some((t) => g.startsWith(t + "/")))
+            .map((g) => {
+              const parts = g.split("/"),
+                nested = c.groups.some((x) => x.startsWith(g + "/"));
+              return (
+                <div
+                  key={g}
+                  className={cn(
+                    "my-px flex items-center rounded-md hover:bg-bg",
+                    activeView === "group:" + g && chosen,
+                    dragging === g && "opacity-50",
+                    target === g && dropHighlight,
+                  )}
+                  style={{ paddingLeft: Math.min(50, (parts.length - 1) * 14) }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenu({ ...anchorOf(e), group: g });
+                  }}
+                  {...dropTarget(g)}
+                >
+                  {nested ? (
+                    <button
+                      // Extend into the gutter while keeping folder icons aligned.
+                      className="m-0 -ml-1.5 w-4 flex-none justify-start self-stretch p-0 hover:bg-transparent"
+                      aria-label={"Expand or collapse " + g}
+                      aria-expanded={!collapsed.includes(g)}
+                      onClick={() => setCollapsed(toggle(collapsed, g))}
+                    >
+                      <ChevronRight
+                        className={cn(
+                          "size-3! [transition:rotate_0.15s]",
+                          !collapsed.includes(g) && "rotate-90",
+                        )}
+                      />
+                    </button>
+                  ) : (
+                    <span className="w-2.5 flex-none" />
+                  )}
+                  {renaming === g ? (
+                    <CollectionNameInput
+                      path={g}
+                      rename={moveCollection}
+                      close={() => setRenaming("")}
+                      className="flex-1"
                     />
-                  </button>
-                ) : (
-                  <span className="w-2.5 flex-none" />
-                )}
-                {renaming === g ? (
-                  <CollectionNameInput
-                    path={g}
-                    rename={moveCollection}
-                    close={() => setRenaming("")}
-                    className="flex-1"
-                  />
-                ) : (
-                  <button
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData(collectionType, g);
-                      setDragging(g);
-                    }}
-                    onDragEnd={() => {
-                      setDragging("");
-                      setTarget(undefined);
-                    }}
-                    onDoubleClick={() => setRenaming(g)}
-                    onKeyDown={(e) => {
-                      if (e.key === "F2") {
-                        e.preventDefault();
-                        setRenaming(g);
+                  ) : (
+                    <button
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData(collectionType, g);
+                        setDragging(g);
+                      }}
+                      onDragEnd={() => {
+                        setDragging("");
+                        setTarget(undefined);
+                      }}
+                      onDoubleClick={() => setRenaming(g)}
+                      onKeyDown={(e) => {
+                        if (e.key === "F2") {
+                          e.preventDefault();
+                          setRenaming(g);
+                        }
+                      }}
+                      className="m-0 flex-1 justify-start gap-2.5 py-1.75 pr-2.5 pl-0 hover:bg-transparent short:py-1.25"
+                      title={g}
+                      aria-current={
+                        activeView === "group:" + g ? "page" : undefined
                       }
-                    }}
-                    className="m-0 flex-1 justify-start gap-2.5 py-1.75 pr-2.5 pl-0 hover:bg-transparent short:py-1.25"
-                    title={g}
-                    aria-current={
-                      activeView === "group:" + g ? "page" : undefined
-                    }
-                    onClick={() => navigate("group:" + g)}
-                  >
-                    <CollectionFolder name={g} catalog={c} />
-                    <span>{parts.at(-1)}</span>
-                    {counts && (
-                      <small className={count}>
-                        {items.filter((r) => inView(r, "group:" + g)).length}
-                      </small>
-                    )}
-                  </button>
-                )}
-              </div>
-            );
-          })}
+                      onClick={() => navigate("group:" + g)}
+                    >
+                      <CollectionFolder name={g} catalog={c} />
+                      <span>{parts.at(-1)}</span>
+                      {counts && (
+                        <small className={count}>
+                          {items.filter((r) => inView(r, "group:" + g)).length}
+                        </small>
+                      )}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+        </div>
       </div>
       {menu && (
         <ContextMenu

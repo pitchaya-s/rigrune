@@ -271,6 +271,40 @@ test("Inbox keeps search, count and actions together at the minimum window width
   assert.equal((await search.boundingBox()).width, initialWidth);
 });
 
+test("sidebar sections collapse independently and remember their state", async (t) => {
+  const { page, left } = await desktop(t);
+  const sidebar = page
+    .locator("aside")
+    .filter({ has: page.getByRole("navigation", { name: "Main navigation" }) });
+  const library = sidebar.getByRole("button", { name: "Library", exact: true });
+  const collections = sidebar.getByRole("button", {
+    name: "Collections",
+    exact: true,
+  });
+  const resources = sidebar.getByTitle("All resources");
+  const review = sidebar.getByTitle("Review", { exact: true });
+  await library.click();
+  assert.ok(await resources.isHidden());
+  assert.ok(await review.isVisible());
+  await collections.click();
+  assert.ok(await review.isHidden());
+  assert.ok(await sidebar.getByTitle("New collection").isVisible());
+  await library.press("Enter");
+  assert.ok(await resources.isVisible());
+  await page.waitForFunction(
+    () => localStorage.getItem("sidebar:closed-sections") === '["Collections"]',
+  );
+  await page.reload();
+  await resources.waitFor();
+  assert.equal(await collections.getAttribute("aria-expanded"), "false");
+  assert.deepEqual(
+    left.execute({ action: "preferences" })["sidebar:closed-sections"],
+    ["Collections"],
+  );
+  await collections.click();
+  await review.waitFor();
+});
+
 test("long collection names stay on one line in navigation and before search", async (t) => {
   const { page, left } = await desktop(t);
   const name = "Shared workspace tools and documentation for web development";

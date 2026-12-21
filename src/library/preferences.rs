@@ -17,6 +17,9 @@ fn valid(key: &str, v: &Value) -> bool {
         "discover:view" | "deploy:view" => choice(&["grid", "list"]),
         "deploy:group" => choice(&["collection", "location"]),
         "discover:relatedCount" => v.as_u64().is_some_and(|n| n > 0 && n <= 9007199254740991),
+        "sidebar:closed-sections" => {
+            list(|s| matches!(s.as_str(), Some("Library" | "Collections")))
+        }
         "sidebar:counts"
         | "editor:wrap"
         | "editor:private"
