@@ -92,12 +92,22 @@ try {
     .locator('header [data-collection-icon="react"] [style*="mask-image"]')
     .waitFor();
   await capture("library");
+  await click("Delete resource");
+  const deletion = page.getByRole("dialog", { name: "Delete resource?" });
+  await capture("delete-resource", deletion);
+  await click("Cancel");
+  await deletion.waitFor({ state: "hidden" });
   await click("Change collection icon");
   await click("Automatic");
   await picker.waitFor({ state: "hidden" });
   await page.keyboard.press("Control+,");
   await page.getByRole("combobox", { name: "UI size" }).waitFor();
   await capture("settings", page.locator("main:visible"));
+  await click("Interface");
+  await page
+    .getByRole("switch", { name: "Confirm resource deletion" })
+    .waitFor();
+  await capture("interface", page.locator("main:visible"));
   await click("Deployment");
   await capture(
     "skill-sharing",

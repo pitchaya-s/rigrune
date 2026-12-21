@@ -19,7 +19,7 @@ root = Path(__file__).resolve().parent
 web = root / "web"
 session = secrets.token_hex(32)
 reads = set("preferences versions usage accounts scan inspect digests search browse outcome pack export".split())
-writes = set("setpreferences upgrade signin accountaction batch configure edit expire import install merge refresh restore save switch update external".split())
+writes = set("setpreferences upgrade signin accountaction batch configure edit deleteresources expire import install merge refresh restore save switch update external".split())
 types = {".js":"text/javascript", ".css":"text/css", ".svg":"image/svg+xml", ".png":"image/png", ".woff2":"font/woff2"}
 index = (web / "index.html").read_text().replace("<title>RigRune</title>", "<title>RigRune · " + ("Read only" if args.read_only else "Live local test") + '</title><script src="/local.js"></script>')
 bridge = """

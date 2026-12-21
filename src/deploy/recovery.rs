@@ -101,6 +101,8 @@ pub struct Record {
     assignments: Vec<Assignment>,
     owned: BTreeMap<PathBuf, Owned>,
     managed: BTreeMap<PathBuf, PathBuf>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    deleted: BTreeMap<String, crate::catalog::Labels>,
     #[serde(default)]
     sharing: Option<crate::mcp::shared::Registry>,
 }
@@ -192,6 +194,12 @@ pub fn restore(path: &Path, state: &mut State, id: &str) -> Result<()> {
             state.catalog.projects.insert(project.clone());
         }
     }
+    for (id, labels) in record.deleted {
+        for group in &labels.groups {
+            state.catalog.add_group(group);
+        }
+        state.catalog.labels.entry(id).or_insert(labels);
+    }
     state.assignments = record.assignments;
     state.owned = record.owned;
     state.managed = record.managed;
@@ -233,6 +241,17 @@ pub fn apply(
         assignments: state.assignments.clone(),
         owned: state.owned.clone(),
         managed: state.managed.clone(),
+        deleted: plan
+            .deleted
+            .iter()
+            .filter_map(|id| {
+                state
+                    .catalog
+                    .labels
+                    .get(id)
+                    .map(|l| (id.clone(), l.clone()))
+            })
+            .collect(),
         sharing: plan.sharing.as_ref().map(|_| state.sharing.clone()),
     };
     let mut owned = state.owned.clone();
@@ -297,6 +316,14 @@ pub fn apply(
                 let staged = body_digest(&slot)?;
                 (live, before, staged)
             }
+            Operation::ArchiveSkill(live, digest) => (
+                live,
+                Some(Owned::Copy {
+                    digest,
+                    skill: true,
+                }),
+                None,
+            ),
             Operation::Remove(live) => {
                 let before = owned.remove(&live).context("Ownership missing")?;
                 (live, Some(before), None)
@@ -347,6 +374,9 @@ pub fn apply(
     }
     state.owned = owned;
     state.managed = managed;
+    for id in plan.deleted {
+        state.catalog.labels.remove(&id);
+    }
     state.assignments = plan.next;
     if let Some(sharing) = plan.sharing {
         state.sharing = sharing;

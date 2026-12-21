@@ -456,3 +456,67 @@ test("collection drops reject name collisions and resource drops still add membe
     ["Review", "Team/Review"],
   );
 });
+
+test("resource deletion remembers confirmation only on delete and supports undo", async (t) => {
+  const { page, left, click } = await desktop(t);
+  const row = page.locator("main [draggable=true]").first();
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete resource" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete resource?" });
+  await dialog.getByText("Entire skill folder", { exact: false }).waitFor();
+  await dialog.getByLabel("Never show again").check();
+  await click("Cancel");
+  assert.equal(left.execute({ action: "scan" }).inventory.items.length, 1);
+  await row.click();
+  await click("Delete resource");
+  assert.equal(await dialog.getByLabel("Never show again").isChecked(), false);
+  await dialog.getByLabel("Never show again").check();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByText("Resource deleted", { exact: true }).waitFor();
+  assert.equal(left.execute({ action: "scan" }).inventory.items.length, 0);
+  await click("Undo");
+  await row.waitFor();
+  await page.waitForFunction(
+    () => localStorage.getItem("library:confirm-delete") === "false",
+  );
+  await page.reload();
+  await row.locator("input[type=checkbox]").check();
+  await click("Delete");
+  await page.getByText("Resource deleted", { exact: true }).waitFor();
+  assert.equal(await dialog.count(), 0);
+  await click("History");
+  await click("Restore previous state");
+  await row.waitFor();
+  assert.equal(left.execute({ action: "scan" }).inventory.items.length, 1);
+  await click("Settings");
+  await click("Interface");
+  const confirmation = page.getByRole("switch", {
+    name: "Confirm resource deletion",
+  });
+  assert.equal(await confirmation.getAttribute("aria-checked"), "false");
+  await confirmation.click();
+  await click("Back");
+  await row.locator("input[type=checkbox]").check();
+  await click("Delete");
+  await dialog.waitFor();
+  await click("Cancel");
+});
+
+test("blocked deletions show the reason without repeated error prefixes", async (t) => {
+  const { page, click } = await desktop(t);
+  const reason =
+    "Remove deployments using config.toml or its file before deleting it.";
+  await page.evaluate((reason) => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, params) => {
+      if (params.request.action === "deleteresources")
+        throw new Error("Error: " + reason);
+      return invoke(cmd, params);
+    };
+  }, reason);
+  await page.locator("main [draggable=true]").first().click();
+  await click("Delete resource");
+  const alert = page.getByRole("alert").filter({ hasText: reason });
+  await alert.waitFor();
+  assert.equal((await alert.innerText()).trim(), reason);
+});

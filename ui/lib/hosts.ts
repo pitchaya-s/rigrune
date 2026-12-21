@@ -15,6 +15,7 @@ export async function call<T>(machine: Machine, payload: object): Promise<T> {
     [
       "batch",
       "edit",
+      "deleteresources",
       "refresh",
       "switch",
       "mcpmode",
@@ -30,6 +31,9 @@ export async function call<T>(machine: Machine, payload: object): Promise<T> {
     request: payload,
     host: machine.alias || null,
     identity: machine.identity || null,
+  }).catch((error: unknown) => {
+    // The CLI and the desktop bridge can each add their own error prefix.
+    throw String(error).replace(/^(?:Error:\s*)+/, "") || "Request failed";
   });
   if (pending) storeDevice(pending, null);
   return result;

@@ -44,6 +44,7 @@ impl Client {
             | Request::Switch { review, .. }
             | Request::Refresh { review, .. }
             | Request::Compat { review, .. }
+            | Request::DeleteResources { review, .. }
             | Request::Edit { review, .. } => review.clone(),
             _ => None,
         };

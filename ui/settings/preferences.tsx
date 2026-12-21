@@ -55,6 +55,7 @@ function useDevicePreferences() {
   const motion = useMotion();
   const inspector = useFlag("library:details", true);
   const counts = useFlag("sidebar:counts", true);
+  const confirmDelete = useFlag("library:confirm-delete", true);
   const compact = useFlag("library:compact", false);
   const wrap = useFlag("editor:wrap", true);
   const showPrivate = useFlag("editor:private", false);
@@ -95,7 +96,7 @@ function useDevicePreferences() {
   const panelSettings = {
     harnesses: [hiddenHarnesses, harnessOrder],
     appearance: [theme, accent, uiScale, motion],
-    interface: [counts, inspector, compact, iconColors],
+    interface: [counts, inspector, compact, confirmDelete, iconColors],
     editor: [wrap, fontSize, showPrivate],
     workspace: [
       discoverView,
@@ -128,6 +129,7 @@ function useDevicePreferences() {
     inspector,
     counts,
     compact,
+    confirmDelete,
     wrap,
     fontSize,
     showPrivate,

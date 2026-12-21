@@ -107,6 +107,11 @@ pub(crate) enum Request {
         #[serde(default)]
         now: bool,
     },
+    DeleteResources {
+        version: u64,
+        ids: BTreeSet<String>,
+        review: Option<String>,
+    },
     Edit {
         id: String,
         expected: String,

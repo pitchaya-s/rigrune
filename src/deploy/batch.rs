@@ -23,7 +23,11 @@ pub struct Selection {
 impl Operation {
     fn destination(&self) -> &PathBuf {
         match self {
-            Self::Adopt(p, _) | Self::Remember(p, _) | Self::Link(p, _) | Self::Remove(p) => p,
+            Self::ArchiveSkill(p, _)
+            | Self::Adopt(p, _)
+            | Self::Remember(p, _)
+            | Self::Link(p, _)
+            | Self::Remove(p) => p,
             Self::Copy { path, .. } | Self::Write { path, .. } => path,
         }
     }
@@ -41,6 +45,7 @@ pub fn plan(
         "Select 1 to 64 destinations"
     );
     let mut combined = Plan {
+        deleted: Default::default(),
         changes: vec![],
         blocked: vec![],
         operations: vec![],

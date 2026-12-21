@@ -360,6 +360,23 @@ impl Session<'_> {
                 exclude,
             } => return self.switch(target, enable, adopt, &exclude, minutes, review),
 
+            Request::DeleteResources {
+                version,
+                ids,
+                review,
+            } => {
+                ensure!(
+                    version == state.version,
+                    "Refresh before deleting resources"
+                );
+                let plan = native::delete::plan(&self.scan(), state, &ids)?;
+                let title = if ids.len() == 1 {
+                    format!("Delete · {}", plan.changes[0])
+                } else {
+                    format!("Delete {} resources", ids.len())
+                };
+                return self.review_or_apply(plan, review, title);
+            }
             Request::External { id } => {
                 return native::external(native::locate(&self.scan(), &id, true)?);
             }

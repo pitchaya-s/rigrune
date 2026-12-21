@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 /// Tables that hold MCP servers, in lookup order. OpenCode 2 nests them
 /// under `mcp.servers`. VS Code calls its table `servers`.
-const TABLES: [&[&str]; 5] = [
+pub(super) const TABLES: [&[&str]; 5] = [
     &["mcpServers"],
     &["mcp", "servers"],
     &["mcp"],

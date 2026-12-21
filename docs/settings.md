@@ -5,7 +5,7 @@ Press **Ctrl+,** to open Settings. Check the destination shown in the panel befo
 | Panel | What you can change |
 | --- | --- |
 | Appearance | Theme, UI size, accent and motion |
-| Interface | Sidebar totals, library density, details panel and resource icons |
+| Interface | Sidebar totals, library density, details panel, deletion confirmation and resource icons |
 | Harnesses | Which harnesses appear and their order |
 | Editor | Source font size, line wrapping and **Show private files** for read-only access to files like `~/.claude.json` |
 | Workspace | Discover directories, related skills, result sorting, deployment layout and saved account switching |
@@ -13,6 +13,13 @@ Press **Ctrl+,** to open Settings. Check the destination shown in the panel befo
 | Deployment | Links or copies for future deployments, and [deployment isolation](deploy.md#deployment-isolation) for each harness |
 | Projects | Project roots on the selected machine |
 | Resource folders | Extra scan locations |
+
+## Restore deletion prompts
+
+Open **Interface** and turn on **Confirm resource deletion** to see the dialog again after choosing **Never show again**. The preference applies to every machine you manage from this device. You can still [undo a deletion](library.md#delete-resources) with prompts turned off.
+
+![Interface settings with Confirm resource deletion enabled](assets/interface-light.png#only-light){ .preview loading=lazy }
+![Interface settings with Confirm resource deletion enabled](assets/interface-dark.png#only-dark){ .preview loading=lazy }
 
 ## Make the interface easier to read
 

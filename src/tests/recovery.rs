@@ -209,3 +209,151 @@ fn existing_relative_link_needs_consent_and_can_be_restored() -> Result<()> {
     assert_eq!(fs::read_link(&link)?, relative);
     Ok(())
 }
+
+#[test]
+fn delete_resources_is_atomic_and_restores_labels_and_bytes() -> Result<()> {
+    let f = Fixture::new()?;
+    let skill = f.source.join("review");
+    fs::write(skill.join("asset"), [0, 1, 255])?;
+    let file = f.source.join(".mcp.json");
+    let original = r#"{ "mcpServers": { "docs": {"command":"a"}, "extra":{"command":"b"}, "keep":{"command":"c"} } }"#;
+    fs::write(&file, original)?;
+    let before = f.lib.execute(Request::Scan)?;
+    let ids = before["inventory"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["name"] != "keep")
+        .map(|i| i["id"].as_str().unwrap().to_owned())
+        .collect::<BTreeSet<_>>();
+    assert_eq!(ids.len(), 3);
+    let delete = |review| Request::DeleteResources {
+        version: before["version"].as_u64().unwrap(),
+        ids: ids.clone(),
+        review,
+    };
+    let review = f.lib.execute(delete(None))?["review"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fs::write(skill.join("asset"), "changed")?;
+    assert!(f.lib.execute(delete(Some(review.clone()))).is_err());
+    assert_eq!(fs::read_to_string(&file)?, original);
+    fs::write(skill.join("asset"), [0, 1, 255])?;
+    let after = f.lib.execute(delete(Some(review.clone())))?;
+    assert!(!skill.exists());
+    assert_eq!(
+        crate::inventory::parse_config(&file)?,
+        json!({"mcpServers":{"keep":{"command":"c"}}})
+    );
+    assert_eq!(after["catalog"]["labels"], json!({}));
+    fs::write(&file, "{}")?;
+    assert!(
+        f.lib
+            .execute(Request::Restore { id: review.clone() })
+            .is_err()
+    );
+    assert!(!skill.exists());
+    Ok(())
+}
+
+#[test]
+fn delete_skill_undo_includes_collection_membership() -> Result<()> {
+    let f = Fixture::new()?;
+    let skill = f.source.join("review");
+    fs::write(skill.join("asset"), [0, 1, 255])?;
+    let before = f.lib.execute(Request::Scan)?;
+    let delete = |review| Request::DeleteResources {
+        version: before["version"].as_u64().unwrap(),
+        ids: BTreeSet::from([skill.display().to_string()]),
+        review,
+    };
+    let id = f.lib.execute(delete(None))?["review"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    f.lib.execute(delete(Some(id.clone())))?;
+    let restored = f.lib.execute(Request::Restore { id })?;
+    assert_eq!(restored["catalog"], before["catalog"]);
+    assert_eq!(fs::read(skill.join("asset"))?, [0, 1, 255]);
+    f.apply("Work", true)?;
+    let snap = f.lib.execute(Request::Scan)?;
+    assert!(
+        f.lib
+            .execute(Request::DeleteResources {
+                version: snap["version"].as_u64().unwrap(),
+                ids: BTreeSet::from([skill.display().to_string()]),
+                review: None
+            })
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn delete_hook_and_server_keep_other_entries_and_restore_exact_config() -> Result<()> {
+    let f = Fixture::new()?;
+    for (rel, original) in [
+        (
+            ".gemini/settings.json",
+            r#"{
+        // keep this comment
+        "theme":"dark","mcpServers":{"remove":{"command":"tool"},"other":{"command":"keep"}},
+        "hooks":{"BeforeTool":[{"matcher":"*","hooks":[{"command":"remove-hook"},{"command":"keep-hook"}]}]}
+        }"#,
+        ),
+        (
+            ".codex/config.toml",
+            r#"# keep this comment
+theme="dark"
+[mcp_servers.remove]
+command="tool"
+[mcp_servers.other]
+command="keep"
+[[hooks.PreToolUse]]
+matcher="*"
+[[hooks.PreToolUse.hooks]]
+command="remove-hook"
+[[hooks.PreToolUse.hooks]]
+command="keep-hook"
+"#,
+        ),
+    ] {
+        let file = f.lib.home.join(rel);
+        fs::create_dir_all(file.parent().unwrap())?;
+        fs::write(&file, original)?;
+        let snap = f.lib.execute(Request::Scan)?;
+        let ids = snap["inventory"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|i| {
+                i["path"] == json!(file) && (i["name"] == "remove" || i["name"] == "remove-hook")
+            })
+            .map(|i| i["id"].as_str().unwrap().to_owned())
+            .collect::<BTreeSet<_>>();
+        assert_eq!(ids.len(), 2);
+        let delete = |review| Request::DeleteResources {
+            version: snap["version"].as_u64().unwrap(),
+            ids: ids.clone(),
+            review,
+        };
+        let id = f.lib.execute(delete(None))?["review"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        f.lib.execute(delete(Some(id.clone())))?;
+        let text = fs::read_to_string(&file)?;
+        assert!(
+            !text.contains("remove")
+                && text.contains("keep-hook")
+                && text.contains("keep this comment")
+                && text.contains("other")
+                && text.contains("dark"),
+            "{text}"
+        );
+        f.lib.execute(Request::Restore { id })?;
+        assert_eq!(fs::read_to_string(file)?, original);
+    }
+    Ok(())
+}

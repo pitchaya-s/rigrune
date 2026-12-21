@@ -25,6 +25,7 @@ fn valid(key: &str, v: &Value) -> bool {
         | "editor:private"
         | "library:details"
         | "library:compact"
+        | "library:confirm-delete"
         | "discover:hideOwned"
         | "discover:skills.sh"
         | "discover:skillsmp"

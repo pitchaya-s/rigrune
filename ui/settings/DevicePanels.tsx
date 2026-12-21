@@ -193,7 +193,7 @@ export function Appearance() {
 }
 
 export function Interface() {
-  const { counts, inspector, compact } = usePreferences();
+  const { counts, inspector, compact, confirmDelete } = usePreferences();
   return (
     <>
       <Switch
@@ -210,6 +210,11 @@ export function Interface() {
         title="Compact library"
         description="Reduce row spacing to fit more resources on screen."
         setting={compact}
+      />
+      <Switch
+        title="Confirm resource deletion"
+        description="Ask before deleting resources from this device or a connected machine."
+        setting={confirmDelete}
       />
       <IconColorSettings />
       <h3>Keyboard shortcuts</h3>

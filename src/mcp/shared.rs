@@ -331,6 +331,7 @@ pub fn plan(
         fingerprints,
     ))?);
     Ok(Plan {
+        deleted: Default::default(),
         changes,
         blocked,
         operations,

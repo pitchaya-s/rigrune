@@ -28,6 +28,19 @@ rigrune list '#frontend'
 rigrune list --kind Agent,Command
 ```
 
+## Delete resources
+
+Right-click a row and choose **Delete resource**, or use the trash icon in the details pane. To delete several resources together, select their checkboxes and choose **Delete** in the toolbar.
+
+Check the machine and paths in the dialog. Deleting a skill moves its entire folder into recovery storage. If the folder itself is a registered source, only `SKILL.md` moves. Deleting an MCP server or hook from a shared config removes only its entry. For example, you can delete a local hook from Gemini’s `settings.json` while a deployed MCP server keeps using that file. To delete the entire file, first disable the deployments listed in the message. Remove deployments or links to the resource itself before deleting it.
+
+![Delete resource dialog showing the entire browser-testing skill folder and the Never show again option](assets/delete-resource-light.png#only-light){ .preview loading=lazy }
+![Delete resource dialog showing the entire browser-testing skill folder and the Never show again option](assets/delete-resource-dark.png#only-dark){ .preview loading=lazy }
+
+Choose **Undo** after deletion or open **History → Restore previous state**. A batch restores in one step, including collection memberships, tags and favorites. RigRune checks for conflicting edits before restoring.
+
+**Never show again** skips future deletion prompts on this device, including for connected machines. To bring them back, turn on **Settings → Interface → Confirm resource deletion**.
+
 ## Organize resources
 
 Use **Inbox** to find resources awaiting organization. The gray pill beside the view name shows the total resource count. To review suggested groupings for Inbox skills and MCP servers, choose **New collection** (**+** beside **Collections**) and then **Suggest collections**. The count below the list reflects your current search and filters. Press **Ctrl+K** to search, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. The scope and reader menus also take several choices: a resource shows when it matches any of them. **Similar names** appears in the sidebar when resources share a name, to help locate possible duplicates. **Assigned** appears once a collection is active. Compare the actual paths and contents before removing anything.

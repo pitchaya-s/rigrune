@@ -333,3 +333,44 @@ fn grok_gets_a_native_copy_when_it_skips_claude_hooks() -> Result<()> {
     assert!(f.project.join(".grok/hooks/guard.json").is_file());
     Ok(())
 }
+
+#[test]
+fn delete_native_hook_beside_deployed_mcp_and_undo() -> Result<()> {
+    let f = Fixture::new()?;
+    let path = f.project.join(".gemini/settings.json");
+    write(
+        &path,
+        r#"{
+      "hooks":{"BeforeTool":[{"hooks":[{"type":"command","name":"audit-log","command":"audit"}]}]},
+      "theme":"dark"
+    }"#,
+    )?;
+    apply(&f, "Work", "Gemini CLI", true)?;
+    let original = fs::read_to_string(&path)?;
+    let delete = || -> Result<String> {
+        let snap = f.lib.execute(Request::Scan)?;
+        let request = |review| Request::DeleteResources {
+            version: snap["version"].as_u64().unwrap(),
+            ids: BTreeSet::from([format!("hook:{}#audit-log", path.display())]),
+            review,
+        };
+        let id = f.lib.execute(request(None))?["review"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let result = f.lib.execute(request(Some(id.clone())))?;
+        assert_eq!(result["inventory"]["warnings"], json!([]));
+        assert!(!fs::read_to_string(&path)?.contains("audit-log"));
+        assert!(json_file(&path)["mcpServers"]["docs"].is_object());
+        Ok(id)
+    };
+    let id = delete()?;
+    f.lib.execute(Request::Restore { id })?;
+    assert_eq!(fs::read_to_string(&path)?, original);
+    delete()?;
+    apply(&f, "Work", "Gemini CLI", false)?;
+    assert_eq!(json_file(&path)["theme"], "dark");
+    assert!(json_file(&path).get("mcpServers").is_none());
+    assert!(!fs::read_to_string(&path)?.contains("audit-log"));
+    Ok(())
+}

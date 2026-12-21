@@ -811,6 +811,7 @@ pub fn plan(home: &Path, state: &State, inv: &Inventory, harness: &str, on: bool
         }
     }
     Ok(Plan {
+        deleted: Default::default(),
         review: hash(serde_json::to_vec(&(
             harness,
             on,

@@ -11,6 +11,7 @@ import {
   PackageOpen,
   PanelRight,
   FileText,
+  Trash2,
   Copy,
 } from "lucide-react";
 import { type Open, type Navigate, type Modal, all } from "../app/navigation";
@@ -51,6 +52,7 @@ const columns: { key: SortKey; label: string }[] = [
 ];
 
 export function ResourceTable({
+  remove,
   snapshot,
   selected,
   setSelected,
@@ -71,6 +73,7 @@ export function ResourceTable({
   manageHarnesses,
   hiddenResources,
 }: {
+  remove?: (ids: string[]) => void;
   snapshot: Snapshot;
   selected: string[];
   setSelected: (ids: string[]) => void;
@@ -170,6 +173,14 @@ export function ResourceTable({
                 void navigator.clipboard?.writeText(r.path).catch(() => {}),
             },
           ] as MenuItem[])),
+      "separator",
+      {
+        label: many ? "Delete resources" : "Delete resource",
+        icon: <Trash2 />,
+        danger: true,
+        disabled: !remove,
+        onSelect: () => remove?.(ids),
+      },
     ];
   }
   const selectedIds = new Set(selected);
@@ -207,6 +218,14 @@ export function ResourceTable({
           <button onClick={() => open("share")}>
             <Share2 />
             Share
+          </button>
+          <button
+            disabled={!remove}
+            onClick={() => remove?.(selected)}
+            className="hover:text-danger"
+          >
+            <Trash2 />
+            Delete
           </button>
           <button
             aria-label="Deselect"

@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Clone)]
 pub(crate) struct Labels {
     pub(crate) groups: BTreeSet<String>,
     pub(crate) tags: BTreeSet<String>,

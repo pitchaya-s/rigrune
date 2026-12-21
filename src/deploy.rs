@@ -88,6 +88,8 @@ pub struct Plan {
     #[serde(skip)]
     pub operations: Vec<Operation>,
     #[serde(skip)]
+    pub deleted: BTreeSet<String>,
+    #[serde(skip)]
     pub next: Vec<Assignment>,
     #[serde(skip)]
     pub sharing: Option<crate::mcp::shared::Registry>,
@@ -110,6 +112,7 @@ pub enum Operation {
         after: Option<Owned>,
     },
     Remove(PathBuf),
+    ArchiveSkill(PathBuf, String),
 }
 
 pub fn valid_name(s: &str) -> bool {
@@ -217,6 +220,7 @@ pub(crate) fn plan_among(
         "Unavailable target"
     );
     let mut plan = Plan {
+        deleted: Default::default(),
         changes: vec![],
         blocked: vec![],
         review: String::new(),

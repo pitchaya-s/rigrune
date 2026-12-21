@@ -1,6 +1,6 @@
 import type { Resource } from "../lib/types";
 import { inspectLabel } from "./inspection";
-import { ExternalLink, FileText } from "lucide-react";
+import { ExternalLink, FileText, Trash2 } from "lucide-react";
 import { outline } from "../components/ui";
 import type { Machine } from "../lib/hosts";
 
@@ -12,6 +12,7 @@ export function FileActions({
   request,
   setProblem,
   busy,
+  onDelete,
   sharedConfig = false,
 }: {
   id: string;
@@ -21,6 +22,7 @@ export function FileActions({
   request: (payload: object) => Promise<unknown>;
   setProblem: (message: string) => void;
   busy?: boolean;
+  onDelete?: () => void;
   sharedConfig?: boolean;
 }) {
   return (
@@ -41,6 +43,16 @@ export function FileActions({
           }
         >
           <ExternalLink />
+        </button>
+      )}
+      {onDelete && (
+        <button
+          title="Delete resource"
+          aria-label="Delete resource"
+          className="ml-auto hover:text-danger"
+          onClick={onDelete}
+        >
+          <Trash2 />
         </button>
       )}
     </div>

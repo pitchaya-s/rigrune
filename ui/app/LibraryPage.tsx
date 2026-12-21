@@ -23,6 +23,7 @@ import {
   LibraryAction,
   LibraryToolbar,
 } from "../library/LibraryToolbar";
+import { useDeleteResources } from "../library/useDeleteResources";
 import { ResourceTable } from "../library/ResourceTable";
 import type { LibraryWorkspace } from "./useLibraryWorkspace";
 
@@ -74,6 +75,7 @@ export function LibraryPage({
     dialogs: { open },
     actions: { update, navigate },
   } = model;
+  const deletion = useDeleteResources(model);
   const [renaming, setRenaming] = React.useState(false);
   const title = group || (view.startsWith("saved:") ? view.slice(6) : view);
   const items = snapshot.inventory.items;
@@ -240,7 +242,10 @@ export function LibraryPage({
             Interrupted operation · Review recovery
           </button>
         )}
+        {deletion.notice}
+        {deletion.dialog}
         <ResourceTable
+          remove={deletion.remove}
           snapshot={snapshot}
           selected={selected}
           setSelected={setSelected}
@@ -323,6 +328,7 @@ export function LibraryPage({
             }
           >
             <Inspector
+              remove={deletion.remove}
               snapshot={snapshot}
               item={item}
               setInspector={setInspector}

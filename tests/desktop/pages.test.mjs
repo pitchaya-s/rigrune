@@ -494,14 +494,12 @@ test("resource actions distinguish config entries from whole files", async (t) =
     ["lookup", "Inspect config"],
     ["guard-shell", "Inspect config"],
   ]) {
-    const row = page
-      .locator("main [draggable=true]")
-      .filter({
-        has: page.getByRole("checkbox", {
-          name: "Select " + name,
-          exact: true,
-        }),
-      });
+    const row = page.locator("main [draggable=true]").filter({
+      has: page.getByRole("checkbox", {
+        name: "Select " + name,
+        exact: true,
+      }),
+    });
     await row.click();
     await page.getByRole("button", { name: label, exact: true }).waitFor();
     await row.click({ button: "right" });

@@ -29,6 +29,7 @@ import {
 const paragraph = "mt-2.5 mb-3.5";
 
 export function Inspector({
+  remove,
   snapshot,
   item,
   setInspector,
@@ -45,6 +46,7 @@ export function Inspector({
   update,
   active,
 }: {
+  remove?: (ids: string[]) => void;
   snapshot: Snapshot;
   item: Resource | undefined;
   setInspector: (v: boolean) => void;
@@ -81,6 +83,7 @@ export function Inspector({
             {item.description || "No description in the skill header."}
           </p>
           <FileActions
+            onDelete={remove ? () => remove([item.id]) : undefined}
             kind={item.kind}
             id={item.id}
             machine={machine}

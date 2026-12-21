@@ -30,23 +30,23 @@ Harnesses change their file layouts and log formats without notice. If one stops
 
 ## Install
 
-[Download a Linux package](https://github.com/pitchaya-s/rigrune/releases/tag/v0.1.0-alpha.2) for x86-64 with glibc 2.39 or newer. Choose desktop with CLI or CLI only. Both are available as `.deb`, `.rpm`, Arch `.pkg.tar.zst` and `.tar.gz` files. See the [installation guide](https://pitchaya-s.github.io/rigrune/install/) for commands and checksums.
+[Download a Linux package](https://github.com/pitchaya-s/rigrune/releases/tag/v0.1.0-alpha.3) for x86-64 with glibc 2.39 or newer. Choose desktop with CLI or CLI only. Both are available as `.deb`, `.rpm`, Arch `.pkg.tar.zst` and `.tar.gz` files. See the [installation guide](https://pitchaya-s.github.io/rigrune/install/) for commands and checksums.
 
 For Arch Linux and Cargo launcher registration, see [Arch Linux and desktop setup](docs/install.md#arch-linux).
 
-To build the [latest alpha](https://crates.io/crates/rigrune/0.1.0-alpha.2) locally, use a current stable Rust toolchain and a C compiler.
+To build the [latest alpha](https://crates.io/crates/rigrune/0.1.0-alpha.3) locally, use a current stable Rust toolchain and a C compiler.
 
 **CLI only**, including for remote machines
 
 ```sh
-cargo install --locked --version 0.1.0-alpha.2 rigrune
+cargo install --locked --version 0.1.0-alpha.3 rigrune
 rigrune --version
 ```
 
 The **desktop and CLI** build requires the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/). The crate includes the built interface, so Node.js is optional.
 
 ```sh
-cargo install --locked --version 0.1.0-alpha.2 --features desktop rigrune
+cargo install --locked --version 0.1.0-alpha.3 --features desktop rigrune
 rigrune
 ```
 

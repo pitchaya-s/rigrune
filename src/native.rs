@@ -1,4 +1,5 @@
 //! Inspect native documents and prepare reviewed edits.
+pub(crate) mod delete;
 mod entry;
 mod paths;
 mod settings;
@@ -185,6 +186,7 @@ fn write(path: PathBuf, state: &State, expected: String, text: String) -> Result
         _ => (),
     }
     Ok(Plan {
+        deleted: Default::default(),
         review: hash(serde_json::to_vec(&(
             &path,
             &text,

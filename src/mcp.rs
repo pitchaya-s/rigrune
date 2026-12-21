@@ -165,6 +165,58 @@ fn insert(
     Ok((result, at, data.len()))
 }
 
+/// Edit entries beside a deployment. Reinsert the managed servers so their
+/// byte range still describes exactly what a later undeploy should remove.
+pub(crate) fn edit_unmanaged(
+    path: &Path,
+    harness: &str,
+    receipt: &mut Owned,
+    text: &str,
+    edit: impl FnOnce(&str) -> Result<String>,
+) -> Result<String> {
+    let (body, hooks) = match receipt {
+        Owned::Hooks { entries, .. } => (edit(text)?, entries),
+        Owned::Patch {
+            digest,
+            start,
+            len,
+            created: false,
+            entries,
+            hooks,
+        } => {
+            ensure!(hash(text) == *digest, "File changed outside RigRune");
+            let doc = crate::inventory::parse_text(path, text)?;
+            let mut servers = BTreeMap::new();
+            for name in entries.values() {
+                let server = entry(&doc, harness, name).context("Missing deployed server")?;
+                servers.insert(name.clone(), server.clone());
+            }
+            let mut base = text.to_owned();
+            ensure!(
+                base.get(*start..*start + *len).is_some(),
+                "Invalid deployment range"
+            );
+            base.replace_range(*start..*start + *len, "");
+            let edited = edit(&base)?;
+            let (body, offset, size) = insert(Some(&edited), harness, &servers)?;
+            ensure!(body.len() <= 2_000_000, "Result exceeds 2 MB");
+            *start = offset;
+            *len = size;
+            *digest = hash(&body);
+            (body, hooks)
+        }
+        _ => bail!("Remove the deployment before editing this managed file"),
+    };
+    if !hooks.is_empty() {
+        let written = hooks.values().flatten().cloned().collect::<Vec<_>>();
+        ensure!(
+            crate::hooks::contains(&body, &written),
+            "Cannot preserve deployed hooks"
+        );
+    }
+    Ok(body)
+}
+
 pub struct Change {
     pub op: Option<Operation>,
     pub fingerprints: Vec<String>,
