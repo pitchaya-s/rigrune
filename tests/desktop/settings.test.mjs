@@ -396,8 +396,9 @@ test("settings match workspace spacing and opens Add machine in a dialog", async
   const sidebarWidth = async () => (await sidebar.boundingBox()).width;
   const width = await sidebarWidth();
   const heading = page.locator("main:visible h1");
-  const barHeight = async () =>
-    (await page.locator("header:visible").boundingBox()).height;
+  // Compare layout height independently of the page transition transform.
+  const barHeight = () =>
+    page.locator("header:visible").evaluate((header) => header.offsetHeight);
   const height = await barHeight();
   await click("Settings");
   assert.equal(await sidebarWidth(), width);
