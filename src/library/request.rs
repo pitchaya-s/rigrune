@@ -18,6 +18,8 @@ pub(crate) enum Request {
     McpConsolidate {
         id: String,
         others: BTreeSet<String>,
+        #[serde(default)]
+        unlink: BTreeSet<String>,
         mode: crate::mcp::shared::Mode,
         idle: u64,
         review: Option<String>,

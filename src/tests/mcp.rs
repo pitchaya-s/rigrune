@@ -644,6 +644,7 @@ fn offline_source_can_be_separated_after_consolidation_and_undo() -> Result<()> 
     let before = fs::read_to_string(&deployed)?;
     let consolidate = |review| {
         f.lib.execute(Request::McpConsolidate {
+            unlink: Default::default(),
             id: primary.clone(),
             others: [format!("mcp:{}#lookup", native.display())].into(),
             mode: Mode::Project,
@@ -702,6 +703,7 @@ fn matching_entries_share_one_editable_config_and_keep_harness_settings() -> Res
     assert!(!rows.to_string().contains("canary"));
     let consolidate = |review| {
         f.lib.execute(Request::McpConsolidate {
+            unlink: Default::default(),
             id: id.clone(),
             others: [other.clone()].into(),
             mode: Mode::Global,
@@ -768,5 +770,73 @@ fn matching_entries_share_one_editable_config_and_keep_harness_settings() -> Res
     f.set_mode(&id, Mode::Dedicated)?;
     assert_eq!(fs::read_to_string(&opencode)?, oc_text);
     assert_eq!(fs::read_to_string(&codex)?, cx_text);
+    Ok(())
+}
+
+#[test]
+fn unlink_one_mcp_entry_preserves_siblings_and_primary_deployments() -> Result<()> {
+    let f = Fixture::new()?;
+    f.apply("Work", true)?;
+    let primary = format!("mcp:{}#docs", f.source.join(".mcp.json").display());
+    let file = f.lib.home.join(".cursor/mcp.json");
+    fs::create_dir_all(file.parent().unwrap())?;
+    let original = json!({"command":"example","args":["private-canary"]});
+    let text = json!({"mcpServers":{"first":original,"second":original}}).to_string();
+    fs::write(&file, &text)?;
+    let first = format!("mcp:{}#first", file.display());
+    let second = format!("mcp:{}#second", file.display());
+    let change = |others, unlink, review| {
+        f.lib.execute(Request::McpConsolidate {
+            id: primary.clone(),
+            others,
+            unlink,
+            mode: Mode::Project,
+            idle: 120,
+            review,
+        })
+    };
+    let add = || [first.clone(), second.clone()].into();
+    let plan = change(add(), Default::default(), None)?;
+    assert_eq!(plan["blocked"], json!([]), "{plan}");
+    change(
+        add(),
+        Default::default(),
+        Some(plan["review"].as_str().unwrap().into()),
+    )?;
+    let deployed = f.project.join(".mcp.json");
+    let wrapped = fs::read_to_string(&deployed)?;
+    let remove = |id: &String, review| change(Default::default(), [id.clone()].into(), review);
+    assert!(remove(&primary, None).is_err());
+    let plan = remove(&first, None)?;
+    assert!(!plan.to_string().contains("private-canary"));
+    let token = plan["review"].as_str().unwrap().to_string();
+    assert!(remove(&second, Some(token.clone())).is_err());
+    remove(&first, Some(token.clone()))?;
+    let current = crate::inventory::parse_config(&file)?;
+    assert_eq!(current["mcpServers"]["first"], original);
+    assert!(
+        current["mcpServers"]["second"]
+            .to_string()
+            .contains("connect")
+    );
+    assert!(remove(&first, None).is_err());
+    assert_eq!(fs::read_to_string(&deployed)?, wrapped);
+    f.lib.execute(Request::Restore { id: token })?;
+    for id in [&first, &second] {
+        let plan = remove(id, None)?;
+        remove(id, Some(plan["review"].as_str().unwrap().into()))?;
+    }
+    assert_eq!(fs::read_to_string(&file)?, text);
+    assert_eq!(fs::read_to_string(&deployed)?, wrapped);
+    let rows = f.lib.execute(Request::McpList)?;
+    let row = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == primary)
+        .unwrap();
+    assert_eq!(row["mode"], "project");
+    assert_eq!(row["idle"], 120);
+    assert_eq!(row["members"], json!({}));
     Ok(())
 }

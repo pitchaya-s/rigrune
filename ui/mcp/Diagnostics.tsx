@@ -18,13 +18,12 @@ type Props = Pick<DashboardProps, "snapshot" | "machine"> & {
 
 function explain(row: ServerRow, workers: Instance[]) {
   const running = workers.filter((w) => w.pid);
-  if (row.mode === "dedicated")
-    return "Each harness starts its own process in Dedicated mode.";
+  if (row.mode === "dedicated") return null;
   if (
     !row.targets.length &&
     !Object.values(row.members ?? {}).some((entry) => entry.standalone)
   )
-    return "No active deployments. Deploy a collection to start sharing this server.";
+    return "No active deployments.";
   if (!running.length)
     return "No shared process is running. Reconnect an agent to start one.";
   if (new Set(running.map((w) => w.cwd)).size > 1)
@@ -35,10 +34,7 @@ function explain(row: ServerRow, workers: Instance[]) {
     return "The process is idle. Reconnect an agent before the idle timeout.";
   if (running[0].clients.length === 1)
     return "Only one shared process is running. Connect another agent with the same working directory and environment.";
-  return (
-    new Intl.ListFormat("en").format(running[0].clients) +
-    " are using the same process."
-  );
+  return running[0].clients.length + " clients share one process.";
 }
 
 export function Diagnostics({
@@ -83,17 +79,11 @@ export function Diagnostics({
       );
     });
   }
+  const status = explain(row, workers);
   return (
     <>
-      <p>{explain(row, workers)}</p>
-      {workers
-        .filter((w) => w.error)
-        .map((w) => (
-          <p className={cn(alert, "mt-3")} key={w.instance}>
-            {w.error}
-          </p>
-        ))}
-      <dl className="my-4 grid grid-cols-[auto_1fr] items-center gap-x-5 gap-y-3 @max-[320px]/pane:grid-cols-1 @max-[320px]/pane:gap-y-1 border-y border-line py-4 [&_dt]:text-muted [&_dd]:ml-0 @max-[320px]/pane:[&_dt:not(:first-child)]:mt-2">
+      {status && <p>{status}</p>}
+      <dl className="mt-2 mb-4 grid grid-cols-[auto_1fr] items-center gap-x-5 gap-y-3 @max-[320px]/pane:grid-cols-1 @max-[320px]/pane:gap-y-1 border-y border-line py-4 [&_dt]:text-muted [&_dd]:ml-0 @max-[320px]/pane:[&_dt:not(:first-child)]:mt-2">
         <dt>Executable</dt>
         <dd className="font-mono text-xs">
           {check && "executable" in check

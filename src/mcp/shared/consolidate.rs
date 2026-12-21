@@ -1,16 +1,13 @@
 //! Several harness entries may point to one reviewed definition. Retain each
 //! original resource ID so existing collections, exclusions and names survive.
-use super::{Mode, Registry, Shared, eligible, identity};
+use super::{Links, Mode, Registry, Shared, eligible, identity};
 use crate::{
     State,
     inventory::{Inventory, Resource},
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
-};
+use std::{collections::BTreeMap, path::PathBuf};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Member {
@@ -109,7 +106,7 @@ pub fn members(
     state: &State,
     inv: &Inventory,
     primary: &Resource,
-    others: &BTreeSet<String>,
+    links: &Links,
     mode: Mode,
 ) -> Result<BTreeMap<String, Member>> {
     let previous = state.sharing.get(&primary.id);
@@ -118,7 +115,27 @@ pub fn members(
         "Manage this entry from its consolidated server"
     );
     let mut members = previous.map(|s| s.members.clone()).unwrap_or_default();
-    if members.is_empty() && others.is_empty() {
+    let others = &links.add;
+    for id in &links.remove {
+        ensure!(
+            mode != Mode::Dedicated && id != &primary.id && !others.contains(id),
+            "Only other linked entries can be unlinked"
+        );
+        ensure!(
+            members.remove(id).is_some(),
+            "Entry is no longer linked. Refresh and review again."
+        );
+    }
+    // A standalone primary still needs its wrapper and restoration receipt.
+    // A managed primary can return to ordinary single-server sharing.
+    if members.len() == 1
+        && members
+            .get(&primary.id)
+            .is_some_and(|m| m.standalone.is_none())
+    {
+        members.clear();
+    }
+    if members.len() <= 1 && others.is_empty() {
         return Ok(members);
     }
     ensure!(

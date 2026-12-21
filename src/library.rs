@@ -252,19 +252,23 @@ impl Session<'_> {
             Request::McpList => return Ok(crate::mcp::shared::list(self.scan(), state)),
             Request::McpConsolidate {
                 id,
+                unlink,
                 others,
                 mode,
                 idle,
                 review,
             } => {
-                ensure!(!others.is_empty(), "Select at least one other entry");
-                let plan =
-                    crate::mcp::shared::plan(state, self.scan(), &id, mode, idle, &others, None)?;
-                return self.review_or_apply(
-                    plan,
-                    review,
-                    format!("Consolidate MCP servers · {id}"),
+                ensure!(
+                    !others.is_empty() || !unlink.is_empty(),
+                    "Select at least one other entry"
                 );
+                let links = crate::mcp::shared::Links {
+                    add: others,
+                    remove: unlink,
+                };
+                let plan =
+                    crate::mcp::shared::plan(state, self.scan(), &id, mode, idle, &links, None)?;
+                return self.review_or_apply(plan, review, format!("Update MCP links · {id}"));
             }
             Request::McpMode {
                 id,

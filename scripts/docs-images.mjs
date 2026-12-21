@@ -19,9 +19,6 @@ async function capture(name, target = page) {
       deploy: 520,
       settings: 595,
       "shared-mcp": 520,
-      "shared-mcp-matches": 480,
-      "shared-mcp-mode": 790,
-      "shared-mcp-diagnostics": 590,
     }[name];
     const clip = height
       ? { ...(await target.boundingBox()), height }
@@ -333,10 +330,9 @@ try {
     .click();
   await page.getByRole("row").filter({ hasText: "docs-lookup" }).click();
   const pane = page.getByRole("complementary", { name: "MCP server details" });
-  await click("Matches");
   await pane.getByRole("checkbox", { name: /docs-search/ }).check();
   await capture("shared-mcp-matches", pane);
-  await click("Sharing");
+  await click("Reset");
   await pane.getByRole("button", { name: /Shared globally/ }).click();
   await capture("shared-mcp-mode", pane);
 
@@ -381,12 +377,12 @@ try {
     };
   });
   await page.getByRole("row").filter({ hasText: "docs-lookup" }).click();
-  await click("Diagnostics");
   await click("Test connection");
-  await pane.getByText("search_docs").waitFor();
+  await page.setViewportSize({ width: 1160, height: 624 });
+  await pane.getByText("search_docs").scrollIntoViewIfNeeded();
   await capture("shared-mcp-diagnostics", pane);
   await page.setViewportSize({ width: 1280, height: 640 });
-  await click("File");
+  await click("Inspect file");
   await pane.locator(".cm-editor").waitFor();
   await capture("shared-mcp-file", page.locator("main:visible"));
 } finally {

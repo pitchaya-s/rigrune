@@ -1,6 +1,7 @@
-import { DetailsButton } from "../components/WorkspacePanels";
+import { FileActions } from "./FileActions";
+import { DetailsHeader, ResourceHeading } from "./ResourceHeading";
 import { CollectionFolder } from "../components/CollectionFolder";
-import { ExternalLink, FileText, Plus, Boxes, X, Tags } from "lucide-react";
+import { Plus, Boxes, X, Tags } from "lucide-react";
 import { type Open, type Navigate, short, all } from "../app/navigation";
 import {
   type Snapshot,
@@ -22,7 +23,6 @@ import {
   empty,
   inputBox,
   line,
-  outline,
 } from "../components/ui";
 
 // Paragraphs directly in the panel.
@@ -71,57 +71,22 @@ export function Inspector({
     : [];
   return (
     <section className="overflow-auto border-l border-line px-5.5 pt-4 pb-8 [scrollbar-width:thin] max-[1150px]:p-3.75 motion-full:animate-panel-in motion-full:*:animate-content-in">
-      <div className={line}>
-        <h3 className="m-0">Details</h3>
-        <DetailsButton open onClick={() => setInspector(false)} />
-      </div>
+      <DetailsHeader close={() => setInspector(false)} />
       {item ? (
         <React.Fragment key={item.id}>
-          <div className="mt-3.5 mb-1 flex items-center gap-3">
-            <IconPicker
-              item={item}
-              catalog={c}
-              save={(icon, color) =>
-                update([item.id], (l) => {
-                  if (icon) l.icon = icon;
-                  else delete l.icon;
-                  if (color) l.icon_color = color;
-                  else delete l.icon_color;
-                })
-              }
-            />
-            <div className="min-w-0">
-              <h2 className="truncate" title={item.name}>
-                {item.name}
-              </h2>
-              <small className="mt-0.5 block">
-                {item.kind === "MCP" ? "MCP server" : item.kind}
-                <span className="ml-2.5 text-muted">{item.scope}</span>
-              </small>
-            </div>
-          </div>
+          <ResourceHeading name={item.name} kind={item.kind} scope={item.scope}>
+            <IconPicker item={item} catalog={c} update={update} />
+          </ResourceHeading>
           <p className={paragraph}>
             {item.description || "No description in the skill header."}
           </p>
-          <div className="flex flex-wrap items-center gap-2.25">
-            <button className={outline} onClick={() => inspect(item.id)}>
-              <FileText />
-              Inspect file
-            </button>
-            {!machine.alias && (
-              <button
-                title="Open in external editor"
-                aria-label="Open in external editor"
-                onClick={() =>
-                  request({ action: "external", id: item.id }).catch((e) =>
-                    setProblem(String(e)),
-                  )
-                }
-              >
-                <ExternalLink />
-              </button>
-            )}
-          </div>
+          <FileActions
+            id={item.id}
+            machine={machine}
+            inspect={() => inspect(item.id)}
+            request={request}
+            setProblem={setProblem}
+          />
           <h3>{item.scope} location</h3>
           <Location path={item.path} home={home} />
           {Object.entries(c.origins ?? {})

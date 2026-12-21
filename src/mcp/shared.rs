@@ -158,23 +158,36 @@ impl Render<'_> {
     }
 }
 
+#[derive(Default)]
+pub struct Links {
+    pub add: BTreeSet<String>,
+    pub remove: BTreeSet<String>,
+}
+
 pub fn plan(
     state: &State,
     mut inventory: Inventory,
     id: &str,
     mode: Mode,
     idle: u64,
-    others: &BTreeSet<String>,
+    links: &Links,
     edited: Option<&str>,
 ) -> Result<Plan> {
     consolidate::include_missing(&mut inventory, &state.sharing);
     let inv = &inventory;
     let item = consolidate::source(inv, id)?;
-    let members = consolidate::members(state, inv, item, others, mode)?;
+    let members = consolidate::members(state, inv, item, links, mode)?;
     let mut ids: BTreeSet<_> = members.keys().cloned().collect();
     ids.insert(id.to_owned());
+    // Reconcile removed entries too, so their native files are restored
+    // from receipts and their managed destinations stop using the wrapper.
+    ids.extend(links.remove.iter().cloned());
+    let removed = links
+        .remove
+        .iter()
+        .map(|other| &state.sharing[id].members[other]);
     let mut paths = BTreeMap::new();
-    for member in members.values() {
+    for member in members.values().chain(removed.clone()) {
         if let Some(h) = &member.standalone {
             paths.insert(member.path.clone(), h.clone());
         }
@@ -184,7 +197,7 @@ pub fn plan(
         "Use an idle timeout of 1 to 86400 seconds"
     );
     let mut registry = state.sharing.clone();
-    let mut changes = if members.is_empty() {
+    let mut changes = if members.len() <= 1 {
         vec![format!(
             "{} · {mode:?} · {}",
             item.name,
@@ -199,7 +212,17 @@ pub fn plan(
         };
         vec![title]
     };
-    for member in members.values() {
+    for member in removed {
+        changes.push(format!(
+            "Unlink · {} · {}",
+            member.name,
+            member.path.display()
+        ));
+    }
+    if !links.remove.is_empty() {
+        changes.push("Unlinked native entries return to their original commands. Managed copies use the last shared config independently.".into());
+    }
+    for member in members.values().filter(|_| members.len() > 1) {
         let action = if member.standalone.is_some() {
             "Native entry"
         } else {
@@ -224,7 +247,7 @@ pub fn plan(
         }
     } else {
         let previous = state.sharing.get(id);
-        let (text, notes) = build(inv, item, previous, others, edited)?;
+        let (text, notes) = build(inv, item, previous, &links.add, edited)?;
         let config: Value = serde_json::from_str(&text)?;
         let digest = hash(&text);
         changes.push(

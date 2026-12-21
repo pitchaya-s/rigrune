@@ -17,7 +17,7 @@ const Editor = lazy(() => import("./Editor"));
 
 type Props = {
   label: string;
-  title: string;
+  title?: string;
   path?: string;
   home: string;
   machine: Machine;
@@ -87,42 +87,44 @@ export function DetailPane({
         full && "fixed inset-0 z-50 h-full w-full border-0",
       )}
     >
-      <div className="shrink-0 border-b border-line px-5 @max-[350px]/pane:px-3">
-        <div className={cn(line, "min-h-15 pt-4 pb-3")}>
-          <div className="min-w-0">
-            <h2 className="truncate" title={title}>
-              {title}
-            </h2>
-            {path && (
-              <div
-                dir="rtl"
-                className="mt-1 truncate text-left text-xs text-muted"
-                title={path}
-              >
-                <bdi>
-                  {short(path, home)}
-                  {machine.alias && " on " + machine.alias}
-                </bdi>
-              </div>
-            )}
+      {title && (
+        <div className="shrink-0 border-b border-line px-5 @max-[350px]/pane:px-3">
+          <div className={cn(line, "min-h-15 pt-4 pb-3")}>
+            <div className="min-w-0">
+              <h2 className="truncate" title={title}>
+                {title}
+              </h2>
+              {path && (
+                <div
+                  dir="rtl"
+                  className="mt-1 truncate text-left text-xs text-muted"
+                  title={path}
+                >
+                  <bdi>
+                    {short(path, home)}
+                    {machine.alias && " on " + machine.alias}
+                  </bdi>
+                </div>
+              )}
+            </div>
+            <div className="-mr-2 flex shrink-0 gap-1 text-muted">
+              {file && (
+                <button
+                  title={expandLabel}
+                  aria-label={expandLabel}
+                  onClick={() => setFull(!full)}
+                >
+                  {full ? <Minimize2 /> : <Maximize2 />}
+                </button>
+              )}
+              {!full && (
+                <DetailsButton open disabled={busy || draft} onClick={hide} />
+              )}
+            </div>
           </div>
-          <div className="-mr-2 flex shrink-0 gap-1 text-muted">
-            {file && (
-              <button
-                title={expandLabel}
-                aria-label={expandLabel}
-                onClick={() => setFull(!full)}
-              >
-                {full ? <Minimize2 /> : <Maximize2 />}
-              </button>
-            )}
-            {!full && (
-              <DetailsButton open disabled={busy || draft} onClick={hide} />
-            )}
-          </div>
+          {!full && navigation}
         </div>
-        {!full && navigation}
-      </div>
+      )}
       {file ? (
         <Suspense fallback={<p className="p-5">Loading file…</p>}>
           <Editor

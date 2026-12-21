@@ -192,6 +192,7 @@ export function App() {
           >
             {error(pageError)}
             <McpServers
+              update={model.actions.update}
               key={machine.alias}
               machine={machine}
               snapshot={source}

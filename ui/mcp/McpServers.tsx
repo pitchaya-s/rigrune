@@ -3,7 +3,7 @@ import {
   DetailsButton,
   ResizablePanel,
 } from "../components/WorkspacePanels";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Search, Server } from "lucide-react";
 import {
   alert,
@@ -35,6 +35,9 @@ export function McpServers(props: DashboardProps) {
   const [filter, setFilter] = useState("");
   const [matchesOnly, setMatchesOnly] = useState(false);
   const [selection, select] = useState<{ id: string; panel: Panel }>();
+  const setPanel = useCallback((panel: Panel) => {
+    select((current) => current && { ...current, panel });
+  }, []);
   const [collapsed, collapse] = useState(false);
   const selected = rows?.find((row) => row.id === selection?.id);
   const [revision, refresh] = useState(0);
@@ -165,7 +168,7 @@ export function McpServers(props: DashboardProps) {
                 disabled={!selected && !visible?.length}
                 onClick={() => {
                   if (!selected && visible?.length)
-                    select({ id: visible[0].id, panel: "Sharing" });
+                    select({ id: visible[0].id, panel: "Details" });
                   collapse(false);
                 }}
               />
@@ -237,7 +240,7 @@ export function McpServers(props: DashboardProps) {
             key={selected.id}
             row={selected}
             panel={selection.panel}
-            setPanel={(panel) => select({ id: selected.id, panel })}
+            setPanel={setPanel}
             workers={workers.filter((w) => w.id === selected.id)}
             reload={reload}
             close={() => collapse(true)}

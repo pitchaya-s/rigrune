@@ -127,7 +127,7 @@ export function ServerTable({
             aria-selected={selected}
             style={grid}
             className={gridRow(compact, selected)}
-            onClick={() => open(row.id, "Sharing")}
+            onClick={() => open(row.id, "Details")}
           >
             <div role="cell" className="flex min-w-0 items-center gap-2.25">
               <MemberIcon
@@ -156,9 +156,9 @@ export function ServerTable({
               <span className="block truncate" title={modes[row.mode]}>
                 {modes[row.mode]}
               </span>
-              {(members > 0 || !!row.matches?.length) && (
+              {(members > 1 || !!row.matches?.length) && (
                 <span className="mt-0.5 flex min-w-0 gap-2 text-[11.5px] whitespace-nowrap text-muted">
-                  {members > 0 && <span>{members} entries</span>}
+                  {members > 1 && <span>{members} entries</span>}
                   {!!row.matches?.length && (
                     <button
                       className="p-0 text-[11.5px] text-purple hover:bg-transparent hover:underline"

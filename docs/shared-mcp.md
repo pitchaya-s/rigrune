@@ -19,12 +19,12 @@ Sharing is local to one Linux account and one machine. It applies to one library
 
 ## Inspect a server
 
-Select a server name to see its sharing settings, matches and diagnostics in the right sidebar. Click the file path under the name to open the configuration directly, or choose **File** in the sidebar.
+Select a server name to see its sharing settings, matches and diagnostics in the right sidebar. Use the pencil on the icon to change its appearance in both MCP servers and Resources. Click the file path in the server list to open the configuration directly, or choose **Inspect file** in the sidebar. For local files, the adjacent **Open in external editor** button opens the file in your configured editor.
 
 ![The server list beside the docs-lookup configuration editor](assets/shared-mcp-file-light.png#only-light){ .preview loading=lazy }
 ![The server list beside the docs-lookup configuration editor](assets/shared-mcp-file-dark.png#only-dark){ .preview loading=lazy }
 
-Choose **Full screen** to expand the editor. Press **Esc** to return to the sidebar. **File** opens on **This entry**, which shows only the selected server's entry. Saving changes only that entry and keeps the rest of the file, comments included. Choose **Whole file** to see everything else in the file.
+Choose **Full screen** to expand the editor. Press **Esc** to return to the sidebar. **Inspect file** opens on **This entry**, which shows only the selected server's entry. Saving changes only that entry and keeps the rest of the file, comments included. Choose **Whole file** to see everything else in the file.
 
 Entries in private account files such as `.claude.json` can be viewed and edited this way, because the rest of the file stays hidden. The whole file stays closed unless you turn on **Settings → Editor → Show private files**. Even then it opens read-only.
 
@@ -47,9 +47,11 @@ If you already configured the same server in several harnesses, open **MCP serve
 ![A matching Cursor entry selected for consolidation with docs-lookup](assets/shared-mcp-matches-light.png#only-light){ .preview loading=lazy }
 ![A matching Cursor entry selected for consolidation with docs-lookup](assets/shared-mcp-matches-dark.png#only-dark){ .preview loading=lazy }
 
-1. Check the command and arguments in the listed files. Tick only the entries that should share state. RigRune compares the program and ordered arguments across configuration formats. **Kept separate** explains conflicts such as a different argument. Different environment variables or working folders don't keep entries apart.
-2. Choose **Review consolidation**. Check each file RigRune will update. A new group defaults to **Shared per project** with a 300-second timeout. Adding entries to an existing group keeps that group's mode and timeout.
-3. Choose **Apply changes** and reconnect the agents. Each harness keeps its original name and its own settings, such as a timeout or the enabled switch. You can search for any of those names in **MCP servers**. Open **Sharing** to change the timeout or choose **Dedicated** to separate the entire group.
+1. Check the command and arguments in the listed files. Tick only the entries that should share state. RigRune compares the program and ordered arguments across configuration formats. The **Deployments** list shows why incompatible entries stay separate. Different environment variables or working folders don't keep entries apart.
+2. Selecting the first match for a dedicated server suggests **Per project**. An existing group keeps its mode and timeout by default. Adjust both settings in the same pane, then choose **Review consolidation** and check each file RigRune will update. Choosing **Dedicated** clears the selection.
+3. Choose **Apply changes** and reconnect the agents. Each harness keeps its original name and its own settings, such as a timeout or the enabled switch. You can search for any of those names in **MCP servers**. Select the server to change the timeout or choose **Dedicated** to separate the entire group.
+
+To unlink one entry, clear its checkbox under **Deployments**, choose **Review changes**, then **Apply changes**. RigRune restores the original command in that harness file. Managed copies of the unlinked entry use the last shared config independently. The remaining entries keep sharing, and the shared config retains any environment variables previously merged from the unlinked entry.
 
 RigRune can update an existing native entry directly. Library folders, `.claude.json` and `.vscode/mcp.json` remain untouched and can participate through their managed deployments. For two sources that are already shared separately, switch one to **Dedicated** before adding it to the other. RigRune checks the files again when you apply a review.
 
@@ -57,7 +59,7 @@ RigRune can update an existing native entry directly. Library folders, `.claude.
 
 A shared server starts from one config: its `command`, `args`, `env` and `cwd`. RigRune builds it from the server you share. When you consolidate, the selected server's values win. Variables that only another entry sets are added. The review lists each difference by variable name and never shows values.
 
-Open **Config** on a shared server to read or edit it. Saving goes through a review and updates the connection in each harness entry, so running workers retire and the next connection starts the new config. A relative `cwd` starts from the folder the server would run in.
+Choose **Edit shared config** on a shared server to read or edit it. Saving goes through a review and updates the connection in each harness entry, so running workers retire and the next connection starts the new config. A relative `cwd` starts from the folder the server would run in.
 
 ```json
 {
@@ -84,7 +86,7 @@ Select **Dedicated** and review again to turn off sharing. Entries in harness fi
 
 ## Test a server and inspect its tools
 
-Open **Diagnostics** on a server to check its executable and see why agents might be running separate processes. Opening this view never starts the command. For a project-specific test, choose a registered project as the working directory. A global server always runs from home.
+Select a server and look under **Diagnostics** to check its executable and see why agents might be running separate processes. Opening this view never starts the command. For a project-specific test, choose a registered project as the working directory. A global server always runs from home.
 
 Review the source file before choosing **Test connection**. The test runs a temporary copy with your account's access and the shared worker's environment. A launcher such as `npx` may download software. RigRune initializes the session, lists the tools and stops the temporary process. It never invokes a tool or disconnects live clients.
 

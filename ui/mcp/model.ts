@@ -1,5 +1,5 @@
 import type { Machine } from "../lib/hosts";
-import type { Snapshot, Target } from "../lib/types";
+import type { Labels, Snapshot, Target } from "../lib/types";
 
 export const modes = {
   dedicated: "Dedicated",
@@ -34,8 +34,9 @@ export type Instance = {
   error?: string;
   time: number;
 };
-export type Panel = "Sharing" | "Matches" | "Config" | "Diagnostics" | "File";
+export type Panel = "Details" | "Matches" | "Config" | "File";
 export type DashboardProps = {
+  update: (ids: string[], edit: (labels: Labels) => void) => void;
   busy: boolean;
   machine: Machine;
   snapshot: Snapshot;

@@ -259,6 +259,7 @@ pub(crate) fn run() -> Result<()> {
                 } => Request::McpConsolidate {
                     id,
                     others: others.into_iter().collect(),
+                    unlink: Default::default(),
                     mode,
                     idle,
                     review: apply,

@@ -7,16 +7,18 @@ import { primary } from "../components/ui";
 import { Dialog } from "../components/Dialog";
 import { ResourceIcon } from "../components/resources/ResourceIcon";
 import { searchIcons, resolveIcon } from "../components/resources/icons";
-import type { Resource, Catalog } from "../lib/types";
+import type { Resource, Catalog, Labels } from "../lib/types";
 
 export function IconPicker({
   item,
   catalog,
-  save,
+  update,
+  disabled,
 }: {
   item: Resource;
   catalog: Catalog;
-  save: (id?: string, color?: string) => void;
+  update: (ids: string[], edit: (labels: Labels) => void) => void;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const current = catalog.labels[item.id]?.icon;
@@ -27,6 +29,7 @@ export function IconPicker({
     <>
       <button
         className="relative shrink-0 p-0"
+        disabled={disabled}
         aria-label="Change resource icon"
         title="Change resource icon"
         onClick={() => setOpen(true)}
@@ -61,7 +64,13 @@ export function IconPicker({
             automatic={<ResourceIcon icon={resolveIcon(item, catalog, true)} />}
             choose={(id, color) => {
               setOpen(false);
-              if (id !== current || color !== savedColor) save(id, color);
+              if (id === current && color === savedColor) return;
+              update([item.id], (labels) => {
+                if (id) labels.icon = id;
+                else delete labels.icon;
+                if (color) labels.icon_color = color;
+                else delete labels.icon_color;
+              });
             }}
           />
         </Dialog>

@@ -1,3 +1,4 @@
+import { HarnessLogos } from "../components/harnesses/HarnessLogo";
 import { useState } from "react";
 import { RotateCw } from "lucide-react";
 import { short } from "../app/navigation";
@@ -26,15 +27,19 @@ export function Processes({
             {new Date(w.time * 1000).toLocaleString()} · {w.error}
           </p>
         ) : (
-          <div key={w.instance} className={cn(change, "mb-2")}>
-            <p>
+          <div key={w.instance} className={cn(change, "mb-2 grid gap-1")}>
+            <div>
               {short(w.cwd, home)} · {modes[w.mode]}
-            </p>
-            <p className="text-muted">
+            </div>
+            <div className="text-xs text-muted">
               PID {w.pid} · {memory([w])} · {uptime(w.uptime)}
-            </p>
-            <div className={cn(line, "mt-2 flex-wrap")}>
-              {w.clients.join(", ") || "No clients"}
+            </div>
+            <div className={cn(line, "flex-wrap")}>
+              {w.clients.length ? (
+                <HarnessLogos names={w.clients} />
+              ) : (
+                "No clients"
+              )}
               {restart === w.instance ? (
                 <>
                   <button disabled={busy} onClick={() => confirm(undefined)}>

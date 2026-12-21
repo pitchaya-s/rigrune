@@ -50,7 +50,28 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
     await pane.getByRole("button", { name: /Shared globally/ }).isDisabled(),
     false,
   );
-  await click("File");
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = (cmd, params) => {
+      if (params.request.action !== "external") return invoke(cmd, params);
+      window.externalId = params.request.id;
+      return Promise.resolve();
+    };
+  });
+  await pane.getByRole("button", { name: "Open in external editor" }).click();
+  assert.match(await page.evaluate(() => window.externalId), /#private$/);
+  await click("Change resource icon");
+  await page.getByLabel("Search icons").fill("React");
+  await click("React");
+  await pane.locator('[data-resource-icon="react"]').waitFor();
+  await page.reload();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("button", { name: "MCP servers" })
+    .click();
+  await row("private").click();
+  await pane.locator('[data-resource-icon="react"]').waitFor();
+  await click("Inspect file");
   await pane
     .locator(".cm-content")
     .getByText(/secret-canary/)
@@ -164,7 +185,11 @@ test("MCP dashboard reports live shared clients and confirms a restart", async (
   await page.getByText(/1 shared process · 2 clients/).waitFor();
   await page.getByRole("row").filter({ hasText: "Running" }).click();
   const pane = page.getByRole("complementary", { name: "MCP server details" });
-  await pane.getByText(/Gemini CLI, Cursor/).waitFor();
+  await pane
+    .getByRole("button", { name: "Restart" })
+    .locator("..")
+    .getByTitle("Gemini CLI, Cursor")
+    .waitFor();
   const status = () => left.execute({ action: "mcpstatus" });
   const pid = status()[0].pid;
   await click("Restart");
@@ -218,12 +243,34 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
   await page.mouse.move(page.viewportSize().width - 100, y + 100, { steps: 6 });
   await page.mouse.up();
   assert.equal((await pane.boundingBox()).width, 240);
-  const tabs = pane.getByRole("group", { name: "Server details" });
-  const positions = await tabs
-    .getByRole("button")
-    .evaluateAll((buttons) => buttons.map((button) => button.offsetTop));
-  assert.equal(new Set(positions).size, 1);
-  await pane.getByRole("checkbox", { name: /lookup/ }).check();
+  assert.equal(
+    await pane.getByRole("group", { name: "Server details" }).count(),
+    0,
+  );
+  await pane.getByRole("button", { name: "Inspect file" }).waitFor();
+  await pane.getByRole("heading", { name: "Diagnostics" }).waitFor();
+  await pane.getByRole("heading", { name: "Details", exact: true }).waitFor();
+  await pane.getByRole("heading", { name: "Deployments" }).waitFor();
+  await pane
+    .getByRole("group", { name: "Deployment entries" })
+    .getByRole("checkbox", { name: /lookup/ })
+    .check();
+  await pane
+    .getByRole("button", { name: "Shared per project", pressed: true })
+    .waitFor();
+  assert.equal(
+    await pane.evaluate((el) => el.scrollWidth > el.clientWidth),
+    false,
+  );
+  await pane.getByLabel("Idle timeout in seconds").fill("65");
+  await click("Inspect file");
+  await pane.locator(".cm-content").first().waitFor();
+  await click("Back to details");
+  assert.ok(await pane.getByRole("checkbox", { name: /lookup/ }).isChecked());
+  assert.equal(
+    await pane.getByLabel("Idle timeout in seconds").inputValue(),
+    "65",
+  );
   await click("Review consolidation");
   await click("Apply changes");
   await row.getByText("2 entries").waitFor();
@@ -231,7 +278,15 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
     .getByRole("searchbox", { name: "Search MCP servers" })
     .fill("lookup");
   await row.click();
-  await click("Diagnostics");
+  assert.equal(
+    await pane.getByLabel("Idle timeout in seconds").inputValue(),
+    "65",
+  );
+  const deployments = pane.getByRole("group", { name: "Deployment entries" });
+  assert.equal(await deployments.getByText("Linked").count(), 1);
+  await click("Edit shared config");
+  await pane.locator(".cm-content").waitFor();
+  await click("Back to details");
   await pane.getByRole("button", { name: "Test connection" }).waitFor();
   assert.equal(existsSync(marker), false);
   await pane.getByRole("combobox", { name: /Working directory/ }).click();
@@ -239,7 +294,29 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
   await click("Test connection");
   await pane.getByText("search_docs").waitFor();
   assert.equal(readFileSync(marker, "utf8"), left.project);
-  await click("Sharing");
+  const linked = deployments.getByRole("checkbox", { name: /lookup/ });
+  assert.ok(await linked.isChecked());
+  await linked.uncheck();
+  await click("Reset");
+  assert.ok(await linked.isChecked());
+  await linked.uncheck();
+  await click("Review changes");
+  await pane.getByText(/Unlink · lookup/).waitFor();
+  const gemini = join(left.home, ".gemini/settings.json");
+  assert.match(readFileSync(gemini, "utf8"), /connect/);
+  await click("Apply changes");
+  await page.getByRole("searchbox", { name: "Search MCP servers" }).fill("");
+  await row.getByText("1 match").waitFor();
+  assert.deepEqual(
+    JSON.parse(readFileSync(gemini, "utf8")).mcpServers.lookup,
+    config,
+  );
+  assert.match(
+    readFileSync(join(left.home, ".cursor/mcp.json"), "utf8"),
+    /connect/,
+  );
+  await row.click();
+  assert.equal(await linked.isChecked(), false);
   await pane.getByRole("button", { name: /Dedicated/ }).click();
   await click("Review changes");
   await click("Apply changes");
