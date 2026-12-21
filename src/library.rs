@@ -191,7 +191,7 @@ impl Session<'_> {
     }
 
     fn document(&self, id: &str) -> Result<PathBuf> {
-        native::locate(&self.scan(), id)
+        native::locate(&self.scan(), id, false)
     }
 
     fn review_or_apply(
@@ -258,7 +258,8 @@ impl Session<'_> {
                 review,
             } => {
                 ensure!(!others.is_empty(), "Select at least one other entry");
-                let plan = crate::mcp::shared::plan(state, self.scan(), &id, mode, idle, &others)?;
+                let plan =
+                    crate::mcp::shared::plan(state, self.scan(), &id, mode, idle, &others, None)?;
                 return self.review_or_apply(
                     plan,
                     review,
@@ -278,8 +279,55 @@ impl Session<'_> {
                     mode,
                     idle,
                     &Default::default(),
+                    None,
                 )?;
                 return self.review_or_apply(plan, review, format!("MCP mode · {mode:?} · {id}"));
+            }
+            Request::McpConfig { id } => {
+                let s = state
+                    .sharing
+                    .get(&id)
+                    .context("Share this server to give it a shared config")?;
+                let text = s.text.clone().unwrap_or_default();
+                s.config()?;
+                return Ok(serde_json::json!({
+                    "path": crate::mcp::shared::config_path(root, s),
+                    "revision": s.digest,
+                    "text": text,
+                    "editable": true,
+                    "fields": [],
+                }));
+            }
+            Request::McpEditConfig {
+                id,
+                expected,
+                text,
+                review,
+            } => {
+                let s = state
+                    .sharing
+                    .get(&id)
+                    .context("Share this server to give it a shared config")?;
+                ensure!(
+                    s.digest == expected,
+                    "The shared config changed. Reopen it and compare before saving."
+                );
+                let plan = crate::mcp::shared::plan(
+                    state,
+                    self.scan(),
+                    &id,
+                    s.mode,
+                    s.idle,
+                    &Default::default(),
+                    Some(&text),
+                )?;
+                let name = self
+                    .scan()
+                    .items
+                    .iter()
+                    .find(|i| i.id == id)
+                    .map_or(id.clone(), |i| i.name.clone());
+                return self.review_or_apply(plan, review, format!("Edit shared config · {name}"));
             }
             Request::Scan => return self.snapshot(),
             Request::Outcome { id } => return Ok(state.journal.outcome(&id)),
@@ -308,8 +356,17 @@ impl Session<'_> {
                 exclude,
             } => return self.switch(target, enable, adopt, &exclude, minutes, review),
 
-            Request::External { id } => return native::external(self.document(&id)?),
-            Request::Inspect { id } => return native::inspect(&self.document(&id)?, state),
+            Request::External { id } => {
+                return native::external(native::locate(&self.scan(), &id, true)?);
+            }
+            Request::Inspect {
+                id, entry: true, ..
+            } => {
+                return native::inspect_entry(&self.scan(), &id, state);
+            }
+            Request::Inspect { id, private, .. } => {
+                return native::inspect(&native::locate(&self.scan(), &id, private)?, state);
+            }
             Request::Configure {
                 id,
                 expected,
@@ -319,6 +376,7 @@ impl Session<'_> {
                 harness,
                 on,
                 review,
+                now,
             } => {
                 let inv = self.scan();
                 let plan = crate::compat::plan(&self.library.home, state, &inv, &harness, on)?;
@@ -326,6 +384,33 @@ impl Session<'_> {
                     "{} {harness} skill sharing",
                     if on { "Limit" } else { "Restore" }
                 );
+                let Some(review) = review.or(now.then(|| plan.review.clone())) else {
+                    return Ok(serde_json::to_value(plan)?);
+                };
+                // Remember the choice, so deployments follow it.
+                let off = &mut self.store.state.skill_sharing_off;
+                if on {
+                    off.remove(&harness);
+                } else {
+                    off.insert(harness);
+                }
+                if plan.operations.is_empty() {
+                    storage::persist(&self.store.path, &mut self.store.state)?;
+                    return self.snapshot();
+                }
+                return self.review_or_apply(plan, Some(review), title);
+            }
+            Request::Edit {
+                id,
+                expected,
+                text,
+                review,
+                entry: true,
+            } => {
+                let inv = self.scan();
+                let item = inv.items.iter().find(|i| i.id == id);
+                let title = format!("Edit {}", item.map_or(id.as_str(), |i| i.name.as_str()));
+                let plan = native::edit_entry(&inv, &id, state, expected, text)?;
                 return self.review_or_apply(plan, review, title);
             }
             Request::Edit {
@@ -333,6 +418,7 @@ impl Session<'_> {
                 expected,
                 text,
                 review,
+                ..
             } => {
                 let file = self.document(&id)?;
                 let title = format!("Edit {}", file.display());

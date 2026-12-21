@@ -113,6 +113,16 @@ pub struct Journal {
 }
 
 impl Journal {
+    /// Shared server configs that History can still restore.
+    pub fn digests(&self) -> std::collections::BTreeSet<String> {
+        self.pending
+            .iter()
+            .chain(&self.past)
+            .filter_map(|r| r.sharing.as_ref())
+            .flat_map(|r| r.values().map(|s| s.digest.clone()))
+            .filter(|d| !d.is_empty())
+            .collect()
+    }
     pub fn pending(&self) -> bool {
         self.pending.is_some()
     }

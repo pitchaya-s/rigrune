@@ -87,7 +87,10 @@ export type Snapshot = {
 };
 export type SkillSwitch = {
   harness: string;
+  /** On unless turned off. Every switch starts on. */
   on: boolean;
+  /** On, but its settings apply with the next deployment. */
+  waiting?: boolean;
   file: string;
   // Folders the harness stops reading. Empty when it hides skills by name.
   folders: string[];

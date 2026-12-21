@@ -1,4 +1,5 @@
 //! Inspect native documents and prepare reviewed edits.
+mod entry;
 mod paths;
 mod settings;
 pub(crate) mod translate;
@@ -15,7 +16,14 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-pub fn locate(inv: &Inventory, id: &str) -> Result<PathBuf> {
+/// Files that hold sign-in and account state next to settings.
+fn private(path: &Path) -> bool {
+    path.ends_with(".claude.json")
+}
+
+/// The file behind a resource. `private` allows files with account state,
+/// which RigRune shows read-only.
+pub fn locate(inv: &Inventory, id: &str, private: bool) -> Result<PathBuf> {
     let item = inv
         .items
         .iter()
@@ -23,8 +31,11 @@ pub fn locate(inv: &Inventory, id: &str) -> Result<PathBuf> {
         .context("Resource unavailable")?;
     let path = match item.kind {
         "Skill" => item.path.join("SKILL.md"),
-        "MCP" if item.path.ends_with(".claude.json") => {
-            anyhow::bail!("This file contains private account state. Use your local editor.")
+        "MCP" if self::private(&item.path) && !private => {
+            anyhow::bail!(
+                "This file contains private account state. \
+                 To view it here, turn on Settings → Editor → Show private files."
+            )
         }
         _ => item.path.clone(),
     };
@@ -76,8 +87,9 @@ pub fn configure(
 
 pub fn inspect(path: &Path, state: &State) -> Result<Value> {
     let text = read_text(path)?;
-    let editable = !managed(state, path) && crate::mcp::writable(path).is_ok();
+    let editable = !private(path) && !managed(state, path) && crate::mcp::writable(path).is_ok();
     Ok(json!({
+        "private": private(path),
         "path": path,
         "revision": hash(&text),
         "text": text,
@@ -87,6 +99,67 @@ pub fn inspect(path: &Path, state: &State) -> Result<Value> {
 }
 
 pub fn edit(path: PathBuf, state: &State, expected: String, text: String) -> Result<Plan> {
+    ensure!(!private(&path), "RigRune shows this file read-only");
+    write(path, state, expected, text)
+}
+
+/// The resource and its physical file, for entry views.
+fn item<'a>(inv: &'a Inventory, id: &str) -> Result<(&'a crate::inventory::Resource, PathBuf)> {
+    let item = inv
+        .items
+        .iter()
+        .find(|item| item.id == id && matches!(item.kind, "MCP" | "Hook"))
+        .context("Resource unavailable")?;
+    let path = item.path.clone();
+    ensure!(
+        path.canonicalize()? == path && path.is_file(),
+        "Choose a physical file"
+    );
+    Ok((item, path))
+}
+
+/// Only this resource's entry in its file. Entries in private files can be
+/// viewed and edited, since the rest of the file stays hidden.
+pub fn inspect_entry(inv: &Inventory, id: &str, state: &State) -> Result<Value> {
+    let (item, path) = self::item(inv, id)?;
+    let text = read_text(&path)?;
+    let Some(fragment) = entry::view(item, &text)? else {
+        anyhow::bail!("No separate entry for this resource. Open the whole file instead.")
+    };
+    let editable =
+        item.kind == "MCP" && !managed(state, &path) && crate::mcp::writable(&path).is_ok();
+    Ok(json!({
+        "entry": true,
+        "private": private(&path),
+        "path": path,
+        "revision": hash(&text),
+        "text": fragment,
+        "editable": editable,
+        "fields": [],
+    }))
+}
+
+pub fn edit_entry(
+    inv: &Inventory,
+    id: &str,
+    state: &State,
+    expected: String,
+    fragment: String,
+) -> Result<Plan> {
+    let (item, path) = self::item(inv, id)?;
+    let text = read_text(&path)?;
+    ensure!(
+        hash(&text) == expected,
+        "File changed. Reopen and compare before saving."
+    );
+    ensure!(fragment.len() <= 2_000_000, "Expected text under 2 MB");
+    let full = entry::splice(item, &text, &fragment)?;
+    let mut plan = write(path, state, expected, full)?;
+    plan.changes = vec![format!("Edit {} in {}", item.name, item.path.display())];
+    Ok(plan)
+}
+
+fn write(path: PathBuf, state: &State, expected: String, text: String) -> Result<Plan> {
     ensure!(
         !managed(state, &path),
         "Remove managed assignments before editing this file"

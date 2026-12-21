@@ -28,6 +28,17 @@ pub(crate) enum Request {
         idle: u64,
         review: Option<String>,
     },
+    /// The config a shared server starts from.
+    McpConfig {
+        id: String,
+    },
+    /// Review an edited shared config. Repeat with the review to apply it.
+    McpEditConfig {
+        id: String,
+        expected: String,
+        text: String,
+        review: Option<String>,
+    },
     Preferences,
     SetPreferences {
         changes: serde_json::Map<String, serde_json::Value>,
@@ -74,6 +85,12 @@ pub(crate) enum Request {
     },
     Inspect {
         id: String,
+        /// Show files that hold private account state, read-only.
+        #[serde(default)]
+        private: bool,
+        /// Show only this resource's entry in its file.
+        #[serde(default)]
+        entry: bool,
     },
     Configure {
         id: String,
@@ -84,12 +101,18 @@ pub(crate) enum Request {
         harness: String,
         on: bool,
         review: Option<String>,
+        /// Apply at once, without a separate review.
+        #[serde(default)]
+        now: bool,
     },
     Edit {
         id: String,
         expected: String,
         text: String,
         review: Option<String>,
+        /// `text` is the resource's entry, not the whole file.
+        #[serde(default)]
+        entry: bool,
     },
     External {
         id: String,

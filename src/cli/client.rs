@@ -39,6 +39,7 @@ impl Client {
         let review = match &req {
             Request::McpConsolidate { review, .. }
             | Request::McpMode { review, .. }
+            | Request::McpEditConfig { review, .. }
             | Request::Batch { review, .. }
             | Request::Switch { review, .. }
             | Request::Refresh { review, .. }

@@ -14,7 +14,15 @@ import type { Snapshot, Plan, Resource } from "../lib/types";
 import { call, type Machine } from "../lib/hosts";
 
 import { SettingsFields, type Setting } from "./SettingsFields";
-import { alert, cn, line, outline, primary } from "../components/ui";
+import {
+  alert,
+  cn,
+  line,
+  outline,
+  primary,
+  seg,
+  segButton,
+} from "../components/ui";
 
 type Document = {
   fields: Setting[];
@@ -22,10 +30,13 @@ type Document = {
   revision: string;
   text: string;
   editable: boolean;
+  private?: boolean;
+  /** Only this resource's entry, not the whole file. */
+  entry?: boolean;
 };
 type Props = {
   machine: Machine;
-  item: Pick<Resource, "id" | "name" | "kind" | "path">;
+  item: Pick<Resource, "id" | "name" | "kind" | "path"> & { config?: boolean };
   done: (snapshot: Snapshot) => void;
   lock: (dirty: boolean) => void;
 };
@@ -33,6 +44,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
   const {
     wrap: [wrap],
     fontSize: [fontSize],
+    showPrivate: [showPrivate],
   } = usePreferences();
   const [doc, setDoc] = useState<Document>();
   const [error, setError] = useState("");
@@ -43,22 +55,40 @@ export default function Editor({ machine, item, done, lock }: Props) {
   const [review, setReview] = useState("");
   const holder = useRef<HTMLDivElement>(null);
   const [attempt, retry] = useState(0);
+  // MCP servers and hooks share files with other settings. Open on their own
+  // entry, and fall back to the whole file when it has no separate entry.
+  const scoped = !item.config && (item.kind === "MCP" || item.kind === "Hook");
+  const [entry, setEntry] = useState(scoped);
+  const [fileOnly, setFileOnly] = useState(!scoped);
   useEffect(() => {
     let active = true;
     setError("");
-    call<Document>(machine, { action: "inspect", id: item.id })
+    setDoc(undefined);
+    call<Document>(
+      machine,
+      item.config
+        ? { action: "mcpconfig", id: item.id }
+        : { action: "inspect", id: item.id, private: showPrivate, entry },
+    )
       .then((data) => {
         if (!active) return;
         setDoc(data);
         setDraft(data.text);
+        setChanges({});
+        setFieldsOpen(false);
+        setReview("");
       })
       .catch((e) => {
-        if (active) setError(String(e));
+        if (!active) return;
+        if (entry && /No separate entry/.test(String(e))) {
+          setFileOnly(true);
+          setEntry(false);
+        } else setError(String(e));
       });
     return () => {
       active = false;
     };
-  }, [machine, item.id, attempt]);
+  }, [machine, item.id, item.config, attempt, showPrivate, entry]);
   useEffect(() => {
     if (!doc || !holder.current || review) return;
     const lang = doc.path.endsWith(".toml")
@@ -128,13 +158,15 @@ export default function Editor({ machine, item, done, lock }: Props) {
     setError("");
     setBusy(true);
     try {
-      const payload = {
-        action: "edit",
+      const shared = {
         id: item.id,
         expected: doc!.revision,
         text: draft,
         review: review || null,
       };
+      const payload = item.config
+        ? { action: "mcpeditconfig", ...shared }
+        : { action: "edit", ...shared, entry: !!doc!.entry };
       if (review) done(await call<Snapshot>(machine, payload));
       else setReview((await call<Plan>(machine, payload)).review);
     } catch (e) {
@@ -169,14 +201,39 @@ export default function Editor({ machine, item, done, lock }: Props) {
         )
       ) : (
         <>
-          {doc.editable && !!doc.fields?.length && !review && !dirty && (
-            <button
-              className={cn(outline, "m-3 self-start")}
-              onClick={() => setFieldsOpen(!fieldsOpen)}
-            >
-              {fieldsOpen ? "Text editor" : "Edit common settings"}
-            </button>
-          )}
+          {((scoped && !fileOnly) ||
+            (doc.editable && !doc.entry && !!doc.fields?.length)) &&
+            !review &&
+            !dirty && (
+              <div className="m-3 flex flex-wrap items-center gap-2">
+                {scoped && !fileOnly && (
+                  <div className={seg} role="group" aria-label="Show">
+                    <button
+                      className={segButton}
+                      aria-pressed={entry}
+                      onClick={() => setEntry(true)}
+                    >
+                      This entry
+                    </button>
+                    <button
+                      className={segButton}
+                      aria-pressed={!entry}
+                      onClick={() => setEntry(false)}
+                    >
+                      Whole file
+                    </button>
+                  </div>
+                )}
+                {doc.editable && !doc.entry && !!doc.fields?.length && (
+                  <button
+                    className={outline}
+                    onClick={() => setFieldsOpen(!fieldsOpen)}
+                  >
+                    {fieldsOpen ? "Text editor" : "Edit common settings"}
+                  </button>
+                )}
+              </div>
+            )}
           {fieldsOpen ? (
             <fieldset
               className="m-0 min-h-0 min-w-0 flex-1 overflow-auto border-0 p-4 wrap-anywhere"
@@ -219,15 +276,25 @@ export default function Editor({ machine, item, done, lock }: Props) {
             )}
           >
             <p className="m-0 mr-auto text-xs">
-              {!doc.editable
-                ? "Read only. This file is managed or protected."
-                : review
-                  ? "Review the highlighted changes before saving."
-                  : dirty
-                    ? "Unsaved changes"
-                    : fieldsOpen
-                      ? "No changes"
-                      : "Ctrl+F to search"}
+              {item.config && !review && !dirty
+                ? "Every connected harness entry starts the server from this config."
+                : doc.entry && !doc.editable
+                  ? item.kind === "Hook"
+                    ? "Read only. Edit hooks in the whole file."
+                    : "Read only. This file is managed or protected."
+                  : doc.entry && !review && !dirty
+                    ? "Saving changes only this entry."
+                    : doc.private
+                      ? "Read only. This file holds private account details."
+                      : !doc.editable
+                        ? "Read only. This file is managed or protected."
+                        : review
+                          ? "Review the highlighted changes before saving."
+                          : dirty
+                            ? "Unsaved changes"
+                            : fieldsOpen
+                              ? "No changes"
+                              : "Ctrl+F to search"}
             </p>
             <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
               {dirty && (

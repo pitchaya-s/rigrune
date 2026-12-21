@@ -31,14 +31,12 @@ import {
   type Source,
 } from "./sources";
 import { useRecommendations } from "./useRecommendations";
+import { kindLabels, kindOrder } from "../lib/kinds.ts";
 
-const kindLabels: [EntryKind, string][] = [
-  ["Skill", "Skills"],
-  ["Agent", "Agents"],
-  ["Command", "Commands"],
-  ["Hook", "Hooks"],
-  ["MCP", "MCP"],
-];
+// Discover searches these types, in the order every type filter uses.
+const searchable = kindOrder.filter((k): k is EntryKind =>
+  ["Skill", "MCP", "Agent", "Command", "Hook"].includes(k),
+);
 type NextPage = { source: Source; page: number };
 const searchDelayMs = 500;
 
@@ -369,9 +367,9 @@ export function Marketplace({
         <TypeFilter
           className="basis-[220px]"
           disabled={loading}
-          options={kindLabels.map(([value, label]) => ({
+          options={searchable.map((value) => ({
             value,
-            label,
+            label: kindLabels[value],
             disabled: !searched[value],
           }))}
           selected={kinds}

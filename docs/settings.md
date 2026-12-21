@@ -7,7 +7,7 @@ Press **Ctrl+,** to open Settings. Check the destination shown in the panel befo
 | Appearance | Theme, UI size, accent and motion |
 | Interface | Sidebar totals, library density, details panel and resource icons |
 | Harnesses | Which harnesses appear and their order |
-| Editor | Source font size and line wrapping |
+| Editor | Source font size, line wrapping and **Show private files** for read-only access to files like `~/.claude.json` |
 | Workspace | Discover directories, related skills, result sorting, deployment layout and saved account switching |
 | Machines | Machines added by address or pairing code |
 | Deployment | Links or copies for future deployments, and which harnesses [keep skills separate](deploy.md#keep-skills-separate) |

@@ -72,6 +72,24 @@ fn server_key(h: &str) -> &'static str {
     }
 }
 
+/// Whether a named server sits in OpenCode 2's `mcp.servers` table.
+fn nested(doc: &Value, h: &str, name: &str) -> bool {
+    use crate::inventory::container;
+    server_key(h) == "mcp"
+        && doc["mcp"].get(name).is_none_or(|v| container(name, v))
+        && container("servers", &doc["mcp"]["servers"])
+        && doc["mcp"]["servers"].get(name).is_some()
+}
+
+/// A named server in either OpenCode layout.
+fn entry<'a>(doc: &'a Value, h: &str, name: &str) -> Option<&'a Value> {
+    if nested(doc, h, name) {
+        doc["mcp"]["servers"].get(name)
+    } else {
+        doc[server_key(h)].get(name)
+    }
+}
+
 fn insert(
     base: Option<&str>,
     h: &str,
@@ -109,7 +127,22 @@ fn insert(
     let text = base.unwrap_or("{}");
     let value = unique_json(text)?;
     let root = value.as_object().context("Expected an object")?;
-    let (parent, addition) = if let Some(obj) = root.get(key) {
+    // OpenCode 2 files keep servers in mcp.servers. Add new ones beside them.
+    let doc: Value = jsonc_parser::parse_to_serde_value(text, &Default::default())
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let nested = root
+        .get_object(key)
+        .and_then(|mcp| mcp.get_object("servers"))
+        .filter(|_| key == "mcp" && crate::inventory::container("servers", &doc["mcp"]["servers"]));
+    let (parent, addition) = if let Some(map) = nested {
+        ensure!(
+            !servers.keys().any(|name| map.get(name).is_some()),
+            "Conflicting native MCP name"
+        );
+        (map, serde_json::to_string_pretty(servers)?)
+    } else if let Some(obj) = root.get(key) {
         let map = obj.value.as_object().context("Expected a server map")?;
         ensure!(
             !servers.keys().any(|name| map.get(name).is_some()),
@@ -194,11 +227,10 @@ pub fn reconcile(
                     "File changed outside RigRune"
                 );
                 let doc = crate::inventory::parse_config(path)?;
-                let key = server_key(h);
                 had_servers = !entries.is_empty();
                 for (id, name) in entries {
                     if claims.contains(id) && !render.changing(id) {
-                        let prior = doc[key].get(name).context("Missing owned entry")?;
+                        let prior = entry(&doc, h, name).context("Missing owned entry")?;
                         servers.insert(name.clone(), prior.clone());
                         names.insert(id.clone(), name.clone());
                     }
@@ -328,4 +360,31 @@ pub fn reconcile(
         fingerprints,
         message: format!("{action} · {}", path.display()),
     })
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn new_servers_join_opencode_2_servers_table() {
+        let servers = BTreeMap::from([(
+            "docs".to_owned(),
+            json!({"type":"local","command":["docs"]}),
+        )]);
+        let v2 = r#"{"mcp":{"timeout":{"catalog":1},"servers":{"old":{"type":"local","command":["x"]}}}}"#;
+        let (text, ..) = insert(Some(v2), "OpenCode", &servers).unwrap();
+        let doc: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(doc["mcp"]["servers"]["docs"]["command"], json!(["docs"]));
+        assert!(doc["mcp"].get("docs").is_none());
+        assert_eq!(
+            entry(&doc, "OpenCode", "docs"),
+            Some(&json!({"type":"local","command":["docs"]}))
+        );
+
+        let v1 = r#"{"mcp":{"old":{"type":"local","command":["x"]}}}"#;
+        let (text, ..) = insert(Some(v1), "OpenCode", &servers).unwrap();
+        let doc: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(doc["mcp"]["docs"]["command"], json!(["docs"]));
+    }
 }

@@ -19,6 +19,7 @@ export async function call<T>(machine: Machine, payload: object): Promise<T> {
       "switch",
       "mcpmode",
       "mcpconsolidate",
+      "mcpeditconfig",
       "compat",
     ].includes(action ?? "") &&
     (machine.alias || action === "batch")

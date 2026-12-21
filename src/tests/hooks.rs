@@ -187,6 +187,18 @@ fn hook_entries_survive_harness_edits_and_follow_their_source() -> Result<()> {
     let mut edited = written.clone();
     edited["hooks"]["SessionStart"] = json!([{"hooks":[{"type":"command","command":"theirs.sh"}]}]);
     fs::write(&path, serde_json::to_string(&edited)?)?;
+    // The hook's entry shows only the handlers that run its command.
+    let entry = f.lib.execute(Request::Inspect {
+        id: format!("hook:{}#mine", path.display()),
+        private: false,
+        entry: true,
+    })?;
+    let fragment = entry["text"].as_str().unwrap();
+    assert!(
+        fragment.contains("mine.sh") && !fragment.contains("theirs.sh"),
+        "{fragment}"
+    );
+    assert_eq!(entry["editable"], false);
     // RigRune's editor can change the rest of the file too.
     let text = fs::read_to_string(&path)?;
     let edit = |review: Option<String>| {
@@ -195,6 +207,7 @@ fn hook_entries_survive_harness_edits_and_follow_their_source() -> Result<()> {
             expected: crate::deploy::hash(&text),
             text: text.replacen("{", "{\"model\": \"gpt\", ", 1),
             review,
+            entry: false,
         })
     };
     let plan = edit(None)?;

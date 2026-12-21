@@ -96,7 +96,9 @@ impl Locations {
 }
 
 // Use the same directory and alias rules for Settings as for discovery.
-pub fn home_readers() -> BTreeMap<&'static str, Vec<&'static str>> {
+pub fn home_readers(
+    ignored: &[(&'static str, &'static str)],
+) -> BTreeMap<&'static str, Vec<&'static str>> {
     let Locations { roots, configs } = Locations::for_scope(Scope::Home);
     let mut result = BTreeMap::new();
     for &dir in crate::catalog::roots::CHOICES {
@@ -104,7 +106,12 @@ pub fn home_readers() -> BTreeMap<&'static str, Vec<&'static str>> {
         let mut names = roots
             .iter()
             .filter(|(path, _)| under(path))
-            .flat_map(|(_, readers)| readers.iter().copied())
+            .flat_map(|(path, readers)| {
+                readers
+                    .iter()
+                    .copied()
+                    .filter(|h| !ignored.contains(&(*h, *path)))
+            })
             .collect::<Vec<_>>();
         for (path, reader, _) in &configs {
             if under(path) {

@@ -103,11 +103,8 @@ impl Planner<'_> {
                 "Shared MCP · {} · {:?} · tools only · {}s idle",
                 item.name, s.mode, s.idle
             ));
-            if !server.is_null() && !crate::mcp::canonical(item).is_ok_and(|d| d == s.definition) {
-                self.plan.blocked.push(format!(
-                    "{} · command changed. Review it in MCP servers.",
-                    item.name
-                ));
+            if let Err(e) = s.config() {
+                self.plan.blocked.push(format!("{} · {e}", item.name));
                 return Ok(None);
             }
         }
@@ -129,7 +126,10 @@ impl Planner<'_> {
                 document.display()
             ));
         } else {
-            if let Err(error) = crate::mcp::canonical(item) {
+            // A shared server deploys as a connection to its shared config.
+            if crate::mcp::shared::lookup(&self.state.sharing, id).is_none()
+                && let Err(error) = crate::mcp::canonical(item)
+            {
                 self.plan.blocked.push(format!("{} · {error}", item.name));
                 return Ok(None);
             }

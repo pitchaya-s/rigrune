@@ -69,6 +69,12 @@ Select a row and choose **Inspect file** to open the editor in the right sidebar
 
 Check its path and readers before editing. Changes to a linked source can affect every reader immediately.
 
+MCP servers and hooks share their files with other settings, so they open on **This entry**. It shows only that server's entry, or only the hook handlers that run that command. Edit an MCP entry there and saving changes nothing else in the file, comments included. Hook entries are read-only. Choose **Whole file** to see or edit the rest. From the terminal, add `--entry` to `rigrune inspect` and `rigrune edit`.
+
+Files that also hold sign-in and account details, such as `~/.claude.json`, stay closed by default. Their MCP entries still open and save on **This entry**, because the rest of the file stays hidden. Turn on **Settings → Editor → Show private files** to read the whole file in the sidebar. It always opens read-only, so change other settings in the harness or your own editor. From the terminal, add `--private` to `rigrune inspect`.
+
+Potential readers follow your **Skill sharing** settings. A harness that skips a folder or hides a skill by name, such as an OpenCode deny rule, is left out.
+
 To review a proposed edit from the terminal, inspect the resource, copy its current revision and prepare the replacement text as `draft.md`. Substitute the actual resource ID and revision below.
 
 ```bash

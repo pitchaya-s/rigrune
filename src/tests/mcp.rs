@@ -1,4 +1,5 @@
 use super::*;
+use std::os::unix::fs::PermissionsExt;
 #[test]
 fn scan_shared_readers_and_native_mcp_tables() -> Result<()> {
     let f = Fixture::new()?;
@@ -112,6 +113,11 @@ fn pause_and_resume_native_servers_with_overlapping_groups() -> Result<()> {
             "OpenCode",
             "opencode.jsonc",
             "{ /* comment */ \"mcp\":{\"omega\":{}, \"alpha\":{} }}",
+        ),
+        (
+            "OpenCode",
+            "opencode.json",
+            r#"{"mcp":{"timeout":{"catalog":10000},"servers":{"omega":{"type":"local","command":["other"]},"alpha":{"type":"local","command":["local"]}}}}"#,
         ),
         (
             "Grok",
@@ -560,7 +566,7 @@ fn shared_mode_is_reviewed_and_reversible_across_native_and_imported_files() -> 
 }
 
 #[test]
-fn sharing_rejects_unsafe_definitions_and_pins_the_reviewed_command() -> Result<()> {
+fn sharing_keeps_secrets_private_and_pins_the_reviewed_command() -> Result<()> {
     let f = Fixture::new()?;
     let source = f.source.join(".mcp.json");
     let id = format!("mcp:{}#docs", source.display());
@@ -581,31 +587,45 @@ fn sharing_rejects_unsafe_definitions_and_pins_the_reviewed_command() -> Result<
         )
         .is_err()
     );
+    // Remote servers already run once. RigRune can't share itself.
     for definition in [
         json!({"url":"https://example.org"}),
-        json!({"command":"example","env":{"TOKEN":"canary"}}),
-        json!({"command":"example","args":["--api-key","canary"]}),
-        json!({"command":"rigrune"}),
+        json!({"command":"/usr/bin/rigrune"}),
     ] {
         write(definition)?;
         assert!(f.mode(&id, Mode::Global, None).is_err());
-        assert!(
-            !f.lib
-                .execute(Request::McpList)?
-                .to_string()
-                .contains("canary")
-        );
     }
-    write(json!({"command":"approved"}))?;
+    // Paths, secrets and harness settings are fine. Values stay private.
+    write(
+        json!({"command":"/opt/approved","args":["--api-key","canary"],
+        "env":{"TOKEN":"canary"},"timeout":5}),
+    )?;
+    let plan = f.mode(&id, Mode::Global, None)?;
+    assert_eq!(plan["blocked"], json!([]));
+    assert!(!plan.to_string().contains("canary"), "{plan}");
     f.set_mode(&id, Mode::Global)?;
     f.apply("Work", true)?;
-    write(json!({"command":"unapproved"}))?;
-    assert_ne!(f.refresh("Work", None, None)?["blocked"], json!([]));
-    f.set_mode(&id, Mode::Dedicated)?;
-    assert_eq!(
-        crate::inventory::parse_config(&f.project.join(".mcp.json"))?["mcpServers"]["docs"]["command"],
-        "approved"
+    assert!(
+        !f.lib
+            .execute(Request::McpList)?
+            .to_string()
+            .contains("canary")
     );
+    let state = fs::read_to_string(f.lib.root.join("library-v1.json"))?;
+    assert!(!state.contains("canary"));
+    let config = f.lib.execute(Request::McpConfig { id: id.clone() })?;
+    let file = std::path::PathBuf::from(config["path"].as_str().unwrap());
+    assert!(fs::read_to_string(&file)?.contains("canary"));
+    assert_eq!(fs::metadata(&file)?.permissions().mode() & 0o777, 0o600);
+    // A source edit after review never reaches the shared server.
+    write(json!({"command":"unapproved"}))?;
+    assert_eq!(f.refresh("Work", None, None)?["blocked"], json!([]));
+    let rows = f.lib.execute(Request::McpList)?;
+    assert_eq!(rows[0]["changed"], true);
+    assert_eq!(rows[0]["program"], "/opt/approved");
+    f.set_mode(&id, Mode::Dedicated)?;
+    let deployed = crate::inventory::parse_config(&f.project.join(".mcp.json"))?;
+    assert_eq!(deployed["mcpServers"]["docs"]["command"], "/opt/approved");
     Ok(())
 }
 
@@ -654,5 +674,99 @@ fn offline_source_can_be_separated_after_consolidation_and_undo() -> Result<()> 
         assert_eq!(fs::read_to_string(&native)?, native_text);
         assert_eq!(fs::read_to_string(&deployed)?, before);
     }
+    Ok(())
+}
+
+#[test]
+fn matching_entries_share_one_editable_config_and_keep_harness_settings() -> Result<()> {
+    let f = Fixture::new()?;
+    let home = &f.lib.home;
+    let opencode = home.join(".config/opencode/opencode.json");
+    let codex = home.join(".codex/config.toml");
+    fs::create_dir_all(opencode.parent().unwrap())?;
+    fs::create_dir_all(codex.parent().unwrap())?;
+    let oc_text = r#"{"mcp":{"ntu":{"type":"local","command":["/opt/ntu","mcp"],"enabled":true,"timeout":240000,"environment":{"A":"alpha-canary"}}}}"#;
+    let cx_text = "# mine\n[mcp_servers.ntu]\ncommand = \"/opt/ntu\"\nargs = [\"mcp\"]\nstartup_timeout_sec = 30\n\n[mcp_servers.ntu.env]\nA = \"other-canary\"\nB = \"beta-canary\"\n";
+    fs::write(&opencode, oc_text)?;
+    fs::write(&codex, cx_text)?;
+    let id = format!("mcp:{}#ntu", opencode.display());
+    let other = format!("mcp:{}#ntu", codex.display());
+    let rows = f.lib.execute(Request::McpList)?;
+    let row = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == id)
+        .unwrap();
+    assert_eq!(row["matches"], json!([other]), "{row}");
+    assert!(!rows.to_string().contains("canary"));
+    let consolidate = |review| {
+        f.lib.execute(Request::McpConsolidate {
+            id: id.clone(),
+            others: [other.clone()].into(),
+            mode: Mode::Global,
+            idle: 300,
+            review,
+        })
+    };
+    let plan = consolidate(None)?;
+    assert_eq!(plan["blocked"], json!([]), "{plan}");
+    let text = plan.to_string();
+    assert!(!text.contains("canary"), "{text}");
+    assert!(
+        text.contains("Add `B`") && text.contains("`A` differs"),
+        "{text}"
+    );
+    consolidate(Some(plan["review"].as_str().unwrap().into()))?;
+
+    // Each harness keeps its own settings next to the shared connection.
+    let oc = crate::inventory::parse_config(&opencode)?;
+    let entry = &oc["mcp"]["ntu"];
+    assert_eq!(entry["command"][1], "mcp");
+    assert_eq!(entry["command"][2], "connect");
+    assert_eq!(entry["timeout"], 240000);
+    assert_eq!(entry["enabled"], true);
+    assert!(entry.get("environment").is_none());
+    let cx = crate::inventory::parse_config(&codex)?;
+    assert_eq!(cx["mcp_servers"]["ntu"]["startup_timeout_sec"], 30);
+    assert!(cx["mcp_servers"]["ntu"].get("env").is_none());
+
+    // One config holds the chosen entry's values plus what only others set.
+    let doc = f.lib.execute(Request::McpConfig { id: id.clone() })?;
+    let config: Value = serde_json::from_str(doc["text"].as_str().unwrap())?;
+    assert_eq!(
+        config,
+        json!({"command":"/opt/ntu","args":["mcp"],"env":{"A":"alpha-canary","B":"beta-canary"}})
+    );
+    let edit = |text: String, review| {
+        f.lib.execute(Request::McpEditConfig {
+            id: id.clone(),
+            expected: doc["revision"].as_str().unwrap().into(),
+            text,
+            review,
+        })
+    };
+    assert!(edit(r#"{"command":"x","timeout":1}"#.into(), None).is_err());
+    let before = fs::read_to_string(&opencode)?;
+    let edited = doc["text"]
+        .as_str()
+        .unwrap()
+        .replace("beta-canary", "gamma-canary");
+    let plan = edit(edited.clone(), None)?;
+    assert!(!plan.to_string().contains("canary"));
+    edit(edited, Some(plan["review"].as_str().unwrap().into()))?;
+    let after = f.lib.execute(Request::McpConfig { id: id.clone() })?;
+    assert!(after["text"].as_str().unwrap().contains("gamma-canary"));
+    // A new config gets a new connection key, so running workers retire.
+    assert_ne!(fs::read_to_string(&opencode)?, before);
+    let state = fs::read_to_string(f.lib.root.join("library-v1.json"))?;
+    assert!(!state.contains("canary"));
+    let stored: Vec<_> = fs::read_dir(f.lib.root.join("mcp/servers"))?.collect();
+    // History can still restore the previous config.
+    assert_eq!(stored.len(), 2);
+
+    f.set_mode(&id, Mode::Dedicated)?;
+    assert_eq!(fs::read_to_string(&opencode)?, oc_text);
+    assert_eq!(fs::read_to_string(&codex)?, cx_text);
     Ok(())
 }

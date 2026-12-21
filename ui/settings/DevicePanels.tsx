@@ -230,6 +230,7 @@ export function Interface() {
 export function EditorSettings() {
   const {
     wrap,
+    showPrivate,
     fontSize: [size, setSize],
   } = usePreferences();
   return (
@@ -252,6 +253,11 @@ export function EditorSettings() {
         title="Wrap long lines"
         description="Keep long lines in view without changing the file."
         setting={wrap}
+      />
+      <Switch
+        title="Show private files"
+        description="Open files with sign-in and account details, such as ~/.claude.json, read-only. Avoid sharing your screen while one is open."
+        setting={showPrivate}
       />
       <h3>Preview</h3>
       <code

@@ -36,14 +36,12 @@ impl Probe {
         project: Option<&Path>,
     ) -> Result<Self> {
         let item = consolidate::source(inv, id)?;
-        let definition = eligible(item)?;
         let setting = consolidate::lookup(&state.sharing, id);
-        if let Some(s) = setting {
-            ensure!(
-                definition == s.definition,
-                "The command changed. Review sharing before testing."
-            );
-        }
+        // A shared server starts from its shared config.
+        let definition = match setting {
+            Some(s) => s.config()?,
+            None => eligible(item)?,
+        };
         let cwd = project.unwrap_or(home);
         if let Some(project) = project {
             ensure!(

@@ -6,8 +6,8 @@ mod skills;
 
 use crate::{Catalog, State, deploy::Owned};
 use anyhow::{Result, ensure};
-pub(crate) use config::read_bytes;
-pub use config::{parse_config, read_text};
+pub(crate) use config::{container, read_bytes};
+pub use config::{parse_config, parse_text, read_text};
 pub use harnesses::{harnesses, readers, skill_folders};
 use locations::Scope;
 pub use locations::home_readers;
@@ -47,6 +47,9 @@ pub struct Inventory {
     /// Harness and folder pairs a compatibility switch turned off.
     #[serde(skip)]
     pub ignored: Vec<(&'static str, &'static str)>,
+    /// Skill permission rules from each harness's own settings.
+    #[serde(skip)]
+    pub skill_rules: Vec<(&'static str, crate::compat::Rules)>,
     #[serde(skip)]
     pending_links: BTreeMap<PathBuf, (String, Vec<&'static str>)>,
 }
@@ -73,6 +76,28 @@ impl Inventory {
         names
     }
 
+    /// Drop harnesses whose settings deny a skill by name, such as the rules
+    /// the OpenCode and Kilo Code switches write.
+    fn hide_denied(&mut self) {
+        let Self {
+            items,
+            declared_names,
+            skill_rules,
+            ..
+        } = self;
+        for item in items.iter_mut().filter(|i| i.kind == "Skill") {
+            let name = declared_names.get(&item.id).unwrap_or(&item.name);
+            for (harness, rules) in skill_rules.iter() {
+                if crate::compat::denies(rules, name) {
+                    item.readers.retain(|r| r != harness);
+                    for names in item.locations.values_mut() {
+                        names.retain(|r| r != harness);
+                    }
+                }
+            }
+        }
+    }
+
     pub fn single(item: Resource) -> Self {
         Self {
             items: vec![item],
@@ -84,6 +109,7 @@ impl Inventory {
 fn collect(home: &Path, catalog: &Catalog) -> Inventory {
     let mut inventory = Inventory {
         ignored: crate::compat::ignored(home),
+        skill_rules: crate::compat::skill_rules(home),
         ..Default::default()
     };
     for root in catalog.roots.values() {
@@ -117,6 +143,7 @@ fn collect(home: &Path, catalog: &Catalog) -> Inventory {
 pub fn scan(home: &Path, catalog: &Catalog) -> Inventory {
     let mut inv = collect(home, catalog);
     inv.resolve_links();
+    inv.hide_denied();
     inv
 }
 
@@ -212,6 +239,7 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
     }
     inv.resolve_links();
     add_assignment_readers(&mut inv, state);
+    inv.hide_denied();
     inv.items.sort_by_key(|i| i.name.to_lowercase());
     inv
 }

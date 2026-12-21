@@ -2,7 +2,7 @@
 use super::{
     Mode,
     consolidate::{Member, include_missing, lookup},
-    eligible,
+    eligible, identity,
 };
 use crate::{
     State,
@@ -27,7 +27,7 @@ pub fn list(mut inv: Inventory, state: &State) -> Value {
         by_name.entry(&item.name).or_default().push(item);
         if let Ok(definition) = eligible(item) {
             by_command
-                .entry(definition.to_string())
+                .entry(identity(&definition).to_string())
                 .or_default()
                 .push(item);
         }
@@ -53,7 +53,7 @@ pub fn list(mut inv: Inventory, state: &State) -> Value {
         let mut compared = std::collections::BTreeSet::new();
         if let Ok(definition) = &checked {
             let own = Member::inspect(item, state);
-            for &other in &by_command[&definition.to_string()] {
+            for &other in &by_command[&identity(definition).to_string()] {
                 if item.id == other.id {
                     continue;
                 }
@@ -84,7 +84,19 @@ pub fn list(mut inv: Inventory, state: &State) -> Value {
                 .unwrap_or_else(|| "Command or arguments differ.".into());
             conflicts.push(json!({"id":other.id,"reason":reason}));
         }
-        let changed = setting.is_some_and(|s| checked.as_ref().is_ok_and(|d| d != &s.definition));
+        let config = setting.map(|s| s.config());
+        let changed =
+            matches!((&config, &checked), (Some(Ok(c)), Ok(d)) if identity(c) != identity(d));
+        let reason = match (&config, &checked) {
+            (Some(Err(e)), _) => Some(e.to_string()),
+            (_, Err(e)) if setting.is_none() => Some(e.to_string()),
+            _ => None,
+        };
+        let program = match (&config, &checked) {
+            (Some(Ok(c)), _) => Some(c["command"].clone()),
+            (None, Ok(d)) => Some(d["command"].clone()),
+            _ => None,
+        };
         rows.push(json!({
             "id": item.id,
             "name": item.name,
@@ -92,9 +104,9 @@ pub fn list(mut inv: Inventory, state: &State) -> Value {
             "scope": item.scope,
             "mode": setting.map_or(Mode::Dedicated, |s| s.mode),
             "idle": setting.map_or(300, |s| s.idle),
-            "program": checked.as_ref().ok().map(|d| &d["command"]),
+            "program": program,
             "changed": changed,
-            "reason": checked.err().map(|e| e.to_string()),
+            "reason": reason,
             "targets": targets,
             "members": members,
             "matches": matches,

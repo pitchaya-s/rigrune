@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Potential readers, reader filters and Settings folder readers now follow Skill sharing. Skills that OpenCode or Kilo Code hide by name no longer list them as readers.
+- Read private account files such as `~/.claude.json` in the built-in editor after turning on **Settings → Editor → Show private files**, or with `rigrune inspect --private`. They open read-only.
+- The inspector header leaves more room above the title.
+- OpenCode 2 support. RigRune finds MCP servers under `mcp.servers`, adds new ones there, and no longer lists the `servers` and `timeout` tables as servers. The OpenCode **Skill sharing** switch now writes `opencode.jsonc`, because OpenCode 2 ignores `config.json`. The next deployment moves existing rules. Potential readers also follow OpenCode 2 `permissions` rules and the `skill` and `~/.opencode/skills` folders.
+- MCP servers and hooks open on **This entry**, which shows only their own part of a config file. Edit an MCP entry there, including in `~/.claude.json`, and saving leaves the rest of the file and its comments as they were. Choose **Whole file** for everything else. The CLI takes `--entry`.
+- Share any local MCP server, including commands given as paths and entries with environment variables, working folders or timeouts. RigRune builds one shared config from the chosen entry and its matches and lists differences by variable name. Edit it under **Config** or with `rigrune mcp config`. Each config lives in a private file in RigRune's data folder, so values such as API keys stay out of library state and History. Each harness entry keeps its own settings, such as timeouts, next to the shared connection.
+- **Skill sharing** switches start on. A deployment that would let GitHub Copilot, Grok, OpenCode or Kilo Code read skills meant for another harness keeps them apart in the same review. Flipping a switch applies it at once, and deployments remember when you turn one off.
+- When a server can't be copied to another harness, the reason names the setting that blocks it, such as `timeout`, or the full command path.
+
 ## 0.1.0-alpha.2
 
 The second Linux preview keeps each skill to the harnesses you deploy it to, shares local MCP servers between deployments and makes the desktop app more consistent.

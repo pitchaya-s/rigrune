@@ -1,0 +1,19 @@
+/**
+ * Resource types in the order every type filter shows them, with their
+ * filter labels. Discover searches the first five. The rest are local files
+ * with no online source, so only Library lists them.
+ */
+export const kinds = [
+  ["Skill", "Skills"],
+  ["MCP", "MCP"],
+  ["Agent", "Agents"],
+  ["Command", "Commands"],
+  ["Hook", "Hooks"],
+  ["Rule", "Rules"],
+  ["Instructions", "Instructions"],
+  ["Settings", "Settings"],
+  ["Plugins", "Plugins"],
+] as const;
+
+export const kindOrder: string[] = kinds.map(([kind]) => kind);
+export const kindLabels: Record<string, string> = Object.fromEntries(kinds);

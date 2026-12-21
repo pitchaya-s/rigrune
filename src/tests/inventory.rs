@@ -49,6 +49,8 @@ fn custom_home_paths_are_shared_by_discovery_and_deployment_only_at_home() -> Re
     let settings = list.iter().find(|r| r["name"] == "settings.json").unwrap();
     let doc = f.lib.execute(Request::Inspect {
         id: settings["id"].as_str().unwrap().into(),
+        private: false,
+        entry: false,
     })?;
     assert_eq!(doc["fields"][0]["value"], "example");
     let enable = |review| {
@@ -86,5 +88,72 @@ fn reject_linked_or_missing_home_mapping() -> Result<()> {
             .is_err()
         );
     }
+    Ok(())
+}
+
+#[test]
+fn private_account_files_open_read_only_on_request() -> Result<()> {
+    let f = Fixture::new()?;
+    fs::write(
+        f.lib.home.join(".claude.json"),
+        r#"{"mcpServers":{"account-docs":{"command":"docs"}},"userID":"x"}"#,
+    )?;
+    let scan = f.lib.execute(Request::Scan)?;
+    let item = scan["inventory"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["name"] == "account-docs")
+        .cloned()
+        .unwrap();
+    let id = item["id"].as_str().unwrap().to_owned();
+    let inspect = |private| {
+        f.lib.execute(Request::Inspect {
+            id: id.clone(),
+            private,
+            entry: false,
+        })
+    };
+    let hidden = inspect(false).unwrap_err().to_string();
+    assert!(hidden.contains("Show private files"), "{hidden}");
+    let doc = inspect(true)?;
+    assert_eq!(doc["private"], true);
+    assert_eq!(doc["editable"], false);
+    assert!(doc["text"].as_str().unwrap().contains("userID"));
+    let edit = f.lib.execute(Request::Edit {
+        id: id.clone(),
+        expected: doc["revision"].as_str().unwrap().into(),
+        text: "{}".into(),
+        review: None,
+        entry: false,
+    });
+    assert!(edit.is_err());
+
+    // The server's own entry needs no setting and leaves account state out.
+    let entry = f.lib.execute(Request::Inspect {
+        id: id.clone(),
+        private: false,
+        entry: true,
+    })?;
+    let fragment = entry["text"].as_str().unwrap();
+    assert!(!fragment.contains("userID"), "{fragment}");
+    assert_eq!(entry["editable"], true);
+    let edit = |review| {
+        f.lib.execute(Request::Edit {
+            id: id.clone(),
+            expected: entry["revision"].as_str().unwrap().into(),
+            text: fragment.replace("\"docs\"", "\"docs2\""),
+            review,
+            entry: true,
+        })
+    };
+    let plan = edit(None)?;
+    assert!(!plan.to_string().contains("userID"), "{plan}");
+    edit(Some(plan["review"].as_str().unwrap().into()))?;
+    let saved = fs::read_to_string(f.lib.home.join(".claude.json"))?;
+    assert!(
+        saved.contains("\"docs2\"") && saved.contains("\"userID\":\"x\""),
+        "{saved}"
+    );
     Ok(())
 }

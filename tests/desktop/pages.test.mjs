@@ -343,7 +343,26 @@ test("a harness reading Claude Code's skill folder shows the collection as provi
   });
   await click("Rescan");
   await click("Deploy & sync");
-  // OpenCode reads ~/.claude/skills, so Claude Code already gives it the skill.
+  // Skill sharing starts on, so OpenCode doesn't load Claude Code's skill and
+  // its cell stays available. Codex reads only its own folder.
+  const cell = (harness, state) =>
+    page
+      .getByRole("button", {
+        name: `Review · This computer · Home · ${harness} · ${state}`,
+      })
+      .waitFor();
+  await cell("OpenCode", "Off");
+  await cell("Codex", "Off");
+
+  // With the switch off, OpenCode reads ~/.claude/skills, so Claude Code
+  // already gives it the skill.
+  await click("Settings");
+  await click("Deployment");
+  const panel = page.getByRole("main", { name: "Deployment" });
+  const name = "OpenCode · Keep skills separate";
+  await panel.getByRole("switch", { name }).click();
+  await panel.getByRole("switch", { name, checked: false }).waitFor();
+  await click("Back");
   const provided = page.getByRole("img", {
     name: "Review · This computer · Home · OpenCode · Provided by Claude Code",
   });
@@ -352,32 +371,4 @@ test("a harness reading Claude Code's skill folder shows the collection as provi
     await provided.getAttribute("title"),
     "Provided by Claude Code. Change it there.",
   );
-  // Codex reads only its own folder and stays available.
-  await page
-    .getByRole("button", {
-      name: "Review · This computer · Home · Codex · Off",
-    })
-    .waitFor();
-
-  // Keeping OpenCode separate hides the skill, so its cell turns on again.
-  await click("Settings");
-  await click("Deployment");
-  const panel = page.getByRole("main", { name: "Deployment" });
-  const opencode = panel.getByRole("switch", {
-    name: "OpenCode · Keep skills separate",
-  });
-  await opencode.click();
-  const review = panel.getByRole("group", { name: "Review OpenCode" });
-  await review
-    .getByText("OpenCode hides alpha · deployed to other harnesses only")
-    .waitFor();
-  await review.getByRole("button", { name: "Apply" }).click();
-  await panel.getByText("Hiding alpha").waitFor();
-  assert.equal(await opencode.getAttribute("aria-checked"), "true");
-  await click("Back");
-  await page
-    .getByRole("button", {
-      name: "Review · This computer · Home · OpenCode · Off",
-    })
-    .waitFor();
 });

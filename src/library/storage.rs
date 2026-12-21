@@ -28,6 +28,10 @@ pub(crate) struct State {
     pub(crate) journal: recovery::Journal,
     #[serde(default)]
     pub(crate) imported: BTreeMap<PathBuf, package::Imported>,
+    /// Harnesses whose Skill sharing switch the user turned off. Every other
+    /// switch is on and follows each deployment.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub(crate) skill_sharing_off: std::collections::BTreeSet<String>,
 }
 
 pub(super) struct LockedLibrary {
@@ -50,11 +54,12 @@ impl LockedLibrary {
             .open(root.join("lock"))?;
         lock.lock()?;
         let path = root.join("library-v1.json");
-        let state: State = if path.try_exists()? {
+        let mut state: State = if path.try_exists()? {
             serde_json::from_reader(fs::File::open(&path)?)?
         } else {
             State::default()
         };
+        crate::mcp::shared::load_configs(root, &mut state.sharing);
         Ok(Self {
             path,
             state,
@@ -66,6 +71,9 @@ impl LockedLibrary {
 pub(crate) fn persist(path: &Path, state: &mut State) -> Result<()> {
     state.version += 1;
     let parent = path.parent().context("Invalid library path")?;
+    // Shared server configs go to private files before state refers to them.
+    let kept = state.journal.digests();
+    crate::mcp::shared::save_configs(parent, &mut state.sharing, &kept)?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     serde_json::to_writer_pretty(&mut temp, &state)?;
     temp.flush()?;

@@ -138,17 +138,24 @@ fn only_catalog_files_can_be_edited_and_unreviewed_changes_are_rejected() -> Res
     let file = f.project.join("AGENTS.md");
     fs::write(&file, "before")?;
     let id = format!("native:{}", file.display());
-    let view = f.lib.execute(Request::Inspect { id: id.clone() })?;
+    let view = f.lib.execute(Request::Inspect {
+        id: id.clone(),
+        private: false,
+        entry: false,
+    })?;
     let action = |review| Request::Edit {
         id: id.clone(),
         expected: view["revision"].as_str().unwrap().into(),
         text: "after".into(),
         review,
+        entry: false,
     };
     assert!(
         f.lib
             .execute(Request::Inspect {
-                id: "native:/unregistered".into()
+                id: "native:/unregistered".into(),
+                private: false,
+                entry: false,
             })
             .is_err()
     );

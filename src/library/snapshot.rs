@@ -92,9 +92,9 @@ impl Session<'_> {
             "assignments": assignments,
             "harnesses": inventory::harnesses(),
             "rootChoices": roots::CHOICES,
-            "rootReaders": inventory::home_readers(),
+            "rootReaders": inventory::home_readers(&inventory.ignored),
             "skillSources": skill_sources(&inventory),
-            "compat": crate::compat::switches(&self.library.home, state),
+            "compat": crate::compat::switches(&self.library.home, state, &inventory),
             "home": self.library.home,
         }))
     }

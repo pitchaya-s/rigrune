@@ -21,7 +21,10 @@ type Props = {
   path?: string;
   home: string;
   machine: Machine;
-  file?: Pick<Resource, "id" | "path" | "name" | "kind">;
+  file?: Pick<Resource, "id" | "path" | "name" | "kind"> & {
+    /** A shared MCP server's config instead of the resource's file. */
+    config?: boolean;
+  };
   changed: (snapshot: Snapshot) => void;
   setBusy: (busy: boolean) => void;
   busy: boolean;
@@ -85,7 +88,7 @@ export function DetailPane({
       )}
     >
       <div className="shrink-0 border-b border-line px-5 @max-[350px]/pane:px-3">
-        <div className={cn(line, "min-h-15 py-2")}>
+        <div className={cn(line, "min-h-15 pt-4 pb-3")}>
           <div className="min-w-0">
             <h2 className="truncate" title={title}>
               {title}
@@ -123,7 +126,7 @@ export function DetailPane({
       {file ? (
         <Suspense fallback={<p className="p-5">Loading file…</p>}>
           <Editor
-            key={file.id}
+            key={file.id + (file.config ? ":config" : "")}
             item={file}
             machine={machine}
             lock={setDraft}

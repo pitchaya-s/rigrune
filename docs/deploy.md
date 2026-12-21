@@ -56,7 +56,9 @@ Turning off the assignment that writes the shared folder takes the skill from th
 
 ### Keep skills separate
 
-To stop a skill deployed to Claude Code showing up in other harnesses, open **Settings → Deployment → Skill sharing** and turn on **Keep skills separate** for each harness. Each change is reviewed, recorded in History, and can be restored there. Start a new session in the harness to see it.
+RigRune keeps a skill deployed to Claude Code from showing up in other harnesses. The switches in **Settings → Deployment → Skill sharing** start on. The first deployment that would let a harness read skills meant for another one also changes that harness's settings, and the review lists it. Harnesses that aren't set up on the machine are left alone.
+
+Turn a switch off to let that harness read those skills. A switch takes effect as soon as you flip it, with no separate review, and later deployments follow your choice. If a switch says **Applies with your next deployment**, flip it off and on to apply it now. Each change is recorded in History and can be restored there. Start a new session in the harness to see it.
 
 ![Skill sharing switches for OpenCode, GitHub Copilot, Kilo Code, Cursor and Grok](assets/skill-sharing-light.png#only-light){ .preview loading=lazy }
 ![Skill sharing switches for OpenCode, GitHub Copilot, Kilo Code, Cursor and Grok](assets/skill-sharing-dark.png#only-dark){ .preview loading=lazy }
@@ -65,7 +67,7 @@ To stop a skill deployed to Claude Code showing up in other harnesses, open **Se
 | --- | --- |
 | GitHub Copilot | Adds `.claude/skills` to `ignoredSkillsLocations` in `~/.copilot/settings.json`. Copilot then skips that folder in every project, including skills you put there yourself, and RigRune gives it its own copies. |
 | Grok | Sets `skills = false` under `[compat.claude]` and `[compat.cursor]` in `~/.grok/config.toml`. Grok then skips both folders. |
-| OpenCode | Adds a `deny` rule under `permission.skill` in `~/.config/opencode/config.json` for each skill RigRune deployed to other harnesses but not to OpenCode. Skills you add to `.claude/skills` yourself stay visible. RigRune updates the rules with every deployment. |
+| OpenCode | Adds a `deny` rule under `permission.skill` in `~/.config/opencode/opencode.jsonc` for each skill RigRune deployed to other harnesses but not to OpenCode. OpenCode 1 and 2 both read this file. Skills you add to `.claude/skills` yourself stay visible. RigRune updates the rules with every deployment, and moves rules that 0.1.0-alpha.2 wrote to `config.json`, which OpenCode 2 ignores. |
 | Kilo Code | The same rules, in `~/.config/kilo/config.json`. |
 | Cursor | RigRune can't change this. In the Cursor app, turn off **Settings → Rules, Skills, Subagents → Include third-party Plugins, Skills, and other configs**. The Cursor CLI always reads Claude Code's skills. |
 

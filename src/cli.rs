@@ -180,6 +180,15 @@ enum McpCommand {
         #[arg(long)]
         apply: Option<String>,
     },
+    /// Print a shared server's config. With --expected, review an edited
+    /// config from stdin, then repeat with --apply REVIEW
+    Config {
+        id: String,
+        #[arg(long)]
+        expected: Option<String>,
+        #[arg(long, requires = "expected")]
+        apply: Option<String>,
+    },
     /// Connect a harness over stdio using its reviewed deployment
     Connect {
         key: String,
@@ -266,6 +275,19 @@ pub(crate) fn run() -> Result<()> {
                     review: apply,
                 },
                 McpCommand::Restart { instance } => Request::McpRestart { instance },
+                McpCommand::Config {
+                    id, expected: None, ..
+                } => Request::McpConfig { id },
+                McpCommand::Config {
+                    id,
+                    expected: Some(expected),
+                    apply,
+                } => Request::McpEditConfig {
+                    id,
+                    expected,
+                    text: client::input()?,
+                    review: apply,
+                },
                 McpCommand::Connect { key, client } => {
                     anyhow::ensure!(args.ssh.is_none(), "Connect locally on the destination");
                     return crate::mcp::shared::connect(&key, &client);

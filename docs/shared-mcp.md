@@ -24,7 +24,9 @@ Select a server name to see its sharing settings, matches and diagnostics in the
 ![The server list beside the docs-lookup configuration editor](assets/shared-mcp-file-light.png#only-light){ .preview loading=lazy }
 ![The server list beside the docs-lookup configuration editor](assets/shared-mcp-file-dark.png#only-dark){ .preview loading=lazy }
 
-Choose **Full screen** to expand the editor. Press **Esc** to return to the sidebar. A file can define several servers, so check the server name before editing. RigRune keeps private account files such as `.claude.json` closed.
+Choose **Full screen** to expand the editor. Press **Esc** to return to the sidebar. **File** opens on **This entry**, which shows only the selected server's entry. Saving changes only that entry and keeps the rest of the file, comments included. Choose **Whole file** to see everything else in the file.
+
+Entries in private account files such as `.claude.json` can be viewed and edited this way, because the rest of the file stays hidden. The whole file stays closed unless you turn on **Settings → Editor → Show private files**. Even then it opens read-only.
 
 ## Enable sharing
 
@@ -45,11 +47,29 @@ If you already configured the same server in several harnesses, open **MCP serve
 ![A matching Cursor entry selected for consolidation with docs-lookup](assets/shared-mcp-matches-light.png#only-light){ .preview loading=lazy }
 ![A matching Cursor entry selected for consolidation with docs-lookup](assets/shared-mcp-matches-dark.png#only-dark){ .preview loading=lazy }
 
-1. Check the command and arguments in the listed files. Tick only the entries that should share state. RigRune compares the executable name and ordered arguments across configuration formats. **Kept separate** explains conflicts such as a different argument or an environment override.
+1. Check the command and arguments in the listed files. Tick only the entries that should share state. RigRune compares the program and ordered arguments across configuration formats. **Kept separate** explains conflicts such as a different argument. Different environment variables or working folders don't keep entries apart.
 2. Choose **Review consolidation**. Check each file RigRune will update. A new group defaults to **Shared per project** with a 300-second timeout. Adding entries to an existing group keeps that group's mode and timeout.
-3. Choose **Apply changes** and reconnect the agents. Each harness keeps its original name. You can search for any of those names in **MCP servers**. Open **Sharing** to change the timeout or choose **Dedicated** to separate the entire group.
+3. Choose **Apply changes** and reconnect the agents. Each harness keeps its original name and its own settings, such as a timeout or the enabled switch. You can search for any of those names in **MCP servers**. Open **Sharing** to change the timeout or choose **Dedicated** to separate the entire group.
 
 RigRune can update an existing native entry directly. Library folders, `.claude.json` and `.vscode/mcp.json` remain untouched and can participate through their managed deployments. For two sources that are already shared separately, switch one to **Dedicated** before adding it to the other. RigRune checks the files again when you apply a review.
+
+## Edit the shared config
+
+A shared server starts from one config: its `command`, `args`, `env` and `cwd`. RigRune builds it from the server you share. When you consolidate, the selected server's values win. Variables that only another entry sets are added. The review lists each difference by variable name and never shows values.
+
+Open **Config** on a shared server to read or edit it. Saving goes through a review and updates the connection in each harness entry, so running workers retire and the next connection starts the new config. A relative `cwd` starts from the folder the server would run in.
+
+```json
+{
+  "command": "/home/me/.local/bin/docs",
+  "args": ["mcp"],
+  "env": { "DOCS_TOKEN": "…" }
+}
+```
+
+RigRune keeps each config in a private file under its data folder, such as `~/.local/share/rigrune/mcp/servers/`, readable only by you. Library state and History keep only a digest of it, so values such as API keys stay out of them. Shared servers don't expand `${VAR}` references. Put the value in the config instead.
+
+Settings that only a harness reads stay on that harness's entry, next to the `rigrune mcp connect` command.
 
 ## Check the connection
 
@@ -60,7 +80,7 @@ Open **MCP servers**. In this example, `docs-lookup` is **Running** with **2** c
 
 Closing the desktop app leaves the server running. The worker shuts down after the last client disconnects and the idle timeout passes.
 
-Select **Dedicated** and review again to turn off sharing. This restores the approved command to managed deployments. [History](deploy.md#recover-after-an-interruption) can also undo the latest change. Existing sessions keep using their current process until disconnected.
+Select **Dedicated** and review again to turn off sharing. Entries in harness files return to the text they had before sharing. Managed deployments get the shared config. [History](deploy.md#recover-after-an-interruption) can also undo the latest change. Existing sessions keep using their current process until disconnected.
 
 ## Test a server and inspect its tools
 
@@ -76,10 +96,10 @@ A successful test confirms that the command can start and advertise tools. Check
 ## Limits and troubleshooting
 
 - The shared connection supports synchronous tool discovery and calls, progress, cancellation and tool list changes. Use Dedicated for resources, prompts, sampling, elicitation, tasks or client-provided roots. RigRune cannot determine whether a tool keeps private state from its definition.
-- Sharing accepts portable local commands with plain arguments. HTTP, custom environment settings, conditional activation, credentials and permission overrides are excluded. Review arguments for secrets yourself. RigRune keeps the approved command and arguments in local library state.
-- A shared worker inherits only `HOME`, absolute `PATH` entries, `LANG`, `LC_ALL`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `SSL_CERT_FILE` and `SSL_CERT_DIR` if set. Keep the same RigRune data directory available to each agent. Tools needing additional variables should use Dedicated.
+- Sharing accepts any local server that RigRune can start, including commands given as paths. Remote servers already run once for every client, so they stay dedicated.
+- A shared worker inherits only `HOME`, absolute `PATH` entries, `LANG`, `LC_ALL`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `SSL_CERT_FILE` and `SSL_CERT_DIR` if set, plus the variables in its config. Keep the same RigRune data directory available to each agent. Harness settings that pass variables through, such as Codex's `env_vars`, don't reach a shared server. Add those variables to the config.
 - **Per harness** means each harness starts and stops its own process, so RigRune doesn't track it. Memory reports the resident size of the shared server process alone. For a launcher such as `npx`, child processes may use additional memory.
-- RigRune writes the absolute path to its binary into managed configs. If you move it, review the mode again with the installed binary. If a source command changes, review it again before new deployments. The worker uses the last approved command until then.
+- RigRune writes the absolute path to its binary into managed configs. If you move it, review the mode again with the installed binary. If a source's command changes, the worker keeps the config's command until you review sharing again. That review takes the new command and keeps the config's environment and folder.
 - Each connection accepts newline-delimited messages up to 4 MiB. A worker supports up to 64 clients and 256 outstanding requests. Initialization times out after 30 seconds.
 - **Restart** disconnects all clients of that process. After a crash, reconnect to start a fresh server. Check whether an interrupted tool call completed before retrying. RigRune never replays it automatically.
 
@@ -96,6 +116,11 @@ rigrune mcp status
 # Choose a second ID from the first entry's matches
 rigrune mcp consolidate "RESOURCE_ID" "MATCH_ID"
 rigrune mcp consolidate "RESOURCE_ID" "MATCH_ID" --apply REVIEW_TOKEN
+
+# Print a shared server's config, then review and apply an edited copy
+rigrune mcp config "RESOURCE_ID"
+rigrune mcp config "RESOURCE_ID" --expected REVISION < config.json
+rigrune mcp config "RESOURCE_ID" --expected REVISION --apply REVIEW_TOKEN < config.json
 
 # Check first, then start a temporary process with the returned token
 rigrune mcp doctor "RESOURCE_ID"

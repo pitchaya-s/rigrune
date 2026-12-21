@@ -1,6 +1,6 @@
 use crate::{deploy::portable, inventory::Resource};
 use anyhow::{Context, Result, bail, ensure};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// Translate only definitions that can be represented without dropping fields.
 /// No template expansion, environment lookup or command execution occurs here.
@@ -52,11 +52,28 @@ pub fn canonical(item: &Resource) -> Result<Value> {
     };
     ensure!(
         map.is_empty(),
-        "Extra settings such as credentials, environment or permissions require a separate reviewed definition"
+        "{} {} can't be carried over. Settings such as timeouts, credentials, environment or permissions need a separate reviewed definition",
+        map.keys()
+            .map(|k| format!("`{k}`"))
+            .collect::<Vec<_>>()
+            .join(", "),
+        if map.len() == 1 {
+            "setting"
+        } else {
+            "settings"
+        }
     );
     ensure!(
         portable(&definition),
-        "Use a portable command name or an HTTPS URL without credentials or query parameters"
+        "{}",
+        match definition["command"].as_str() {
+            Some(program) if program.contains('/') => format!(
+                "`{program}` is a path. Use the bare command name found on PATH, such as `{}`",
+                program.rsplit('/').next().unwrap_or(program)
+            ),
+            _ => "Use a portable command name or an HTTPS URL without credentials or query parameters"
+                .to_owned(),
+        }
     );
     if let Some(args) = definition.get("args").and_then(Value::as_array) {
         ensure!(
@@ -96,7 +113,11 @@ pub(super) fn convert(h: &str, server: &Value) -> Result<Value> {
             if let Some(args) = server["args"].as_array() {
                 argv.extend(args.iter().cloned())
             }
-            json!({"type":"local","command":argv})
+            let mut entry = json!({"type":"local","command":argv});
+            if let Some(env) = server.get("env") {
+                entry["environment"] = env.clone();
+            }
+            entry
         }
         ("GitHub Copilot", None) => {
             let mut v = server.clone();
@@ -108,4 +129,130 @@ pub(super) fn convert(h: &str, server: &Value) -> Result<Value> {
         ("Kiro" | "Codex" | "Grok" | "Cursor", Some(address)) => json!({"url":address}),
         _ => server.clone(),
     })
+}
+
+/// Keys that say how to start a local server. Everything else in an entry is
+/// read by its harness alone, such as timeouts or the enabled switch.
+const LAUNCH: [&str; 6] = ["type", "command", "args", "env", "environment", "cwd"];
+
+fn text(value: &Value, what: &str) -> Result<String> {
+    Ok(match value {
+        Value::String(s) => s.clone(),
+        Value::Number(_) | Value::Bool(_) => value.to_string(),
+        _ => bail!("Expected text in {what}"),
+    })
+}
+
+/// Split a local server entry into the config RigRune starts it with and the
+/// settings that stay on the harness entry. Nothing is expanded or run.
+pub fn launch(server: &Value) -> Result<(Value, Map<String, Value>)> {
+    let map = server
+        .as_object()
+        .context("Re-enable the original server before sharing it")?;
+    let kind = map.get("type").and_then(Value::as_str).unwrap_or_default();
+    let command = map.get("command");
+    ensure!(
+        command.is_some() && matches!(kind, "" | "stdio" | "local"),
+        "Only local servers that RigRune starts can be shared. Remote servers already run once for every client"
+    );
+    let mut argv = match command.unwrap() {
+        Value::Array(items) => items
+            .iter()
+            .map(|v| text(v, "command"))
+            .collect::<Result<Vec<_>>>()?,
+        Value::String(program) => vec![program.clone()],
+        _ => bail!("Invalid command"),
+    };
+    ensure!(
+        argv.first().is_some_and(|p| !p.trim().is_empty()),
+        "Empty command"
+    );
+    if let Some(args) = map.get("args") {
+        for arg in args.as_array().context("Expected a list of arguments")? {
+            argv.push(text(arg, "args")?);
+        }
+    }
+    let program = argv.remove(0);
+    ensure!(
+        std::path::Path::new(&program).file_name() != Some("rigrune".as_ref()),
+        "This entry already runs RigRune"
+    );
+    let mut config = Map::new();
+    config.insert("command".into(), json!(program));
+    if !argv.is_empty() {
+        config.insert("args".into(), json!(argv));
+    }
+    let mut env = Map::new();
+    for key in ["env", "environment"] {
+        if let Some(vars) = map.get(key) {
+            for (name, value) in vars.as_object().context("Expected environment variables")? {
+                env.insert(name.clone(), json!(text(value, name)?));
+            }
+        }
+    }
+    if !env.is_empty() {
+        config.insert("env".into(), Value::Object(env));
+    }
+    if let Some(cwd) = map.get("cwd") {
+        config.insert("cwd".into(), json!(text(cwd, "cwd")?));
+    }
+    Ok((Value::Object(config), extras(server)))
+}
+
+/// The settings in an entry that only its harness reads.
+pub fn extras(server: &Value) -> Map<String, Value> {
+    server
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(k, _)| !LAUNCH.contains(&k.as_str()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+/// Check a shared config written by hand.
+pub fn validate(config: &Value) -> Result<()> {
+    let map = config
+        .as_object()
+        .context("Expected a JSON object with command, args, env and cwd")?;
+    if let Some(key) = map
+        .keys()
+        .find(|k| !["command", "args", "env", "cwd"].contains(&k.as_str()))
+    {
+        bail!(
+            "`{key}` isn't a shared setting. Use command, args, env and cwd. Settings such as timeouts stay on each harness entry"
+        );
+    }
+    ensure!(
+        map.get("command")
+            .and_then(Value::as_str)
+            .is_some_and(|c| !c.trim().is_empty()),
+        "Set `command` to the program to start"
+    );
+    if let Some(args) = map.get("args") {
+        ensure!(
+            args.as_array()
+                .is_some_and(|a| a.iter().all(Value::is_string)),
+            "Set `args` to a list of text values"
+        );
+    }
+    if let Some(env) = map.get("env") {
+        ensure!(
+            env.as_object()
+                .is_some_and(|e| e.values().all(Value::is_string)),
+            "Set `env` to names and text values"
+        );
+    }
+    if let Some(cwd) = map.get("cwd") {
+        ensure!(
+            cwd.as_str().is_some_and(|c| !c.trim().is_empty()),
+            "Set `cwd` to a folder. Relative folders start from where the server runs"
+        );
+    }
+    Ok(())
+}
+
+/// Entries match when they start the same program with the same arguments.
+pub fn identity(config: &Value) -> Value {
+    json!([config["command"], config.get("args").unwrap_or(&json!([]))])
 }

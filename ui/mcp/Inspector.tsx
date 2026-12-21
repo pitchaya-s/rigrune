@@ -40,9 +40,14 @@ export function Inspector({
   const [others, setOthers] = useState<string[]>([]);
   const hasEntries = Object.keys(row.members ?? {}).length > 0;
   const hasMatches = !!(row.matches?.length || row.conflicts?.length);
-  const panels: Panel[] = hasMatches
-    ? ["Sharing", "Matches", "Diagnostics", "File"]
-    : ["Sharing", "Diagnostics", "File"];
+  // A shared server starts from one config that every entry connects to.
+  const panels: Panel[] = [
+    "Sharing",
+    ...(hasMatches ? (["Matches"] as const) : []),
+    ...(row.mode !== "dedicated" ? (["Config"] as const) : []),
+    "Diagnostics",
+    "File",
+  ];
   const [error, problem] = useState("");
   useEffect(() => {
     preview(undefined);
@@ -96,7 +101,15 @@ export function Inspector({
       home={snapshot.home}
       machine={machine}
       changed={changed}
-      file={panel === "File" && !plan ? { ...row, kind: "MCP" } : undefined}
+      file={
+        plan
+          ? undefined
+          : panel === "File"
+            ? { ...row, kind: "MCP" }
+            : panel === "Config" && row.mode !== "dedicated"
+              ? { ...row, kind: "MCP", config: true }
+              : undefined
+      }
       busy={busy}
       setBusy={setBusy}
       close={close}

@@ -56,12 +56,19 @@ fn pause(base: &str, h: &str, disabled: &BTreeSet<String>) -> Result<String> {
         )
         .ok()
         .context("Invalid JSON")?;
-        let obj = parsed
+        let doc: Value = jsonc_parser::parse_to_serde_value(&result, &Default::default())
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let mut obj = parsed
             .value
             .as_ref()
             .and_then(|v| v.as_object())
             .and_then(|o| o.get_object(key))
             .context("No MCP map")?;
+        if nested(&doc, h, name) {
+            obj = obj.get_object("servers").context("No MCP map")?;
+        }
         let prop = obj.get(name).context("Missing server")?;
         let range = prop.range;
         let index = obj
@@ -160,17 +167,23 @@ pub(super) fn native(
     let mut servers = BTreeMap::new();
     let mut wrapped = BTreeMap::new();
     let current = crate::inventory::parse_config(path)?;
-    let key = server_key(h);
+    // Harness settings such as timeouts stay on each shared entry.
+    let before = crate::inventory::parse_text(path, &original).unwrap_or_default();
+    let keep = |name: &str| {
+        entry(&before, h, name)
+            .map(super::definition::extras)
+            .unwrap_or_default()
+    };
     // A different RigRune binary may be handling this review. Only change
     // the executable path for the group the user is actually reviewing.
     let wrapper = |id: &str, name: &str, setting: &shared::Shared| {
         if !render.changing(id)
             && (setting.standalone(id) || render.change.is_some())
-            && let Some(existing) = current[key].get(name)
+            && let Some(existing) = entry(&current, h, name)
         {
             return Ok(existing.clone());
         }
-        setting.wrapper(h)
+        setting.wrapper(h, &keep(name))
     };
     for (id, member, setting) in render.direct(path) {
         wrapped.insert(member.name.clone(), wrapper(id, &member.name, setting)?);
@@ -181,8 +194,7 @@ pub(super) fn native(
                 // Keep the reviewed version even if its source has changed or gone offline.
                 (
                     name,
-                    current[key]
-                        .get(name)
+                    entry(&current, h, name)
                         .context("Missing imported server")?
                         .clone(),
                 )

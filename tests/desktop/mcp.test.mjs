@@ -15,6 +15,7 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
       private: { command: "example", env: { TOKEN: "secret-canary" } },
       remote: { type: "http", url: "https://example.test/mcp" },
     },
+    userID: "account-canary",
   });
   writeFileSync(file, original);
   const { catalog, version } = left.execute({ action: "scan" });
@@ -37,14 +38,27 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
     .click();
   const row = (name) => page.getByRole("row").filter({ hasText: name });
   const pane = page.getByRole("complementary", { name: "MCP server details" });
-  await row("private").click();
+  // Remote servers already run once, so they stay dedicated.
+  await row("remote").click();
   assert.equal(
     await pane.getByRole("button", { name: /Shared globally/ }).isDisabled(),
     true,
   );
+  // A server's own entry opens without the rest of the private file.
+  await row("private").click();
+  assert.equal(
+    await pane.getByRole("button", { name: /Shared globally/ }).isDisabled(),
+    false,
+  );
   await click("File");
+  await pane
+    .locator(".cm-content")
+    .getByText(/secret-canary/)
+    .waitFor();
+  assert.doesNotMatch(await pane.innerText(), /account-canary|context7/);
+  await click("Whole file");
   await pane.getByText(/private account state/).waitFor();
-  assert.doesNotMatch(await pane.innerText(), /secret-canary/);
+  assert.doesNotMatch(await pane.innerText(), /account-canary/);
   await pane
     .getByRole("button", { name: "Details panel", exact: true })
     .first()
@@ -256,12 +270,17 @@ test("server paths open the editor alongside the list and full screen preserves 
   await click("Inspect file for docs");
   const editor = pane.locator(".cm-content");
   await editor.waitFor();
+  // The editor opens on this server's entry alone.
+  assert.match(await editor.innerText(), /lookup/);
+  assert.doesNotMatch(await editor.innerText(), /search/);
   const table = await page.getByRole("table").boundingBox();
   assert.ok(table.x + table.width <= (await pane.boundingBox()).x);
   await editor.click();
   await page.keyboard.press("Control+a");
   config.mcpServers.docs.command = "lookup-v2";
-  await page.keyboard.insertText(JSON.stringify(config, null, 2));
+  await page.keyboard.insertText(
+    JSON.stringify({ docs: config.mcpServers.docs }, null, 2),
+  );
   await pane.getByText("Unsaved changes").waitFor();
   assert.ok(
     await pane.getByRole("button", { name: "Details panel" }).isDisabled(),

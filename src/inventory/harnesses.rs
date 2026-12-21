@@ -126,11 +126,16 @@ pub fn skill_folders(project: bool) -> Vec<(&'static str, Vec<&'static str>)> {
             folders.push((dir, vec![h.name]));
         }
     }
-    if !project {
+    if project {
+        folders.push((".opencode/skill", vec!["OpenCode"]));
+    } else {
         folders.extend([
             (".kilocode/skills", vec!["Kilo Code"]),
             (".gemini/antigravity/skills", vec!["Antigravity"]),
             (".gemini/antigravity-cli/skills", vec!["Antigravity"]),
+            // OpenCode also scans singular folders and ~/.opencode.
+            (".config/opencode/skill", vec!["OpenCode"]),
+            (".opencode/skills", vec!["OpenCode"]),
         ]);
     }
     for (_, names) in &mut folders {

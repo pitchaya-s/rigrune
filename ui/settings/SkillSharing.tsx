@@ -1,32 +1,29 @@
 import { useState } from "react";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { SwitchButton } from "../components/SwitchButton";
-import { alert, change, cn, outline, primary } from "../components/ui";
+import { alert, cn } from "../components/ui";
 import { call, checkSnapshot, type Machine } from "../lib/hosts";
-import type { Plan, SkillSwitch, Snapshot } from "../lib/types";
+import type { SkillSwitch, Snapshot } from "../lib/types";
 import { useHarnesses } from "./preferences";
 
-// What each switch does, in the words of the harness's own setting.
+// What each switch does, without the settings files behind it.
 function describe(s: SkillSwitch) {
   if (!s.folders.length)
-    return (
-      "Hides skills RigRune deploys only to other harnesses, by name, in ~/" +
-      s.file +
-      ". Skills you add to .claude/skills yourself stay visible."
-    );
+    return "Hides skills RigRune deploys only to other harnesses. Skills you add to .claude/skills yourself stay visible.";
   return (
     "Stops reading " +
     s.folders.join(" and ") +
-    ", including skills you add there yourself. RigRune gives it its own copies. Set in ~/" +
-    s.file +
-    "."
+    " once RigRune deploys skills there, including skills you add there yourself. RigRune gives it its own copies."
   );
 }
 
 const cursor =
   "RigRune can't change this. In the Cursor app, turn off Settings → Rules, Skills, Subagents → Include third-party Plugins, Skills, and other configs. The Cursor CLI always reads them.";
 
-/** Turns off each harness's reading of skills meant for other harnesses. */
+/**
+ * Keeps each harness to the skills deployed to it. Every switch starts on
+ * and applies with deployments. Flipping one applies at once.
+ */
 export function SkillSharing({
   machine,
   snapshot,
@@ -40,28 +37,21 @@ export function SkillSharing({
   setBusy: (v: boolean) => void;
   changed: (snapshot: Snapshot) => void;
 }) {
-  const [pending, setPending] = useState<{
-    harness: string;
-    on: boolean;
-    plan: Plan;
-  }>();
+  const [working, setWorking] = useState<{ harness: string; on: boolean }>();
   const [error, setError] = useState("");
   const switches = snapshot.compat ?? [];
   const names = useHarnesses(snapshot.harnesses).visible.map((h) => h.name);
-  async function run(harness: string, on: boolean, review?: string) {
+  async function flip(harness: string, on: boolean) {
     setBusy(true);
+    setWorking({ harness, on });
     setError("");
     try {
-      const payload = { action: "compat", harness, on, review: review ?? null };
-      if (review) {
-        changed(checkSnapshot(await call<Snapshot>(machine, payload)));
-        setPending(undefined);
-      } else
-        setPending({ harness, on, plan: await call<Plan>(machine, payload) });
+      const payload = { action: "compat", harness, on, now: true };
+      changed(checkSnapshot(await call<Snapshot>(machine, payload)));
     } catch (e) {
       setError(String(e));
-      setPending(undefined);
     } finally {
+      setWorking(undefined);
       setBusy(false);
     }
   }
@@ -80,7 +70,6 @@ export function SkillSharing({
       <ul className="m-0 list-none divide-y divide-line rounded-xl border border-line p-0">
         {rows.map((name) => {
           const s = switches.find((s) => s.harness === name);
-          const review = pending?.harness === name ? pending : undefined;
           return (
             <li key={name} className="px-4 py-3">
               <div className="flex items-start gap-3">
@@ -90,6 +79,11 @@ export function SkillSharing({
                   <p className="m-0 text-sm text-muted">
                     {s ? describe(s) : cursor}
                   </p>
+                  {s?.waiting && (
+                    <p className="m-0 mt-1 text-sm">
+                      Applies with your next deployment.
+                    </p>
+                  )}
                   {!!s?.denied?.length && (
                     <p className="m-0 mt-1 text-sm">
                       Hiding {s.denied.join(", ")}
@@ -99,43 +93,12 @@ export function SkillSharing({
                 {s && (
                   <SwitchButton
                     title={name + " · Keep skills separate"}
-                    on={review ? review.on : s.on}
-                    disabled={busy || (!!pending && !review)}
-                    set={(on) =>
-                      review ? setPending(undefined) : run(name, on)
-                    }
+                    on={working?.harness === name ? working.on : s.on}
+                    disabled={busy}
+                    set={(on) => flip(name, on)}
                   />
                 )}
               </div>
-              {review && (
-                <div
-                  role="group"
-                  aria-label={"Review " + name}
-                  className={cn(change, "mt-3 ml-8")}
-                >
-                  <ul className="m-0 pl-4 text-sm">
-                    {review.plan.changes.map((c) => (
-                      <li key={c}>{c}</li>
-                    ))}
-                  </ul>
-                  <div className="mt-2.5 flex gap-2">
-                    <button
-                      className={primary}
-                      disabled={busy || !!review.plan.blocked.length}
-                      onClick={() => run(name, review.on, review.plan.review)}
-                    >
-                      Apply
-                    </button>
-                    <button
-                      className={outline}
-                      disabled={busy}
-                      onClick={() => setPending(undefined)}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
             </li>
           );
         })}

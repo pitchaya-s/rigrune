@@ -91,6 +91,12 @@ pub(super) enum Workspace {
         id: String,
         #[arg(long)]
         text: bool,
+        /// Also show files with private account state, such as ~/.claude.json
+        #[arg(long)]
+        private: bool,
+        /// Only this MCP server's or hook's entry in its file
+        #[arg(long)]
+        entry: bool,
     },
     /// Convert a JSON object of fields on stdin to draft text
     Configure {
@@ -105,6 +111,9 @@ pub(super) enum Workspace {
         expected: String,
         #[arg(long)]
         apply: Option<String>,
+        /// The text on stdin is the entry from `inspect --entry`
+        #[arg(long)]
+        entry: bool,
     },
     /// Stop a harness reading skills deployed to other harnesses, or undo it
     /// with --off. Repeat with --apply REVIEW
@@ -542,12 +551,19 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
             version,
             catalog: read_json()?,
         },
-        Inspect { id, text: true } => {
-            let result = c.call(Request::Inspect { id })?;
+        Inspect {
+            id,
+            text: true,
+            private,
+            entry,
+        } => {
+            let result = c.call(Request::Inspect { id, private, entry })?;
             std::io::stdout().write_all(text(&result["text"]).as_bytes())?;
             return Ok(());
         }
-        Inspect { id, .. } => Request::Inspect { id },
+        Inspect {
+            id, private, entry, ..
+        } => Request::Inspect { id, private, entry },
         Configure { id, expected } => Request::Configure {
             id,
             expected,
@@ -557,11 +573,13 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
             id,
             expected,
             apply,
+            entry,
         } => Request::Edit {
             id,
             expected,
             text: input()?,
             review: apply,
+            entry,
         },
         Compat {
             harness,
@@ -571,6 +589,7 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
             harness,
             on: !off,
             review: apply,
+            now: false,
         },
         External { id } => Request::External { id },
         Batch { version, apply } => Request::Batch {

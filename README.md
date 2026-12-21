@@ -10,11 +10,6 @@ Claude Code reads skills from `.claude/skills`, Codex from `.agents/skills`, Ope
 
 RigRune keeps one library and deploys it to each harness as links or copies, on this machine or over SSH. Every change is shown before it touches a file and can be rolled back.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/deploy-dark.png">
-  <img src="docs/assets/deploy-light.png" alt="Deploy grid with collections as rows and harnesses as columns, showing enabled, staged and available sockets">
-</picture>
-
 ## What it does
 
 - **Library.** Scans the folders you already have and groups skills and MCP servers into collections.

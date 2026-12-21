@@ -235,8 +235,8 @@ export function Settings({
                 <p className="mt-0 mb-3">
                   Some harnesses also load skills from other harnesses&apos;
                   folders, so a skill deployed to Claude Code can show up in
-                  them too. Keep skills separate so each harness loads only what
-                  you deploy to it.
+                  them too. These switches keep each harness to what you deploy
+                  to it. They start on and apply with your deployments.
                 </p>
                 <SkillSharing
                   machine={machine}

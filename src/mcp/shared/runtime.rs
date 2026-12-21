@@ -221,10 +221,19 @@ impl Server {
             .into_iter()
             .flatten()
             .filter_map(Value::as_str);
+        // The shared config adds its own variables and may set a folder.
+        // A relative folder starts from where the server would run.
+        let vars = definition["env"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| Some((k, v.as_str()?)));
+        let cwd = cwd.join(definition["cwd"].as_str().unwrap_or("."));
         Ok(Server(
             Command::new(program)
                 .env_clear()
                 .envs(environment)
+                .envs(vars)
                 .current_dir(cwd)
                 .args(args)
                 .process_group(0)
@@ -360,7 +369,7 @@ struct Worker<'a> {
 
 impl Worker<'_> {
     fn serve(&self) -> Result<bool> {
-        let mut server = Server::start(&self.setting.definition, self.environment, self.cwd)?;
+        let mut server = Server::start(&self.setting.config()?, self.environment, self.cwd)?;
         let (tx, rx) = mpsc::sync_channel(32);
         let (out, writes) = mpsc::sync_channel(32);
         reader(server.0.stdout.take().unwrap(), None, tx.clone());

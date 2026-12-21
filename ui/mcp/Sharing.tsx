@@ -64,7 +64,8 @@ export function Sharing({
       {row.reason && <p className="mt-3 text-muted">{row.reason}</p>}
       {row.changed && (
         <p className={alert}>
-          The source changed. Review it to update the deployed command.
+          The source's command changed. Review to use it in the shared config.
+          The config's environment and folder stay as they are.
         </p>
       )}
       {shared && (

@@ -1,6 +1,6 @@
 //! Several harness entries may point to one reviewed definition. Retain each
 //! original resource ID so existing collections, exclusions and names survive.
-use super::{Mode, Registry, Shared, eligible};
+use super::{Mode, Registry, Shared, eligible, identity};
 use crate::{
     State,
     inventory::{Inventory, Resource},
@@ -128,7 +128,7 @@ pub fn members(
     if mode == Mode::Dedicated {
         return Ok(members);
     }
-    let definition = eligible(primary)?;
+    let definition = identity(&eligible(primary)?);
     if members.is_empty() {
         members.insert(primary.id.clone(), Member::inspect(primary, state)?);
     }
@@ -146,7 +146,7 @@ pub fn members(
     );
     for id in members.keys() {
         ensure!(
-            eligible(source(inv, id)?)? == definition,
+            identity(&eligible(source(inv, id)?)?) == definition,
             "Server commands or arguments differ. Refresh and review the matches."
         );
     }

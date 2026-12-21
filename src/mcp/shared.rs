@@ -5,14 +5,20 @@ mod consolidate;
 mod diagnostics;
 mod router;
 mod runtime;
+mod store;
 
 pub use catalog::list;
 use consolidate::Member;
 pub use consolidate::lookup;
 pub use diagnostics::Probe;
+pub(crate) use store::{load as load_configs, save as save_configs};
+
+pub fn config_path(root: &std::path::Path, s: &Shared) -> std::path::PathBuf {
+    store::folder(root).join(format!("{}.json", s.digest))
+}
 pub(crate) use runtime::{connect, instances, restart, worker};
 
-use super::{canonical, definition::convert};
+use super::definition::{convert, extras, identity, launch};
 use crate::{
     State,
     deploy::{Plan, hash},
@@ -20,7 +26,7 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, clap::ValueEnum)]
@@ -36,27 +42,27 @@ pub struct Shared {
     pub mode: Mode,
     pub idle: u64,
     pub key: String,
+    /// Older libraries kept the command here. It moves to a private file.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
     pub definition: Value,
+    /// The digest of the private config file the server starts from.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub digest: String,
+    /// The config file's text, read when the library opens.
+    #[serde(skip)]
+    pub text: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub members: BTreeMap<String, Member>,
 }
 pub type Registry = BTreeMap<String, Shared>;
 
+/// The config a harness entry starts its server with.
 fn eligible(item: &Resource) -> Result<Value> {
     ensure!(
         item.scope != "Missing",
         "Source unavailable. Restore it or switch to Dedicated."
     );
-    let definition = canonical(item)?;
-    let program = definition["command"]
-        .as_str()
-        .context("Only local stdio servers can be shared")?;
-    ensure!(program != "rigrune", "Cannot share RigRune itself");
-    ensure!(
-        !definition.to_string().contains("${"),
-        "Dynamic arguments require dedicated mode"
-    );
-    Ok(definition)
+    Ok(launch(item.server.as_ref().context("No MCP definition")?)?.0)
 }
 
 /// Preserve the original approved command on scans of adopted native files.
@@ -73,7 +79,14 @@ pub fn original(item: &mut Resource, state: &State) {
                     .is_some_and(|ids| ids.contains(&item.id))
             }))
     {
-        item.server = Some(s.definition.clone());
+        // Show the shared config with the entry's own harness settings.
+        let Ok(Value::Object(mut config)) = s.config() else {
+            return;
+        };
+        if let Some(server) = &item.server {
+            config.extend(extras(server));
+        }
+        item.server = Some(Value::Object(config));
     }
 }
 
@@ -84,12 +97,27 @@ impl Shared {
             .is_some_and(|member| member.standalone.is_some())
     }
 
-    pub(super) fn wrapper(&self, h: &str) -> Result<Value> {
+    pub fn config(&self) -> Result<Value> {
+        let text = self.text.as_deref().context(
+            "The shared config file is missing or changed outside RigRune. Switch to Dedicated to restore the original entries",
+        )?;
+        Ok(serde_json::from_str(text)?)
+    }
+
+    /// The harness entry that connects to this server. `keep` holds the
+    /// entry's own harness settings, such as a timeout.
+    pub(super) fn wrapper(&self, h: &str, keep: &Map<String, Value>) -> Result<Value> {
         let exe = std::env::current_exe()?;
-        convert(
+        let mut entry = convert(
             h,
             &json!({"command":exe,"args":["mcp","connect",&self.key,"--client",h]}),
-        )
+        )?;
+        if let Some(map) = entry.as_object_mut() {
+            for (k, v) in keep {
+                map.entry(k.clone()).or_insert_with(|| v.clone());
+            }
+        }
+        Ok(entry)
     }
 }
 
@@ -97,7 +125,8 @@ impl Shared {
 pub struct Render<'a> {
     pub inventory: &'a Inventory,
     pub registry: &'a Registry,
-    pub restore: Option<&'a Value>,
+    /// The shared config of a server switching back to dedicated.
+    pub restore: Option<Value>,
     pub change: Option<&'a BTreeSet<String>>,
 }
 impl Render<'_> {
@@ -115,18 +144,16 @@ impl Render<'_> {
     }
     pub fn server(&self, item: &Resource, h: &str) -> Result<Value> {
         if let Some(s) = lookup(self.registry, &item.id) {
-            ensure!(
-                eligible(item)? == s.definition,
-                "Shared command changed. Review it in MCP servers."
-            );
-            s.wrapper(h)
-        } else if let Some(definition) = self.restore
+            s.config()?;
+            s.wrapper(h, &Map::new())
+        } else if let Some(config) = &self.restore
             && self.changing(&item.id)
         {
-            // Switching back never installs an unreviewed edit from the source.
-            convert(h, definition)
+            // Switching back installs the reviewed shared config, not an
+            // unreviewed edit from the source.
+            convert(h, config)
         } else {
-            convert(h, &canonical(item)?)
+            convert(h, &super::canonical(item)?)
         }
     }
 }
@@ -138,6 +165,7 @@ pub fn plan(
     mode: Mode,
     idle: u64,
     others: &BTreeSet<String>,
+    edited: Option<&str>,
 ) -> Result<Plan> {
     consolidate::include_missing(&mut inventory, &state.sharing);
     let inv = &inventory;
@@ -184,16 +212,29 @@ pub fn plan(
         ));
     }
     if mode == Mode::Dedicated {
+        ensure!(
+            edited.is_none(),
+            "Share the server before editing its config"
+        );
         ensure!(registry.remove(id).is_some(), "Already dedicated");
+        if members.values().any(|m| m.standalone.is_some()) {
+            changes.push(
+                "Entries in harness files return to the text they had before sharing.".into(),
+            );
+        }
     } else {
-        let definition = eligible(item)?;
+        let previous = state.sharing.get(id);
+        let (text, notes) = build(inv, item, previous, others, edited)?;
+        let config: Value = serde_json::from_str(&text)?;
+        let digest = hash(&text);
         changes.push(
             "Check the command and arguments in each source file. Shared servers run with your file access and a limited environment.".into(),
         );
-        let key = hash(serde_json::to_vec(&(id, mode, idle, &definition))?);
+        changes.extend(notes);
+        let key = hash(serde_json::to_vec(&(id, mode, idle, &digest))?);
         changes.push(format!(
             "Share {} · tools only · stop after {idle}s idle",
-            definition["command"].as_str().unwrap()
+            config["command"].as_str().unwrap_or_default()
         ));
         registry.insert(
             id.into(),
@@ -201,7 +242,9 @@ pub fn plan(
                 mode,
                 idle,
                 key,
-                definition,
+                definition: Value::Null,
+                digest,
+                text: Some(text),
                 members,
             },
         );
@@ -210,7 +253,7 @@ pub fn plan(
         inventory: inv,
         registry: &registry,
         change: Some(&ids),
-        restore: state.sharing.get(id).map(|s| &s.definition),
+        restore: state.sharing.get(id).and_then(|s| s.config().ok()),
     };
     let mut operations = vec![];
     let mut blocked = vec![];
@@ -272,4 +315,92 @@ pub fn plan(
         next: state.assignments.clone(),
         sharing: Some(registry),
     })
+}
+
+/// One config from the chosen entry and its matches. The chosen entry's
+/// values win. Variables only one entry sets are added. An edited config
+/// replaces all of it. Notes name variables but never show their values.
+fn build(
+    inv: &Inventory,
+    item: &Resource,
+    previous: Option<&Shared>,
+    others: &BTreeSet<String>,
+    edited: Option<&str>,
+) -> Result<(String, Vec<String>)> {
+    let mut notes = vec![];
+    if let Some(text) = edited {
+        store::parse(text)?;
+        notes.push("Use the edited shared config".into());
+        return Ok((text.to_owned(), notes));
+    }
+    let source = eligible(item);
+    let mut config = match previous.map(Shared::config) {
+        Some(Ok(mut config)) => {
+            // Keep edits to the environment and folder. Follow a new command.
+            if let Ok(source) = &source
+                && identity(source) != identity(&config)
+            {
+                config["command"] = source["command"].clone();
+                match source.get("args") {
+                    Some(args) => config["args"] = args.clone(),
+                    None => {
+                        config.as_object_mut().unwrap().remove("args");
+                    }
+                }
+                notes.push(format!(
+                    "Use the source's new command `{}`",
+                    source["command"].as_str().unwrap_or_default()
+                ));
+            }
+            config
+        }
+        _ => source?,
+    };
+    for id in others {
+        let other = consolidate::source(inv, id)?;
+        let theirs = eligible(other)?;
+        let place = format!("{} · {}", other.name, other.path.display());
+        if let Some(vars) = theirs.get("env").and_then(Value::as_object) {
+            let env = config
+                .as_object_mut()
+                .unwrap()
+                .entry("env")
+                .or_insert_with(|| json!({}));
+            for (name, value) in vars {
+                match env.get(name) {
+                    None => {
+                        env[name] = value.clone();
+                        notes.push(format!("Add `{name}` from {place}"));
+                    }
+                    Some(own) if own != value => notes.push(format!(
+                        "`{name}` differs in {place}. The shared config keeps the chosen entry's value"
+                    )),
+                    _ => {}
+                }
+            }
+        }
+        if theirs.get("cwd") != config.get("cwd") && theirs.get("cwd").is_some() {
+            notes.push(format!(
+                "The working folder differs in {place}. The shared config keeps the chosen entry's folder"
+            ));
+        }
+    }
+    let text = match previous.and_then(|p| p.text.as_ref()) {
+        Some(text) if serde_json::from_str::<Value>(text).ok().as_ref() == Some(&config) => {
+            text.clone()
+        }
+        _ => serde_json::to_string_pretty(&config)? + "\n",
+    };
+    if text.contains("${") {
+        notes.push(
+            "Shared servers don't expand `${...}` variables. Put the value in the shared config instead".into(),
+        );
+    }
+    if config.get("env").is_some() {
+        notes.push(
+            "Environment values stay in a private file in RigRune's data folder, outside History"
+                .into(),
+        );
+    }
+    Ok((text, notes))
 }

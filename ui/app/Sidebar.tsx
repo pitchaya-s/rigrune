@@ -48,12 +48,14 @@ const chosen =
 const count = "ml-auto shrink-0 tabular-nums";
 const footerItem = cn(
   item,
-  "relative py-1.75 text-[12.5px] text-(--rail-footer) hover:text-ink short:w-auto short:flex-1 short:justify-center short:gap-1 short:px-1",
+  "relative w-auto flex-1 justify-center gap-1 px-1 py-1.75 text-[12.5px] text-(--rail-footer) hover:text-ink",
 );
 const collectionType = "application/x-rigrune-collection";
 const dropHighlight =
   "bg-(--rail-selected) shadow-[inset_0_0_0_1px_var(--rail-accent)]";
-const footerLabel = "short:sr-only";
+// Footer buttons are icons. Their names stay available to screen readers
+// and show on hover.
+const footerLabel = "sr-only";
 
 export function Sidebar({
   snapshot,
@@ -337,7 +339,7 @@ export function Sidebar({
           onClose={() => setMenu(undefined)}
         />
       )}
-      <footer className="border-t border-line pt-2 short:flex short:gap-0.5 short:pt-1.5">
+      <footer className="flex gap-0.5 border-t border-line pt-1.5">
         <button
           className={footerItem}
           title="Settings (Ctrl+,)"
@@ -360,7 +362,7 @@ export function Sidebar({
           <span className={footerLabel}>History</span>
           {snapshot.history?.pending && (
             <AlertTriangle
-              className="ml-auto size-4 short:w-3.25"
+              className="size-4 w-3.25"
               aria-label="Interrupted operation"
             />
           )}
@@ -373,7 +375,7 @@ export function Sidebar({
           >
             <AlertTriangle className="size-4" />
             <span className={footerLabel}>Scan notices</span>
-            <small className={cn(count, "short:ml-0 short:text-2xs")}>
+            <small className={cn(count, "ml-0 text-2xs")}>
               {warnings.length}
             </small>
           </button>

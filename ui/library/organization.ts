@@ -1,5 +1,6 @@
 import type { Catalog, Labels, Resource } from "../lib/types";
 import topicWords from "../../src/catalog/topics.json" with { type: "json" };
+import { kindLabels, kindOrder } from "../lib/kinds.ts";
 const rules: [string, RegExp][] = Object.entries(topicWords).map(
   ([topic, words]) => [
     topic,
@@ -47,26 +48,7 @@ export const locationList = (field?: string) =>
 export const kindField = (kinds: string[]) => kinds.join(",") || "All";
 export const kindList = (field: string) =>
   !field || field === "All" ? [] : field.split(",");
-// Library kinds in the order the type filter shows them.
-const kindOrder = [
-  "Skill",
-  "MCP",
-  "Agent",
-  "Command",
-  "Rule",
-  "Instructions",
-  "Settings",
-  "Hook",
-  "Plugins",
-];
-export const kindLabels: Record<string, string> = {
-  Skill: "Skills",
-  MCP: "MCP",
-  Agent: "Agents",
-  Command: "Commands",
-  Rule: "Rules",
-  Hook: "Hooks",
-};
+export { kindLabels };
 /** Type filter options: every kind present, plus any still selected. */
 export function kindOptions(items: Resource[], selected: string[]) {
   const present = new Set([...items.map((i) => i.kind), ...selected]);
