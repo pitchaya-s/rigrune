@@ -381,8 +381,8 @@ impl Session<'_> {
                 let inv = self.scan();
                 let plan = crate::compat::plan(&self.library.home, state, &inv, &harness, on)?;
                 let title = format!(
-                    "{} {harness} skill sharing",
-                    if on { "Limit" } else { "Restore" }
+                    "{} {harness} deployment isolation",
+                    if on { "Enable" } else { "Disable" }
                 );
                 let Some(review) = review.or(now.then(|| plan.review.clone())) else {
                     return Ok(serde_json::to_value(plan)?);

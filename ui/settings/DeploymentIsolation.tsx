@@ -3,28 +3,25 @@ import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { SwitchButton } from "../components/SwitchButton";
 import { alert, cn } from "../components/ui";
 import { call, checkSnapshot, type Machine } from "../lib/hosts";
-import type { SkillSwitch, Snapshot } from "../lib/types";
+import type { IsolationSwitch, Snapshot } from "../lib/types";
 import { useHarnesses } from "./preferences";
 
-// What each switch does, without the settings files behind it.
-function describe(s: SkillSwitch) {
-  if (!s.folders.length)
-    return "Hides skills RigRune deploys only to other harnesses. Skills you add to .claude/skills yourself stay visible.";
-  return (
-    "Stops reading " +
-    s.folders.join(" and ") +
-    " once RigRune deploys skills there, including skills you add there yourself. RigRune gives it its own copies."
-  );
+function describe(s: IsolationSwitch) {
+  if (s.harness === "OpenCode" || s.harness === "Kilo Code")
+    return "Blocks skills deployed only to other harnesses by name. Claude instructions in CLAUDE.md can still load.";
+  if (s.harness === "Grok" && s.folders.includes(".claude"))
+    return "Skips Claude Code and Cursor skills, commands, hooks, instructions, rules and MCP settings from those tools. Grok can still discover Claude subagents and project .mcp.json files.";
+  if (s.harness === "GitHub Copilot")
+    return "Skips .claude/skills in projects. Copilot CLI can still load project hooks, agents, commands, instructions and settings.";
+  if (s.folders.length)
+    return "Skips skills in " + s.folders.join(" and ") + ".";
+  return "Hides skills RigRune deploys only to other harnesses.";
 }
 
 const cursor =
-  "RigRune can't change this. In the Cursor app, turn off Settings → Rules, Skills, Subagents → Include third-party Plugins, Skills, and other configs. The Cursor CLI always reads them.";
+  "In Cursor, turn off Settings → Rules, Skills, Subagents → Include third-party Plugins, Skills, and other configs. RigRune cannot verify this setting or enforce it in the CLI.";
 
-/**
- * Keeps each harness to the skills deployed to it. Every switch starts on
- * and applies with deployments. Flipping one applies at once.
- */
-export function SkillSharing({
+export function DeploymentIsolation({
   machine,
   snapshot,
   busy,
@@ -59,7 +56,9 @@ export function SkillSharing({
     (n) => n === "Cursor" || switches.some((s) => s.harness === n),
   );
   if (!switches.length)
-    return <p>Update RigRune on this machine to change skill sharing.</p>;
+    return (
+      <p>Update RigRune on this machine to manage deployment isolation.</p>
+    );
   return (
     <>
       {error && (
@@ -79,9 +78,9 @@ export function SkillSharing({
                   <p className="m-0 text-sm text-muted">
                     {s ? describe(s) : cursor}
                   </p>
-                  {s?.waiting && (
+                  {s?.on && s.applied === false && s.waiting && (
                     <p className="m-0 mt-1 text-sm">
-                      Applies with your next deployment.
+                      Isolation is incomplete. Review the next deployment.
                     </p>
                   )}
                   {!!s?.denied?.length && (
@@ -92,7 +91,7 @@ export function SkillSharing({
                 </div>
                 {s && (
                   <SwitchButton
-                    title={name + " · Keep skills separate"}
+                    title={name + " · Deployment isolation"}
                     on={working?.harness === name ? working.on : s.on}
                     disabled={busy}
                     set={(on) => flip(name, on)}
@@ -104,8 +103,7 @@ export function SkillSharing({
         })}
       </ul>
       <p className="mt-3 mb-0 text-sm text-muted">
-        Changes appear in History and can be restored there. Start a new session
-        in each harness to see them.
+        Restore changes in History. Restart each harness after a change.
       </p>
     </>
   );

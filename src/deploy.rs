@@ -241,12 +241,17 @@ pub(crate) fn plan_among(
         target: target.clone(),
         claims: BTreeMap::new(),
     };
-    let shared = coverage::shared_folders(&state.catalog, home, inv, &target);
+    let mut shared = coverage::shared_folders(&state.catalog, home, inv, &target);
+    let isolating_grok = h.name == "Grok" && crate::compat::isolating_grok(home, state, others);
+    if isolating_grok {
+        shared.retain(|(_, owner)| !matches!(*owner, "Claude Code" | "Cursor"));
+    }
     let mut planner = Planner {
         state,
         inventory: inv,
         others,
         shared,
+        isolating_grok,
         target: target.clone(),
         covered: 0,
         base,
@@ -313,6 +318,7 @@ struct Planner<'a> {
     others: &'a [Assignment],
     /// Skill folders of other harnesses that this harness reads too.
     shared: Vec<(PathBuf, &'static str)>,
+    isolating_grok: bool,
     target: Target,
     /// Skills skipped because the harness already reads them.
     covered: usize,

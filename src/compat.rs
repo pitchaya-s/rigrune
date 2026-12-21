@@ -1,7 +1,6 @@
-//! Switches that stop a harness reading skills meant for another harness.
-//! GitHub Copilot and Grok skip whole folders through their settings.
-//! OpenCode and Kilo Code have no such setting, so RigRune keeps a deny rule
-//! for each skill it deployed to another harness they would otherwise read.
+//! Limit imports with native settings and skill deny rules.
+//! All changes use the normal deployment journal.
+mod grok;
 use crate::{
     Catalog, State,
     deploy::{Assignment, Operation, Owned, Plan, hash},
@@ -9,6 +8,8 @@ use crate::{
     inventory::{Inventory, read_text, skill_folders},
 };
 use anyhow::{Context, Result, bail, ensure};
+use grok::GrokSettings;
+use grok::{GROK_IMPORTS, GROK_SOURCES, edit_grok};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -25,7 +26,7 @@ const DENY: &str = "rigrune:skills";
 /// or, for a deny-rule switch, the folders whose RigRune skills it hides.
 const SWITCHES: [(&str, &str, &[&str]); 4] = [
     ("GitHub Copilot", COPILOT, &[".claude/skills"]),
-    ("Grok", GROK, &[".claude/skills", ".cursor/skills"]),
+    ("Grok", GROK, &[".claude", ".cursor"]),
     ("Kilo Code", ".config/kilo/config.json", &[]),
     ("OpenCode", ".config/opencode/opencode.jsonc", &[]),
 ];
@@ -47,9 +48,10 @@ pub struct Switch {
     pub harness: &'static str,
     /// On unless the user turned it off.
     pub on: bool,
-    /// On, but the harness still reads skills meant for others until the
-    /// next deployment.
+    /// A deployment is needed to finish applying isolation.
     pub waiting: bool,
+    /// The relevant settings are present on disk.
+    pub applied: bool,
     /// The settings file the switch edits, relative to home.
     pub file: &'static str,
     /// Folders the harness stops reading. Empty for a deny-rule switch.
@@ -77,16 +79,6 @@ fn deny_entry(name: &str) -> Entry {
     }
 }
 
-fn grok_off(home: &Path, tool: &str) -> bool {
-    let Ok(text) = read_text(&home.join(GROK)) else {
-        return false;
-    };
-    toml::from_str::<toml::Table>(&text)
-        .ok()
-        .and_then(|t| t.get("compat")?.get(tool)?.get("skills")?.as_bool())
-        == Some(false)
-}
-
 fn denied(state: &State, path: &Path) -> Option<Vec<String>> {
     match state.owned.get(path) {
         Some(Owned::Hooks { entries, .. }) => {
@@ -101,9 +93,23 @@ fn installed(home: &Path, file: &str) -> bool {
     home.join(file).parent().is_some_and(Path::is_dir)
 }
 
-/// Skills deployed to other harnesses that this harness would read.
+/// Deployments that require this harness to restrict imports.
 fn leaks(home: &Path, state: &State, inv: &Inventory, next: &[Assignment], harness: &str) -> bool {
+    if harness == "Grok" {
+        return grok_needed(next);
+    }
     !hidden(home, &state.catalog, inv, next, harness).is_empty()
+}
+
+fn grok_needed(next: &[Assignment]) -> bool {
+    next.iter().any(|a| {
+        matches!(a.target.harness.as_str(), "Claude Code" | "Cursor") && !a.claims.is_empty()
+    })
+}
+
+/// A Grok target in the same batch needs its own copies before settings reach disk.
+pub fn isolating_grok(home: &Path, state: &State, next: &[Assignment]) -> bool {
+    installed(home, GROK) && !state.skill_sharing_off.contains("Grok") && grok_needed(next)
 }
 
 /// Each switch: on unless turned off, and whether its settings are written.
@@ -112,23 +118,31 @@ pub fn switches(home: &Path, state: &State, inv: &Inventory) -> Vec<Switch> {
         .iter()
         .map(|&(harness, file, folders)| {
             let (applied, denied) = match harness {
-                "GitHub Copilot" => (
-                    read_text(&home.join(file))
-                        .is_ok_and(|text| crate::hooks::contains(&text, &[copilot_entry()])),
-                    vec![],
-                ),
-                "Grok" => (grok_off(home, "claude") && grok_off(home, "cursor"), vec![]),
-                _ => match denied(state, &home.join(file))
-                    .or_else(|| denied(state, &home.join(legacy(home, state, harness)?)))
-                {
-                    Some(names) => (true, names),
-                    None => (false, vec![]),
-                },
+                "GitHub Copilot" => (inv.imports.ignores(harness, ".claude/skills"), vec![]),
+                "Grok" => (inv.imports.grok.applied(), vec![]),
+                _ => {
+                    // A receipt records what we wrote. The user may have changed
+                    // the file or overridden a rule since the last deployment.
+                    let rules = inv.skill_rules.iter().find(|(h, _)| *h == harness);
+                    let blocked =
+                        |name: &String| rules.is_some_and(|(_, rules)| denies(rules, name));
+                    let names = denied(state, &home.join(file))
+                        .or_else(|| denied(state, &home.join(legacy(home, state, harness)?)))
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(blocked)
+                        .collect::<Vec<_>>();
+                    let required = hidden(home, &state.catalog, inv, &state.assignments, harness);
+                    let applied =
+                        (!required.is_empty() || !names.is_empty()) && required.iter().all(blocked);
+                    (applied, names)
+                }
             };
-            let on = applied || !state.skill_sharing_off.contains(harness);
+            let on = !state.skill_sharing_off.contains(harness) || (applied && harness != "Grok");
             Switch {
                 harness,
                 on,
+                applied,
                 waiting: on
                     && !applied
                     && installed(home, file)
@@ -141,20 +155,43 @@ pub fn switches(home: &Path, state: &State, inv: &Inventory) -> Vec<Switch> {
         .collect()
 }
 
-/// Harness and folder pairs a settings file has turned off.
-pub fn ignored(home: &Path) -> Vec<(&'static str, &'static str)> {
-    let mut pairs = vec![];
-    if read_text(&home.join(COPILOT))
-        .is_ok_and(|text| crate::hooks::contains(&text, &[copilot_entry()]))
-    {
-        pairs.push(("GitHub Copilot", ".claude/skills"));
+/// Applied settings shared by discovery, assignment readers and deployment.
+#[derive(Default)]
+pub struct Imports {
+    grok: GrokSettings,
+    ignored: Vec<(&'static str, &'static str)>,
+}
+
+impl Imports {
+    pub fn load(home: &Path) -> Self {
+        let grok = GrokSettings::load(home);
+        let mut ignored = vec![];
+        if copilot_off(home) {
+            ignored.push(("GitHub Copilot", ".claude/skills"));
+        }
+        for (_, owner, folder) in GROK_SOURCES {
+            if grok.skips(owner, "Skill") {
+                ignored.push(("Grok", folder));
+            }
+        }
+        Self { grok, ignored }
     }
-    for (tool, folder) in [("claude", ".claude/skills"), ("cursor", ".cursor/skills")] {
-        if grok_off(home, tool) {
-            pairs.push(("Grok", folder));
+
+    pub fn ignores(&self, harness: &str, path: &str) -> bool {
+        self.ignored.iter().any(|&(h, p)| h == harness && p == path)
+    }
+
+    pub fn skips(&self, harness: &str, owner: &str, kind: &str) -> bool {
+        harness == "Grok" && self.grok.skips(owner, kind)
+    }
+
+    pub fn filter(&self, owner: &str, kind: &str, project: bool, names: &mut Vec<&'static str>) {
+        // Grok reads .mcp.json as a standalone project source. The Claude
+        // mcps setting only governs the user-level .claude.json.
+        if !(project && owner == "Claude Code" && kind == "MCP") {
+            names.retain(|h| !self.skips(h, owner, kind));
         }
     }
-    pairs
 }
 
 /// Global settings files each deny-rule harness merges, in load order.
@@ -233,12 +270,49 @@ pub fn skill_rules(home: &Path) -> Vec<(&'static str, Rules)> {
         .collect()
 }
 
-/// Whether `rules` hide the skill `name`.
-pub fn denies(rules: &Rules, name: &str) -> bool {
+/// Project settings take precedence over the user configuration for that location.
+pub fn project_rules(base: &Path) -> Vec<(&'static str, Rules)> {
+    [
+        (
+            "OpenCode",
+            [
+                "opencode.json",
+                "opencode.jsonc",
+                ".opencode/opencode.json",
+                ".opencode/opencode.jsonc",
+            ],
+        ),
+        (
+            "Kilo Code",
+            [
+                "kilo.json",
+                "kilo.jsonc",
+                ".kilo/kilo.json",
+                ".kilo/kilo.jsonc",
+            ],
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(h, files)| {
+        let rules = files
+            .iter()
+            .filter_map(|file| read_text(&base.join(file)).ok())
+            .flat_map(|text| document_rules(&parse(&text)))
+            .collect::<Rules>();
+        (!rules.is_empty()).then_some((h, rules))
+    })
+    .collect()
+}
+
+pub fn decision(rules: &Rules, name: &str) -> Option<bool> {
     rules
         .iter()
         .rfind(|(pattern, _)| glob(pattern.as_bytes(), name.as_bytes()))
-        .is_some_and(|(_, action)| action == "deny")
+        .map(|(_, action)| action == "deny")
+}
+
+pub fn denies(rules: &Rules, name: &str) -> bool {
+    decision(rules, name) == Some(true)
 }
 
 /// Exact skill names someone set a rule for outside `skip`.
@@ -324,43 +398,7 @@ fn write(
     }))
 }
 
-fn grok_body(text: &str, off: bool) -> Result<String> {
-    let mut doc: toml_edit::DocumentMut = text.parse().context("Invalid TOML in Grok config")?;
-    for tool in ["claude", "cursor"] {
-        if off {
-            let compat = doc
-                .entry("compat")
-                .or_insert(toml_edit::table())
-                .as_table_mut()
-                .context("Grok compat is not a table")?;
-            compat.set_implicit(true);
-            compat
-                .entry(tool)
-                .or_insert(toml_edit::table())
-                .as_table_mut()
-                .context("Grok compat entry is not a table")?["skills"] = toml_edit::value(false);
-        } else if let Some(table) = doc
-            .get_mut("compat")
-            .and_then(|c| c.get_mut(tool))
-            .and_then(|t| t.as_table_mut())
-        {
-            table.remove("skills");
-            if table.is_empty() {
-                doc["compat"].as_table_mut().unwrap().remove(tool);
-            }
-        }
-    }
-    if doc
-        .get("compat")
-        .and_then(|c| c.as_table())
-        .is_some_and(|t| t.is_empty())
-    {
-        doc.remove("compat");
-    }
-    Ok(doc.to_string())
-}
-
-/// Folder names of skills RigRune deploys to other harnesses in folders
+/// Permission names of skills RigRune deploys to other harnesses in folders
 /// `harness` reads, less the skills `harness` is meant to have.
 fn hidden(
     home: &Path,
@@ -369,21 +407,26 @@ fn hidden(
     next: &[Assignment],
     harness: &str,
 ) -> BTreeSet<String> {
-    let name = |path: &Path| path.file_name().map(|n| n.to_string_lossy().to_string());
+    let claim_name = |(path, ids): (&PathBuf, &BTreeSet<String>)| {
+        ids.iter()
+            .find_map(|id| inv.declared_names.get(id))
+            .cloned()
+            .or_else(|| path.file_name().map(|n| n.to_string_lossy().to_string()))
+    };
     let mut hide = BTreeSet::new();
     let mut keep = BTreeSet::new();
     for a in next {
         let project = a.target.project.is_some();
         let base = a.target.project.as_deref().unwrap_or(home);
         if a.target.harness == harness {
-            keep.extend(a.claims.keys().filter_map(|p| name(p)));
+            keep.extend(a.claims.iter().filter_map(claim_name));
             let excluded = a.exclusions(catalog);
             keep.extend(
                 catalog
                     .members(&a.target.group)
                     .filter(|id| !excluded.contains(*id))
                     .filter_map(|id| inv.items.iter().find(|i| &i.id == id && i.kind == "Skill"))
-                    .filter_map(|i| name(&i.path)),
+                    .map(|i| inv.declared_names.get(&i.id).unwrap_or(&i.name).clone()),
             );
             continue;
         }
@@ -392,12 +435,12 @@ fn hidden(
             .filter(|(_, names)| names.contains(&harness))
             .map(|(dir, _)| catalog.resolve_path(base, project, dir))
             .collect::<Vec<_>>();
-        for path in a.claims.keys() {
+        for (path, ids) in &a.claims {
             if path
                 .parent()
                 .is_some_and(|p| folders.iter().any(|f| f == p))
             {
-                hide.extend(name(path));
+                hide.extend(claim_name((path, ids)));
             }
         }
     }
@@ -463,6 +506,8 @@ fn deny_rules(
         let elsewhere = hand_written(home, harness, &skip);
         names = hidden(home, &state.catalog, inv, next, harness)
             .into_iter()
+            // A literal name must never turn into a wildcard deny rule.
+            .filter(|n| !n.contains(['*', '?']))
             .filter(|n| rules.get(n).is_none() && !elsewhere.contains(n))
             .collect();
         let entries = names.iter().map(|n| deny_entry(n)).collect::<Vec<_>>();
@@ -551,17 +596,65 @@ fn deny_ops(
 
 /// Keep each switch in step with a deployment plan. A switch the user
 /// hasn't turned off is applied once the deployment would let its harness
-/// read skills meant for other harnesses.
+/// read resources meant for other harnesses.
 pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Result<()> {
     let mut extra = vec![];
     for (harness, file, folders) in SWITCHES {
         let start = !state.skill_sharing_off.contains(harness)
             && installed(home, file)
             && leaks(home, state, inv, &plan.next, harness);
+        // A single transaction must write config.toml only once. An MCP
+        // adoption may only record ownership until isolation needs a write.
+        if harness == "Grok"
+            && start
+            && !inv.imports.grok.applied()
+            && let Some(op) = plan
+                .operations
+                .iter_mut()
+                .find(|op| matches!(op, Operation::Remember(path, _) if path == &home.join(GROK)))
+            && let Operation::Remember(path, receipt) = op
+        {
+            let text = read_text(path)?;
+            *op = Operation::Write {
+                expected: Some(hash(&text)),
+                body: Some(text),
+                path: path.clone(),
+                after: Some(receipt.clone()),
+            };
+        }
+        if harness == "Grok"
+            && start
+            && let Some(Operation::Write { body, after, .. }) = plan
+                .operations
+                .iter_mut()
+                .find(|op| matches!(op, Operation::Write {path, ..} if path == &home.join(GROK)))
+        {
+            match edit_grok(body.as_deref().unwrap_or_default(), after, true) {
+                Ok(updated) if body.as_ref() == Some(&updated) => (),
+                Ok(updated) => {
+                    extra.push(updated.clone());
+                    *body = Some(updated);
+                    plan.changes
+                        .push(format!("Grok stops reading {GROK_IMPORTS}"));
+                }
+                Err(e) => plan
+                    .blocked
+                    .push(format!("Grok deployment isolation · {e}")),
+            }
+            continue;
+        }
+        let applied = match harness {
+            "Grok" => inv.imports.grok.applied(),
+            "GitHub Copilot" => inv.imports.ignores(harness, ".claude/skills"),
+            _ => false,
+        };
         let found = if folders.is_empty() {
-            let force = (start && denied(state, &home.join(file)).is_none()).then_some(true);
+            let force = (start
+                && denied(state, &home.join(file)).is_none()
+                && !hidden(home, &state.catalog, inv, &plan.next, harness).is_empty())
+            .then_some(true);
             deny_ops(home, state, inv, &plan.next, harness, file, force)
-        } else if start && !folders_off(home, harness) {
+        } else if start && !applied {
             folder_ops(home, state, harness, file, folders, true)
                 .map(|(ops, changes)| ops.into_iter().map(|op| (op, changes.clone())).collect())
         } else {
@@ -577,7 +670,9 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
                     plan.operations.push(op);
                 }
             }
-            Err(e) => plan.blocked.push(format!("{harness} skill rules · {e}")),
+            Err(e) => plan
+                .blocked
+                .push(format!("{harness} deployment isolation · {e}")),
         }
     }
     if !extra.is_empty() {
@@ -586,17 +681,13 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
     Ok(())
 }
 
-/// GitHub Copilot and Grok have turned off the folders RigRune deploys to.
-fn folders_off(home: &Path, harness: &str) -> bool {
-    match harness {
-        "GitHub Copilot" => read_text(&home.join(COPILOT))
-            .is_ok_and(|text| crate::hooks::contains(&text, &[copilot_entry()])),
-        _ => grok_off(home, "claude") && grok_off(home, "cursor"),
-    }
+fn copilot_off(home: &Path) -> bool {
+    read_text(&home.join(COPILOT))
+        .is_ok_and(|text| crate::hooks::contains(&text, &[copilot_entry()]))
 }
 
 /// The settings edit that makes GitHub Copilot or Grok skip, or read again,
-/// the folders other harnesses get skills in.
+/// resources from other harnesses.
 fn folder_ops(
     home: &Path,
     state: &State,
@@ -608,8 +699,9 @@ fn folder_ops(
     let path = home.join(file);
     let now = current(&path)?;
     let text = now.clone().unwrap_or_default();
+    let mut after = state.owned.get(&path).cloned();
     let body = if harness == "Grok" {
-        grok_body(&text, on)?
+        edit_grok(&text, &mut after, on)?
     } else {
         let text = if now.is_some() { text } else { "{}\n".into() };
         let entry = [copilot_entry()];
@@ -626,10 +718,16 @@ fn folder_ops(
     let change = format!(
         "{harness} {} {}",
         if on { "stops reading" } else { "reads again" },
-        folders.join(" and ")
+        if harness == "Grok" {
+            GROK_IMPORTS.to_owned()
+        } else {
+            folders.join(" and ")
+        }
     );
     let keep = now.is_some() || on;
-    let after = receipt(state, &path, keep.then_some(body.as_str()))?;
+    if harness != "Grok" {
+        after = receipt(state, &path, keep.then_some(body.as_str()))?;
+    }
     Ok((
         write(path, now, keep.then_some(body), after)?
             .into_iter()
@@ -645,17 +743,24 @@ pub fn plan(home: &Path, state: &State, inv: &Inventory, harness: &str, on: bool
         .find(|(h, ..)| *h == harness)
         .context("RigRune can't switch this harness. Change its own settings instead")?;
     let mut changes = vec![];
-    // Turning a switch on writes settings only once a deployment would let
-    // the harness read skills meant for others. Until then it stays a choice.
+    // Only write settings when a deployment needs them.
     let needed =
         !on || (installed(home, file) && leaks(home, state, inv, &state.assignments, harness));
     let operations: Vec<Operation> = match harness {
         _ if !needed => vec![],
-        "GitHub Copilot" | "Grok" if on == folders_off(home, harness) => vec![],
+        "Grok" if !on && inv.imports.grok.empty() => vec![],
+        "Grok" if on && inv.imports.grok.applied() => vec![],
+        "GitHub Copilot" if on == copilot_off(home) => vec![],
         "GitHub Copilot" | "Grok" => {
             let (ops, notes) = folder_ops(home, state, harness, file, folders, on)?;
             changes.extend(notes);
             ops
+        }
+        _ if on
+            && (denied(state, &home.join(file)).is_some()
+                || hidden(home, &state.catalog, inv, &state.assignments, harness).is_empty()) =>
+        {
+            vec![]
         }
         _ if !on
             && denied(state, &home.join(file)).is_none()
@@ -747,14 +852,5 @@ mod tests {
         ]}));
         assert!(denies(&rules, "other"));
         assert!(!denies(&rules, "keep"));
-    }
-
-    #[test]
-    fn grok_switch_round_trips() {
-        let text = "model = \"x\"\n";
-        let off = grok_body(text, true).unwrap();
-        assert!(off.contains("[compat.claude]\nskills = false"));
-        assert!(off.contains("[compat.cursor]\nskills = false"));
-        assert_eq!(grok_body(&off, false).unwrap(), text);
     }
 }

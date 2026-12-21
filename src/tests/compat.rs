@@ -247,3 +247,284 @@ fn opencode_2_servers_are_found_and_kept_in_place() -> Result<()> {
     assert_eq!(names, ["docs", "legacy"]);
     Ok(())
 }
+
+#[test]
+fn grok_isolates_hook_only_deployments_and_reports_actual_readers() -> Result<()> {
+    let f = Fixture::new()?;
+    let config = f.lib.home.join(".grok/config.toml");
+    fs::create_dir_all(config.parent().unwrap())?;
+    fs::write(
+        &config,
+        "# keep\n[compat.claude]\nskills = false\n[compat.cursor]\nskills = false\n",
+    )?;
+    let hook = f.source.join("hooks/guard.json");
+    fs::create_dir_all(hook.parent().unwrap())?;
+    fs::write(
+        &hook,
+        r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo ok"}]}]}}"#,
+    )?;
+    let id = format!("hook:{}#guard", hook.display());
+    f.change_catalog(|c| {
+        c.groups.insert("Hooks".into());
+        let mut labels = Labels::default();
+        labels.groups.insert("Hooks".into());
+        c.labels.insert(id.clone(), labels);
+    })?;
+    let snap = f.lib.execute(Request::Scan)?;
+    let mut request = rows(&f, &["Claude Code"], "enable", &snap["version"]);
+    request["rows"][0]["target"]["group"] = json!("Hooks");
+    let (plan, snap) = apply(&f, request)?;
+    assert!(changes(&plan).contains("Grok stops reading"));
+    assert!(changes(&plan).contains("Cursor and GitHub Copilot CLI"));
+    let body = fs::read_to_string(&config)?;
+    assert!(body.contains("# keep"));
+    let doc: toml::Table = toml::from_str(&body)?;
+    for tool in ["claude", "cursor"] {
+        for key in ["skills", "rules", "hooks", "agents", "mcps", "sessions"] {
+            assert_eq!(doc["compat"][tool][key].as_bool(), Some(false));
+        }
+    }
+    let check = |snapshot: &Value, grok: bool| {
+        let item = snapshot["inventory"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == id)
+            .unwrap();
+        for list in [
+            &item["readers"],
+            &item["locations"][f.project.to_str().unwrap()],
+        ] {
+            let names = list.as_array().unwrap();
+            assert_eq!(names.contains(&json!("Grok")), grok);
+            for h in ["Claude Code", "Cursor", "GitHub Copilot"] {
+                assert!(names.contains(&json!(h)));
+            }
+        }
+    };
+    check(&snap, false);
+    check(&toggle(&f, "Grok", false)?, true);
+    check(&toggle(&f, "Grok", true)?, false);
+    Ok(())
+}
+
+#[test]
+fn grok_partial_settings_filter_resources_independently() -> Result<()> {
+    let f = Fixture::new()?;
+    for (file, text) in [
+        (".claude/agents/test.md", "agent"),
+        (".claude/commands/test.md", "command"),
+        (".claude/rules/test.md", "rule"),
+        ("CLAUDE.md", "instructions"),
+        (".cursor/rules/active.md", "rule"),
+        (".mcp.json", r#"{"mcpServers":{"abc":{"command":"run"}}}"#),
+        (
+            ".claude/settings.json",
+            r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo ok"}]}]}}"#,
+        ),
+    ] {
+        let path = f.project.join(file);
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(path, text)?;
+    }
+    let config = f.lib.home.join(".grok/config.toml");
+    fs::create_dir_all(config.parent().unwrap())?;
+    fs::write(
+        config,
+        "[compat.claude]\nskills = false\nagents = false\nmcps = false\nhooks = false\n[compat.cursor]\nrules = false\n",
+    )?;
+    let home_mcp = f.lib.home.join(".claude.json");
+    fs::write(&home_mcp, r#"{"mcpServers":{"user":{"command":"run"}}}"#)?;
+    let snap = f.lib.execute(Request::Scan)?;
+    let user = snap["inventory"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["path"] == json!(home_mcp) && i["kind"] == "MCP")
+        .unwrap();
+    assert_eq!(user["readers"], json!(["Claude Code"]));
+    for (kind, file, expected) in [
+        ("Agent", ".claude/agents/test.md", true),
+        ("Command", ".claude/commands/test.md", false),
+        ("Rule", ".claude/rules/test.md", true),
+        ("Rule", ".cursor/rules/active.md", false),
+        ("Instructions", "CLAUDE.md", false),
+        ("Hook", ".claude/settings.json", false),
+        ("MCP", ".mcp.json", true),
+    ] {
+        let item = snap["inventory"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["path"] == json!(f.project.join(file)) && i["kind"] == kind)
+            .unwrap();
+        assert_eq!(
+            item["readers"].as_array().unwrap().contains(&json!("Grok")),
+            expected,
+            "{item}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn grok_batch_keeps_its_own_skills_and_server_patch() -> Result<()> {
+    let f = Fixture::new()?;
+    let config = f.lib.home.join(".grok/config.toml");
+    fs::create_dir_all(config.parent().unwrap())?;
+    let mut request = rows(&f, &["Grok", "Claude Code"], "enable", &json!(1));
+    request["rows"][0]["target"]["group"] = json!("Work/Review");
+    request["rows"][0]["target"]["project"] = Value::Null;
+    let (_, snap) = apply(&f, request.clone())?;
+    let text = fs::read_to_string(&config)?;
+    assert!(
+        text.contains("hooks = false") && text.contains("mcp_servers"),
+        "{text}"
+    );
+    assert!(f.lib.home.join(".grok/skills/review").is_symlink());
+    request["rows"].as_array_mut().unwrap().pop();
+    request["rows"][0]["action"] = json!("disable");
+    request["version"] = snap["version"].clone();
+    apply(&f, request)?;
+    let text = fs::read_to_string(config)?;
+    assert!(
+        text.contains("hooks = false") && !text.contains("mcp_servers"),
+        "{text}"
+    );
+    Ok(())
+}
+
+#[test]
+fn skill_denies_leave_instructions_and_environment_untouched() -> Result<()> {
+    let f = Fixture::new()?;
+    let instructions = f.project.join("CLAUDE.md");
+    fs::write(&instructions, "Review code")?;
+    for dir in [".config/opencode", ".config/kilo"] {
+        fs::create_dir_all(f.lib.home.join(dir))?;
+    }
+    let manual = f.project.join(".claude/skills/manual");
+    fs::create_dir_all(&manual)?;
+    fs::write(manual.join("SKILL.md"), "Manual skill")?;
+    let (_, snap) = apply(&f, rows(&f, &["Claude Code"], "enable", &json!(1)))?;
+    let visible = |s: &Value, h: &str| {
+        let item = s["inventory"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["path"] == json!(instructions))
+            .unwrap();
+        item["readers"].as_array().unwrap().contains(&json!(h))
+    };
+    let environment = f.lib.home.join(".config/environment.d");
+    assert!(!environment.exists());
+    for h in ["OpenCode", "Kilo Code"] {
+        assert_eq!(switch(&snap, h)["applied"], true);
+        assert!(visible(&snap, h));
+        let items = snap["inventory"]["items"].as_array().unwrap();
+        let own = items
+            .iter()
+            .find(|item| item["path"] == json!(manual))
+            .unwrap();
+        assert!(own["readers"].as_array().unwrap().contains(&json!(h)));
+        assert!(!readers(&snap).contains(&json!(h)));
+        let off = toggle(&f, h, false)?;
+        assert!(visible(&off, h) && readers(&off).contains(&json!(h)));
+        let on = toggle(&f, h, true)?;
+        assert!(visible(&on, h) && !readers(&on).contains(&json!(h)));
+        assert!(!environment.exists());
+    }
+    Ok(())
+}
+
+#[test]
+fn toggling_native_grok_servers_keeps_current_isolation() -> Result<()> {
+    let f = Fixture::new()?;
+    let path = f.lib.home.join(".grok/config.toml");
+    fs::create_dir_all(path.parent().unwrap())?;
+    fs::write(&path, "[mcp_servers.local]\ncommand = 'local'\n")?;
+    f.change_catalog(|c| {
+        c.groups.insert("Existing".into());
+        c.labels
+            .entry(format!("mcp:{}#local", path.display()))
+            .or_default()
+            .groups
+            .insert("Existing".into());
+    })?;
+    let snap = f.lib.execute(Request::Scan)?;
+    let mut request = rows(&f, &["Grok", "Claude Code"], "enable", &snap["version"]);
+    request["rows"][0]["target"]["group"] = json!("Existing");
+    request["rows"][0]["target"]["project"] = Value::Null;
+    request["rows"][0]["adopt"] = json!(true);
+    let (_, snap) = apply(&f, request.clone())?;
+    assert!(fs::read_to_string(&path)?.contains("hooks = false"));
+    request["rows"].as_array_mut().unwrap().pop();
+    request["rows"][0]["action"] = json!("disable");
+    request["rows"][0]["adopt"] = json!(false);
+    request["version"] = snap["version"].clone();
+    apply(&f, request.clone())?;
+    let text = fs::read_to_string(&path)?;
+    assert!(
+        text.contains("hooks = false") && !text.contains("command"),
+        "{text}"
+    );
+    let snap = toggle(&f, "Grok", false)?;
+    request["rows"][0]["action"] = json!("enable");
+    request["version"] = snap["version"].clone();
+    apply(&f, request)?;
+    let text = fs::read_to_string(&path)?;
+    assert!(
+        !text.contains("hooks = false") && text.contains("command"),
+        "{text}"
+    );
+    Ok(())
+}
+
+#[test]
+fn skill_readers_apply_project_rules_to_the_declared_name_per_location() -> Result<()> {
+    let f = Fixture::new()?;
+    fs::write(
+        f.source.join("review/SKILL.md"),
+        "---\nname: review-code\n---\nReview",
+    )?;
+    let other = f.project.join("second");
+    fs::create_dir_all(&other)?;
+    f.change_catalog(|c| {
+        c.projects.insert(other.clone());
+    })?;
+    for dir in [".config/opencode", ".config/kilo"] {
+        fs::create_dir_all(f.lib.home.join(dir))?;
+    }
+    let snap = f.lib.execute(Request::Scan)?;
+    let mut request = rows(&f, &["Claude Code"], "enable", &snap["version"]);
+    let (_, first) = apply(&f, request.clone())?;
+    for h in ["OpenCode", "Kilo Code"] {
+        assert_eq!(switch(&first, h)["denied"], json!(["review-code"]));
+        assert!(!readers(&first).contains(&json!(h)));
+    }
+    request["version"] = first["version"].clone();
+    request["rows"][0]["target"]["project"] = json!(other);
+    apply(&f, request)?;
+    fs::write(
+        other.join("opencode.json"),
+        r#"{"permission":{"skill":{"review-code":"allow"}}}"#,
+    )?;
+    let snap = f.lib.execute(Request::Scan)?;
+    let item = snap["inventory"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["name"] == "review")
+        .unwrap();
+    assert!(readers(&snap).contains(&json!("OpenCode")));
+    assert!(!readers(&snap).contains(&json!("Kilo Code")));
+    for (project, expected) in [(&f.project, false), (&other, true)] {
+        assert_eq!(
+            item["locations"][project.to_str().unwrap()]
+                .as_array()
+                .unwrap()
+                .contains(&json!("OpenCode")),
+            expected
+        );
+    }
+    Ok(())
+}

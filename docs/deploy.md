@@ -54,24 +54,24 @@ RigRune gives a harness no second copy of a skill it already reads, so the skill
 
 Turning off the assignment that writes the shared folder takes the skill from the other harnesses too. The review warns **Loses skill**, and their cells show an update. Apply it to give them their own copy. When a harness has its own copy and the shared folder gains the same skill, the review warns **Duplicate skill**, and updating that harness removes its copy.
 
-### Keep skills separate
+### Deployment isolation
 
-RigRune keeps a skill deployed to Claude Code from showing up in other harnesses. The switches in **Settings → Deployment → Skill sharing** start on. The first deployment that would let a harness read skills meant for another one also changes that harness's settings, and the review lists it. Harnesses that aren't set up on the machine are left alone.
+The switches in **Settings → Deployment → Deployment isolation** start on. RigRune applies them when a deployment could expose resources to another installed harness. The review lists file changes. Your previous switch choices still apply. An enabled switch can be waiting for a matching deployment. A skill copied into a folder by hand has no deployment deny rules. Resources shows the readers that the applied settings allow.
 
-Turn a switch off to let that harness read those skills. A switch takes effect as soon as you flip it, with no separate review, and later deployments follow your choice. If a switch says **Applies with your next deployment**, flip it off and on to apply it now. Each change is recorded in History and can be restored there. Start a new session in the harness to see it.
+The switches affect discovery, including files you added yourself. Turning one off allows imports again. Changes appear in History. Restart the harness after a change.
 
-![Skill sharing switches for OpenCode, GitHub Copilot, Kilo Code, Cursor and Grok](assets/skill-sharing-light.png#only-light){ .preview loading=lazy }
-![Skill sharing switches for OpenCode, GitHub Copilot, Kilo Code, Cursor and Grok](assets/skill-sharing-dark.png#only-dark){ .preview loading=lazy }
+![Deployment isolation switches for OpenCode, GitHub Copilot, Kilo Code, Cursor and Grok](assets/skill-sharing-light.png#only-light){ .preview loading=lazy }
+![Deployment isolation switches for OpenCode, GitHub Copilot, Kilo Code, Cursor and Grok](assets/skill-sharing-dark.png#only-dark){ .preview loading=lazy }
 
 | Harness | What RigRune changes |
 | --- | --- |
-| GitHub Copilot | Adds `.claude/skills` to `ignoredSkillsLocations` in `~/.copilot/settings.json`. Copilot then skips that folder in every project, including skills you put there yourself, and RigRune gives it its own copies. |
-| Grok | Sets `skills = false` under `[compat.claude]` and `[compat.cursor]` in `~/.grok/config.toml`. Grok then skips both folders. |
-| OpenCode | Adds a `deny` rule under `permission.skill` in `~/.config/opencode/opencode.jsonc` for each skill RigRune deployed to other harnesses but not to OpenCode. OpenCode 1 and 2 both read this file. Skills you add to `.claude/skills` yourself stay visible. RigRune updates the rules with every deployment, and moves rules that 0.1.0-alpha.2 wrote to `config.json`, which OpenCode 2 ignores. |
-| Kilo Code | The same rules, in `~/.config/kilo/config.json`. |
+| GitHub Copilot | Adds `.claude/skills` to `ignoredSkillsLocations` in `~/.copilot/settings.json`. Copilot then skips that folder in every project, including skills you put there yourself, and RigRune gives it its own copies. Copilot CLI still imports project hooks, agents, commands, rules and some settings. Its `disabledHooks` uses individual content hashes. RigRune leaves unrelated hooks enabled. |
+| Grok | Sets `skills`, `hooks`, `agents`, `rules`, `mcps` and `sessions` to `false` under `[compat.claude]` and `[compat.cursor]` in `~/.grok/config.toml`. The skills setting covers slash commands. The agents setting controls CLAUDE.md. Grok still discovers Claude subagents and project `.mcp.json` separately. The MCP setting covers `~/.claude.json` and Cursor MCP files. See the [Grok configuration reference](https://docs.grok.com/build/settings/reference). |
+| OpenCode | Adds a `deny` rule under `permission.skill` in `~/.config/opencode/opencode.jsonc` for each skill RigRune deployed to other harnesses but not to OpenCode. OpenCode 1 and 2 both read this file. RigRune updates the rules with every deployment, and moves rules that 0.1.0-alpha.2 wrote to `config.json`, which OpenCode 2 ignores. |
+| Kilo Code | Adds the same rules in `~/.config/kilo/config.json`. |
 | Cursor | RigRune can't change this. In the Cursor app, turn off **Settings → Rules, Skills, Subagents → Include third-party Plugins, Skills, and other configs**. The Cursor CLI always reads Claude Code's skills. |
 
-OpenCode and Kilo Code have no setting to skip a folder, so their rules work by skill name:
+OpenCode and Kilo Code use skill deny rules by name. These rules leave `CLAUDE.md` discovery unchanged. Resources keeps both harnesses listed as potential readers of Claude instructions.
 
 - A denied skill is left out of the skill list the model sees, and the skill tool refuses it. Typing `/name` still runs it.
 - The rules apply everywhere. A skill deployed to OpenCode in any location stays visible in every project.
@@ -95,7 +95,7 @@ Each harness keeps subagents and slash commands in its own format. When a collec
 | Antigravity | `.agents/agents/NAME.md` | Not supported |
 | Cursor | `.cursor/agents/NAME.md` | Not supported |
 
-A Home destination uses each harness's home folder instead, such as `~/.codex/agents`. Agents and commands [installed from Discover](discover.md#install-agents-and-commands) are kept in Claude Code's format and translated the same way. Cursor and Grok already read Claude Code agents, so the review shows **Already read** and writes nothing for them.
+A Home destination uses each harness's home folder instead, such as `~/.codex/agents`. Agents and commands [installed from Discover](discover.md#install-agents-and-commands) are kept in Claude Code's format and translated the same way. Cursor and Grok can already read Claude Code agents, so the review shows **Already read** and writes nothing for them.
 
 A translation keeps the name, description and instructions. The review lists every other field it drops under **Not carried over**. When the original limits its tools or permissions, the review also warns **Tool limits removed**. The translated agent can use every tool the target harness allows. Add the limits again in the target's own format if you need them.
 
@@ -140,7 +140,7 @@ Codex sends Claude Code's input but doesn't set `CLAUDE_PROJECT_DIR`. In a comma
 
 Some hooks need no copy:
 
-- Cursor and Grok run the hooks in Claude Code's settings, and Copilot CLI runs a project's. The review shows **Already read** for them.
+- With imports enabled, Cursor and Grok run the hooks in Claude Code's settings, and Copilot CLI runs a project's. The review shows **Already read** for them.
 - A hook at home already runs in every project, so the same harness shows **Already read** in a project too. A second copy would run twice.
 - Cursor runs Claude Code's hooks, so deploy to Claude Code instead.
 - OpenCode runs hooks only as JavaScript plugins, and Kilo Code has none.

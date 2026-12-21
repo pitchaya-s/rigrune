@@ -10,7 +10,6 @@ type Native = (&'static str, &'static str, &'static str, &'static str);
 // Home path, project path, kind, reader. Empty entries have no shared equivalent.
 const FILES: &[Native] = &[
     (".grok/AGENTS.md", "AGENTS.md", "Instructions", "Grok"),
-    ("", "CLAUDE.md", "Instructions", "Grok"),
     (".grok/config.toml", ".grok/config.toml", "Settings", "Grok"),
     (".codex/AGENTS.md", "AGENTS.md", "Instructions", "Codex"),
     (
@@ -194,13 +193,25 @@ pub(crate) fn native_readers(
     markdown: bool,
 ) -> Vec<&'static str> {
     let mut readers = vec![owner];
-    if (kind == "Agent" && owner == "Claude Code")
-        || (project && kind == "Rule" && matches!(owner, "Claude Code" | "Cursor") && markdown)
+    if (kind == "Rule" && matches!(owner, "Claude Code" | "Cursor") && markdown)
+        || (matches!(kind, "Agent" | "Command" | "Instructions") && owner == "Claude Code")
     {
         readers.push("Grok");
     }
+    if kind == "Instructions" && owner == "Claude Code" {
+        readers.extend(["OpenCode", "Kilo Code"]);
+    }
     if kind == "Agent" && owner == "Claude Code" {
         readers.push("Cursor");
+    }
+    if project
+        && owner == "Claude Code"
+        && matches!(
+            kind,
+            "Agent" | "Rule" | "Command" | "Instructions" | "Settings"
+        )
+    {
+        readers.push("GitHub Copilot");
     }
     readers
 }
@@ -223,7 +234,11 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
         }
         if FILES.contains(&(*home, *workspace, *kind, *h)) {
             if path.is_file() {
-                files.entry(path).or_insert((*kind, vec![])).1.push(h)
+                files
+                    .entry(path)
+                    .or_insert((*kind, vec![]))
+                    .1
+                    .extend(native_readers(kind, h, project, true))
             }
         } else if let Ok(entries) = fs::read_dir(&path) {
             for entry in entries.take(3000).flatten() {

@@ -115,7 +115,7 @@ pub(super) enum Workspace {
         #[arg(long)]
         entry: bool,
     },
-    /// Stop a harness reading skills deployed to other harnesses, or undo it
+    /// Restrict imports from other harnesses, or undo it
     /// with --off. Repeat with --apply REVIEW
     Compat {
         #[arg(value_parser=["GitHub Copilot","Grok","Kilo Code","OpenCode"])]

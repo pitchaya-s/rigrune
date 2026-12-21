@@ -74,8 +74,8 @@ export type Snapshot = {
   rootReaders?: Record<string, string[]>;
   // The harnesses whose skill folders each harness also reads.
   skillSources?: Record<string, { home: string[]; project: string[] }>;
-  // Settings that stop a harness reading skills meant for other harnesses.
-  compat?: SkillSwitch[];
+  // Settings that restrict imports from other harnesses.
+  compat?: IsolationSwitch[];
   harnesses: {
     name: string;
     user: string;
@@ -85,12 +85,13 @@ export type Snapshot = {
   }[];
   home: string;
 };
-export type SkillSwitch = {
+export type IsolationSwitch = {
   harness: string;
   /** On unless turned off. Every switch starts on. */
   on: boolean;
   /** On, but its settings apply with the next deployment. */
   waiting?: boolean;
+  applied?: boolean;
   file: string;
   // Folders the harness stops reading. Empty when it hides skills by name.
   folders: string[];

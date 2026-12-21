@@ -9,6 +9,13 @@ use anyhow::{Result, ensure};
 use std::{collections::BTreeSet, path::PathBuf};
 
 impl Planner<'_> {
+    fn skips_import(&self, owner: &str, kind: &str) -> bool {
+        self.inventory.imports.skips(self.harness, owner, kind)
+            || (self.isolating_grok
+                && matches!(owner, "Claude Code" | "Cursor")
+                && matches!(kind, "Command" | "Hook" | "Rule" | "Instructions"))
+    }
+
     pub(super) fn collect_claims(
         &mut self,
         assignment: &mut Assignment,
@@ -160,7 +167,11 @@ impl Planner<'_> {
             item.path.extension().is_some_and(|e| e == "md"),
         );
         let reached = item.scope == "Home" || (self.project && item.path.starts_with(self.base));
-        if reached && self.harness != owner && readers.contains(&self.harness) {
+        if reached
+            && self.harness != owner
+            && readers.contains(&self.harness)
+            && !self.skips_import(owner, item.kind)
+        {
             exclusions.insert(item.id.clone());
             self.plan.changes.push(format!(
                 "Already read · {} uses {} where it is",
@@ -222,7 +233,10 @@ impl Planner<'_> {
         // A harness that already runs the hook from its file would run a
         // second copy too. A home file reaches every project.
         let reached = item.scope == "Home" || (self.project && item.path.starts_with(self.base));
-        if reached && crate::hooks::readers(item).contains(&self.harness) {
+        if reached
+            && crate::hooks::readers(item).contains(&self.harness)
+            && !self.skips_import(crate::native::owner(item), "Hook")
+        {
             exclusions.insert(item.id.clone());
             self.plan.changes.push(format!(
                 "Already read · {} runs {} from {}",
@@ -276,6 +290,17 @@ impl Planner<'_> {
             item.path.display(),
             self.harness
         ));
+        if self.harness == "Claude Code" {
+            let readers = if self.project {
+                "Cursor and GitHub Copilot CLI"
+            } else {
+                "Cursor"
+            };
+            self.plan.changes.push(format!(
+                "Also visible · {readers} may run {} from Claude Code settings",
+                item.name
+            ));
+        }
         let trust = match self.harness {
             "Codex" => Some("Codex asks you to trust new or changed hooks in /hooks"),
             "Grok" if self.project => Some("Grok runs project hooks once you trust the folder"),

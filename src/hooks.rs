@@ -3,6 +3,7 @@
 //! format into one model in Claude Code's terms, then writes each back out.
 mod adapter;
 mod discover;
+pub(crate) use discover::readers as file_readers;
 mod patch;
 mod render;
 

@@ -60,15 +60,23 @@ export function kindOptions(items: Resource[], selected: string[]) {
 }
 // Readers of a resource in any of the given scopes, or everywhere.
 export function readersAt(item: Resource, scopes: string[] = []) {
-  if (!scopes.length) return item.readers;
-  return [
-    ...new Set(
-      scopes.flatMap(
-        (scope) =>
-          item.locations?.[scope] ?? (item.scope === scope ? item.readers : []),
-      ),
-    ),
-  ];
+  const names = scopes.length
+    ? [
+        ...new Set(
+          scopes.flatMap(
+            (scope) =>
+              item.locations?.[scope] ??
+              (item.scope === scope ? item.readers : []),
+          ),
+        ),
+      ]
+    : item.readers;
+  // Storage labels keep unassigned resources discoverable. Once a harness
+  // reads the resource, list only harnesses in the Readers column and filter.
+  const harnesses = names.filter(
+    (name) => name !== "Library" && name !== "Local folder",
+  );
+  return harnesses.length ? harnesses : names;
 }
 export function matches(item: Resource, labels: Labels, filter: Filter) {
   const kinds = kindList(filter.kind);

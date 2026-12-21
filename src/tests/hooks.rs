@@ -319,3 +319,17 @@ fn library_hooks_find_their_scripts() -> Result<()> {
     assert!(pack.hooks["format.json"].contains("CLAUDE_PLUGIN_ROOT"));
     Ok(())
 }
+
+#[test]
+fn grok_gets_a_native_copy_when_it_skips_claude_hooks() -> Result<()> {
+    let f = Fixture::new()?;
+    home_hook(&f)?;
+    write(
+        &f.lib.home.join(".grok/config.toml"),
+        "[compat.claude]\nhooks = false\n",
+    )?;
+    let plan = apply(&f, "Hooks", "Grok", true)?;
+    assert!(!changes(&plan).iter().any(|c| c.contains("Already read")));
+    assert!(f.project.join(".grok/hooks/guard.json").is_file());
+    Ok(())
+}

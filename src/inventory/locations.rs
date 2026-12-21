@@ -96,9 +96,7 @@ impl Locations {
 }
 
 // Use the same directory and alias rules for Settings as for discovery.
-pub fn home_readers(
-    ignored: &[(&'static str, &'static str)],
-) -> BTreeMap<&'static str, Vec<&'static str>> {
+pub fn home_readers(inventory: &Inventory) -> BTreeMap<&'static str, Vec<&'static str>> {
     let Locations { roots, configs } = Locations::for_scope(Scope::Home);
     let mut result = BTreeMap::new();
     for &dir in crate::catalog::roots::CHOICES {
@@ -110,12 +108,14 @@ pub fn home_readers(
                 readers
                     .iter()
                     .copied()
-                    .filter(|h| !ignored.contains(&(*h, *path)))
+                    .filter(|h| !inventory.imports.ignores(h, path))
             })
             .collect::<Vec<_>>();
         for (path, reader, _) in &configs {
             if under(path) {
-                names.extend(super::config::mcp_readers(reader, false));
+                let mut readers = super::config::mcp_readers(reader, false);
+                inventory.imports.filter(reader, "MCP", false, &mut readers);
+                names.extend(readers);
             }
         }
         names.sort_unstable();
@@ -148,7 +148,7 @@ impl Inventory {
             Scope::Project => ("Project", base.to_str().context("Non UTF-8 project path")?),
         };
         for (dir, mut readers) in roots {
-            readers.retain(|h| !self.ignored.contains(&(*h, dir)));
+            readers.retain(|h| !self.imports.ignores(h, dir));
             let root = resolve(dir);
             if let Err(e) = self.skills(&root, scope, location, readers) {
                 self.warnings.push(format!("{} · {e}", root.display()));
@@ -161,6 +161,10 @@ impl Inventory {
             }
         }
         for item in &mut self.items[start..] {
+            if let Some(&owner) = item.readers.first() {
+                self.imports
+                    .filter(owner, item.kind, scope == "Project", &mut item.readers);
+            }
             item.locations
                 .insert(location.to_owned(), item.readers.clone());
         }

@@ -28,7 +28,7 @@ pub(crate) struct State {
     pub(crate) journal: recovery::Journal,
     #[serde(default)]
     pub(crate) imported: BTreeMap<PathBuf, package::Imported>,
-    /// Harnesses whose Skill sharing switch the user turned off. Every other
+    /// Harnesses whose deployment isolation switch the user turned off. Every other
     /// switch is on and follows each deployment.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub(crate) skill_sharing_off: std::collections::BTreeSet<String>,

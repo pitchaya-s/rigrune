@@ -73,7 +73,7 @@ MCP servers and hooks share their files with other settings, so they open on **T
 
 Files that also hold sign-in and account details, such as `~/.claude.json`, stay closed by default. Their MCP entries still open and save on **This entry**, because the rest of the file stays hidden. Turn on **Settings → Editor → Show private files** to read the whole file in the sidebar. It always opens read-only, so change other settings in the harness or your own editor. From the terminal, add `--private` to `rigrune inspect`.
 
-Potential readers follow your **Skill sharing** settings. A harness that skips a folder or hides a skill by name, such as an OpenCode deny rule, is left out.
+Potential readers follow the applied **Deployment isolation** settings for each resource and location. A harness that skips a Claude hook can still appear if you deploy a separate copy to it. Pending switches, manual Cursor preferences and individual shell overrides cannot be inferred from the switch alone.
 
 To review a proposed edit from the terminal, inspect the resource, copy its current revision and prepare the replacement text as `draft.md`. Substitute the actual resource ID and revision below.
 

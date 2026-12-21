@@ -343,7 +343,7 @@ test("a harness reading Claude Code's skill folder shows the collection as provi
   });
   await click("Rescan");
   await click("Deploy & sync");
-  // Skill sharing starts on, so OpenCode doesn't load Claude Code's skill and
+  // Deployment isolation starts on, so OpenCode doesn't load Claude Code's skill and
   // its cell stays available. Codex reads only its own folder.
   const cell = (harness, state) =>
     page
@@ -359,7 +359,7 @@ test("a harness reading Claude Code's skill folder shows the collection as provi
   await click("Settings");
   await click("Deployment");
   const panel = page.getByRole("main", { name: "Deployment" });
-  const name = "OpenCode · Keep skills separate";
+  const name = "OpenCode · Deployment isolation";
   await panel.getByRole("switch", { name }).click();
   await panel.getByRole("switch", { name, checked: false }).waitFor();
   await click("Back");
@@ -371,4 +371,59 @@ test("a harness reading Claude Code's skill folder shows the collection as provi
     await provided.getAttribute("title"),
     "Provided by Claude Code. Change it there.",
   );
+});
+
+test("Readers follow deployed skill rules and respond to a switch change", async (t) => {
+  const { page, left, click } = await desktop(t);
+  const skill = join(left.home, ".claude/skills/reviewer");
+  for (const path of [
+    skill,
+    ...[".grok", ".config/kilo", ".config/opencode"].map((dir) =>
+      join(left.home, dir),
+    ),
+  ])
+    mkdirSync(path, { recursive: true });
+  writeFileSync(
+    join(skill, "SKILL.md"),
+    "---\nname: review-code\ndescription: Review a change\n---\nReview",
+  );
+  const { catalog, version } = left.execute({ action: "scan" });
+  catalog.groups.push("Reviewer");
+  catalog.labels[skill] = { groups: ["Reviewer"], tags: [], favorite: false };
+  left.execute({ action: "save", catalog, version });
+  await click("Rescan");
+  const row = page
+    .getByRole("checkbox", { name: "Select reviewer", exact: true })
+    .locator("..");
+  await row.getByTitle(/Grok/).waitFor();
+  const request = {
+    action: "switch",
+    target: { group: "Reviewer", harness: "Claude Code", project: null },
+    enable: true,
+    adopt: true,
+  };
+  const plan = left.execute(request);
+  assert.deepEqual(plan.blocked, []);
+  left.execute({ ...request, review: plan.review });
+  await click("Rescan");
+  await row.getByTitle("Claude Code, Cursor", { exact: true }).waitFor();
+  await page.keyboard.press("Control+,");
+  await click("Deployment");
+  const control = page.getByRole("switch", {
+    name: "OpenCode · Deployment isolation",
+  });
+  await control.click();
+  await page
+    .getByRole("switch", {
+      name: "OpenCode · Deployment isolation",
+      checked: false,
+    })
+    .waitFor();
+  await click("Back");
+  const title = await row.getByTitle(/OpenCode/).getAttribute("title");
+  assert.deepEqual(title.split(", ").sort(), [
+    "Claude Code",
+    "Cursor",
+    "OpenCode",
+  ]);
 });

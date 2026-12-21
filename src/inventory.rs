@@ -40,13 +40,12 @@ pub struct Resource {
 #[derive(Default, Serialize)]
 pub struct Inventory {
     pub items: Vec<Resource>,
-    // Discover indexes frontmatter names. Deployment follows folder names.
+    // Permission rules use the declared name even when its folder differs.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub declared_names: BTreeMap<String, String>,
     pub warnings: Vec<String>,
-    /// Harness and folder pairs a compatibility switch turned off.
     #[serde(skip)]
-    pub ignored: Vec<(&'static str, &'static str)>,
+    pub imports: crate::compat::Imports,
     /// Skill permission rules from each harness's own settings.
     #[serde(skip)]
     pub skill_rules: Vec<(&'static str, crate::compat::Rules)>,
@@ -69,32 +68,43 @@ impl Resource {
 }
 
 impl Inventory {
-    /// Harnesses that read a skill folder, less those switched off.
     pub fn readers(&self, path: &str, project: bool) -> Vec<&'static str> {
         let mut names = readers(path, project);
-        names.retain(|h| !self.ignored.contains(&(*h, path)));
+        names.retain(|h| !self.imports.ignores(h, path));
         names
     }
 
     /// Drop harnesses whose settings deny a skill by name, such as the rules
     /// the OpenCode and Kilo Code switches write.
-    fn hide_denied(&mut self) {
-        let Self {
-            items,
-            declared_names,
-            skill_rules,
-            ..
-        } = self;
-        for item in items.iter_mut().filter(|i| i.kind == "Skill") {
-            let name = declared_names.get(&item.id).unwrap_or(&item.name);
-            for (harness, rules) in skill_rules.iter() {
-                if crate::compat::denies(rules, name) {
-                    item.readers.retain(|r| r != harness);
-                    for names in item.locations.values_mut() {
-                        names.retain(|r| r != harness);
-                    }
-                }
+    fn hide_denied(&mut self, catalog: &Catalog) {
+        let local = catalog
+            .projects
+            .iter()
+            .filter_map(|path| {
+                let rules = crate::compat::project_rules(path);
+                (!rules.is_empty()).then_some((path.to_str()?, rules))
+            })
+            .collect::<BTreeMap<_, _>>();
+        if self.skill_rules.is_empty() && local.is_empty() {
+            return;
+        }
+        for item in self.items.iter_mut().filter(|i| i.kind == "Skill") {
+            let name = self.declared_names.get(&item.id).unwrap_or(&item.name);
+            for (location, names) in &mut item.locations {
+                names.retain(|h| {
+                    let denied = local
+                        .get(location.as_str())
+                        .into_iter()
+                        .flatten()
+                        .chain(&self.skill_rules)
+                        .filter(|(reader, _)| reader == h)
+                        .find_map(|(_, rules)| crate::compat::decision(rules, name));
+                    denied != Some(true)
+                });
             }
+            // Keep a reader in the aggregate if any location still permits it.
+            item.readers
+                .retain(|h| item.locations.values().any(|names| names.contains(h)));
         }
     }
 
@@ -108,7 +118,7 @@ impl Inventory {
 
 fn collect(home: &Path, catalog: &Catalog) -> Inventory {
     let mut inventory = Inventory {
-        ignored: crate::compat::ignored(home),
+        imports: crate::compat::Imports::load(home),
         skill_rules: crate::compat::skill_rules(home),
         ..Default::default()
     };
@@ -143,7 +153,7 @@ fn collect(home: &Path, catalog: &Catalog) -> Inventory {
 pub fn scan(home: &Path, catalog: &Catalog) -> Inventory {
     let mut inv = collect(home, catalog);
     inv.resolve_links();
-    inv.hide_denied();
+    inv.hide_denied(catalog);
     inv
 }
 
@@ -209,23 +219,29 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
     }
     for (original, path) in &state.managed {
         match read_text(&path.join("SKILL.md")) {
-            Ok(text) => inv.items.push(Resource {
-                links: vec![],
-                locations: BTreeMap::new(),
-                id: original.to_string_lossy().to_string(),
-                name: original
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_string(),
-                kind: "Skill",
-                path: path.clone(),
-                scope: "Managed".into(),
-                readers: vec!["Library"],
-                description: description(&text),
-                server: None,
-                hook: None,
-            }),
+            Ok(text) => {
+                let id = original.to_string_lossy().to_string();
+                if let Some(alias) = declared_name(&text) {
+                    inv.declared_names.insert(id.clone(), alias.to_owned());
+                }
+                inv.items.push(Resource {
+                    links: vec![],
+                    locations: BTreeMap::new(),
+                    id,
+                    name: original
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string(),
+                    kind: "Skill",
+                    path: path.clone(),
+                    scope: "Managed".into(),
+                    readers: vec!["Library"],
+                    description: description(&text),
+                    server: None,
+                    hook: None,
+                })
+            }
             Err(_) => inv
                 .warnings
                 .push(format!("Missing managed skill · {}", path.display())),
@@ -239,7 +255,7 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
     }
     inv.resolve_links();
     add_assignment_readers(&mut inv, state);
-    inv.hide_denied();
+    inv.hide_denied(&state.catalog);
     inv.items.sort_by_key(|i| i.name.to_lowercase());
     inv
 }
@@ -247,7 +263,6 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
 fn add_assignment_readers(inv: &mut Inventory, state: &State) {
     // Pair each reader with its scope. A source assigned to two projects
     // can have a different set of consumers in each.
-    let ignored = inv.ignored.clone();
     let mut by_id = inv
         .items
         .iter_mut()
@@ -267,18 +282,23 @@ fn add_assignment_readers(inv: &mut Inventory, state: &State) {
         let project = a.target.project.is_some();
         let folder = if project { h.project } else { h.user };
         let mut skill_readers = readers(folder, project);
-        skill_readers.retain(|r| !ignored.contains(&(*r, folder)));
-        for id in a.claims.values().flatten() {
-            if let Some(item) = by_id.get_mut(id) {
-                if item.kind == "Skill" {
-                    item.add_location(location, &skill_readers);
-                } else if item.kind == "MCP" {
-                    item.add_location(
-                        location,
-                        &config::mcp_readers(h.name, a.target.project.is_some()),
-                    );
-                } else {
-                    item.add_location(location, &[h.name]);
+        skill_readers.retain(|r| !inv.imports.ignores(r, folder));
+        for (path, ids) in &a.claims {
+            for id in ids {
+                if let Some(item) = by_id.get_mut(id) {
+                    let mut names = match item.kind {
+                        "Skill" => skill_readers.clone(),
+                        "MCP" => config::mcp_readers(h.name, project),
+                        "Hook" => crate::hooks::file_readers(h.name, path, project),
+                        kind => crate::native::native_readers(
+                            kind,
+                            h.name,
+                            project,
+                            path.extension().is_some_and(|e| e == "md"),
+                        ),
+                    };
+                    inv.imports.filter(h.name, item.kind, project, &mut names);
+                    item.add_location(location, &names);
                 }
             }
         }

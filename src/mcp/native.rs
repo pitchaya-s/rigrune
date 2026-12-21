@@ -163,6 +163,24 @@ pub(super) fn native(
         );
         original.replace_range(start..end, "");
     }
+    // Grok isolation can change independently of the MCP baseline. Keep
+    // its current compatibility table when restoring or pausing servers.
+    if h == "Grok" && baseline.is_some() {
+        let mut base = original
+            .parse::<toml_edit::DocumentMut>()
+            .ok()
+            .context("Invalid Grok baseline")?;
+        let mut live = text
+            .parse::<toml_edit::DocumentMut>()
+            .ok()
+            .context("Invalid Grok settings")?;
+        if let Some(compat) = live.remove("compat") {
+            base["compat"] = compat;
+        } else {
+            base.remove("compat");
+        }
+        original = base.to_string();
+    }
     let mut imports = BTreeMap::new();
     let mut servers = BTreeMap::new();
     let mut wrapped = BTreeMap::new();

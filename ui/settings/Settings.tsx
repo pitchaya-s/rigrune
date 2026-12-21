@@ -39,7 +39,7 @@ import {
 import { type CatalogSettings, Paths } from "./Paths";
 import { HarnessSettings } from "./HarnessSettings";
 import { DeploymentSettings } from "./DeploymentSettings";
-import { SkillSharing } from "./SkillSharing";
+import { DeploymentIsolation } from "./DeploymentIsolation";
 import type { Snapshot } from "../lib/types";
 import { RootMappings } from "./RootMappings";
 
@@ -231,14 +231,13 @@ export function Settings({
             {panel === "deployment" && (
               <>
                 <DeploymentSettings {...catalog} />
-                <h3>Skill sharing</h3>
+                <h3>Deployment isolation</h3>
                 <p className="mt-0 mb-3">
-                  Some harnesses also load skills from other harnesses&apos;
-                  folders, so a skill deployed to Claude Code can show up in
-                  them too. These switches keep each harness to what you deploy
-                  to it. They start on and apply with your deployments.
+                  These switches start on and apply with deployments. Each
+                  harness controls which resources it can skip. Resources shows
+                  potential readers based on the settings on this machine.
                 </p>
-                <SkillSharing
+                <DeploymentIsolation
                   machine={machine}
                   snapshot={snapshot}
                   busy={busy}

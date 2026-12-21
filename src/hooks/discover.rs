@@ -112,7 +112,7 @@ const SOURCES: &[Source] = &[
 ];
 
 /// Harnesses that run a hook file where it is. The first owns it.
-pub(super) fn readers(harness: &'static str, path: &Path, project: bool) -> Vec<&'static str> {
+pub(crate) fn readers(harness: &'static str, path: &Path, project: bool) -> Vec<&'static str> {
     let mut readers = vec![harness];
     match harness {
         "Claude Code" => {
