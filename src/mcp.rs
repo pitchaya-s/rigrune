@@ -137,17 +137,15 @@ fn insert(
         .and_then(|mcp| mcp.get_object("servers"))
         .filter(|_| key == "mcp" && crate::inventory::container("servers", &doc["mcp"]["servers"]));
     let (parent, addition) = if let Some(map) = nested {
-        ensure!(
-            !servers.keys().any(|name| map.get(name).is_some()),
-            "Conflicting native MCP name"
-        );
+        if let Some(name) = servers.keys().find(|name| map.get(name).is_some()) {
+            bail!("MCP server '{name}' already exists. Rename one entry before deploying.");
+        }
         (map, serde_json::to_string_pretty(servers)?)
     } else if let Some(obj) = root.get(key) {
         let map = obj.value.as_object().context("Expected a server map")?;
-        ensure!(
-            !servers.keys().any(|name| map.get(name).is_some()),
-            "Conflicting native MCP name"
-        );
+        if let Some(name) = servers.keys().find(|name| map.get(name).is_some()) {
+            bail!("MCP server '{name}' already exists. Rename one entry before deploying.");
+        }
         (map, serde_json::to_string_pretty(servers)?)
     } else {
         (root, serde_json::to_string_pretty(&json!({(key):servers}))?)
@@ -165,6 +163,80 @@ fn insert(
     Ok((result, at, data.len()))
 }
 
+/// Keep account and project state out of receipts. Only the managed MCP
+/// definitions have to match after Claude Code has rewritten its profile.
+pub(crate) fn claude_entries_match(
+    path: &Path,
+    text: &str,
+    entries: &BTreeMap<String, String>,
+    expected: Option<&str>,
+) -> bool {
+    let Some(expected) = expected else {
+        return false;
+    };
+    if !path.ends_with(".claude.json") || entries.is_empty() {
+        return false;
+    }
+    let Ok(doc) = crate::inventory::parse_text(path, text) else {
+        return false;
+    };
+    let servers = entries
+        .values()
+        .filter_map(|name| Some((name, doc["mcpServers"].get(name)?)))
+        .collect::<BTreeMap<_, _>>();
+    servers.len() == entries.len()
+        && serde_json::to_vec(&servers).is_ok_and(|data| hash(data) == expected)
+}
+
+fn without_patch(path: &Path, text: &str, receipt: &Owned) -> Result<Option<String>> {
+    let Owned::Patch {
+        digest,
+        start,
+        len,
+        created,
+        entries,
+        claude_digest,
+        ..
+    } = receipt
+    else {
+        bail!("Expected an MCP deployment")
+    };
+    if hash(text) == *digest {
+        if *created {
+            return Ok(None);
+        }
+        let end = start
+            .checked_add(*len)
+            .context("Invalid deployment range")?;
+        ensure!(text.get(*start..end).is_some(), "Invalid deployment range");
+        let mut base = text.to_owned();
+        base.replace_range(*start..end, "");
+        return Ok(Some(base));
+    }
+    ensure!(
+        claude_entries_match(path, text, entries, claude_digest.as_deref()),
+        "File changed outside RigRune"
+    );
+    // The original byte offsets no longer apply. Remove only verified entries
+    // from the current profile, even if RigRune originally created the file.
+    let root = jsonc_parser::cst::CstRootNode::parse(text, &Default::default())
+        .ok()
+        .context("Invalid Claude Code profile")?;
+    let servers = root
+        .object_value()
+        .and_then(|o| o.object_value("mcpServers"))
+        .context("Missing server map")?;
+    for name in entries.values() {
+        servers
+            .get(name)
+            .context("Missing managed server")?
+            .remove();
+    }
+    let base = root.to_string();
+    crate::inventory::parse_text(path, &base)?;
+    Ok(Some(base))
+}
+
 /// Edit entries beside a deployment. Reinsert the managed servers so their
 /// byte range still describes exactly what a later undeploy should remove.
 pub(crate) fn edit_unmanaged(
@@ -174,30 +246,30 @@ pub(crate) fn edit_unmanaged(
     text: &str,
     edit: impl FnOnce(&str) -> Result<String>,
 ) -> Result<String> {
+    let base = if matches!(receipt, Owned::Patch { .. }) {
+        without_patch(path, text, receipt)?
+    } else {
+        None
+    };
     let (body, hooks) = match receipt {
         Owned::Hooks { entries, .. } => (edit(text)?, entries),
         Owned::Patch {
             digest,
             start,
             len,
-            created: false,
+            created,
             entries,
             hooks,
+            ..
         } => {
-            ensure!(hash(text) == *digest, "File changed outside RigRune");
             let doc = crate::inventory::parse_text(path, text)?;
             let mut servers = BTreeMap::new();
             for name in entries.values() {
                 let server = entry(&doc, harness, name).context("Missing deployed server")?;
                 servers.insert(name.clone(), server.clone());
             }
-            let mut base = text.to_owned();
-            ensure!(
-                base.get(*start..*start + *len).is_some(),
-                "Invalid deployment range"
-            );
-            base.replace_range(*start..*start + *len, "");
-            let edited = edit(&base)?;
+            let edited = edit(&base.context("No unmanaged entries")?)?;
+            *created = false;
             let (body, offset, size) = insert(Some(&edited), harness, &servers)?;
             ensure!(body.len() <= 2_000_000, "Result exceeds 2 MB");
             *start = offset;
@@ -266,19 +338,10 @@ pub fn reconcile(
     let mut had_servers = false;
     if let Some(receipt) = receipt {
         match receipt {
-            Owned::Patch {
-                start,
-                len,
-                created,
-                entries,
-                hooks,
-                ..
-            } => {
-                ensure!(
-                    crate::deploy::matches_receipt(path, receipt),
-                    "File changed outside RigRune"
-                );
-                let doc = crate::inventory::parse_config(path)?;
+            Owned::Patch { entries, hooks, .. } => {
+                let text = current.as_deref().context("Missing file")?;
+                original = without_patch(path, text, receipt)?;
+                let doc = crate::inventory::parse_text(path, text)?;
                 had_servers = !entries.is_empty();
                 for (id, name) in entries {
                     if claims.contains(id) && !render.changing(id) {
@@ -288,16 +351,6 @@ pub fn reconcile(
                     }
                 }
                 owned_hooks = hooks.clone();
-                if *created {
-                    original = None
-                } else {
-                    let text = original.as_mut().context("Missing file")?;
-                    ensure!(
-                        text.get(*start..start + len).is_some(),
-                        "Invalid ownership range"
-                    );
-                    text.replace_range(*start..start + len, "");
-                }
             }
             Owned::Hooks { created, entries } => {
                 owned_hooks = entries.clone();
@@ -369,6 +422,11 @@ pub fn reconcile(
             start,
             len,
             created: original.is_none(),
+            claude_digest: if path.ends_with(".claude.json") {
+                Some(hash(serde_json::to_vec(&servers)?))
+            } else {
+                None
+            },
             entries: names,
             hooks,
         };

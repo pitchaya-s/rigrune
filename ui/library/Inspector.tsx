@@ -238,23 +238,7 @@ export function Inspector({
             </div>
           )}
           <h3>Assigned through</h3>
-          {active(item.id).map((a) => (
-            <p key={JSON.stringify(a.target)} className={paragraph}>
-              <b className="inline-flex min-w-0 items-center gap-1.75 align-top font-[590] text-ink">
-                <HarnessLogo name={a.target.harness} />
-                {a.target.group} for {a.target.harness}
-              </b>
-              , {a.target.project ? short(a.target.project, home) : "Home"}
-              <br />
-              {memberships[a.target.group]?.[item.id]?.join(", ") ||
-                "Retained until assignment update"}
-            </p>
-          ))}
-          {!active(item.id).length && (
-            <p className={paragraph}>
-              No RigRune assignments. External installations are unaffected.
-            </p>
-          )}
+          <AssignedThrough assignments={active(item.id)} snapshot={snapshot} />
         </React.Fragment>
       ) : (
         <div className={empty}>
@@ -284,6 +268,64 @@ function Readers({ names }: { names: string[] }) {
         >
           <HarnessLogo name={name} />
           {name}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function AssignedThrough({
+  assignments,
+  snapshot,
+}: {
+  assignments: Assignment[];
+  snapshot: Snapshot;
+}) {
+  const rows = new Map<
+    string,
+    { group: string; project: string | null; harnesses: Set<string> }
+  >();
+  for (const {
+    target: { group, project, harness },
+  } of assignments) {
+    const key = JSON.stringify([group, project]);
+    const row = rows.get(key) ?? {
+      group,
+      project,
+      harnesses: new Set<string>(),
+    };
+    row.harnesses.add(harness);
+    rows.set(key, row);
+  }
+  if (!rows.size) return <p className={paragraph}>No RigRune assignments.</p>;
+  return (
+    <ul
+      aria-label="Assigned through"
+      className="mt-2.5 list-none divide-y divide-line p-0"
+    >
+      {[...rows].map(([key, { group, project, harnesses }]) => (
+        <li key={key} className="space-y-2.5 py-2.5 first:pt-0">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <div className="flex min-w-0 items-center gap-1.5 text-sm font-[590] text-ink">
+              <CollectionFolder name={group} catalog={snapshot.catalog} />
+              <span className="truncate" title={group}>
+                {group}
+              </span>
+            </div>
+            <span
+              className="min-w-0 text-xs wrap-anywhere text-muted"
+              title={project ?? undefined}
+            >
+              {project ? short(project, snapshot.home) : "Home"}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[...harnesses].map((name) => (
+              <span key={name} title={name} role="img" aria-label={name}>
+                <HarnessLogo name={name} className="block size-4" />
+              </span>
+            ))}
+          </div>
         </li>
       ))}
     </ul>

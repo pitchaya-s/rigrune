@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { short } from "../app/navigation";
+import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { call, checkSnapshot } from "../lib/hosts";
 import { label, hostKey, type Station, type Choice } from "./stations";
 import type { Plan, Snapshot } from "../lib/types";
@@ -10,6 +12,80 @@ export type Review = {
   payload: { action: "batch"; rows: Choice[]; version: number };
   plan: Plan;
 };
+function PlannedChanges({ station, payload, plan }: Review) {
+  const { home } = station.data;
+  // Match the entire batch heading. Collection names and paths can also contain dots.
+  const destinations = new Map(
+    payload.rows.map(({ target }) => [
+      [target.group, target.harness, target.project ?? home].join(" · "),
+      target,
+    ]),
+  );
+  const compact = (text: string) => text.replaceAll(home + "/", "~/");
+  return (
+    <ul
+      aria-label="Planned changes"
+      className="mt-3 mb-0 min-w-0 list-none divide-y divide-line overflow-hidden rounded-lg border border-line p-0 text-sm leading-normal wrap-anywhere"
+    >
+      {plan.changes.map((message, i) => {
+        const split = message.indexOf(" · ");
+        const kind = split < 0 ? "" : message.slice(0, split);
+        const detail = split < 0 ? message : message.slice(split + 3);
+        const target = destinations.get(detail);
+        if (target && ["Enable", "Disable", "Refresh", "Skip"].includes(kind)) {
+          return (
+            <li
+              key={i}
+              className="flex flex-wrap items-center gap-x-2.5 gap-y-1 bg-bg px-3 py-2.5"
+            >
+              <HarnessLogo name={target.harness} className="size-4.5" />
+              <strong>{target.harness}</strong>
+              <span>{target.group}</span>
+              <span className="text-muted" title={target.project ?? undefined}>
+                {target.project ? short(target.project, home) : "Home"}
+              </span>
+              <span
+                className={cn(
+                  "ml-auto text-xs font-semibold",
+                  kind === "Enable"
+                    ? "text-green"
+                    : kind === "Disable"
+                      ? "text-danger"
+                      : "text-muted",
+                )}
+              >
+                {kind}
+              </span>
+            </li>
+          );
+        }
+        // The source review reminder appears once above the plan.
+        const text =
+          kind === "MCP" || kind === "Hook"
+            ? detail.replace(/\. Review the source before enabling$/, "")
+            : detail;
+        return (
+          <li
+            key={i}
+            className={cn(
+              "px-3 py-1.5",
+              kind && "grid grid-cols-[min(28%,9rem)_minmax(0,1fr)] gap-x-3",
+            )}
+          >
+            {kind && <span className="font-[570]">{kind}</span>}
+            <span
+              className="text-muted"
+              title={text.includes(home + "/") ? text : undefined}
+            >
+              {compact(text)}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function DeploymentReview({
   plans,
   back,
@@ -63,13 +139,12 @@ export function DeploymentReview({
     <>
       <h2>Review deployments</h2>
       <p className={lead}>
-        Each selected machine applies its changes together. A failure on one
-        machine does not roll back the others. Review scripts and MCP commands
-        before applying.
+        Review hook scripts and MCP sources before applying. Each machine
+        applies its changes independently.
       </p>
       {plans.map(({ station, plan, payload }) => (
         <section className={card} key={hostKey(station.machine)}>
-          <label className="mt-0.5 mb-2.5 flex items-center gap-2.25 font-semibold [&_input]:mr-2">
+          <label className="mt-0.5 mb-2.5 flex! items-center gap-2.5 font-semibold">
             <input
               type="checkbox"
               disabled={started || !!plan.blocked.length}
@@ -82,8 +157,8 @@ export function DeploymentReview({
                 )
               }
             />
-            {label(station.machine)}
-            <span className="font-normal text-muted">
+            <span>{label(station.machine)}</span>
+            <span className="ml-auto text-sm font-normal text-muted">
               {payload.rows.length}{" "}
               {payload.rows.length === 1 ? "destination" : "destinations"}
             </span>
@@ -113,31 +188,16 @@ export function DeploymentReview({
               {plan.changes.length}{" "}
               {plan.changes.length === 1 ? "planned change" : "planned changes"}
             </summary>
-            {/* Each change reads "Kind · detail · detail". The kind gets its
-                own column so a long plan scans like a list of operations. */}
-            <ul className="mt-1 mb-0 grid list-none grid-cols-[max-content_minmax(0,1fr)] gap-x-4 py-0 pr-0 pl-1 text-sm leading-normal wrap-anywhere text-muted">
-              {plan.changes.map((m, i) => {
-                const [kind, ...detail] = m.split(" · ");
-                return (
-                  <li
-                    key={i}
-                    className="col-span-2 grid grid-cols-subgrid py-1.25"
-                  >
-                    <span className="font-[600] text-ink">
-                      {kind}
-                      {detail.length > 0 && (
-                        <span className="sr-only"> · </span>
-                      )}
-                    </span>
-                    <span>{detail.join(" · ")}</span>
-                  </li>
-                );
-              })}
-            </ul>
+            <PlannedChanges station={station} payload={payload} plan={plan} />
           </details>
         </section>
       ))}
-      <div className={cn(buttons, "mt-4.5")}>
+      <div
+        className={cn(
+          buttons,
+          "sticky -bottom-10 z-1 mt-4.5 -mb-10 border-t border-line bg-surface py-3",
+        )}
+      >
         <button className={cn(outline, "shrink-0")} onClick={back}>
           {started ? "View results" : "Back to selection"}
         </button>

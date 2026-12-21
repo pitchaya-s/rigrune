@@ -67,7 +67,7 @@ export function StagedChanges({
                   }),
               )
               .join(" · ")
-          : "Select a cell to stage a change, or drag across several. Nothing changes until you review and apply."}
+          : "Select a row label to enable all visible harnesses, or drag across cells. Review before applying."}
       </span>
       {rows.length > 0 && (
         <>

@@ -16,16 +16,17 @@ use std::{
     thread,
 };
 
+// Default display order for the desktop app and CLI.
 pub(crate) const TOOLS: [(&str, &str); 10] = [
     ("Codex", "codex"),
     ("Claude Code", "claude"),
-    ("Gemini CLI", "gemini"),
     ("OpenCode", "opencode"),
-    ("Kiro", "kiro-cli"),
+    ("Cursor", "cursor-agent"),
     ("GitHub Copilot", "copilot"),
     ("Antigravity", "agy"),
+    ("Gemini CLI", "gemini"),
+    ("Kiro", "kiro-cli"),
     ("Kilo Code", "kilo"),
-    ("Cursor", "cursor-agent"),
     ("Grok", "grok"),
 ];
 pub(crate) fn binary(home: &Path, name: &str) -> Option<PathBuf> {

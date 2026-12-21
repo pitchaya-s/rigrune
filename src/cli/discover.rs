@@ -43,7 +43,7 @@ pub(super) enum Discover {
     /// Install skills, agents, commands or hooks, or update an imported source
     Install {
         repo: String,
-        #[arg(long, default_value = "Imported")]
+        #[arg(long, default_value = "")]
         group: String,
         #[arg(long)]
         revision: Option<String>,
@@ -56,11 +56,11 @@ pub(super) enum Discover {
         #[arg(long)]
         version: Option<u64>,
     },
-    /// Add an HTTPS MCP server to a collection
+    /// Add an HTTPS MCP server to the library
     InstallMcp {
         name: String,
         url: String,
-        #[arg(long, default_value = "Imported")]
+        #[arg(long, default_value = "")]
         group: String,
     },
 }

@@ -331,7 +331,8 @@ impl Package {
     ) -> Result<std::path::PathBuf> {
         let digest = self.check()?;
         ensure!(
-            group.len() <= 180 && group.split('/').all(|s| !s.is_empty() && s == s.trim()),
+            group.is_empty()
+                || group.len() <= 180 && group.split('/').all(|s| !s.is_empty() && s == s.trim()),
             "Choose a collection name"
         );
         let store = root.join("bundles");
@@ -417,10 +418,14 @@ impl Package {
             ensure!(origin.len() < 400, "Invalid source");
             catalog.origins.insert(dest.clone(), origin.clone());
         }
-        catalog.add_group(group);
+        if !group.is_empty() {
+            catalog.add_group(group);
+        }
         for (id, key) in tags {
             let meta = catalog.labels.entry(id).or_default();
-            meta.groups.insert(group.into());
+            if !group.is_empty() {
+                meta.groups.insert(group.into());
+            }
             if let Some(tags) = self.tags.get(&key) {
                 meta.tags.extend(tags.iter().cloned())
             }

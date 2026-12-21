@@ -153,8 +153,6 @@ pub(super) fn edit_grok(text: &str, after: &mut Option<Owned>, on: bool) -> Resu
     }
 }
 
-pub(super) const GROK_IMPORTS: &str = "Claude Code and Cursor skills, commands, hooks, instructions, rules, vendor MCP settings and sessions";
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -30,6 +30,43 @@ fn portable_collections_round_trip_without_host_metadata() -> Result<()> {
     Ok(())
 }
 #[test]
+fn ungrouped_import_stays_in_the_library_across_updates() -> Result<()> {
+    let f = Fixture::new()?;
+    let before = f.lib.execute(Request::Scan)?;
+    let pack = |text: &str| {
+        serde_json::from_value(json!({
+            "format": 1, "skills": {"standalone": {"SKILL.md": text}}, "servers": {},
+            "tags": {"Skill:standalone": ["infra"]}
+        }))
+        .unwrap()
+    };
+    let installed = f.lib.execute(Request::Import {
+        package: pack("first"),
+        version: 1,
+        group: String::new(),
+    })?;
+    let updated = f.lib.execute(Request::Update {
+        source: PathBuf::from(installed["imports"][0]["path"].as_str().unwrap()),
+        package: pack("second"),
+        version: 2,
+    })?;
+    for snap in [installed, updated] {
+        assert_eq!(snap["catalog"]["groups"], before["catalog"]["groups"]);
+        assert_eq!(snap["imports"][0]["group"], "");
+        let item = snap["inventory"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["name"] == "standalone")
+            .unwrap();
+        let meta = &snap["catalog"]["labels"][item["id"].as_str().unwrap()];
+        assert_eq!(meta["groups"], json!([]));
+        assert_eq!(meta["tags"], json!(["infra"]));
+    }
+    Ok(())
+}
+
+#[test]
 fn imported_revisions_move_labels_and_preserve_local_edits() -> Result<()> {
     let f = Fixture::new()?;
     let pack = |body: &str| -> package::Package {

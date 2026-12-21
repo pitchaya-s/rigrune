@@ -53,7 +53,7 @@ If you already configured the same server in several harnesses, open **MCP serve
 
 To unlink one entry, clear its checkbox under **Deployments**, choose **Review changes**, then **Apply changes**. RigRune restores the original command in that harness file. Managed copies of the unlinked entry use the last shared config independently. The remaining entries keep sharing, and the shared config retains any environment variables previously merged from the unlinked entry.
 
-RigRune can update an existing native entry directly. Library folders, `.claude.json` and `.vscode/mcp.json` remain untouched and can participate through their managed deployments. For two sources that are already shared separately, switch one to **Dedicated** before adding it to the other. RigRune checks the files again when you apply a review.
+RigRune can update an existing native entry directly. Standalone sharing leaves entries in library folders, `.claude.json` and `.vscode/mcp.json` untouched. They can participate through managed deployments. To add a server to Claude Code’s `~/.claude.json`, [deploy its collection to Home](deploy.md#deploy-claude-code-mcp-servers). For two sources that are already shared separately, switch one to **Dedicated** before adding it to the other. RigRune checks the files again when you apply a review.
 
 ## Edit the shared config
 

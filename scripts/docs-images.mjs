@@ -91,12 +91,24 @@ try {
   await page
     .locator('header [data-collection-icon="react"] [style*="mask-image"]')
     .waitFor();
-  await capture("library");
   await click("Delete resource");
   const deletion = page.getByRole("dialog", { name: "Delete resource?" });
   await capture("delete-resource", deletion);
   await click("Cancel");
   await deletion.waitFor({ state: "hidden" });
+  const activate = {
+    action: "switch",
+    target: { group: "Frontend", harness: "Claude Code", project: null },
+    enable: true,
+  };
+  left.execute({ ...activate, review: left.execute(activate).review });
+  await click("Rescan");
+  await page.getByRole("button", { name: "Activated", exact: true }).waitFor();
+  await page.getByText("browser-testing", { exact: true }).first().click();
+  await page.getByRole("list", { name: "Assigned through" }).waitFor();
+  await page.setViewportSize({ width: 1160, height: 980 });
+  await capture("library");
+  await page.setViewportSize({ width: 1160, height: 740 });
   await click("Change collection icon");
   await click("Automatic");
   await picker.waitFor({ state: "hidden" });
@@ -119,7 +131,9 @@ try {
   await click("Back");
   await click("Deploy & sync");
   await click("Review demo · This computer · Home · Codex · Off");
+  await page.setViewportSize({ width: 1360, height: 740 });
   await capture("deploy", page.locator("main:visible"));
+  await page.setViewportSize({ width: 1160, height: 740 });
   await click("Review 1 destination");
   await page.getByText("Review deployments").waitFor();
   await page

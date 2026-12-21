@@ -520,3 +520,59 @@ test("blocked deletions show the reason without repeated error prefixes", async 
   await alert.waitFor();
   assert.equal((await alert.innerText()).trim(), reason);
 });
+
+test("assignment details group harness logos by collection and destination", async (t) => {
+  const { page, left, click } = await desktop(t);
+  const harnesses = ["Codex", "Gemini CLI", "OpenCode", "Claude Code"];
+  for (const { harness, project } of [
+    ...harnesses.map((harness) => ({ harness, project: null })),
+    { harness: "Codex", project: left.project },
+  ]) {
+    const request = {
+      action: "switch",
+      target: { group: "Review", harness, project },
+      enable: true,
+    };
+    left.execute({ ...request, review: left.execute(request).review });
+  }
+  await click("Rescan");
+  await page.locator("main [draggable=true]").first().click();
+  const rows = page
+    .getByRole("list", { name: "Assigned through" })
+    .getByRole("listitem");
+  const home = rows.filter({ has: page.getByText("Home", { exact: true }) });
+  await home.waitFor();
+  assert.equal(await rows.count(), 2);
+  assert.equal(await rows.filter({ hasText: /Included|Direct/ }).count(), 0);
+  const project = rows.filter({
+    has: page.getByTitle(left.project, { exact: true }),
+  });
+  await project.getByRole("img", { name: "Codex", exact: true }).waitFor();
+  await home.getByText("Review", { exact: true }).waitFor();
+  for (const name of harnesses)
+    assert.equal(await home.getByRole("img", { name, exact: true }).count(), 1);
+  await page.locator("aside").getByTitle("Review", { exact: true }).click();
+  const active = page.getByRole("button", { name: "Activated", exact: true });
+  await active.locator("svg.lucide-power").waitFor();
+  assert.equal(await active.innerText(), "Activated");
+  assert.equal(
+    await page
+      .locator("main")
+      .getByRole("button", { name: /, \d+ active/ })
+      .count(),
+    0,
+  );
+  for (const name of harnesses)
+    assert.ok((await active.getAttribute("title")).includes(name));
+  await click("Activated");
+  const field = page.getByRole("combobox", { name: "Harness" });
+  await field.click();
+  await page
+    .getByRole("option", { name: "GitHub Copilot", exact: true })
+    .click();
+  const icon = await field.locator(":scope > span[aria-hidden]").boundingBox();
+  const label = await field
+    .getByText("GitHub Copilot", { exact: true })
+    .boundingBox();
+  assert.ok(icon.width <= 24 && label.x - icon.x - icon.width <= 12);
+});

@@ -162,10 +162,16 @@ fn a_claude_code_hook_reaches_each_harness_in_its_format() -> Result<()> {
     }
     let plan = switch(&f, "Hooks", "OpenCode", true, None)?;
     assert!(
+        changes(&plan)
+            .iter()
+            .any(|s| s
+                .contains("Skip hook · guard · OpenCode runs hooks only as JavaScript plugins"))
+    );
+    assert!(
         plan["blocked"][0]
             .as_str()
             .unwrap()
-            .contains("OpenCode runs hooks only as JavaScript plugins")
+            .contains("No resources to install")
     );
     Ok(())
 }
@@ -372,5 +378,112 @@ fn delete_native_hook_beside_deployed_mcp_and_undo() -> Result<()> {
     assert_eq!(json_file(&path)["theme"], "dark");
     assert!(json_file(&path).get("mcpServers").is_none());
     assert!(!fs::read_to_string(&path)?.contains("audit-log"));
+    Ok(())
+}
+
+#[test]
+fn opencode_skips_unsupported_hooks_and_deploys_other_members() -> Result<()> {
+    let f = Fixture::new()?;
+    let (source, id) = home_hook(&f)?;
+    f.change_catalog(|c| {
+        c.labels.get_mut(&id).unwrap().groups.insert("Work".into());
+    })?;
+    let target = Target {
+        group: "Work".into(),
+        harness: "OpenCode".into(),
+        project: None,
+    };
+    let review = |review| {
+        f.lib.execute(Request::Switch {
+            target: target.clone(),
+            enable: true,
+            adopt: false,
+            minutes: None,
+            review,
+            exclude: Default::default(),
+        })
+    };
+    let plan = review(None)?;
+    assert_eq!(plan["blocked"], json!([]), "{plan}");
+    assert!(
+        changes(&plan)
+            .iter()
+            .any(|c| c.contains("Skip hook · guard · OpenCode"))
+    );
+    let snap = review(Some(plan["review"].as_str().unwrap().into()))?;
+    assert_eq!(snap["assignments"][0]["excluded"], json!([id]));
+    let config = f.lib.home.join(".config/opencode/opencode.json");
+    assert!(json_file(&config)["mcp"]["docs"].is_object());
+    assert!(
+        f.lib
+            .home
+            .join(".config/opencode/skills/review/SKILL.md")
+            .is_file()
+    );
+    assert!(!fs::read_to_string(&config)?.contains("guard"));
+    assert_eq!(fs::read_to_string(source)?, SETTINGS);
+    let refresh = f.lib.execute(Request::Refresh {
+        target,
+        adopt: false,
+        exclude: None,
+        review: None,
+    })?;
+    assert_eq!(refresh["blocked"], json!([]));
+    assert!(!refresh["changes"].to_string().contains("guard"));
+    Ok(())
+}
+
+#[test]
+fn hook_only_opencode_row_does_not_block_other_destinations() -> Result<()> {
+    let f = Fixture::new()?;
+    home_hook(&f)?;
+    let snap = f.lib.execute(Request::Scan)?;
+    let rows = ["OpenCode", "Gemini CLI"].map(
+        |h| json!({"action":"enable","target":{"group":"Hooks","harness":h,"project":f.project}}),
+    );
+    let mut request = json!({"action":"batch","version":snap["version"],"rows":rows});
+    let plan = f.lib.execute(serde_json::from_value(request.clone())?)?;
+    assert_eq!(plan["blocked"], json!([]), "{plan}");
+    request["review"] = plan["review"].clone();
+    let result = f.lib.execute(serde_json::from_value(request)?)?;
+    assert_eq!(result["assignments"].as_array().unwrap().len(), 1);
+    assert_eq!(result["assignments"][0]["target"]["harness"], "Gemini CLI");
+    assert!(f.project.join(".gemini/settings.json").exists());
+    assert!(!f.project.join("opencode.json").exists());
+    Ok(())
+}
+
+#[test]
+fn opencode_mixed_collection_keeps_deployment_isolation() -> Result<()> {
+    let f = Fixture::new()?;
+    let (_, hook) = home_hook(&f)?;
+    let folder = f.lib.home.join(".config/opencode");
+    fs::create_dir_all(&folder)?;
+    let rules = folder.join("opencode.jsonc");
+    apply(&f, "Shared", "Claude Code", true)?;
+    assert_eq!(json_file(&rules)["permission"]["skill"]["review"], "deny");
+    let server = format!("mcp:{}#docs", f.source.join(".mcp.json").display());
+    collect(&f, &[hook, server])?;
+    let request = |enable, review| {
+        f.lib.execute(Request::Switch {
+            target: Target {
+                group: "Hooks".into(),
+                harness: "OpenCode".into(),
+                project: None,
+            },
+            enable,
+            review,
+            adopt: false,
+            exclude: Default::default(),
+            minutes: None,
+        })
+    };
+    for enable in [true, false] {
+        let plan = request(enable, None)?;
+        assert_eq!(plan["blocked"], json!([]), "{plan}");
+        request(enable, Some(plan["review"].as_str().unwrap().to_owned()))?;
+        assert_eq!(json_file(&rules)["permission"]["skill"]["review"], "deny");
+        assert_eq!(folder.join("opencode.json").exists(), enable);
+    }
     Ok(())
 }

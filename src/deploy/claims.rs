@@ -20,12 +20,13 @@ impl Planner<'_> {
         &mut self,
         assignment: &mut Assignment,
         exclude: &BTreeSet<String>,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         ensure!(
             self.state.catalog.groups.contains(&assignment.target.group),
             "Unknown collection"
         );
         let mut exclusions = exclude.clone();
+        let mut skipped_hooks = false;
         let resolved = self.state.catalog.resolve(self.inventory)?;
         for id in resolved[&assignment.target.group].keys() {
             if exclude.contains(id) {
@@ -44,7 +45,9 @@ impl Planner<'_> {
             let path = if let Some(server) = &item.server {
                 self.server_destination(item, server)?
             } else if item.kind == "Hook" {
-                self.hook_destination(item, &mut exclusions)?
+                let path = self.hook_destination(item, &mut exclusions)?;
+                skipped_hooks |= path.is_none() && exclusions.contains(id);
+                path
             } else if item.kind == "Skill" {
                 self.skill_destination(item, &mut exclusions)?
             } else {
@@ -61,12 +64,17 @@ impl Planner<'_> {
                 .insert(id.clone());
         }
         assignment.excluded = Some(exclusions);
-        if assignment.claims.is_empty() && self.covered == 0 {
+        // A hook-only destination in a batch may have nothing to install.
+        // Never turn that into an empty assignment.
+        if assignment.claims.is_empty() && self.covered == 0 && self.plan.blocked.is_empty() {
+            if skipped_hooks {
+                return Ok(false);
+            }
             self.plan.blocked.push(
                 "No installable members. Disable the assignment to remove all resources.".into(),
             )
         }
-        Ok(())
+        Ok(true)
     }
 
     fn server_destination(
@@ -89,7 +97,21 @@ impl Planner<'_> {
                 "jsonc"
             };
             let alternate = document.with_extension(suffix);
-            if alternate.try_exists()? {
+            // OpenCode's skill isolation lives in opencode.jsonc. Keep its
+            // receipt independent so an MCP update cannot retire the deny rules.
+            let isolated = self.harness == "OpenCode"
+                && !self.project
+                && matches!(self.state.owned.get(&alternate), Some(Owned::Hooks { .. }));
+            if isolated {
+                let settings = crate::inventory::parse_config(&alternate)?;
+                if settings.get("mcp").is_some() {
+                    self.plan.blocked.push(format!(
+                        "{} contains MCP settings and managed skill rules. Move the MCP settings to {} before deploying.",
+                        alternate.display(),document.display()
+                    ));
+                    return Ok(None);
+                }
+            } else if alternate.try_exists()? {
                 if document.try_exists()? {
                     self.plan.blocked.push(format!(
                         "Both {} and {} exist. Resolve overlapping configuration first.",
@@ -246,14 +268,6 @@ impl Planner<'_> {
             ));
             return Ok(None);
         }
-        if item.hook.is_none() {
-            self.plan.blocked.push(format!(
-                "{} · only {} runs this hook",
-                item.name,
-                crate::native::owner(item)
-            ));
-            return Ok(None);
-        }
         let destination = match crate::hooks::destination(
             &self.state.catalog,
             self.harness,
@@ -263,10 +277,21 @@ impl Planner<'_> {
         ) {
             Ok(destination) => destination,
             Err(reason) => {
-                self.plan.blocked.push(format!("{} · {reason}", item.name));
+                exclusions.insert(item.id.clone());
+                self.plan
+                    .changes
+                    .push(format!("Skip hook · {} · {reason}", item.name));
                 return Ok(None);
             }
         };
+        if item.hook.is_none() {
+            self.plan.blocked.push(format!(
+                "{} · only {} runs this hook",
+                item.name,
+                crate::native::owner(item)
+            ));
+            return Ok(None);
+        }
         let rendered = match crate::hooks::render_item(item, self.harness) {
             Ok(rendered) => rendered,
             Err(error) => {

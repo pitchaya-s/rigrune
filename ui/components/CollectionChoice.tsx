@@ -133,8 +133,9 @@ export function CollectionChoice({
 
 export function CollectionField({
   inlineLabel,
+  optional,
   ...props
-}: Choice & { inlineLabel?: string }) {
+}: Choice & { inlineLabel?: string; optional?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   return (
@@ -160,7 +161,13 @@ export function CollectionField({
           autoComplete="off"
           className={cn("pr-9", inlineLabel && "pl-9")}
           value={props.value}
-          placeholder={inlineLabel ? "Choose a collection" : "Collection name"}
+          placeholder={
+            optional
+              ? "No collection"
+              : inlineLabel
+                ? "Choose a collection"
+                : "Collection name"
+          }
           onChange={(e) => props.choose(e.target.value)}
         />
         <CollectionChoice

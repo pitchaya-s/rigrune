@@ -368,6 +368,55 @@ test("workspace panels resize, collapse and remember their widths", async (t) =>
   assert.equal(await width("details"), details);
 });
 
+test("a collection row stages visible harnesses and keeps active assignments", async (t) => {
+  const { page, click, left } = await desktop(t);
+  const request = {
+    action: "switch",
+    target: { group: "Review", harness: "Grok", project: null },
+    enable: true,
+  };
+  left.execute({ ...request, review: left.execute(request).review });
+  await click("Rescan");
+  await click("Deploy & sync");
+  const row = page.locator('tr[data-group="Review"]');
+  const heading = row.locator("th button");
+  const active = row.locator('td[data-harness="Grok"] button');
+  const available = (await row.locator("td button").count()) - 1;
+  assert.ok(available > 1);
+  await heading.click();
+  assert.equal(
+    await row.locator("td button[aria-pressed=true]").count(),
+    available,
+  );
+  assert.equal(await active.getAttribute("aria-pressed"), "false");
+  await heading.press("Enter");
+  assert.equal(await row.locator("td button[aria-pressed=true]").count(), 0);
+  await heading.click();
+  await click("Review " + available + " destinations");
+  const changes = page.getByRole("list", { name: "Planned changes" });
+  await changes.waitFor();
+  assert.equal(await changes.locator("li strong").count(), available);
+  assert.ok(!(await changes.innerText()).includes("Grok stops reading"));
+  assert.ok(await changes.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  assert.equal(left.execute({ action: "scan" }).assignments.length, 1);
+});
+
+test("Grok stays selectable when Claude Code is staged with isolation on", async (t) => {
+  const { page, click } = await desktop(t);
+  await click("Deploy & sync");
+  const cell = (harness) =>
+    page.getByRole("button", {
+      name: `Review · This computer · Home · ${harness} · Off`,
+      exact: true,
+    });
+  await cell("Claude Code").click();
+  await cell("Grok").click();
+  assert.equal(
+    await page.locator("main table button[aria-pressed=true]").count(),
+    2,
+  );
+});
+
 test("a harness reading Claude Code's skill folder shows the collection as provided", async (t) => {
   const { page, click, left } = await desktop(t);
   const target = { group: "Review", harness: "Claude Code", project: null };
@@ -389,6 +438,7 @@ test("a harness reading Claude Code's skill folder shows the collection as provi
       })
       .waitFor();
   await cell("OpenCode", "Off");
+  await cell("Grok", "Off");
   await cell("Codex", "Off");
 
   // With the switch off, OpenCode reads ~/.claude/skills, so Claude Code
@@ -399,7 +449,15 @@ test("a harness reading Claude Code's skill folder shows the collection as provi
   const name = "OpenCode · Deployment isolation";
   await panel.getByRole("switch", { name }).click();
   await panel.getByRole("switch", { name, checked: false }).waitFor();
+  const grok = "Grok · Deployment isolation";
+  await panel.getByRole("switch", { name: grok }).click();
+  await panel.getByRole("switch", { name: grok, checked: false }).waitFor();
   await click("Back");
+  await page
+    .getByRole("img", {
+      name: "Review · This computer · Home · Grok · Provided by Claude Code",
+    })
+    .waitFor();
   const provided = page.getByRole("img", {
     name: "Review · This computer · Home · OpenCode · Provided by Claude Code",
   });

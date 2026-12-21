@@ -56,7 +56,7 @@ type Input = {
   known: Machine[];
   snapshot: Snapshot;
   ids: string[];
-  collection: string;
+  collection?: string;
   sharing: boolean;
   setWorking?: (busy: boolean) => void;
   done: (snapshot: Snapshot, group: string, stay?: boolean) => void;
@@ -68,14 +68,14 @@ export function Exchange({
   known,
   snapshot,
   ids,
-  collection,
+  collection = "",
   sharing,
   setWorking,
   done,
 }: Input) {
   const [source, setSource] = useState(sources[0]);
   const [query, setQuery] = useState("");
-  const [group, setGroup] = useState(collection || "Imported");
+  const [group, setGroup] = useState(collection);
   const [repo, setRepo] = useState("");
   const [tree, setTree] = useState<Tree>();
   const [paths, setPaths] = useState<string[]>([]);
@@ -160,14 +160,14 @@ export function Exchange({
     if (!selection) {
       scroll.current = panelRef.current?.closest("main")?.scrollTop ?? 0;
       setTarget(machine.alias);
-      setGroup(collection || "Imported");
+      setGroup(collection);
     }
     setMessage("");
     setSent("");
     setSelection({ entry, matches, paths, update, kinds });
   };
   const alias = selection ? target : machine.alias;
-  const folder = selection ? group : collection || "Imported";
+  const folder = selection ? group.trim() : collection;
   const install = (entry: Entry, selected?: Selection, installGroup = folder) =>
     withProgress(async () => {
       const dest = machines.find((m) => m.alias === alias)!;
@@ -206,8 +206,7 @@ export function Exchange({
       setSent(
         (selected?.update ? "Updated " : "Installed ") +
           what +
-          " in " +
-          installGroup +
+          (installGroup ? " in " + installGroup : "") +
           " on " +
           label(alias) +
           ".",
@@ -264,7 +263,9 @@ export function Exchange({
         setReview("");
         setPrior("");
         setSent(
-          (prior ? "Updated the import on " : "Added " + group + " to ") +
+          (prior
+            ? "Updated the import on "
+            : "Added " + (group || "resources") + " to ") +
             label(target) +
             ". No harness was activated.",
         );
@@ -353,11 +354,11 @@ export function Exchange({
             setMessage("");
           }}
           save={(entry) => install(entry, selection)}
-          canSave={!!group.trim()}
           controls={
             selection.update ? (
               <small>
-                {group} · {label(target)}
+                {group && group + " · "}
+                {label(target)}
               </small>
             ) : (
               <>
@@ -376,6 +377,7 @@ export function Exchange({
                 </label>
                 <div className="w-44 text-xs">
                   <CollectionField
+                    optional
                     catalog={destination.catalog}
                     value={group}
                     choose={setGroup}
@@ -502,7 +504,8 @@ export function Exchange({
                     onClick={() => check(r)}
                   >
                     <FolderGit2 />
-                    {r.group} · {r.origin?.slice(0, -32)}
+                    {r.group && r.group + " · "}
+                    {r.origin?.slice(0, -32)}
                     <ArrowRight className="ml-auto text-muted" />
                   </button>
                 ))}

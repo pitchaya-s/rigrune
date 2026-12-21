@@ -44,7 +44,7 @@ echo "$demo"
 
 === "Desktop"
 
-    Open **Deploy & sync**. Select **Review demo**, choose **Codex** on this computer and review the proposed deployment. Stop before confirming to leave the target unchanged.
+    Open **Deploy & sync**. In the **Review demo** row, select the **Codex** cell at **Home**, then choose **Review 1 destination**. Selecting the row label stages all visible harnesses. Stop before confirming to leave the target unchanged.
 
 === "CLI"
 

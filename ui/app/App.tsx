@@ -225,7 +225,6 @@ export function App() {
               known={known}
               snapshot={source}
               ids={[]}
-              collection={group}
               sharing={false}
               setWorking={setBusy}
               done={(data, g, stay) => {

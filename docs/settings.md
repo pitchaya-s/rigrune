@@ -43,6 +43,8 @@ Choose **System** to follow your desktop’s color scheme. **Light** and **Dark*
 
 ## Choose harnesses
 
+The desktop and CLI use the same default order. Drag rows in **Settings → Harnesses** or use the arrows to choose your own order. **Restore defaults** resets the order and shows all harnesses.
+
 Disabling a harness hides it from the relevant views without uninstalling it or removing existing deployments. Use **Deploy & sync** to disable an assignment.
 
 ```bash

@@ -220,13 +220,13 @@ export function FilterMenu({
             !Icon &&
             "h-7.25 max-w-[122px] border-0 bg-transparent px-2 text-muted aria-expanded:bg-surface aria-expanded:text-ink data-[selected=true]:bg-surface data-[selected=true]:text-ink",
           field &&
-            "h-9 w-full max-w-full justify-start gap-2 text-sm font-normal hover:bg-surface [&>span]:flex-1",
+            "h-9 w-full max-w-full justify-start gap-2 text-sm font-normal hover:bg-surface",
           className,
         )}
       >
         {(!multiple && options[active]?.icon) ||
           (Icon && !(multiple && captionIcon) && <Icon />)}
-        <span>
+        <span className={field ? "min-w-0 flex-1 text-left" : undefined}>
           {multiple ? caption : (options[active]?.label ?? "No options")}
         </span>
         <ChevronDown />

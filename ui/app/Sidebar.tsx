@@ -298,7 +298,7 @@ export function Sidebar({
                     dragging === g && "opacity-50",
                     target === g && dropHighlight,
                   )}
-                  style={{ paddingLeft: Math.min(50, (parts.length - 1) * 14) }}
+                  style={{ paddingLeft: Math.min(50, (parts.length - 1) * 16) }}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     setMenu({ ...anchorOf(e), group: g });
@@ -307,15 +307,14 @@ export function Sidebar({
                 >
                   {nested ? (
                     <button
-                      // Extend into the gutter while keeping folder icons aligned.
-                      className="m-0 -ml-1.5 w-4 flex-none justify-start self-stretch p-0 hover:bg-transparent"
+                      className="m-0 -ml-2 w-4.5 flex-none justify-center self-stretch p-0 text-muted hover:bg-transparent hover:text-ink"
                       aria-label={"Expand or collapse " + g}
                       aria-expanded={!collapsed.includes(g)}
                       onClick={() => setCollapsed(toggle(collapsed, g))}
                     >
                       <ChevronRight
                         className={cn(
-                          "size-3! [transition:rotate_0.15s]",
+                          "size-2.5! [transition:rotate_0.15s]",
                           !collapsed.includes(g) && "rotate-90",
                         )}
                       />

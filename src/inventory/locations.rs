@@ -35,7 +35,6 @@ impl Locations {
             }
             if !project {
                 configs.extend([
-                    (".claude.json", "Claude Code", "mcpServers"),
                     (".copilot/mcp-config.json", "Copilot CLI", "mcpServers"),
                     (
                         ".gemini/config/mcp_config.json",

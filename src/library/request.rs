@@ -134,6 +134,7 @@ pub(crate) enum Request {
     },
     Install {
         version: u64,
+        #[serde(default)]
         group: String,
         source: Option<PathBuf>,
         name: Option<String>,
@@ -168,6 +169,7 @@ pub(crate) enum Request {
     },
     Import {
         package: package::Package,
+        #[serde(default)]
         group: String,
         version: u64,
     },

@@ -840,3 +840,106 @@ fn unlink_one_mcp_entry_preserves_siblings_and_primary_deployments() -> Result<(
     assert_eq!(row["members"], json!({}));
     Ok(())
 }
+
+#[test]
+fn claude_home_owns_only_deployed_servers_across_profile_changes() -> Result<()> {
+    let f = Fixture::new()?;
+    let path = f.lib.home.join(".claude.json");
+    let initial = r#"{"oauthAccount":{"name":"profile-canary"},"mcpServers":{"local":{"command":"existing"}},"projects":{"demo":{"mcpServers":{"docs":{"command":"private"}}}}}"#;
+    fs::write(&path, initial)?;
+    let switch = |enable, review| {
+        f.lib.execute(Request::Switch {
+            target: Target {
+                group: "Work".into(),
+                harness: "Claude Code".into(),
+                project: None,
+            },
+            enable,
+            review,
+            minutes: None,
+            adopt: false,
+            exclude: Default::default(),
+        })
+    };
+    let run = |enable| -> Result<Value> {
+        let plan = switch(enable, None)?;
+        assert_eq!(plan["blocked"], json!([]), "{plan}");
+        assert!(!plan.to_string().contains("profile-canary"));
+        switch(enable, Some(plan["review"].as_str().unwrap().to_string()))
+    };
+    let result = run(true)?;
+    assert_eq!(
+        result["inventory"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["name"] == "local")
+            .count(),
+        1
+    );
+    assert!(!fs::read_to_string(f.lib.root.join("library-v1.json"))?.contains("profile-canary"));
+    f.lib.execute(Request::Restore {
+        id: result["history"]["restore"]["id"].as_str().unwrap().into(),
+    })?;
+    assert_eq!(fs::read_to_string(&path)?, initial);
+    run(true)?;
+    let mut doc = crate::inventory::parse_config(&path)?;
+    assert_eq!(doc["mcpServers"]["docs"]["command"], "example");
+    let stale = switch(false, None)?;
+    doc["oauthAccount"]["name"] = json!("new-profile");
+    doc["mcpServers"]["later"] = json!({"command":"user-added"});
+    let updated = serde_json::to_string_pretty(&doc)?;
+    fs::write(&path, &updated)?;
+    assert!(switch(false, Some(stale["review"].as_str().unwrap().into())).is_err());
+    let snap = f.lib.execute(Request::Scan)?;
+    assert!(
+        snap["inventory"]["warnings"].as_array().unwrap().is_empty(),
+        "{snap}"
+    );
+    let removed = run(false)?;
+    doc["mcpServers"].as_object_mut().unwrap().remove("docs");
+    let saved: Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
+    assert_eq!(saved, doc);
+    f.lib.execute(Request::Restore {
+        id: removed["history"]["restore"]["id"].as_str().unwrap().into(),
+    })?;
+    assert_eq!(fs::read_to_string(&path)?, updated);
+    doc["mcpServers"]["docs"] = json!({"command":"user-replacement"});
+    fs::write(&path, serde_json::to_string(&doc)?)?;
+    assert!(
+        !switch(false, None)?["blocked"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(crate::inventory::parse_config(&path)?, doc);
+    Ok(())
+}
+
+#[test]
+fn claude_home_conflict_names_the_server_and_leaves_profile_intact() -> Result<()> {
+    let f = Fixture::new()?;
+    let path = f.lib.home.join(".claude.json");
+    let text = r#"{"mcpServers":{"docs":{"command":"other"}}}"#;
+    fs::write(&path, text)?;
+    let plan = f.lib.execute(Request::Switch {
+        target: Target {
+            group: "Work".into(),
+            harness: "Claude Code".into(),
+            project: None,
+        },
+        enable: true,
+        review: None,
+        adopt: false,
+        exclude: Default::default(),
+        minutes: None,
+    })?;
+    assert!(
+        plan["blocked"]
+            .to_string()
+            .contains("'docs' already exists"),
+        "{plan}"
+    );
+    assert_eq!(fs::read_to_string(&path)?, text);
+    Ok(())
+}

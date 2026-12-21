@@ -178,12 +178,16 @@ test("Discover installs from a result without opening review or activating a har
   );
   await page.getByRole("heading", { name: /Recommended for you/ }).waitFor();
   const snapshot = left.execute({ action: "scan" });
-  assert.equal(snapshot.imports[0].group, "Imported");
+  assert.equal(snapshot.imports[0].group, "");
+  assert.ok(!snapshot.catalog.groups.includes("Imported"));
   assert.equal(snapshot.assignments.length, 0);
   await click("List");
   await click("Install context7");
   await page.getByText(/Installed context7/).waitFor();
-  assert.equal(left.execute({ action: "scan" }).imports.length, 2);
+  const after = left.execute({ action: "scan" });
+  assert.equal(after.imports.length, 2);
+  assert.deepEqual(after.catalog.groups, snapshot.catalog.groups);
+  assert.ok(after.imports.every((entry) => entry.group === ""));
 });
 
 test("Discover opens the chosen skill, reviews siblings at the same revision and keeps search state", async (t) => {

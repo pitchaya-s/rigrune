@@ -123,7 +123,7 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
         .flat_map(|m| m.groups.iter())
         .next()
         .cloned()
-        .unwrap_or(previous.group);
+        .unwrap_or_default();
     let destination = root.join("bundles").join(pack.check()?);
     ensure!(
         destination == source || !state.catalog.sources.contains(&destination),

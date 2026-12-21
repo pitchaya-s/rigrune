@@ -17,7 +17,7 @@ The CLI equivalents are `rigrune deployment link` and `rigrune deployment copy`.
 
 1. Register the repository in **Settings → Projects**.
 2. Open **Deploy & sync → Deploy**. Select the machine and project.
-3. Select the cell where the collection meets the harness. Select more cells if needed.
+3. Select a cell for one harness, or select the row label to enable all visible harnesses at that location. Select the label again to clear staged activations for that row. Active assignments stay enabled.
 4. Choose **Review**. Check paths, possible readers, exclusions and blocked changes for each machine.
 5. Apply the reviewed changes and check each machine’s result. A failure on one machine leaves successful changes on the others in place.
 
@@ -56,7 +56,7 @@ Turning off the assignment that writes the shared folder takes the skill from th
 
 ### Deployment isolation
 
-The switches in **Settings → Deployment → Deployment isolation** start on. RigRune applies them when a deployment could expose resources to another installed harness. The review lists file changes. Your previous switch choices still apply. An enabled switch can be waiting for a matching deployment. A skill copied into a folder by hand has no deployment deny rules. Resources shows the readers that the applied settings allow.
+The switches in **Settings → Deployment → Deployment isolation** start on. RigRune applies them when a deployment could expose resources to another installed harness. The review lists file changes. Your previous switch choices still apply. Turning Grok isolation on explicitly applies it immediately. With isolation on, the grid lets you select Grok separately even when Claude Code or Cursor is already selected. A skill copied into a folder by hand has no deployment deny rules. Resources shows the readers that the applied settings allow.
 
 The switches affect discovery, including files you added yourself. Turning one off allows imports again. Changes appear in History. Restart the harness after a change.
 
@@ -78,6 +78,12 @@ OpenCode and Kilo Code use skill deny rules by name. These rules leave `CLAUDE.m
 - A `"*": "allow"` rule in your own `opencode.json` comes later and overrides RigRune's rules. Remove it, since allow is already the default.
 
 From the command line, use `rigrune compat HARNESS` to turn a switch on and `rigrune compat HARNESS --off` to turn it off. Both print a review. Repeat with `--apply REVIEW` to apply it.
+
+## Deploy Claude Code MCP servers
+
+Choose **Home** to add servers to the top-level `mcpServers` in `~/.claude.json`. Choose a project for its `.mcp.json`. A name already used by another server at that destination blocks the review. Rename one of the entries before deploying.
+
+RigRune checks the deployed definitions again when you disable the assignment. If Claude Code updated its account or project settings, RigRune keeps those changes. Editing a deployed server outside RigRune blocks its removal.
 
 ## Share agents and commands between harnesses
 
@@ -143,7 +149,7 @@ Some hooks need no copy:
 - With imports enabled, Cursor and Grok run the hooks in Claude Code's settings, and Copilot CLI runs a project's. The review shows **Already read** for them.
 - A hook at home already runs in every project, so the same harness shows **Already read** in a project too. A second copy would run twice.
 - Cursor runs Claude Code's hooks, so deploy to Claude Code instead.
-- OpenCode runs hooks only as JavaScript plugins, and Kilo Code has none.
+- OpenCode runs hooks only as JavaScript plugins, and Kilo Code has none. The review shows **Skip hook** and deploys the collection’s supported resources. A skipped hook stays excluded on refresh. When other destinations can receive the hooks, a hook-only collection skips unsupported destinations in the batch.
 
 Most harnesses run a project's hooks only once you trust the folder. Codex also asks you to trust each new or changed hook in `/hooks` before it runs it.
 

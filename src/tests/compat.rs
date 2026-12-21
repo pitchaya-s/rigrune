@@ -274,7 +274,9 @@ fn grok_isolates_hook_only_deployments_and_reports_actual_readers() -> Result<()
     let mut request = rows(&f, &["Claude Code"], "enable", &snap["version"]);
     request["rows"][0]["target"]["group"] = json!("Hooks");
     let (plan, snap) = apply(&f, request)?;
-    assert!(changes(&plan).contains("Grok stops reading"));
+    assert!(changes(&plan).contains(".grok/config.toml"));
+    assert!(!changes(&plan).contains("Grok stops reading"));
+    assert!(!changes(&plan).contains("Possible readers of .claude/settings.json hooks"));
     assert!(changes(&plan).contains("Cursor and GitHub Copilot CLI"));
     let body = fs::read_to_string(&config)?;
     assert!(body.contains("# keep"));
@@ -368,10 +370,27 @@ fn grok_partial_settings_filter_resources_independently() -> Result<()> {
 }
 
 #[test]
+fn grok_switch_applies_before_the_first_deployment() -> Result<()> {
+    let f = Fixture::new()?;
+    toggle(&f, "Grok", false)?;
+    let snap = toggle(&f, "Grok", true)?;
+    assert_eq!(switch(&snap, "Grok")["applied"], true);
+    assert_eq!(snap["skillSources"]["Grok"]["home"], json!([]));
+    let snap = toggle(&f, "Grok", false)?;
+    assert!(
+        snap["skillSources"]["Grok"]["home"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("Claude Code"))
+    );
+    Ok(())
+}
+
+#[test]
 fn grok_batch_keeps_its_own_skills_and_server_patch() -> Result<()> {
     let f = Fixture::new()?;
     let config = f.lib.home.join(".grok/config.toml");
-    fs::create_dir_all(config.parent().unwrap())?;
+    assert!(!config.parent().unwrap().exists());
     let mut request = rows(&f, &["Grok", "Claude Code"], "enable", &json!(1));
     request["rows"][0]["target"]["group"] = json!("Work/Review");
     request["rows"][0]["target"]["project"] = Value::Null;

@@ -57,6 +57,10 @@ pub enum Owned {
         len: usize,
         created: bool,
         entries: BTreeMap<String, String>,
+        /// Claude Code rewrites its profile during use. Verify only the
+        /// deployed server values if the surrounding file has changed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        claude_digest: Option<String>,
         /// Hook entries in the same file, by resource ID.
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         hooks: BTreeMap<String, Vec<crate::hooks::Entry>>,
@@ -246,7 +250,7 @@ pub(crate) fn plan_among(
         claims: BTreeMap::new(),
     };
     let mut shared = coverage::shared_folders(&state.catalog, home, inv, &target);
-    let isolating_grok = h.name == "Grok" && crate::compat::isolating_grok(home, state, others);
+    let isolating_grok = h.name == "Grok" && crate::compat::isolating_grok(state, others);
     if isolating_grok {
         shared.retain(|(_, owner)| !matches!(*owner, "Claude Code" | "Cursor"));
     }
@@ -270,7 +274,26 @@ pub(crate) fn plan_among(
         translations: BTreeMap::new(),
     };
     if action != Action::Disable {
-        planner.collect_claims(&mut assignment, exclude)?;
+        if !planner.collect_claims(&mut assignment, exclude)? {
+            if action == Action::Enable && reviewed.len() > 1 {
+                let mut plan = planner.plan;
+                plan.review = hash(serde_json::to_vec(&(
+                    &target,
+                    state.version,
+                    &plan.changes,
+                ))?);
+                return Ok(plan);
+            }
+            planner.plan.blocked.push(if action == Action::Refresh {
+                "No installable members remain. Disable the assignment to remove its resources."
+                    .into()
+            } else {
+                format!(
+                    "No resources to install for {} after skipping hooks.",
+                    h.name
+                )
+            });
+        }
         let next = &mut planner.plan.next;
         next.insert(old.unwrap_or(next.len()), assignment.clone());
     }

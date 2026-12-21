@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.0-alpha.4
+
+### Deployments
+
+- Select a row label to stage activation for all visible harnesses at that location. Active assignments stay enabled. Review changes by harness, collection and location before applying.
+- Deploy MCP servers to Claude Code at Home in `~/.claude.json` or in a project's `.mcp.json`. Changes to unrelated account and project settings no longer prevent removal of a managed server.
+- Skip unsupported hooks while installing the rest of a collection. The review identifies the skipped hooks and explains why.
+- Select Grok independently of Claude Code and Cursor when isolation is on. Explicitly enabling Grok isolation applies the settings immediately.
+
+### Library and Discover
+
+- Install resources without automatically creating an Imported collection. Choose a collection from the Install menu or organize resources later. Existing collections and import history are preserved.
+- Open an active collection's deployment controls from **Activated**. The resource details pane groups assigned harnesses by collection and destination.
+- The desktop and CLI share a new default harness order. Custom orders are preserved.
+
 ## 0.1.0-alpha.3
 
 ### Resources

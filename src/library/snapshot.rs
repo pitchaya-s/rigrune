@@ -68,6 +68,14 @@ impl Session<'_> {
                 assignments[i]["moved"] = json!(moved);
             }
         }
+        // Share the CLI display order without changing how discovery resolves files.
+        let mut harnesses = inventory::harnesses();
+        harnesses.sort_by_key(|h| {
+            super::accounts::TOOLS
+                .iter()
+                .position(|(name, _)| *name == h.name)
+                .unwrap_or(usize::MAX)
+        });
         let imports = state
             .imported
             .iter()
@@ -90,7 +98,7 @@ impl Session<'_> {
             "catalog": state.catalog,
             "inventory": inventory,
             "assignments": assignments,
-            "harnesses": inventory::harnesses(),
+            "harnesses": harnesses,
             "rootChoices": roots::CHOICES,
             "rootReaders": inventory::home_readers(&inventory),
             "skillSources": skill_sources(&inventory),

@@ -141,6 +141,7 @@ pub(super) fn native(
             created: false,
             entries,
             hooks,
+            ..
         }) if hooks.is_empty() => {
             ensure!(digest == &expected, "File changed outside RigRune");
             (None, BTreeMap::new(), entries.clone(), Some((*start, *len)))

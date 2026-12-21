@@ -40,19 +40,6 @@ impl Planner<'_> {
                     .into(),
             );
         }
-        let hooked = assignment.claims.iter().any(|(path, ids)| {
-            path.ends_with(".claude/settings.json") && ids.iter().any(|id| id.starts_with("hook:"))
-        });
-        if hooked {
-            self.plan.changes.push(format!(
-                "Possible readers of .claude/settings.json hooks · Claude Code, Cursor and Grok{}",
-                if self.project {
-                    ", and Copilot CLI in this project"
-                } else {
-                    ""
-                }
-            ));
-        }
         if paths.iter().any(|path| path.ends_with(".cursor/mcp.json")) {
             self.plan
                 .changes

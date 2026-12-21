@@ -187,10 +187,11 @@ export function Cards({
                 >
                   <button
                     className="rounded-l-md rounded-r-none border border-r-0 border-line px-2.5 py-1.5 text-xs font-semibold text-ink hover:border-accent hover:bg-accent hover:text-white"
-                    disabled={!installTarget.group.trim()}
                     title={
-                      "Install in " +
-                      installTarget.group +
+                      "Install" +
+                      (installTarget.group
+                        ? " in " + installTarget.group
+                        : "") +
                       " on " +
                       installTarget.machine
                     }

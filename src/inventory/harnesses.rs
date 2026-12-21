@@ -21,7 +21,7 @@ pub fn harnesses() -> Vec<Harness> {
             "Claude Code",
             ".claude/skills",
             ".claude/skills",
-            None,
+            Some(".claude.json"),
             Some(".mcp.json"),
         ),
         (

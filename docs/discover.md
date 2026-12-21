@@ -1,6 +1,6 @@
 # Discover and install
 
-Open **Discover** to search for individual skills, agents, commands, hooks or MCP servers. Choose **Install** on a result to select a collection directly, or open the result to review its contents first.
+Open **Discover** to search for individual skills, agents, commands, hooks or MCP servers. Choose **Install** to add a resource to **All resources**. Use the arrow beside **Install** to choose a collection, or open the result to review its contents first.
 
 ## Pick search sources
 
@@ -36,7 +36,7 @@ Recommendations use broad topics derived from your library, including names, tag
 
 1. Open a skill and read its `SKILL.md`. Inspect scripts and instructions that could change files or contact a service.
 2. Check **From the same repo** for sibling skills. Expand the section for the full list. **Similar skills** helps find alternatives from other repositories.
-3. Choose **Install** and select the collection. Open it in the library to check the new resource.
+3. Choose **Install**. You can organize the resource into a collection later.
 
 Set **Related skills per section** in **Settings → Workspace** to change both preview lengths. The default is six.
 
@@ -49,7 +49,7 @@ rigrune install OWNER/REPO --path skills/example --group Frontend
 rigrune imports
 ```
 
-Use the same `--revision` on browse and install to select a specific commit. Omitting `--group` uses **Imported**.
+Use the same `--revision` on browse and install to select a specific commit. Omit `--group` to install without a collection.
 
 Browsing and installing call the GitHub API. Sign in with `gh auth login` or set `GH_TOKEN` first, or GitHub stops answering after 60 requests an hour. See [Connect GitHub](install.md#connect-github-recommended).
 
@@ -86,4 +86,4 @@ Check who operates the endpoint and what project data the server will receive. R
 rigrune install-mcp docs https://example.org/mcp --group Frontend
 ```
 
-Installing adds the resource to your library. [Deploy the collection](deploy.md) to make it available to a harness.
+To make the resource available to a harness, add it to a collection and [deploy the collection](deploy.md).

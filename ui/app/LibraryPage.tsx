@@ -3,7 +3,7 @@ import {
   DetailsButton,
   ResizablePanel,
 } from "../components/WorkspacePanels";
-import { AlertTriangle, Plus, RefreshCw, Search, X } from "lucide-react";
+import { AlertTriangle, RefreshCw, Search, X } from "lucide-react";
 import React from "react";
 import {
   alert,
@@ -12,7 +12,6 @@ import {
   inputBox,
   line,
   countPill,
-  primary,
 } from "../components/ui";
 import { CollectionNameInput } from "../library/CollectionNameInput";
 import { CollectionFolder } from "../components/CollectionFolder";
@@ -141,7 +140,7 @@ export function LibraryPage({
           <label
             className={cn(
               inputBox,
-              "mr-auto w-[clamp(150px,calc(50cqw-175px),360px)] min-w-0 shrink-0 @max-[440px]:w-[calc(100cqw-140px)]",
+              "mr-auto w-[clamp(150px,calc(50cqw-175px),360px)] min-w-0 shrink-0 @max-[720px]:shrink @max-[440px]:w-[calc(100cqw-140px)]",
             )}
           >
             <Search className="@max-[610px]:hidden" />
@@ -168,19 +167,10 @@ export function LibraryPage({
           >
             <RefreshCw className={busy && !editor.item ? "animate-spin" : ""} />
           </button>
-          <LibraryAction model={model} />
           {!inspector && !editor.item && (
             <DetailsButton onClick={() => setInspector(true)} />
           )}
-          <button
-            title="Add folder"
-            aria-label="Add folder"
-            className={cn(primary, "@max-[720px]:px-2")}
-            onClick={() => open("add")}
-          >
-            <Plus />
-            <span className="@max-[720px]:hidden">Add folder</span>
-          </button>
+          <LibraryAction model={model} />
         </div>
       </header>
       <main

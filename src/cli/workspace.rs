@@ -132,8 +132,9 @@ pub(super) enum Workspace {
         #[arg(required = true)]
         ids: Vec<String>,
     },
-    /// Import a portable package on stdin into a collection
+    /// Import a portable package from stdin, optionally into a collection
     Import {
+        #[arg(default_value = "")]
         group: String,
         #[arg(long)]
         version: Option<u64>,

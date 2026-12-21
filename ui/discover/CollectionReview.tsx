@@ -78,6 +78,7 @@ export function CollectionReview({
         </label>
         <div className="flex-1 min-w-0 font-[550]">
           <CollectionField
+            optional
             catalog={destination.catalog}
             disabled={!!prior || !!plan}
             value={group}
@@ -98,7 +99,7 @@ export function CollectionReview({
               { value: "", label: "Add a separate revision" },
               ...destination.imports.map((r) => ({
                 value: r.path,
-                label: `Update ${r.group} · ${r.origin || r.path.slice(-10)}`,
+                label: `Update ${r.group ? r.group + " · " : ""}${r.origin || r.path.slice(-10)}`,
               })),
             ]}
           />
@@ -149,11 +150,7 @@ export function CollectionReview({
               Review merge on {label(target)}
             </button>
           )}
-          <button
-            className={primary}
-            disabled={!group.trim()}
-            onClick={() => apply()}
-          >
+          <button className={primary} onClick={() => apply()}>
             <Download /> {prior ? "Update on" : "Save copy to"} {label(target)}
           </button>
         </div>

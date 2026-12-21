@@ -141,6 +141,16 @@ export function DeploymentGrid({
     query,
     onlyActive,
     draft,
+    stageRow(keys, undo) {
+      setDraft((prev) => {
+        const next = { ...prev };
+        for (const key of keys) {
+          if (undo || next[key]?.action === "disable") delete next[key];
+          else if (!next[key]) next[key] = stageable.get(key)!;
+        }
+        return next;
+      });
+    },
     initial,
     grouping,
     stacked,

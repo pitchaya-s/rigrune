@@ -9,7 +9,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use grok::GrokSettings;
-use grok::{GROK_IMPORTS, GROK_SOURCES, edit_grok};
+use grok::{GROK_SOURCES, edit_grok};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -108,8 +108,8 @@ fn grok_needed(next: &[Assignment]) -> bool {
 }
 
 /// A Grok target in the same batch needs its own copies before settings reach disk.
-pub fn isolating_grok(home: &Path, state: &State, next: &[Assignment]) -> bool {
-    installed(home, GROK) && !state.skill_sharing_off.contains("Grok") && grok_needed(next)
+pub fn isolating_grok(state: &State, next: &[Assignment]) -> bool {
+    !state.skill_sharing_off.contains("Grok") && grok_needed(next)
 }
 
 /// Each switch: on unless turned off, and whether its settings are written.
@@ -600,8 +600,11 @@ fn deny_ops(
 pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Result<()> {
     let mut extra = vec![];
     for (harness, file, folders) in SWITCHES {
+        // A first Grok deployment may create its settings directory in this batch.
+        let deploying_grok =
+            harness == "Grok" && plan.next.iter().any(|a| a.target.harness == "Grok");
         let start = !state.skill_sharing_off.contains(harness)
-            && installed(home, file)
+            && (installed(home, file) || deploying_grok)
             && leaks(home, state, inv, &plan.next, harness);
         // A single transaction must write config.toml only once. An MCP
         // adoption may only record ownership until isolation needs a write.
@@ -634,8 +637,6 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
                 Ok(updated) => {
                     extra.push(updated.clone());
                     *body = Some(updated);
-                    plan.changes
-                        .push(format!("Grok stops reading {GROK_IMPORTS}"));
                 }
                 Err(e) => plan
                     .blocked
@@ -663,7 +664,17 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
         match found {
             Ok(found) => {
                 for (op, changes) in found {
-                    if let Operation::Write { body, .. } = &op {
+                    if let Operation::Write {
+                        body,
+                        path,
+                        expected,
+                        ..
+                    } = &op
+                    {
+                        if harness == "Grok" {
+                            let action = if expected.is_some() { "Edit" } else { "Create" };
+                            plan.changes.push(format!("{action} · {}", path.display()));
+                        }
                         extra.push(body.clone().unwrap_or_default());
                     }
                     plan.changes.extend(changes);
@@ -715,15 +726,15 @@ fn folder_ops(
             crate::hooks::remove(&text, &entry)?
         }
     };
-    let change = format!(
-        "{harness} {} {}",
-        if on { "stops reading" } else { "reads again" },
-        if harness == "Grok" {
-            GROK_IMPORTS.to_owned()
-        } else {
+    let changes = if harness == "Grok" {
+        vec![]
+    } else {
+        vec![format!(
+            "{harness} {} {}",
+            if on { "stops reading" } else { "reads again" },
             folders.join(" and ")
-        }
-    );
+        )]
+    };
     let keep = now.is_some() || on;
     if harness != "Grok" {
         after = receipt(state, &path, keep.then_some(body.as_str()))?;
@@ -732,7 +743,7 @@ fn folder_ops(
         write(path, now, keep.then_some(body), after)?
             .into_iter()
             .collect(),
-        vec![change],
+        changes,
     ))
 }
 
@@ -743,9 +754,10 @@ pub fn plan(home: &Path, state: &State, inv: &Inventory, harness: &str, on: bool
         .find(|(h, ..)| *h == harness)
         .context("RigRune can't switch this harness. Change its own settings instead")?;
     let mut changes = vec![];
-    // Only write settings when a deployment needs them.
-    let needed =
-        !on || (installed(home, file) && leaks(home, state, inv, &state.assignments, harness));
+    // An explicit Grok switch change applies even before the first deployment.
+    let needed = !on
+        || harness == "Grok"
+        || (installed(home, file) && leaks(home, state, inv, &state.assignments, harness));
     let operations: Vec<Operation> = match harness {
         _ if !needed => vec![],
         "Grok" if !on && inv.imports.grok.empty() => vec![],

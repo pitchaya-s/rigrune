@@ -134,10 +134,8 @@ test("projects, resource folders and home mappings only change the selected mach
   await click("Machines");
   await click("lab");
   await page.getByRole("button", { name: "Machine: lab" }).waitFor();
-  await page
-    .locator('header[data-page="library"]')
-    .getByRole("button", { name: "Add folder" })
-    .click();
+  await click("Settings");
+  await click("Resource folders");
   const settings = page.locator('[data-page="settings"]');
   await settings.getByLabel("Folder path").fill("~/extra/");
   await settings.getByRole("button", { name: "Add folder" }).click();
@@ -262,8 +260,7 @@ test("harness selection and order persist across Readers, filters and Deploy", a
   assert.equal(await toggle("Kilo Code").isDisabled(), true);
   await toggle("Antigravity").click();
   await toggle("Grok").click();
-  // Gemini CLI and Cursor are hidden between Kilo Code and Grok.
-  for (let i = 0; i < 3; i++) await click("Move Grok up");
+  await click("Move Grok up");
   await click("Back");
   const columns = () =>
     page
@@ -299,7 +296,18 @@ test("harness selection and order persist across Readers, filters and Deploy", a
   await click("Harnesses");
   await click("Restore defaults");
   await click("Back");
-  assert.deepEqual((await columns()).slice(0, 2), ["Codex", "Claude Code"]);
+  assert.deepEqual(await columns(), [
+    "Codex",
+    "Claude Code",
+    "OpenCode",
+    "Cursor",
+    "GitHub Copilot",
+    "Antigravity",
+    "Gemini CLI",
+    "Kiro",
+    "Kilo Code",
+    "Grok",
+  ]);
 });
 
 test("hiding an active harness leaves the installation and assignment intact", async (t) => {
@@ -359,7 +367,10 @@ test("deployment method is machine-local and copies update only after review", a
   const cell = "Review · This computer · Home · Claude Code · ";
   await click(cell + "Off");
   await click("Review 1 destination");
-  await page.getByText(/^Copy · /).waitFor();
+  await page
+    .getByRole("list", { name: "Planned changes" })
+    .getByText("Copy", { exact: true })
+    .waitFor();
   await click("Apply to 1 machine");
   await page.getByText("Applied", { exact: true }).waitFor();
   await click("View results");
@@ -370,7 +381,7 @@ test("deployment method is machine-local and copies update only after review", a
   assert.equal(installed(), "Example");
   await page.reload();
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
-  await click("Activate");
+  await click("Activated");
   await click("Review update");
   await page.getByText(/^Update copy · /).waitFor();
   assert.equal(installed(), "Example");

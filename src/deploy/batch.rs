@@ -78,6 +78,7 @@ pub fn plan(
     let mut ordered: Vec<&Selection> = rows.iter().collect();
     ordered.sort_by_key(|s| !shares(s));
     let reviewed: Vec<&Target> = rows.iter().map(|s| &s.target).collect();
+    let mut skipped = 0;
     for row in ordered {
         let target = &row.target;
         let before = state.assignments.iter().find(|a| a.target == *target);
@@ -112,6 +113,13 @@ pub fn plan(
             target.harness,
             target.project.as_deref().unwrap_or(home).display()
         );
+        if row.action == Action::Enable && !plan.next.iter().any(|a| a.target == *target) {
+            skipped += 1;
+            combined.changes.push(format!("Skip · {label}"));
+            combined.changes.extend(plan.changes);
+            digests.push(plan.review);
+            continue;
+        }
         combined.changes.push(format!("{:?} · {label}", row.action));
         combined.changes.extend(plan.changes);
         combined.blocked.extend(
@@ -203,6 +211,11 @@ pub fn plan(
                 .blocked
                 .push(format!("Source is also changing · {}", src.display()));
         }
+    }
+    if skipped == rows.len() {
+        combined
+            .blocked
+            .push("No resources to install at the selected destinations.".into());
     }
     combined.operations = operations.into_values().collect();
     combined.review = deploy::hash(serde_json::to_vec(&(

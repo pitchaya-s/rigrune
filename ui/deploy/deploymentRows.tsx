@@ -118,6 +118,7 @@ export function buildDeploymentRows({
   query,
   onlyActive,
   draft,
+  stageRow,
   initial,
   grouping,
   stacked,
@@ -132,6 +133,7 @@ export function buildDeploymentRows({
   query: string;
   onlyActive: boolean;
   draft: Record<string, Row>;
+  stageRow: (keys: string[], undo: boolean) => void;
   initial: string;
   grouping: string;
   stacked: boolean;
@@ -169,12 +171,15 @@ export function buildDeploymentRows({
     )
       return { via: ["Home"] };
     // Another harness's skill folder that this one reads, such as Claude
-    // Code's .claude/skills, covers a collection of skills only. A harness
-    // that hides skills meant for others reads none until it's turned on.
+    // Code's .claude/skills, covers only skills. Account for isolation
+    // before a staged deployment writes Grok's import settings.
     const { data } = p.station;
     if (
       data.compat?.some(
-        (s) => s.harness === harness && s.on && !s.folders.length,
+        (s) =>
+          s.harness === harness &&
+          s.on &&
+          (harness === "Grok" || !s.folders.length),
       )
     )
       return { via: [] };
@@ -445,6 +450,48 @@ export function buildDeploymentRows({
   // The row of the collection opened from the library is marked.
   const mark = (g: string) =>
     g === initial && "shadow-[inset_3px_0_var(--purple)]";
+  function deploymentRow(p: Place, group: string, byCollection = false) {
+    const content = cells(p, group);
+    const keys = columns
+      .map(({ name: harness }) =>
+        rowKey(p.station.machine, { group, project: p.project, harness }),
+      )
+      .filter(
+        (key) =>
+          stageable.get(key)?.action === "enable" ||
+          draft[key]?.action === "disable",
+      );
+    const undo =
+      keys.length > 0 && keys.every((key) => draft[key]?.action === "enable");
+    const action = undo
+      ? "Unstage activations"
+      : "Enable all visible harnesses";
+    return (
+      <tr
+        key={byCollection ? p.key : group}
+        className={row}
+        data-group={group}
+        data-place={multi ? p.key : undefined}
+        ref={!multi && group === initial ? current : undefined}
+      >
+        <th
+          scope="row"
+          className={cn(gridRowHead, !byCollection && mark(group), "p-0")}
+        >
+          <button
+            className="w-full justify-start rounded-none px-3.5 py-2 text-left font-semibold hover:bg-pale hover:text-purple disabled:opacity-100"
+            disabled={!keys.length}
+            title={keys.length ? action : "No additional harnesses to enable"}
+            aria-label={[group, describe(p), action].join(" · ")}
+            onClick={() => stageRow(keys, undo)}
+          >
+            {byCollection ? place(p, "row") : collection(group, p)}
+          </button>
+        </th>
+        {content}
+      </tr>
+    );
+  }
   let body: ReactNode;
   if (!listed.length)
     body = (
@@ -471,23 +518,7 @@ export function buildDeploymentRows({
       </tbody>
     );
   else if (!multi)
-    body = (
-      <tbody>
-        {listed.map((g) => (
-          <tr
-            key={g}
-            data-group={g}
-            ref={g === initial ? current : undefined}
-            className={row}
-          >
-            <th scope="row" className={cn(gridRowHead, mark(g))}>
-              {collection(g)}
-            </th>
-            {cells(shown[0], g)}
-          </tr>
-        ))}
-      </tbody>
-    );
+    body = <tbody>{listed.map((g) => deploymentRow(shown[0], g))}</tbody>;
   else if (grouping === "collection")
     body = listed.map((g) => (
       <tbody key={g}>
@@ -504,14 +535,7 @@ export function buildDeploymentRows({
             {collection(g)}
           </th>
         </tr>
-        {shown.map((p) => (
-          <tr key={p.key} className={row} data-group={g} data-place={p.key}>
-            <th scope="row" className={gridRowHead}>
-              {place(p, "row")}
-            </th>
-            {cells(p, g)}
-          </tr>
-        ))}
+        {shown.map((p) => deploymentRow(p, g, true))}
       </tbody>
     ));
   else
@@ -526,14 +550,7 @@ export function buildDeploymentRows({
             {place(p, "group")}
           </th>
         </tr>
-        {listed.map((g) => (
-          <tr key={g} className={row} data-group={g} data-place={p.key}>
-            <th scope="row" className={cn(gridRowHead, mark(g))}>
-              {collection(g, p)}
-            </th>
-            {cells(p, g)}
-          </tr>
-        ))}
+        {listed.map((g) => deploymentRow(p, g))}
       </tbody>
     ));
 

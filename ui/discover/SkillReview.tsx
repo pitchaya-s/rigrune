@@ -49,7 +49,6 @@ export function SkillReview({
   actions,
   controls,
   save,
-  canSave,
 }: {
   machine: Machine;
   selection: Selection;
@@ -57,7 +56,6 @@ export function SkillReview({
   actions: CardActions;
   controls: React.ReactNode;
   save: (entry: Entry) => void;
-  canSave: boolean;
 }) {
   const { entry, matches, paths, update } = selection;
   const {
@@ -152,7 +150,7 @@ export function SkillReview({
           {controls}
           <button
             className={primary}
-            disabled={!result || loading || !canSave}
+            disabled={!result || loading}
             onClick={() =>
               result &&
               save({ ...entry, revision: result.revision, path: result.path })

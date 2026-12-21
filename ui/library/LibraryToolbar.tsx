@@ -17,8 +17,6 @@ import { useHarnesses } from "../settings/preferences";
 import { kindOptions, readersAt, toggleChoice } from "./organization";
 import { HarnessLogo, HarnessLogos } from "../components/harnesses/HarnessLogo";
 
-import { AssignmentRow } from "../deploy/Activation";
-
 const iconAction = "text-muted hover:text-ink";
 
 type Props = { model: LibraryWorkspace };
@@ -72,12 +70,32 @@ export function LibraryAction({ model }: Props) {
     actions: { save, navigate, groupAssignments, showSwitch },
   } = model;
   const { preferred } = useHarnesses(snapshot.harnesses);
-  if (group)
+  if (group) {
+    const active = groupAssignments.length > 0;
+    const label = active ? "Activated" : "Activate";
     return (
       <button
-        className={cn(outline, "@max-[720px]:px-2")}
-        title="Activate"
-        aria-label="Activate"
+        className={cn(
+          outline,
+          "@max-[720px]:px-2",
+          active &&
+            "border-green/25 bg-mint text-green hover:border-green/50 hover:bg-mint",
+        )}
+        title={
+          active
+            ? groupAssignments
+                .map(
+                  ({ target }) =>
+                    target.harness +
+                    " · " +
+                    (target.project
+                      ? short(target.project, snapshot.home)
+                      : "Home"),
+                )
+                .join("\n")
+            : label
+        }
+        aria-label={label}
         onClick={() =>
           showSwitch(
             groupAssignments[0]?.target ?? {
@@ -89,9 +107,10 @@ export function LibraryAction({ model }: Props) {
         }
       >
         <Power />
-        <span className="@max-[720px]:hidden">Activate</span>
+        <span className="@max-[490px]:hidden">{label}</span>
       </button>
     );
+  }
   return view.startsWith("saved:") ? (
     <button
       title="Delete saved filter"
@@ -125,7 +144,6 @@ export function LibraryAction({ model }: Props) {
 export function LibraryToolbar({ model }: Props) {
   const {
     snapshot,
-    group,
     filters: {
       view,
       kinds,
@@ -136,11 +154,9 @@ export function LibraryToolbar({ model }: Props) {
       displayedLocations,
     },
     selection: { setSelected },
-    actions: { groupAssignments, showSwitch },
   } = model;
   const {
     home,
-    memberships,
     catalog: c,
     inventory: { items },
   } = snapshot;
@@ -156,19 +172,6 @@ export function LibraryToolbar({ model }: Props) {
     scopes.find((s) => s.value === value)?.label ?? short(value, home);
   return (
     <>
-      {!!group && groupAssignments.length > 0 && (
-        <div className="mx-6.5 mt-4 max-h-33 flex-none overflow-auto rounded-xl bg-bg">
-          {groupAssignments.map((a) => (
-            <AssignmentRow
-              key={JSON.stringify(a.target)}
-              assignment={a}
-              memberships={memberships}
-              open={showSwitch}
-              className="hover:bg-pale"
-            />
-          ))}
-        </div>
-      )}
       <div
         className={cn(
           line,

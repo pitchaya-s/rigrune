@@ -16,7 +16,16 @@ pub fn matches_receipt(path: &Path, owned: &Owned) -> bool {
         }
         Owned::Folder(expected) => folder_hash(path).is_ok_and(|actual| &actual == expected),
         Owned::Link(src) => fs::read_link(path).is_ok_and(|p| p == *src),
-        Owned::Native { digest, .. } | Owned::Patch { digest, .. } | Owned::Document(digest) => {
+        Owned::Patch {
+            digest,
+            entries,
+            claude_digest,
+            ..
+        } => read_text(path).is_ok_and(|text| {
+            hash(&text) == *digest
+                || crate::mcp::claude_entries_match(path, &text, entries, claude_digest.as_deref())
+        }),
+        Owned::Native { digest, .. } | Owned::Document(digest) => {
             read_text(path).is_ok_and(|s| hash(s) == *digest)
         }
         Owned::Hooks { entries, .. } => read_text(path).is_ok_and(|text| {

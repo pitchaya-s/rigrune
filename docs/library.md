@@ -7,6 +7,10 @@ Open **All resources** to see what RigRune found on the selected machine. A reso
 
 The example skill lives in a shared folder. **Potential readers** lists tools that can discover it there. It does not prove that a running session loaded it.
 
+**Assigned through** shows each collection and destination that deployed the selected resource. The logos underneath identify the assigned harnesses. **Home** applies across projects. A project path limits that assignment to the selected project.
+
+Choose **Activate** to deploy a collection. Once the collection has an assignment, choose **Activated** to review, update or disable it. Hover over the button to see the harnesses and locations.
+
 The name before search shows the current view or collection. Hover over a shortened name to see it in full. Use the button at the top of each panel to hide it. Its button moves to the toolbar so you can reopen it. Drag either divider or focus it and use the left and right arrow keys. RigRune remembers the widths on this device. Double-click a divider or press **Home** to reset it.
 
 ## Choose what to scan
