@@ -90,7 +90,7 @@ impl Library {
                 path.symlink_metadata()?.is_file(),
                 "Invalid preferences file"
             );
-            serde_json::from_reader(fs::File::open(&path)?)?
+            serde_json::from_slice(&fs::read(&path)?)?
         } else {
             Map::new()
         };

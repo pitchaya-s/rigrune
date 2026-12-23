@@ -20,6 +20,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// How many changes History lists and can undo, one after another.
+const KEPT: usize = 100;
+
 #[derive(Clone, Serialize, Deserialize)]
 struct Entry {
     device: u64,
@@ -212,7 +215,7 @@ impl Journal {
             0,
             json!({"id":id,"title":title,"status":status,"time":time}),
         );
-        self.events.truncate(100);
+        self.events.truncate(KEPT);
     }
 }
 
@@ -592,6 +595,9 @@ pub fn apply(
     state.journal.pending = None;
     state.journal.log(&record.id, &record.title, "Applied");
     state.replaced.tidy();
-    state.journal.past.push(record);
+    let past = &mut state.journal.past;
+    past.push(record);
+    // Each one holds every deployment as it was, and every request reads them.
+    past.drain(..past.len().saturating_sub(KEPT));
     persist(path, state)
 }

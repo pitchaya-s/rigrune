@@ -72,7 +72,8 @@ impl LockedLibrary {
         lock.lock()?;
         let path = root.join("library-v1.json");
         let mut state: State = if path.try_exists()? {
-            serde_json::from_reader(fs::File::open(&path)?)?
+            // Reading from the file itself would ask for one byte at a time.
+            serde_json::from_slice(&fs::read(&path)?)?
         } else {
             State::default()
         };
@@ -92,8 +93,7 @@ pub(crate) fn persist(path: &Path, state: &mut State) -> Result<()> {
     let kept = state.journal.digests();
     crate::mcp::shared::save_configs(parent, &mut state.sharing, &kept)?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    serde_json::to_writer_pretty(&mut temp, &state)?;
-    temp.flush()?;
+    temp.write_all(&serde_json::to_vec(&state)?)?;
     temp.as_file().sync_all()?;
     temp.persist(path)?;
     fs::File::open(parent)?.sync_all()?;
