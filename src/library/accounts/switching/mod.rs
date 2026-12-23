@@ -102,7 +102,14 @@ struct Session {
     tool: String,
     store: Storage,
     index: Index,
-    _lock: fs::File,
+    lock: fs::File,
+}
+impl Drop for Session {
+    /// Closing the file is not enough. A command started by another thread
+    /// has a copy of it until it runs, which would keep the lock.
+    fn drop(&mut self) {
+        let _ = self.lock.unlock();
+    }
 }
 impl Session {
     fn open(root: &Path, tool: &str, store: Storage) -> Result<Self> {
@@ -120,7 +127,7 @@ impl Session {
             dir,
             tool: tool.into(),
             store,
-            _lock: lock,
+            lock,
         })
     }
     // Antigravity sign-ins already live in the keyring, so only file-based

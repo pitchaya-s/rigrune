@@ -75,6 +75,8 @@ fn interrupted_switch_recovers_after_reopening() -> Result<()> {
     s.index.save(&s.dir)?;
     s.store.move_login(&s.dir, &id(B), true, &outgoing.stamp)?;
     s.store.move_login(&s.dir, &id(A), false, &incoming.stamp)?;
+    // A process that another thread starts holds a copy of the lock for a moment.
+    let _copy = s.lock.try_clone()?;
     drop(s);
     let mut s = Session::open(root, "codex", file(&live))?;
     s.recover()?;

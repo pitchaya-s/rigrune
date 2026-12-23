@@ -22,6 +22,7 @@
 
 ### Library and usage
 
+- Switching accounts twice in quick succession no longer reports **Another account switch is in progress** when the first one has finished.
 - Create a skill, agent or command with **New** in the library, then write it in the editor. The CLI has `rigrune create`.
 - Install something again after deleting it. RigRune refused because the folder it had been in still existed.
 - See what you use. **Last used** in the library shows when a harness last used a skill, agent, command or MCP server, and **Unused** lists what loads in every session without a recorded use in 30 days.
