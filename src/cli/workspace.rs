@@ -347,8 +347,35 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
             safe(text(&r["id"]))
         ))?
     }
+    notices(scan);
     Ok(())
 }
+
+/// What the scan left out, on stderr so that scripts can keep reading the list.
+fn notices(scan: &Value) {
+    let warnings = scan["inventory"]["warnings"].as_array();
+    let Some(warnings) = warnings.filter(|w| !w.is_empty()) else {
+        return;
+    };
+    eprintln!("\nScan notices:");
+    for warning in warnings {
+        let mut line = text(warning).to_owned();
+        // The interfaces have a button for this.
+        if let Some((link, folder)) = line.split_once(". Use Add folder to index ")
+            && let Some((_, target)) = link.split_once(" · linked to ")
+        {
+            let folder = folder.trim_end_matches(" if you trust it.");
+            let folder = if folder == "this location" {
+                target
+            } else {
+                folder
+            };
+            line = format!("{link}. If you trust it: rigrune path source {folder:?}");
+        }
+        eprintln!("  {}", safe(&line));
+    }
+}
+
 fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
     let mut catalog: Catalog = serde_json::from_value(scan["catalog"].clone())?;
     let check = |id: &str| {
