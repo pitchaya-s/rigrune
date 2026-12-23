@@ -744,3 +744,84 @@ fn compare(c: &Client, peer: &str, only_changes: bool) -> Result<()> {
     set(&key, base)?;
     c.print(&json!({"left":c.name(),"right":other.name(),"rows":diff}))
 }
+
+pub(super) fn add_servers(
+    c: &Client,
+    group: String,
+    name: Option<String>,
+    env: &[String],
+    preview: bool,
+    source: Vec<String>,
+) -> Result<()> {
+    let text = match source.as_slice() {
+        [] => input()?,
+        [one] => one.clone(),
+        // The shell already split the command. Quote it again to read it.
+        words => words
+            .iter()
+            .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+            .collect::<Vec<_>>()
+            .join(" "),
+    };
+    let mut servers: Vec<crate::mcp::add::Draft> =
+        serde_json::from_value(c.call(Request::McpRead { text })?["servers"].take())?;
+    if let Some(name) = name {
+        let [server] = servers.as_mut_slice() else {
+            anyhow::bail!("--name works with one server. This config has several");
+        };
+        server.name = name;
+    }
+    for value in env {
+        let (key, value) = match value.split_once('=') {
+            Some((key, value)) => (key, value.to_owned()),
+            None => (
+                value.as_str(),
+                std::env::var(value).with_context(|| format!("{value} isn't set in this shell"))?,
+            ),
+        };
+        let alone = servers.len() == 1;
+        let mut set = false;
+        for server in &mut servers {
+            let local = server.config.get("url").is_none();
+            let named = server.config["env"].get(key).is_some();
+            if named || local && alone {
+                server.config["env"][key] = json!(value);
+                set = true;
+            }
+        }
+        ensure!(set, "No server here takes {key}");
+    }
+    if preview {
+        for env in servers
+            .iter_mut()
+            .filter_map(|server| server.config.get_mut("env")?.as_object_mut())
+        {
+            for value in env.values_mut() {
+                *value = json!(if value == "" { "(needed)" } else { "(hidden)" });
+            }
+        }
+        return c.print(&json!({ "servers": servers }));
+    }
+    let empty = servers
+        .iter()
+        .filter_map(|server| server.config["env"].as_object())
+        .flatten()
+        .filter(|(key, value)| *value == "" && !env.iter().any(|e| e == &format!("{key}=")))
+        .map(|(key, _)| key.as_str())
+        .collect::<BTreeSet<_>>();
+    ensure!(
+        empty.is_empty(),
+        "Set {} with --env NAME=VALUE, or leave it out with --env NAME=",
+        empty.into_iter().collect::<Vec<_>>().join(" and ")
+    );
+    let added = servers
+        .iter()
+        .map(|server| json!({"name":server.name,"notes":server.notes}))
+        .collect::<Vec<_>>();
+    c.call(Request::McpAdd {
+        version: c.version(None)?,
+        group,
+        servers,
+    })?;
+    c.print(&json!({ "added": added }))
+}

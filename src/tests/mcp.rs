@@ -940,3 +940,121 @@ fn claude_home_conflict_names_the_server_and_leaves_profile_intact() -> Result<(
     assert_eq!(fs::read_to_string(&path)?, text);
     Ok(())
 }
+
+#[test]
+fn added_servers_deploy_without_their_values() -> Result<()> {
+    let f = Fixture::new()?;
+    let text = "TRACKER_TOKEN=s3cret LEVEL=info npx -y @acme/tracker-mcp";
+    let found = f.lib.execute(Request::McpRead { text: text.into() })?;
+    let add = |servers: &Value, version| {
+        f.lib.execute(Request::McpAdd {
+            version,
+            group: "Work".into(),
+            servers: serde_json::from_value(servers.clone()).unwrap(),
+        })
+    };
+    let snap = add(&found["servers"], 1)?;
+    let version = snap["version"].as_u64().unwrap();
+    // The same name can't be added twice, and nothing half-added stays.
+    assert!(add(&found["servers"], version).is_err());
+    let items = snap["inventory"]["items"].as_array().unwrap();
+    let id = items.iter().find(|i| i["name"] == "tracker").unwrap()["id"].clone();
+    let id = id.as_str().unwrap();
+    assert!(id.starts_with("mcp:") && !snap.to_string().contains("s3cret"));
+
+    for (harness, file) in [
+        ("Codex", ".codex/config.toml"),
+        ("Claude Code", ".mcp.json"),
+    ] {
+        let target = || Target {
+            group: "Work".into(),
+            harness: harness.into(),
+            project: Some(f.project.clone()),
+        };
+        let switch = |review| {
+            f.lib.execute(Request::Switch {
+                minutes: None,
+                target: target(),
+                enable: true,
+                review,
+                adopt: false,
+                exclude: Default::default(),
+                existing: Default::default(),
+            })
+        };
+        let plan = switch(None)?;
+        assert_eq!(plan["blocked"], json!([]));
+        switch(plan["review"].as_str().map(Into::into))?;
+        let written = fs::read_to_string(f.project.join(file))?;
+        assert!(
+            written.contains("connect") && !written.contains("s3cret"),
+            "{written}"
+        );
+    }
+    // Only the private config holds the values.
+    let mut holding = vec![];
+    let mut folders = vec![f.lib.root.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if String::from_utf8_lossy(&fs::read(&path)?).contains("s3cret") {
+                holding.push(path);
+            }
+        }
+    }
+    assert_eq!(holding.len(), 1, "{holding:?}");
+    assert!(holding[0].starts_with(f.lib.root.join("mcp/servers")));
+    assert_eq!(
+        fs::metadata(&holding[0])?.permissions().mode() & 0o777,
+        0o600
+    );
+    let dedicated = f.lib.execute(Request::McpMode {
+        id: id.into(),
+        mode: crate::mcp::shared::Mode::Dedicated,
+        idle: 300,
+        review: None,
+    });
+    assert!(
+        dedicated
+            .unwrap_err()
+            .to_string()
+            .contains("Only the shared config")
+    );
+
+    // Deleting an unused server keeps its config until History lets go of it.
+    let snap = add(
+        &f.lib.execute(Request::McpRead {
+            text: "KEY=other-s3cret npx -y @acme/spare".into(),
+        })?["servers"],
+        f.lib.execute(Request::Scan)?["version"].as_u64().unwrap(),
+    )?;
+    let items = snap["inventory"]["items"].as_array().unwrap();
+    let spare = items.iter().find(|i| i["name"] == "spare").unwrap()["id"].clone();
+    let config = || -> Result<Option<String>> {
+        let state: State = serde_json::from_slice(&fs::read(f.lib.root.join("library-v1.json"))?)?;
+        Ok(match state.sharing.get(spare.as_str().unwrap()) {
+            Some(s) => Some(fs::read_to_string(crate::mcp::shared::config_path(
+                &f.lib.root,
+                s,
+            ))?),
+            None => None,
+        })
+    };
+    let delete = |id: &str, review| {
+        f.lib.execute(Request::DeleteResources {
+            version: snap["version"].as_u64().unwrap(),
+            ids: [id.to_owned()].into(),
+            review,
+        })
+    };
+    assert!(delete(id, None).is_err(), "deployed");
+    let review = delete(spare.as_str().unwrap(), None)?["review"].clone();
+    let review = review.as_str().unwrap();
+    delete(spare.as_str().unwrap(), Some(review.into()))?;
+    assert_eq!(config()?, None);
+    f.lib.execute(Request::Restore { id: review.into() })?;
+    assert!(config()?.unwrap().contains("other-s3cret"));
+    Ok(())
+}

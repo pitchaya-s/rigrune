@@ -68,45 +68,83 @@ pub fn canonical(item: &Resource) -> Result<Value> {
             "Add this server to the other tool by hand, or make a version without them"
         }
     );
-    ensure!(
-        portable(&definition),
-        "{}",
-        match definition["command"].as_str() {
-            Some(program) if program.contains('/') => format!(
-                "`{program}` is a path. Use the bare command name found on PATH, such as `{}`",
-                program.rsplit('/').next().unwrap_or(program)
-            ),
-            _ => "Use a portable command name or an HTTPS URL without credentials or query parameters"
-                .to_owned(),
-        }
-    );
-    if let Some(args) = definition.get("args").and_then(Value::as_array) {
-        ensure!(
-            !args.iter().filter_map(Value::as_str).any(|arg| {
-                let arg = arg.to_lowercase();
-                [
-                    "token",
-                    "api-key",
-                    "api_key",
-                    "password",
-                    "secret",
-                    "authorization",
-                    "bearer ",
-                    "private-key",
-                    "headers",
-                    "sk-",
-                    "ghp_",
-                ]
-                .iter()
-                .any(|s| arg.contains(s))
-            }),
-            "Potential credentials in command arguments. Create a separate definition without secrets"
-        );
-        if args.is_empty() {
-            definition.as_object_mut().unwrap().remove("args");
-        }
+    deployable(&definition)?;
+    if definition["args"].as_array().is_some_and(Vec::is_empty) {
+        definition.as_object_mut().unwrap().remove("args");
     }
     Ok(definition)
+}
+
+/// A command on the PATH, or a full path. Harnesses start servers from
+/// different folders, so a relative path leads somewhere else in each.
+pub fn runnable(program: &str) -> bool {
+    crate::deploy::valid_name(program)
+        || program.starts_with('/') && !program.contains(char::is_control)
+}
+
+/// Whether other harnesses on this computer could run or reach the server.
+/// Another computer may not have the same path, so packages are stricter.
+pub fn deployable(definition: &Value) -> Result<()> {
+    let mut checked = definition.clone();
+    if let Some(program) = definition["command"].as_str() {
+        ensure!(
+            runnable(program),
+            "`{program}` can't be found from every folder. Use its full path, or a command on your PATH"
+        );
+        checked["command"] = json!("program");
+    }
+    ensure!(
+        portable(&checked),
+        "Use a command name or an HTTPS URL without credentials or query parameters"
+    );
+    ensure!(
+        !secret_args(definition),
+        "Potential credentials in command arguments. Create a separate definition without secrets"
+    );
+    Ok(())
+}
+
+fn secret_args(definition: &Value) -> bool {
+    let args = definition["args"].as_array().into_iter().flatten();
+    args.filter_map(Value::as_str).any(|arg| {
+        let arg = arg.to_lowercase();
+        names_secret(&arg)
+            || ["bearer ", "headers", "sk-", "ghp_"]
+                .iter()
+                .any(|s| arg.contains(s))
+    })
+}
+
+/// The command as someone would type it. Arguments that could hold a
+/// credential are left out.
+pub fn command_line(definition: &Value) -> String {
+    let program = definition["command"].as_str().unwrap_or_default();
+    let args = definition["args"].as_array().into_iter().flatten();
+    let args: Vec<_> = args.filter_map(Value::as_str).collect();
+    if secret_args(definition) {
+        return format!("{} …", crate::hooks::quote(program));
+    }
+    [&[program], &args[..]]
+        .concat()
+        .into_iter()
+        .map(crate::hooks::quote)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub fn names_secret(name: &str) -> bool {
+    let name = name.to_lowercase();
+    [
+        "token",
+        "api-key",
+        "api_key",
+        "password",
+        "secret",
+        "authorization",
+        "private-key",
+    ]
+    .iter()
+    .any(|s| name.contains(s))
 }
 
 pub(super) fn convert(h: &str, server: &Value) -> Result<Value> {

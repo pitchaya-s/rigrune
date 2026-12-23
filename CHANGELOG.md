@@ -28,6 +28,9 @@
 
 - Switching accounts twice in quick succession no longer reports **Another account switch is in progress** when the first one has finished.
 - Create a skill, agent or command with **New** in the library, then write it in the editor. The CLI has `rigrune create`.
+- Add an MCP server by pasting its command, URL, config or `claude mcp add` line. Choose **New**, then **MCP server**. Values such as API keys stay in a private file, and harness settings only get a connection to the server. The CLI has `rigrune mcp add`.
+- Delete an MCP server from its details, and see the command or address it uses there.
+- **Test connection** waits 30 seconds instead of 10, so a package has time to download.
 - Install something again after deleting it. RigRune refused because the folder it had been in still existed.
 - See what you use. **Last used** in the library shows when a harness last used a skill, agent, command or MCP server, and **Unused** lists what loads in every session without a recorded use in 30 days.
 - **Usage & accounts → Context** estimates the tokens each harness loads at the start of a session, in Home or in a project, and what they come from. The CLI has `rigrune context`.

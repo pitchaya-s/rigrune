@@ -1,11 +1,12 @@
-import { FileActions, fileMenu } from "../library/FileActions";
+import { Prose } from "../components/Prose";
+import { deleteItem, FileActions, fileMenu } from "../library/FileActions";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { DetailPane } from "../library/DetailPane";
 import { IconPicker } from "../library/IconPicker";
 import { ResourceHeading } from "../library/ResourceHeading";
-import { short } from "../app/navigation";
-import { alert, change, cn, line, primary } from "../components/ui";
+import { place } from "../library/place";
+import { alert, change, cn, line, outline, primary } from "../components/ui";
 import { call, checkSnapshot } from "../lib/hosts";
 import type { Plan, Snapshot } from "../lib/types";
 import type { Instance, DashboardProps, ServerRow, Panel, Mode } from "./model";
@@ -18,6 +19,7 @@ export function Inspector({
   machine,
   update,
   deploy,
+  remove,
   snapshot,
   row,
   panel,
@@ -62,6 +64,16 @@ export function Inspector({
   const editing = panel === "File";
   const sharedConfig = row.mode !== "dedicated";
   const item = snapshot.inventory.items.find((i) => i.id === row.id);
+  // Entries connected to a shared server are separated before it goes.
+  const linkedEntry = Object.values(row.members ?? {}).some(
+    (entry) => entry.standalone,
+  );
+  const erase =
+    remove && item && !linked.length && !linkedEntry
+      ? () => remove([row.id])
+      : undefined;
+  // Its own machine runs a remote server, so there's no process to share.
+  const remote = !!row.address;
 
   useEffect(() => {
     preview(undefined);
@@ -160,16 +172,16 @@ export function Inspector({
           <div className="space-y-2">
             {plan.changes.map((msg, i) => (
               <div key={i} className={change}>
-                {msg.replaceAll(snapshot.home + "/", "~/")}
+                <Prose>{msg.replaceAll(snapshot.home + "/", "~/")}</Prose>
               </div>
             ))}
             {plan.blocked.map((msg, i) => (
               <div key={i} className={alert}>
-                {msg.replaceAll(snapshot.home + "/", "~/")}
+                <Prose>{msg.replaceAll(snapshot.home + "/", "~/")}</Prose>
               </div>
             ))}
             <p className="my-4 text-muted">
-              Reconnect your agents to use the new configuration. Existing
+              Restart harness sessions to use the new configuration. Existing
               sessions keep their current server.
             </p>
             <div className={cn(line, "flex-wrap")}>
@@ -195,13 +207,14 @@ export function Inspector({
               kind={sharedConfig ? "Shared MCP server" : "MCP server"}
               menu={
                 sharedConfig
-                  ? undefined
+                  ? erase && [deleteItem(erase)]
                   : fileMenu({
                       id: row.id,
                       path: row.path,
                       machine,
                       request: (payload) => call(machine, payload),
                       setProblem: problem,
+                      remove: erase,
                     })
               }
             >
@@ -224,26 +237,38 @@ export function Inspector({
               <>
                 <h3>Location</h3>
                 <span title={row.path}>
-                  {short(row.path, snapshot.home)}
+                  {place({ ...row, kind: "MCP" }, snapshot)}
                   {machine.alias && " on " + machine.alias}
                 </span>
               </>
             )}
-            <h3 className="mt-5 mb-2">Deployments</h3>
-            <Sharing
-              row={row}
-              mode={mode}
-              idle={idle}
-              setMode={(next) => {
-                choose(next);
-                if (next === "dedicated") setSelection(undefined);
-              }}
-              setIdle={setIdle}
-              busy={busy}
-            />
+            {remote ? (
+              <>
+                <h3>Address</h3>
+                <code>{row.address}</code>
+                {row.targets.length > 0 && (
+                  <h3 className="mt-5 mb-2">Deployments</h3>
+                )}
+              </>
+            ) : (
+              <>
+                <h3 className="mt-5 mb-2">Deployments</h3>
+                <Sharing
+                  row={row}
+                  mode={mode}
+                  idle={idle}
+                  setMode={(next) => {
+                    choose(next);
+                    if (next === "dedicated") setSelection(undefined);
+                  }}
+                  setIdle={setIdle}
+                  busy={busy}
+                />
+              </>
+            )}
             <div ref={matches}>
               <Deployments
-                row={row}
+                row={remote ? { ...row, conflicts: [] } : row}
                 snapshot={snapshot}
                 selected={shared ? selected : []}
                 busy={busy}
@@ -264,15 +289,19 @@ export function Inspector({
                 })
               }
             />
-            <h3 className="mt-5 mb-2">Diagnostics</h3>
-            <Diagnostics
-              row={row}
-              workers={workers}
-              machine={machine}
-              snapshot={snapshot}
-              busy={busy}
-              perform={perform}
-            />
+            {!remote && (
+              <>
+                <h3 className="mt-5 mb-2">Diagnostics</h3>
+                <Diagnostics
+                  row={row}
+                  workers={workers}
+                  machine={machine}
+                  snapshot={snapshot}
+                  busy={busy}
+                  perform={perform}
+                />
+              </>
+            )}
           </>
         )}
       </div>
@@ -284,7 +313,7 @@ export function Inspector({
           )}
           role="alert"
         >
-          {error}
+          <Prose>{error}</Prose>
         </p>
       )}
       {!plan &&
@@ -296,7 +325,7 @@ export function Inspector({
               </button>
             )}
             <button
-              className={primary}
+              className={dirty ? primary : outline}
               disabled={
                 busy ||
                 !Number.isInteger(seconds) ||

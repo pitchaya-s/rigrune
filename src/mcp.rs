@@ -1,3 +1,4 @@
+pub(crate) mod add;
 mod native;
 pub(crate) mod shared;
 use native::native;
@@ -7,7 +8,7 @@ use crate::{
     inventory::read_text,
 };
 use anyhow::{Context, Result, bail, ensure};
-pub use definition::{canonical, launch};
+pub use definition::{canonical, command_line, deployable, launch};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},

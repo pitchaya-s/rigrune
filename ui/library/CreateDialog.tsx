@@ -4,6 +4,7 @@ import { all } from "../app/navigation";
 import { CollectionField } from "../components/CollectionChoice";
 import { DialogActions } from "../components/Dialog";
 import { cn, primary, seg, segButton } from "../components/ui";
+import { AddServers } from "./AddServers";
 
 const types = {
   Skill:
@@ -11,11 +12,65 @@ const types = {
   Agent:
     "A separate assistant with its own instructions, which a harness hands work to when the description matches.",
   Command: "A prompt you run by typing its name after a slash.",
+  MCP: "A program or website that gives a harness more tools.",
 };
-type Kind = keyof typeof types;
+export type Kind = keyof typeof types;
 
-/** Starts a resource in the library, then opens it in the editor. */
-export function CreateDialog({ model }: { model: LibraryWorkspace }) {
+/** Starts a resource in the library. */
+export function CreateDialog({
+  model,
+  initial,
+  reveal,
+}: {
+  model: LibraryWorkspace;
+  initial: Kind;
+  /** Shows a new MCP server on the page that asked for it. */
+  reveal?: (id: string) => void;
+}) {
+  const [kind, setKind] = useState(initial);
+  const {
+    dialogs: { setModal },
+    actions: { show },
+  } = model;
+  return (
+    <>
+      <div className={cn(seg, "w-fit")} role="group" aria-label="Type">
+        {(Object.keys(types) as Kind[]).map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={segButton}
+            aria-pressed={kind === value}
+            onClick={() => setKind(value)}
+          >
+            {value === "MCP" ? "MCP server" : value}
+          </button>
+        ))}
+      </div>
+      <p className="my-3 min-h-10 text-sm text-muted">{types[kind]}</p>
+      {kind === "MCP" ? (
+        <AddServers
+          model={model}
+          added={(id) => {
+            setModal(undefined);
+            (reveal ?? show)(id);
+          }}
+        />
+      ) : (
+        <CreateDocument model={model} kind={kind} />
+      )}
+    </>
+  );
+}
+
+/** A skill, agent or command, which opens in the editor once it exists. */
+function CreateDocument({
+  model,
+  kind,
+}: {
+  model: LibraryWorkspace;
+  kind: Exclude<Kind, "MCP">;
+}) {
   const {
     snapshot: { catalog, version, inventory },
     group,
@@ -24,7 +79,6 @@ export function CreateDialog({ model }: { model: LibraryWorkspace }) {
     dialogs: { setModal },
     actions: { navigate },
   } = model;
-  const [kind, setKind] = useState<Kind>("Skill");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [collection, setCollection] = useState(group);
@@ -54,20 +108,6 @@ export function CreateDialog({ model }: { model: LibraryWorkspace }) {
         );
       }}
     >
-      <div className={cn(seg, "w-fit")} role="group" aria-label="Type">
-        {(Object.keys(types) as Kind[]).map((value) => (
-          <button
-            key={value}
-            type="button"
-            className={segButton}
-            aria-pressed={kind === value}
-            onClick={() => setKind(value)}
-          >
-            {value}
-          </button>
-        ))}
-      </div>
-      <p className="my-3 min-h-10 text-sm text-muted">{types[kind]}</p>
       <label>
         Name
         <input

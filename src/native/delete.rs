@@ -15,6 +15,8 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
     ensure!(!ids.is_empty(), "Select resources to delete");
     let mut files = BTreeMap::new();
     let mut changes = vec![];
+    // Undo in History brings back the shared config with the entry.
+    let mut sharing = state.sharing.clone();
     for id in ids {
         let item = inv
             .items
@@ -22,9 +24,13 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
             .find(|r| &r.id == id)
             .context("Resource unavailable. Refresh before deleting.")?;
         let path = &item.path;
+        let own = sharing.remove(id);
         ensure!(
-            !state.sharing.contains_key(id)
-                && !state.sharing.values().any(|s| s.members.contains_key(id)),
+            own.is_none_or(|s| s
+                .members
+                .keys()
+                .all(|member| member == id && !s.standalone(id)))
+                && !sharing.values().any(|s| s.members.contains_key(id)),
             "Unlink {} or switch it to Dedicated before deleting it.",
             item.name
         );
@@ -153,6 +159,7 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
         changes,
         operations,
         deleted: ids.clone(),
+        sharing: (sharing.len() < state.sharing.len()).then_some(sharing),
         next: state.assignments.clone(),
         ..Default::default()
     })

@@ -18,5 +18,5 @@ export function place(
     );
   // "owner/repository@commit" or "MCP registry / server name".
   const origin = source.origin?.split(/@| \/ /)[0];
-  return origin ? "From " + origin : "Imported";
+  return origin ? "From " + origin : "In your library";
 }

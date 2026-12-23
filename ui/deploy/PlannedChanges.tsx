@@ -1,3 +1,4 @@
+import { Prose } from "../components/Prose";
 import { CircleAlert } from "lucide-react";
 import { short } from "../app/navigation";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
@@ -31,7 +32,9 @@ export function ReviewedPlan({
     <>
       {problems(review).map((text, i) => (
         <p key={i} role="alert" className={cn(alert, "my-2")}>
-          {compact(text, home).replaceAll(" · " + home, " · Home")}
+          <Prose>
+            {compact(text, home).replaceAll(" · " + home, " · Home")}
+          </Prose>
         </p>
       ))}
       {!applied && <Conflicts review={review} choose={choose} />}
@@ -71,7 +74,8 @@ const routine =
 const compact = (text: string, home: string) =>
   text
     .replaceAll(home + "/", "~/")
-    // Imports live in a folder named after their content.
+    .replace(/\S*\/bundles\/[0-9a-f]{64}\/\.mcp\.json/g, "your library")
+    // Library folders are named by digest.
     .replace(/(\/bundles\/[0-9a-f]{8})[0-9a-f]{56}/g, "$1…");
 
 const count = (sections: Section[]) =>
@@ -187,7 +191,7 @@ function PlannedLine({
         </span>
       )}
       <span className="text-muted" title={shown === text ? undefined : text}>
-        {shown}
+        <Prose>{shown}</Prose>
       </span>
     </div>
   );

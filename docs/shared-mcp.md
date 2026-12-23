@@ -30,7 +30,7 @@ Entries in private account files such as `.claude.json` can be viewed and edited
 
 ## Enable sharing
 
-1. Pick **one** local stdio definition in the Library and inspect its command and arguments. Add it to a collection. For a clean starting point, use a library folder containing a `.mcp.json` file.
+1. Pick **one** local stdio definition in the Library and inspect its command and arguments. Add it to a collection. For a clean starting point, [add the server from its setup page](library.md#add-an-mcp-server). A server you add with variables is already shared per project.
 2. Open **MCP servers** on the destination machine. Select the server and choose a mode. The idle timeout defaults to 300 seconds and accepts 1 to 86,400 seconds.
 
     ![The docs-lookup server with Shared globally selected, a 300-second idle timeout and deployments to Codex and Gemini CLI](assets/shared-mcp-mode-light.png#only-light){ .preview loading=lazy }
@@ -82,18 +82,18 @@ Open **MCP servers**. In this example, `docs-lookup` is **Running** with **2** c
 
 Closing the desktop app leaves the server running. The worker shuts down after the last client disconnects and the idle timeout passes.
 
-Select **Dedicated** and review again to turn off sharing. Entries in harness files return to the text they had before sharing. Managed deployments get the shared config. [History](deploy.md#recover-after-an-interruption) can also undo the latest change. Existing sessions keep using their current process until disconnected.
+Select **Dedicated** and review again to turn off sharing. A server you added with variables stays shared, because a dedicated entry would copy their values into each harness's settings. Entries in harness files return to the text they had before sharing. Managed deployments get the shared config. [History](deploy.md#recover-after-an-interruption) can also undo the latest change. Existing sessions keep using their current process until disconnected.
 
 ## Test a server and inspect its tools
 
-Select a server and look under **Diagnostics** to check its executable and see why agents might be running separate processes. Opening this view never starts the command. For a project-specific test, choose a registered project as the working directory. A global server always runs from home.
+Select a server and look under **Diagnostics** to check its command and see why agents might be running separate processes. Opening this view never starts the command. For a project-specific test, choose a registered project as the working directory. A global server always runs from home.
 
 Review the source file before choosing **Test connection**. The test runs a temporary copy with your account's access and the shared worker's environment. A launcher such as `npx` may download software. RigRune initializes the session, lists the tools and stops the temporary process. It never invokes a tool or disconnects live clients.
 
 ![A successful connection test showing the MCP version, elapsed time and three tool names](assets/shared-mcp-diagnostics-light.png#only-light){ .preview loading=lazy }
 ![A successful connection test showing the MCP version, elapsed time and three tool names](assets/shared-mcp-diagnostics-dark.png#only-dark){ .preview loading=lazy }
 
-A successful test confirms that the command can start and advertise tools. Check the live client count separately to verify that agents have reconnected. If the test times out after ten seconds, check whether startup requires a download or interactive sign-in. For SSH machines, run the active test locally on the destination.
+A successful test confirms that the command can start and advertise tools. Check the live client count separately to verify that agents have reconnected. If the test times out after 30 seconds, try once more in case a package was still downloading, then check whether the server needs you to sign in. For SSH machines, run the active test locally on the destination.
 
 ## Limits and troubleshooting
 

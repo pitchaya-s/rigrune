@@ -1,3 +1,4 @@
+import { Prose } from "../components/Prose";
 import { NavigationPanel, ResizablePanel } from "../components/WorkspacePanels";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -9,7 +10,7 @@ import { checkSnapshot, type Machine } from "../lib/hosts";
 import { type Target } from "../lib/types";
 import { useHarnesses, usePreferences } from "../settings/preferences";
 import { Settings } from "../settings/Settings";
-import { McpServers } from "../mcp/McpServers";
+import { McpPage } from "./McpPage";
 import { Usage } from "../usage/Usage";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { LibraryDialogs } from "./LibraryDialogs";
@@ -61,6 +62,7 @@ export function App() {
   } = navigation;
   const [addingMachine, setAddingMachine] = useState(false);
   const [mode, setMode] = useState<Mode>("Deploy");
+  const [server, setServer] = useState<string>();
   const [activation, setActivation] = useState<Target>();
   const {
     hiddenCollections: [hiddenCollections, setHiddenCollections],
@@ -107,7 +109,7 @@ export function App() {
               role="alert"
               className={cn(alert, "max-w-[520px] basis-full text-center")}
             >
-              {problem}
+              <Prose>{problem}</Prose>
             </p>
             <button className={outline} onClick={() => load()}>
               <RefreshCw />
@@ -159,7 +161,7 @@ export function App() {
   const error = (className?: string) =>
     problem && (
       <p role="alert" className={cn(alert, className)}>
-        {problem}
+        <Prose>{problem}</Prose>
       </p>
     );
   // A message at the top of a page rather than inside a dialog.
@@ -213,26 +215,23 @@ export function App() {
           />
         )}
         {page === "mcp" && (
-          <main
-            data-page="mcp"
-            className="col-[2/-1] row-[1/-1] flex min-w-0 flex-col overflow-hidden"
-          >
-            {error(pageError)}
-            <McpServers
-              discover={() => changePage("discover")}
-              update={model.actions.update}
-              deploy={(id) => {
-                setSelected([id]);
-                open("deploy");
-              }}
-              key={machine.alias}
-              machine={machine}
-              snapshot={source}
-              changed={setSnapshot}
-              busy={busy}
-              setBusy={setBusy}
-            />
-          </main>
+          <McpPage
+            model={model}
+            error={error(pageError)}
+            add={() => open("create")}
+            reveal={server}
+            discover={() => changePage("discover")}
+            deploy={(id) => {
+              setSelected([id]);
+              open("deploy");
+            }}
+            key={machine.alias}
+            machine={machine}
+            snapshot={source}
+            changed={setSnapshot}
+            busy={busy}
+            setBusy={setBusy}
+          />
         )}
         {page === "usage" && (
           <main data-page="usage" className={pageClass}>
@@ -317,7 +316,12 @@ export function App() {
           </main>
         )}
         {modal && (
-          <LibraryDialogs model={model} modal={modal} error={error()} />
+          <LibraryDialogs
+            model={model}
+            modal={modal}
+            reveal={page === "mcp" ? setServer : undefined}
+            error={error()}
+          />
         )}
       </div>
     </NavigationPanel.Provider>

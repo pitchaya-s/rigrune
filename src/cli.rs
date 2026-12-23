@@ -156,6 +156,26 @@ enum Command {
 enum McpCommand {
     /// Show definitions, sharing modes and current deployments
     List,
+    /// Add servers to the library from a command, a URL or a config. Reads
+    /// stdin when nothing follows
+    #[command(
+        after_help = "Examples:\n  rigrune mcp add -- npx -y @upstash/context7-mcp\n  rigrune mcp add https://mcp.sentry.dev/mcp --group Work\n  rigrune mcp add --env API_KEY < .mcp.json"
+    )]
+    Add {
+        #[arg(long, default_value = "")]
+        group: String,
+        /// Name the server, when there is only one
+        #[arg(long)]
+        name: Option<String>,
+        /// Set NAME=VALUE. NAME alone copies it from this shell, and NAME= leaves it out
+        #[arg(long, value_name = "NAME[=VALUE]")]
+        env: Vec<String>,
+        /// Show what would be added without adding it
+        #[arg(long)]
+        preview: bool,
+        /// A command after --, a URL, or an `mcp add` line in quotes
+        source: Vec<String>,
+    },
     /// Check a command without starting it. Repeat with --test REVIEW to list tools
     Doctor {
         id: String,
@@ -257,6 +277,13 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::Mcp(cmd)) => {
             let req = match cmd {
                 McpCommand::List => Request::McpList,
+                McpCommand::Add {
+                    group,
+                    name,
+                    env,
+                    preview,
+                    source,
+                } => return workspace::add_servers(&client()?, group, name, &env, preview, source),
                 McpCommand::Doctor { id, project, test } => {
                     Request::McpDoctor { id, project, test }
                 }

@@ -43,6 +43,27 @@ rigrune create skill release-notes --description "Use when writing release notes
 rigrune create command fix-issue
 ```
 
+## Add an MCP server
+
+Choose **New**, then **MCP server**, in the library or on the **MCP servers** page. Paste what the server's setup page gives you:
+
+- a command, such as `npx -y @upstash/context7-mcp`
+- an HTTPS URL
+- a `claude mcp add`, `codex mcp add` or `gemini mcp add` line
+- a JSON or TOML config with one or more servers
+
+RigRune reads the text without running it, then shows each server's name and the variables it needs. Fill in the ones you use. Values such as API keys stay in a private file on this machine, and [harness settings only get a connection to the server](shared-mcp.md#edit-the-shared-config). They never reach collections you share or other machines.
+
+RigRune names anything it leaves out, such as request headers or a timeout. It refuses a key passed as an argument, because other programs can read arguments. Most servers also take the key as a variable, as in `API_KEY=… npx -y example-mcp`.
+
+```bash
+rigrune mcp add -- npx -y @upstash/context7-mcp
+rigrune mcp add https://mcp.sentry.dev/mcp --group Work
+rigrune mcp add --env GITHUB_TOKEN --preview < .mcp.json
+```
+
+`--env NAME` copies the value from your shell, so it stays out of your shell history. `--preview` shows what would be added and hides the values.
+
 The command prints the resource ID and path, so you can open the file in your own editor.
 
 ## Delete resources

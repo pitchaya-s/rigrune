@@ -1,14 +1,21 @@
+import { Prose } from "../components/Prose";
 import { useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { short } from "../app/navigation";
 import { SelectField } from "../components/FilterMenu";
-import { alert, cn, line, outline, primary } from "../components/ui";
+import { alert, cn, line, outline } from "../components/ui";
 import { tokenCount } from "../library/activity";
 import { call } from "../lib/hosts";
 import type { DashboardProps, Instance, ServerRow } from "./model";
 
 type Check =
-  { reason: string } | { review: string; executable: string; cwd: string };
+  | { reason: string }
+  | {
+      review: string;
+      command: string;
+      executable: string;
+      cwd: string;
+    };
 type Result = {
   tools: string[];
   /** Estimated size of the tool definitions. */
@@ -30,17 +37,16 @@ function explain(row: ServerRow, workers: Instance[]) {
     !row.targets.length &&
     !Object.values(row.members ?? {}).some((entry) => entry.standalone)
   )
-    return "No active deployments.";
+    return "No harness uses this server yet.";
   if (!running.length)
-    return "No shared process is running. Reconnect an agent to start one.";
+    return "No shared process is running. Restart a harness session to start one.";
   if (new Set(running.map((w) => w.cwd)).size > 1)
-    return "Agents are using different working directories. Each directory gets its own process.";
+    return "Harnesses are using different working directories. Each directory gets its own process.";
   if (running.length > 1)
-    return "Check that agents use the same PATH, environment and deployment version.";
+    return "Several processes are running in one directory. Check that harnesses use the same PATH, environment and deployment version.";
   if (!running[0].clients.length)
-    return "The process is idle. Reconnect an agent before the idle timeout.";
-  if (running[0].clients.length === 1)
-    return "Only one shared process is running. Connect another agent with the same working directory and environment.";
+    return "No harness is connected. The process stops after the idle timeout.";
+  if (running[0].clients.length === 1) return "1 client is connected.";
   return running[0].clients.length + " clients share one process.";
 }
 
@@ -87,16 +93,22 @@ export function Diagnostics({
     });
   }
   const status = explain(row, workers);
+  const ready = check && "review" in check ? check : undefined;
   return (
     <>
       {status && <p>{status}</p>}
       <dl className="mt-2 mb-4 grid grid-cols-[auto_1fr] items-center gap-x-5 gap-y-3 @max-[320px]/pane:grid-cols-1 @max-[320px]/pane:gap-y-1 border-y border-line py-4 [&_dt]:text-muted [&_dd]:ml-0 @max-[320px]/pane:[&_dt:not(:first-child)]:mt-2">
-        <dt>Executable</dt>
-        <dd className="font-mono text-xs">
-          {check && "executable" in check
-            ? short(check.executable, home)
-            : (row.program ?? "—")}
-        </dd>
+        {(ready || row.program) && (
+          <>
+            <dt>Command</dt>
+            <dd
+              className="font-mono text-xs wrap-anywhere"
+              title={ready?.executable}
+            >
+              {ready ? ready.command : row.program}
+            </dd>
+          </>
+        )}
         <dt>Working directory</dt>
         <dd className="min-w-0">
           {catalog.projects.length > 0 && row.mode !== "global" ? (
@@ -122,7 +134,7 @@ export function Diagnostics({
         <p role="status">Checking executable…</p>
       ) : "reason" in check ? (
         <p role="alert" className={alert}>
-          {check.reason}
+          <Prose>{check.reason}</Prose>
         </p>
       ) : machine.alias ? (
         <p>Run the connection test on the destination machine.</p>
@@ -158,14 +170,13 @@ export function Diagnostics({
             </div>
           ) : (
             <p className="text-muted">
-              Check the command and arguments in the source file first. This
-              test starts a temporary server with your file access and lists its
-              tools without calling them.
+              The test runs this server with your access to files and lists its
+              tools without calling them. Read its command first.
             </p>
           )}
           <div className="mt-5 flex justify-end">
             <button
-              className={result ? outline : primary}
+              className={outline}
               disabled={busy}
               onClick={() => test(check.review)}
             >

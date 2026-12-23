@@ -168,7 +168,7 @@ export function LibraryPage({
           <LibraryAction model={model} />
           <button
             className={cn(outline, "@max-[560px]:px-2")}
-            title="New skill, agent or command"
+            title="New skill, agent, command or MCP server"
             aria-label="New resource"
             onClick={() => open("create")}
           >

@@ -11,6 +11,17 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+/// Where a remote server lives. Its query and sign-in can hold credentials.
+fn address(server: &Value) -> Option<String> {
+    let url = ["httpUrl", "serverUrl", "url"]
+        .iter()
+        .find_map(|key| server.get(*key)?.as_str())?;
+    let (scheme, rest) = url.split(['?', '#']).next()?.split_once("://")?;
+    let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let host = host.rsplit('@').next()?;
+    Some(format!("{scheme}://{host}{path}"))
+}
+
 pub fn list(mut inv: Inventory, state: &State) -> Value {
     include_missing(&mut inv, &state.sharing);
     let visible: Vec<_> = inv
@@ -105,6 +116,7 @@ pub fn list(mut inv: Inventory, state: &State) -> Value {
             "mode": setting.map_or(Mode::Dedicated, |s| s.mode),
             "idle": setting.map_or(300, |s| s.idle),
             "program": program,
+            "address": setting.is_none().then(|| item.server.as_ref().and_then(address)),
             "changed": changed,
             "reason": reason,
             "targets": targets,

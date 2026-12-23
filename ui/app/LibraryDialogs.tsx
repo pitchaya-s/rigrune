@@ -16,10 +16,13 @@ import type { LibraryWorkspace } from "./useLibraryWorkspace";
 export function LibraryDialogs({
   model,
   modal,
+  reveal,
   error,
 }: {
   model: LibraryWorkspace;
   modal: Modal;
+  /** Set on the MCP servers page, where a new server shows up. */
+  reveal?: (id: string) => void;
   error: React.ReactNode;
 }) {
   const {
@@ -115,7 +118,17 @@ export function LibraryDialogs({
           }
         />
       )}
-      {modal === "create" && <CreateDialog model={model} />}
+      {modal === "create" && (
+        <CreateDialog
+          model={model}
+          initial={
+            reveal || (kinds.length === 1 && kinds[0] === "MCP")
+              ? "MCP"
+              : "Skill"
+          }
+          reveal={reveal}
+        />
+      )}
       {modal === "deploy" && <DeployDialog model={model} />}
       <OrganizeDialogs
         key={modal}

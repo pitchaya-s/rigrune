@@ -6,7 +6,7 @@ mod imports;
 mod merge;
 
 pub(crate) use comparison::digests;
-pub(crate) use create::{Draft, create};
+pub(crate) use create::{Draft, add_servers, create};
 pub(crate) use imports::{Imported, differences, record, update};
 pub(crate) use merge::merge;
 
@@ -54,6 +54,9 @@ pub struct Package {
     pub origin: Option<String>,
     #[serde(default)]
     pub paths: BTreeSet<String>,
+    /// Written on this computer, so a server can start from a full path.
+    #[serde(skip)]
+    local: bool,
 }
 
 fn safe_part(part: &str) -> bool {
@@ -165,7 +168,9 @@ impl Package {
         }
         for (name, server) in &self.servers {
             ensure!(
-                deploy::valid_name(name) && deploy::portable(server),
+                deploy::valid_name(name)
+                    && (deploy::portable(server)
+                        || self.local && crate::mcp::deployable(server).is_ok()),
                 "Unsupported or sensitive MCP server definition"
             );
         }
@@ -254,6 +259,12 @@ impl Package {
             if item.server.is_some() {
                 let server = crate::mcp::canonical(item)
                     .with_context(|| format!("Cannot share {}", item.name))?;
+                ensure!(
+                    deploy::portable(&server),
+                    "Cannot share {}. It starts from {}, a path on this computer",
+                    item.name,
+                    server["command"].as_str().unwrap_or_default()
+                );
                 ensure!(
                     pack.servers.insert(item.name.clone(), server).is_none(),
                     "Duplicate MCP name"

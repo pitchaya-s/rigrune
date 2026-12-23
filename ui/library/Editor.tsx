@@ -1,3 +1,4 @@
+import { Prose } from "../components/Prose";
 import { hasConfigEntry } from "./inspection";
 import { usePreferences } from "../settings/preferences";
 import { useEffect, useRef, useState } from "react";
@@ -185,7 +186,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
     <div className="flex min-h-0 flex-1 flex-col">
       {error && (
         <p role="alert" className={cn(alert, "mx-4 my-3")}>
-          {error}
+          <Prose>{error}</Prose>
         </p>
       )}
       {!doc ? (

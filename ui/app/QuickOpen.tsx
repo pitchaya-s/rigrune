@@ -144,9 +144,9 @@ export function QuickOpen({
       {
         key: "action:create",
         type: "Action",
-        label: "New skill, agent or command",
+        label: "New skill, agent, command or MCP server",
         icon: <Plus />,
-        words: "create resource",
+        words: "create add resource",
         run: () => open("create"),
       },
       {

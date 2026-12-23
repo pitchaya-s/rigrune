@@ -1,3 +1,4 @@
+import { Prose } from "../components/Prose";
 import { LayoutGrid, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
@@ -422,7 +423,7 @@ export function DeploymentGrid({
       {view === "grid" && listed.length > 0 && <GridLegend seen={model.seen} />}
       {error && (
         <p role="alert" className={alert}>
-          {error}
+          <Prose>{error}</Prose>
         </p>
       )}
       {!rows.length && view === "grid" && (

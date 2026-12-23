@@ -206,18 +206,16 @@ impl Planner<'_> {
         if document != item.path && !self.settle_server(item, server, &document, exclusions) {
             return Ok(None);
         }
+        let mut shared = None;
         if let Some(s) = crate::mcp::shared::lookup(&self.state.sharing, id) {
             if document == item.path && s.standalone(id) {
                 self.plan.blocked.push(format!("{} · already managed by consolidation. Switch it to Dedicated before adopting it in a collection.",item.name));
                 return Ok(None);
             }
-            self.plan.changes.push(format!(
-                "Shared MCP · {} · {:?} · tools only · {}s idle",
-                item.name, s.mode, s.idle
-            ));
             if let Err(e) = s.config() {
                 return Ok(self.leave_out(item, &e.to_string(), exclusions));
             }
+            shared = Some(s.mode);
         }
         if document == item.path {
             self.plan.changes.push(format!(
@@ -227,15 +225,23 @@ impl Planner<'_> {
             ));
         } else {
             // A shared server deploys as a connection to its shared config.
-            if crate::mcp::shared::lookup(&self.state.sharing, id).is_none()
+            if shared.is_none()
                 && let Err(error) = crate::mcp::canonical(item)
             {
                 return Ok(self.leave_out(item, &error.to_string(), exclusions));
             }
             self.fingerprint.push(hash(server.to_string()));
-            self.plan
-                .changes
-                .push(format!("MCP · {} from {}", item.name, item.path.display()));
+            // Arguments can hold private values, so a review names the file.
+            self.plan.changes.push(format!(
+                "MCP · {} from {}{}",
+                item.name,
+                item.path.display(),
+                match shared {
+                    None => "",
+                    Some(crate::mcp::shared::Mode::Global) => ". Harnesses share one process",
+                    Some(_) => ". Harnesses in a project share one process",
+                }
+            ));
         }
         Ok(Some(document))
     }

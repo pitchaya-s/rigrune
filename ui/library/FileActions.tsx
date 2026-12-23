@@ -34,6 +34,13 @@ export function FileActions({
   );
 }
 
+export const deleteItem = (remove: () => void): MenuItem => ({
+  label: "Delete resource",
+  icon: <Trash2 />,
+  danger: true,
+  onSelect: remove,
+});
+
 /** Less frequent actions, behind the button beside a resource's name. */
 export function fileMenu({
   id,
@@ -68,16 +75,6 @@ export function fileMenu({
       icon: <Copy />,
       onSelect: () => void navigator.clipboard?.writeText(path).catch(() => {}),
     },
-    ...(remove
-      ? ([
-          "separator",
-          {
-            label: "Delete resource",
-            icon: <Trash2 />,
-            danger: true,
-            onSelect: remove,
-          },
-        ] as MenuItem[])
-      : []),
+    ...(remove ? (["separator", deleteItem(remove)] as MenuItem[]) : []),
   ];
 }

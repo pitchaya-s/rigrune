@@ -38,11 +38,12 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
     .click();
   const row = (name) => page.getByRole("row").filter({ hasText: name });
   const pane = page.getByRole("complementary", { name: "MCP server details" });
-  // Remote servers already run once, so they stay dedicated.
+  // Remote servers already run once, so there's nothing to share.
   await row("remote").click();
+  await pane.getByText("https://example.test/mcp").waitFor();
   assert.equal(
-    await pane.getByRole("button", { name: /Shared globally/ }).isDisabled(),
-    true,
+    await pane.getByRole("button", { name: /Shared globally/ }).count(),
+    0,
   );
   // A server's own entry opens without the rest of the private file.
   await row("private").click();

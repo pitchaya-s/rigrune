@@ -41,6 +41,16 @@ pub(crate) enum Request {
         text: String,
         review: Option<String>,
     },
+    /// Read servers from a pasted config, command or URL. Changes nothing.
+    McpRead {
+        text: String,
+    },
+    McpAdd {
+        version: u64,
+        #[serde(default)]
+        group: String,
+        servers: Vec<crate::mcp::add::Draft>,
+    },
     Preferences,
     SetPreferences {
         changes: serde_json::Map<String, serde_json::Value>,

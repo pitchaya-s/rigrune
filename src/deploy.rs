@@ -239,7 +239,13 @@ pub fn portable(server: &Value) -> bool {
     if server.get("type").and_then(Value::as_str) == Some("http") {
         return server.as_object().is_some_and(|s| s.len() == 2)
             && server["url"].as_str().is_some_and(|url| {
-                url.starts_with("https://")
+                // Plain HTTP stays on this computer.
+                let local = ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
+                    url.strip_prefix("http://")
+                        .and_then(|url| url.strip_prefix(host))
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
+                });
+                (local || url.starts_with("https://"))
                     && !url.contains(['?', '#', '@', '{', '}'])
                     && !url.contains(char::is_whitespace)
             });

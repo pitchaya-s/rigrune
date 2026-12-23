@@ -4,8 +4,8 @@ import {
   DetailsButton,
   ResizablePanel,
 } from "../components/WorkspacePanels";
-import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Search, Server } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Plus, RefreshCw, Search, Server } from "lucide-react";
 import {
   alert,
   bareInput,
@@ -14,6 +14,7 @@ import {
   inputBox,
   line,
   outline,
+  primary,
 } from "../components/ui";
 import { short } from "../app/navigation";
 import { call } from "../lib/hosts";
@@ -27,8 +28,16 @@ import {
   type ServerRow,
 } from "./model";
 
-export function McpServers(props: DashboardProps & { discover: () => void }) {
-  const { machine, snapshot } = props;
+export function McpServers(
+  props: DashboardProps & {
+    add: () => void;
+    /** A server that was just added. */
+    reveal?: string;
+    discover: () => void;
+    notice?: ReactNode;
+  },
+) {
+  const { machine, snapshot, reveal } = props;
   const [rows, setRows] = useState<ServerRow[]>();
   const [workers, setWorkers] = useState<Instance[]>([]);
   const [error, setError] = useState("");
@@ -86,6 +95,11 @@ export function McpServers(props: DashboardProps & { discover: () => void }) {
       window.clearTimeout(timer);
     };
   }, [machine, revision]);
+  useEffect(() => {
+    if (!reveal) return;
+    collapse(false);
+    select({ id: reveal, panel: "Details" });
+  }, [reveal]);
   const query = short(filter.trim(), snapshot.home).toLowerCase();
   const visible = rows?.filter((row) => {
     if (matchesOnly && !row.matches?.length) return false;
@@ -169,8 +183,18 @@ export function McpServers(props: DashboardProps & { discover: () => void }) {
                 }}
               />
             )}
+            <button
+              className={cn(outline, "ml-1 @max-[560px]:px-2")}
+              title="Add an MCP server"
+              aria-label="New MCP server"
+              onClick={props.add}
+            >
+              <Plus />
+              <span className="@max-[560px]:hidden">New</span>
+            </button>
           </div>
         </div>
+        {props.notice}
         {(error || statusError) && (
           <p role="alert" className={cn(alert, "mx-6.5 mt-0 mb-3")}>
             {error || statusError}
@@ -186,11 +210,17 @@ export function McpServers(props: DashboardProps & { discover: () => void }) {
               <h2>No MCP servers yet</h2>
               <p>
                 Servers in your harness settings and library folders appear
-                here. You can also install one from Discover.
+                here. You can also paste one from its setup page, or find one in
+                Discover.
               </p>
-              <button className={outline} onClick={props.discover}>
-                Browse Discover
-              </button>
+              <div className="mt-1 flex flex-wrap justify-center gap-2">
+                <button className={primary} onClick={props.add}>
+                  Add server
+                </button>
+                <button className={outline} onClick={props.discover}>
+                  Browse Discover
+                </button>
+              </div>
             </div>
           )}
           {!!rows?.length && (

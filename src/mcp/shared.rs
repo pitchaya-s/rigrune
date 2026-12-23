@@ -259,7 +259,27 @@ pub fn plan(
             edited.is_none(),
             "Share the server before editing its config"
         );
-        ensure!(registry.remove(id).is_some(), "Already dedicated");
+        let shared = registry.remove(id).context("Already dedicated")?;
+        // A library definition can't hold values, and deployments would
+        // otherwise copy them into every harness's settings.
+        if item.scope == "Source"
+            && let Ok(config) = shared.config()
+            && eligible(item).is_ok_and(|source| identity(&source) == identity(&config))
+        {
+            let kept = ["env", "cwd"]
+                .into_iter()
+                .filter(|key| {
+                    config.get(key).is_some()
+                        && item.server.as_ref().and_then(|s| s.get(key)).is_none()
+                })
+                .collect::<Vec<_>>();
+            ensure!(
+                kept.is_empty(),
+                "Only the shared config holds this server's {}. Take {} out of the config before switching to Dedicated",
+                kept.join(" and "),
+                if kept.len() == 1 { "it" } else { "them" }
+            );
+        }
         if members.values().any(|m| m.standalone.is_some()) {
             changes.push(
                 "Entries in harness files return to the text they had before sharing.".into(),
@@ -271,12 +291,12 @@ pub fn plan(
         let config: Value = serde_json::from_str(&text)?;
         let digest = hash(&text);
         changes.push(
-            "Check the command and arguments in each source file. Shared servers run with your file access and a limited environment.".into(),
+            "Read the command and arguments in each source file first. A shared server runs with your access to files and a limited environment".into(),
         );
         changes.extend(notes);
         let key = hash(serde_json::to_vec(&(id, mode, idle, &digest))?);
         changes.push(format!(
-            "Share {} · tools only · stop after {idle}s idle",
+            "Share `{}`. Harnesses get its tools only, and it stops after {idle} seconds without use",
             config["command"].as_str().unwrap_or_default()
         ));
         registry.insert(
@@ -336,7 +356,7 @@ pub fn plan(
         }
     }
     if paths.is_empty() {
-        changes.push("No active deployments. This mode applies when you deploy the server.".into());
+        changes.push("No harness uses this server yet. This applies when you deploy it".into());
     }
     if !matches!(item.scope.as_str(), "Source" | "Missing") && !paths.contains_key(&item.path) {
         changes.push("The original unmanaged entry stays dedicated.".into());

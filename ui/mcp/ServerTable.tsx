@@ -11,7 +11,7 @@ import {
 } from "../components/ResourceGrid";
 import { useTableColumns } from "../components/useTableColumns";
 import { cn, state } from "../components/ui";
-import { short } from "../app/navigation";
+import { place } from "../library/place";
 import { useHarnesses, usePreferences } from "../settings/preferences";
 import type { Snapshot } from "../lib/types";
 import {
@@ -179,7 +179,7 @@ export function ServerTable({
                         open(row.id, "File");
                       }}
                     >
-                      <bdi>{short(row.path, snapshot.home)}</bdi>
+                      <bdi>{place({ ...row, kind: "MCP" }, snapshot)}</bdi>
                     </button>
                   )}
                 </span>

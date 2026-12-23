@@ -19,6 +19,8 @@ export type ServerRow = {
   idle: number;
   reason?: string;
   program?: string;
+  /** Where a remote server lives, without its query. */
+  address?: string | null;
   changed: boolean;
   targets: Target[];
 };
@@ -38,6 +40,7 @@ export type Panel = "Details" | "Matches" | "File";
 export type DashboardProps = {
   update: (ids: string[], edit: (labels: Labels) => void) => void;
   deploy: (id: string) => void;
+  remove?: (ids: string[]) => void;
   busy: boolean;
   machine: Machine;
   snapshot: Snapshot;

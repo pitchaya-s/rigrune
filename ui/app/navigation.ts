@@ -14,10 +14,12 @@ export type Modal =
   | "suggest"
   | "issues"
   | "remove";
+/** A path as people write it. Library folders named by digest are cut short. */
 export const short = (path: string, home: string) =>
-  path === home || path.startsWith(home + "/")
+  (path === home || path.startsWith(home + "/")
     ? "~" + path.slice(home.length)
-    : path;
+    : path
+  ).replace(/(\/bundles\/[0-9a-f]{8})[0-9a-f]{56}/g, "$1…");
 
 export const all = "All resources";
 export type Open = (v: Modal | "settings" | "add") => void;

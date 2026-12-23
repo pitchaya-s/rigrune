@@ -1,6 +1,9 @@
-//! Start a new skill, agent or command in the library.
+//! Start a new skill, agent or command in the library, or add MCP servers.
 use super::{Files, Package, record};
-use crate::inventory::Inventory;
+use crate::{
+    inventory::{self, Inventory},
+    mcp::{add, shared},
+};
 use anyhow::{Result, bail, ensure};
 use std::{collections::BTreeMap, path::Path};
 
@@ -102,5 +105,59 @@ pub(crate) fn create(
         _ => bail!("Choose a skill, an agent or a command"),
     }
     record(root, &pack, &group, state)?;
+    Ok(())
+}
+
+/// Keep servers in the library. Harness settings and collections never hold
+/// their environment, so a server that has one starts from a private config.
+pub(crate) fn add_servers(
+    root: &Path,
+    home: &Path,
+    servers: Vec<add::Draft>,
+    group: &str,
+    inv: &Inventory,
+    state: &mut crate::State,
+) -> Result<()> {
+    ensure!(!servers.is_empty(), "Choose a server to add");
+    let store = root.join("bundles");
+    let mut pack = Package {
+        format: 1,
+        local: true,
+        ..Default::default()
+    };
+    let mut private = vec![];
+    for draft in servers {
+        let draft = draft.finish()?;
+        let name = &draft.name;
+        ensure!(
+            !inv.items
+                .iter()
+                .any(|r| r.kind == "MCP" && &r.name == name && r.path.starts_with(&store)),
+            "The library already has an MCP server named {name}"
+        );
+        ensure!(
+            pack.servers
+                .insert(name.clone(), draft.definition())
+                .is_none(),
+            "Two of these servers are named {name}"
+        );
+        if draft.private() {
+            private.push((draft.name, draft.config));
+        }
+    }
+    let dest = record(root, &pack, group, state)?;
+    for (name, config) in private {
+        let plan = shared::plan(
+            state,
+            inventory::scan_state(home, state),
+            &format!("mcp:{}/.mcp.json#{name}", dest.display()),
+            shared::Mode::Project,
+            300,
+            &Default::default(),
+            Some(&(serde_json::to_string_pretty(&config)? + "\n")),
+        )?;
+        ensure!(plan.blocked.is_empty(), "{}", plan.blocked.join(". "));
+        state.sharing = plan.sharing.unwrap_or_default();
+    }
     Ok(())
 }

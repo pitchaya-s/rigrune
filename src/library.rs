@@ -86,6 +86,9 @@ impl Library {
             Request::McpRestart { instance } => {
                 return crate::mcp::shared::restart(&self.root, &instance);
             }
+            Request::McpRead { text } => {
+                return Ok(json!({"servers": crate::mcp::add::read(&text, &self.home)?}));
+            }
             Request::Preferences => return self.preferences(None),
             Request::SetPreferences { changes } => return self.preferences(Some(changes)),
             Request::Usage { harnesses, days } => {
@@ -264,6 +267,7 @@ impl Session<'_> {
         match request {
             Request::McpStatus
             | Request::McpRestart { .. }
+            | Request::McpRead { .. }
             | Request::Usage { .. }
             | Request::Activity { .. }
             | Request::Preferences
@@ -594,6 +598,18 @@ impl Session<'_> {
                     group,
                 };
                 package::create(root, draft, &inv, &mut self.store.state)?;
+            }
+            Request::McpAdd {
+                version,
+                group,
+                servers,
+            } => {
+                ensure!(
+                    state.version == version,
+                    "Library changed. Refresh before adding."
+                );
+                let (inv, home) = (self.scan(), &self.library.home);
+                package::add_servers(root, home, servers, &group, &inv, &mut self.store.state)?;
             }
             Request::Save { version, catalog } => {
                 ensure!(

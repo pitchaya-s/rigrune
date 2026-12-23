@@ -63,7 +63,7 @@ impl Probe {
             .map(|dir| dir.join(program))
             .find(|p| p.is_file() && rustix::fs::access(p, rustix::fs::Access::EXEC_OK).is_ok())
             .with_context(|| {
-                format!("Cannot run {program}. Check that it is installed and executable on PATH.")
+                format!("Can't run `{program}`. Install it, or check that it's on your PATH.")
             })?;
         let meta = fs::metadata(&executable)?;
         let review = hash(serde_json::to_vec(&(
@@ -88,12 +88,17 @@ impl Probe {
         })
     }
     pub fn report(&self) -> Value {
-        json!({"executable":self.executable,"cwd":self.cwd,"review":self.review})
+        json!({
+            "command": crate::mcp::command_line(&self.definition),
+            "executable": self.executable,
+            "cwd": self.cwd,
+            "review": self.review,
+        })
     }
     pub fn run(mut self, token: &str) -> Result<Value> {
         ensure!(
             token == self.review,
-            "Configuration or executable changed. Check the server again."
+            "The config or program changed. Try the test again."
         );
         self.definition["command"] = json!(self.executable);
         let start = Instant::now();
@@ -104,8 +109,8 @@ impl Probe {
         thread::spawn(move || {
             let _ = tx.send(inspect(input, output));
         });
-        let mut result = rx.recv_timeout(Duration::from_secs(10)).context(
-            "No response within 10 seconds. Check the startup command and whether it needs interactive sign-in.",
+        let mut result = rx.recv_timeout(Duration::from_secs(30)).context(
+            "No answer within 30 seconds. A first run can take longer while its package downloads, so try again. If it still fails, check the command and whether it needs you to sign in.",
         )??;
         result["elapsedMs"] = json!(start.elapsed().as_millis());
         Ok(result)

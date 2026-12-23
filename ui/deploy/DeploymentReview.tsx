@@ -10,7 +10,7 @@ import { buttons, card, lead } from "./styles";
 const idOf = (review: Review) => hostKey(review.station.machine);
 /** Whether a plan adds something that runs code. */
 export const runsCode = ({ plan }: Review) =>
-  plan.changes.some((line) => /^(Hook|MCP|Shared MCP) · /.test(line));
+  plan.changes.some((line) => /^(Hook|MCP) · /.test(line));
 
 export function DeploymentReview({
   plans,

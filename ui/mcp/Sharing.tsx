@@ -1,3 +1,4 @@
+import { Prose } from "../components/Prose";
 import { alert, cn, line, seg, segButton } from "../components/ui";
 import { modes, type Mode, type ServerRow } from "./model";
 
@@ -42,7 +43,11 @@ export function Sharing({ row, mode, idle, busy, setMode, setIdle }: Props) {
           </button>
         ))}
       </div>
-      {row.reason && <p className="mt-3 text-muted">{row.reason}</p>}
+      {row.reason && (
+        <p className="mt-3 text-muted">
+          <Prose>{row.reason}</Prose>
+        </p>
+      )}
       {row.changed && (
         <p className={alert}>
           The source's command changed. Review to use it in the shared config.
@@ -63,9 +68,8 @@ export function Sharing({ row, mode, idle, busy, setMode, setIdle }: Props) {
               onChange={(e) => setIdle(e.target.value)}
             />
           </label>
-          <p className={cn(alert, "text-xs")}>
-            Share only trusted, stateless tools. Clients share the server’s
-            state and access.
+          <p className="text-xs text-muted">
+            Harnesses connect to one process and share its state and access.
           </p>
         </>
       )}
