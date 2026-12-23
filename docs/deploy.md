@@ -26,7 +26,7 @@ The CLI equivalents are `rigrune deployment link` and `rigrune deployment copy`.
 ![Deployment grid with Review demo staged for Codex at Home](assets/deploy-light.png#only-light){ .preview loading=lazy }
 ![Deployment grid with Review demo staged for Codex at Home](assets/deploy-dark.png#only-dark){ .preview loading=lazy }
 
-The dashed cell is a staged change. **Clear all** discards the selection before review. To target a repository instead of Home, select its project destination first.
+The dashed cell is a staged change. **Clear all** discards the selection before review. To target a repository instead of Home, select its project destination first. **Display** groups the rows by collection or location, shows only what is deployed, and picks which harnesses and collections appear.
 
 For example, preview giving Claude Code the **Frontend** collection in the **shop** project for an hour.
 

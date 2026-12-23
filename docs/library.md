@@ -60,7 +60,7 @@ Choose **Undo** after deletion or open **History → Restore previous state**. A
 
 ## Organize resources
 
-Use **Inbox** to find resources awaiting organization. The gray pill beside the view name shows the total resource count. To review suggested groupings for Inbox resources, choose **New collection** (**+** beside **Collections**) and then **Suggest collections**. The count below the list reflects your current search and filters. Press **Ctrl+F** to search, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. The scope and reader menus also take several choices: a resource shows when it matches any of them. **Similar names** appears in the sidebar when resources share a name. The details pane says whether each one is **Identical** or **Different**, and shows the differences when you compare them. **Deployed** appears once you deploy a collection.
+Use **Inbox** to find resources awaiting organization. The number beside the view name counts its resources, and reads **3 of 24** while a search or filter is on. To review suggested groupings for Inbox resources, choose **New collection** (**+** beside **Collections**) and then **Suggest collections**. Press **Ctrl+F** to search names, descriptions, tags and paths as shown, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. The scope and reader menus also take several choices: a resource shows when it matches any of them. **Similar names** appears in the sidebar when resources share a name. The details pane says whether each one is **Identical** or **Different**, and shows the differences when you compare them. **Deployed** appears once you deploy a collection.
 
 Create a collection with the **+** next to **Collections**, then drag a resource onto its name. A resource can belong to multiple collections. Removing a membership leaves the original file intact.
 
@@ -74,6 +74,8 @@ rigrune collection add Frontend "$HOME/skills/review"
 rigrune collections
 rigrune organize
 ```
+
+To send resources to someone else, select them, or open **Collection actions** (**…**) for a whole collection, and choose **Share**. Read the text through for passwords and private addresses, then choose **Copy**. They paste it in **Discover → Import JSON**. If you manage other machines, you can send it straight to one of them from the same dialog. Servers that set environment variables or headers can't be shared.
 
 `organize` suggests groupings without changing the catalog. A collection recipe can include other collections and saved filters or omit particular resources. Check memberships before [updating a deployment](deploy.md#update-a-deployment).
 

@@ -93,7 +93,7 @@ try {
     .waitFor();
   await click("More actions");
   await page.getByRole("menuitem", { name: "Delete resource" }).click();
-  const deletion = page.getByRole("dialog", { name: "Delete resource?" });
+  const deletion = page.getByRole("dialog", { name: /^Delete / });
   await capture("delete-resource", deletion);
   await click("Cancel");
   await deletion.waitFor({ state: "hidden" });

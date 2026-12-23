@@ -19,7 +19,7 @@ Sharing is local to one Linux account and one machine. It applies to one library
 
 ## Inspect a server
 
-Select a server name to see its sharing settings, matches and diagnostics in the right sidebar. Use the pencil on the icon to change its appearance in both MCP servers and Resources. Choose **Inspect config** to open the shared configuration or the dedicated server’s entry. For dedicated servers you can also click the file path in the server list. For local dedicated servers, the adjacent **Open in external editor** button opens the file in your configured editor.
+Select a server name to see its sharing settings, matches and diagnostics in the right sidebar. Choose its icon to change how it looks here and in the library. Choose **Inspect config** to open the shared configuration or the dedicated server’s entry. For dedicated servers you can also click the file path in the server list. For local dedicated servers, the adjacent **Open in external editor** button opens the file in your configured editor.
 
 ![The server list beside the docs-lookup shared configuration editor](assets/shared-mcp-file-light.png#only-light){ .preview loading=lazy }
 ![The server list beside the docs-lookup shared configuration editor](assets/shared-mcp-file-dark.png#only-dark){ .preview loading=lazy }

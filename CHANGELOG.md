@@ -28,10 +28,21 @@
 - See what you use. **Last used** in the library shows when a harness last used a skill, agent, command or MCP server, and **Unused** lists what loads in every session without a recorded use in 30 days.
 - **Usage & accounts → Context** estimates the tokens each harness loads at the start of a session, in Home or in a project, and what they come from. The CLI has `rigrune context`.
 - **Test connection** estimates the size of an MCP server's tool definitions.
+- Searching no longer matches the path to your home directory. A search or saved filter that contained part of your user name used to match everything, including in collections built from filters.
+- Share resources with **Copy**. The dialog showed text to select by hand, and offered to save a copy to the same computer.
+- Suggested tags leave out ones a resource already has.
+- **History** names what changed, as in **Deploy Frontend to Codex in Home**, and says when in plain dates.
 - Descriptions written over several lines, as in `description: >`, are read in full. Agents, commands and rules show their own description.
 
 ### Interface
 
+- A quieter look. Lists use thin lines, one type scale and fewer boxes, badges and accent colors, so the names and paths stand out.
+- The library table has a **Type** column you can sort by, and counts sit beside the page name.
+- **Deploy & sync** gathers its view options in one **Display** menu, and staged changes read as sentences.
+- Discover opens as a list with a description, type and install count for each result. Cards are one click away.
+- Dialogs name what they act on and end with the same buttons in the same place.
+- The editor uses the app's own colors in both themes and with every accent.
+- At narrow widths, the library keeps its title, search and bulk actions on one line.
 - Press **Ctrl+K** or choose **Go to…** to jump to any resource, collection, page or machine. **Ctrl+F** searches the current page.
 - **MCP servers** shows which harnesses read each server. Clients, memory and status appear once a server is shared.
 - The editor highlights the frontmatter in skills, agents and commands instead of showing it as a heading.
