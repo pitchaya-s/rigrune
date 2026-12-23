@@ -116,12 +116,43 @@ impl Probe {
         thread::spawn(move || {
             let _ = tx.send(inspect(input, output));
         });
-        let mut result = rx.recv_timeout(Duration::from_secs(30)).context(
+        let answer = rx.recv_timeout(Duration::from_secs(30)).context(
             "No answer within 30 seconds. A first run can take longer while its package downloads, so try again. If it still fails, check the command and whether it needs you to sign in.",
-        )??;
+        )?;
+        let mut result = answer.map_err(|e| match e.downcast_ref() {
+            Some(Closed(method)) => stopped(&server, method),
+            None => e,
+        })?;
         result["elapsedMs"] = json!(start.elapsed().as_millis());
         Ok(result)
     }
+}
+
+/// The method that was waiting when a server closed the connection.
+#[derive(Debug)]
+struct Closed(String);
+
+impl std::fmt::Display for Closed {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "The server closed the connection during {}", self.0)
+    }
+}
+
+/// Never includes what the server wrote to stderr, which can hold secrets.
+fn stopped(server: &Server, method: &str) -> anyhow::Error {
+    // It may close its output a moment before it exits.
+    let code = (0..25).find_map(|_| {
+        let code = server.exit_code();
+        if code.is_none() {
+            thread::sleep(Duration::from_millis(20));
+        }
+        code
+    });
+    let what = match code {
+        Some(code) => format!("stopped with exit code {code}"),
+        None => "closed the connection".into(),
+    };
+    anyhow::anyhow!("The server {what} during {method}. Run its command in a terminal to see why.")
 }
 
 fn inspect(input: impl Read, mut output: impl Write) -> Result<Value> {
@@ -129,10 +160,11 @@ fn inspect(input: impl Read, mut output: impl Write) -> Result<Value> {
     let mut router = Router::default();
     let mut request = |id: u64, method: &str, params: Value| -> Result<Value> {
         // A server that quits early can fail the write before the read.
-        let lost = |_| {
-            anyhow::anyhow!(
-                "Connection closed or invalid data during {method}. Check the command and stdio transport."
-            )
+        let lost = |e: anyhow::Error| match e.is::<serde_json::Error>() {
+            true => anyhow::anyhow!(
+                "The server wrote something other than MCP to its output during {method}. Its logs have to go to stderr."
+            ),
+            false => anyhow::Error::msg(Closed(method.into())),
         };
         let message = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params});
         for action in router.client(1, message)? {

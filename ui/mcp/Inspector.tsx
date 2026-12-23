@@ -301,6 +301,7 @@ export function Inspector({
               <>
                 <h3 className="mt-5 mb-2">Diagnostics</h3>
                 <Diagnostics
+                  key={row.id}
                   row={row}
                   workers={workers}
                   machine={machine}

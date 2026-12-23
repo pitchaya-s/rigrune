@@ -86,9 +86,9 @@ Select **Dedicated** and review again to turn off sharing. A server you added wi
 
 ## Test a server and inspect its tools
 
-Select a server and look under **Diagnostics** to check its command and see why agents might be running separate processes. Opening this view never starts the command. For a project-specific test, choose a registered project as the working directory. A global server always runs from home.
+Select a server and look under **Diagnostics** to check its command and see why agents might be running separate processes. Opening this view never starts the command. A server from a project starts in that project, and you can choose another registered project as the working directory. A global server always runs from home.
 
-Review the source file before choosing **Test connection**. The test runs a temporary copy with your account's access and the shared worker's environment. For a dedicated server, RigRune also fills in the [environment variables it refers to](deploy.md#servers-that-need-an-api-key), and tells you when one isn't set where RigRune started. A launcher such as `npx` may download software. RigRune initializes the session, lists the tools and stops the temporary process. It never invokes a tool or disconnects live clients.
+Review the source file before choosing **Test connection**. The test runs a temporary copy with your account's access and the shared worker's environment. For a dedicated server, RigRune also fills in the [environment variables it refers to](deploy.md#servers-that-need-an-api-key), and tells you when one isn't set where RigRune started. A launcher such as `npx` may download software. RigRune initializes the session, lists the tools and stops the temporary process. It never invokes a tool or disconnects live clients. When a server stops early, the test shows its exit code. Run its command in a terminal to read its own error message.
 
 ![A successful connection test showing the MCP version, elapsed time and three tool names](assets/shared-mcp-diagnostics-light.png#only-light){ .preview loading=lazy }
 ![A successful connection test showing the MCP version, elapsed time and three tool names](assets/shared-mcp-diagnostics-dark.png#only-dark){ .preview loading=lazy }
@@ -125,6 +125,6 @@ rigrune mcp config docs --expected REVISION < config.json
 rigrune mcp doctor docs
 ```
 
-For a working directory other than home, pass `--project PATH` with a registered project.
+A server from a project starts there. For another working directory, pass `--project` with the path or name of a registered project.
 
 The other mode names are `global` and `dedicated`. To restart a worker, use `rigrune mcp restart INSTANCE_ID` with its `instance` value from status. The generated harness configuration invokes `rigrune mcp connect` automatically.

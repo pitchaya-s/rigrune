@@ -257,6 +257,13 @@ impl Server {
                 .context("Could not start the server command. Check PATH and permissions.")?,
         ))
     }
+    /// Leaves it unreaped, because `drop` still has to stop its group.
+    pub(super) fn exit_code(&self) -> Option<i32> {
+        use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+        let pid = Pid::from_raw(self.0.id() as i32)?;
+        let flags = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        waitid(WaitId::Pid(pid), flags).ok()??.exit_status()
+    }
 }
 impl Drop for Server {
     fn drop(&mut self) {

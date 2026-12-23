@@ -58,15 +58,24 @@ export function Diagnostics({
   busy,
   perform,
 }: Props) {
-  const [project, setProject] = useState("");
+  const { home, catalog } = snapshot;
+  // A harness starts a project's server in that project.
+  const [chosen, setProject] = useState(
+    () =>
+      catalog.projects
+        .filter((p) => row.path.startsWith(p + "/"))
+        .sort((a, b) => b.length - a.length)[0] ?? "",
+  );
+  const project = row.mode === "global" ? "" : chosen;
   const [check, setCheck] = useState<Check>();
   const [result, setResult] = useState<Result>();
-  const { home, catalog } = snapshot;
+  const [failure, setFailure] = useState("");
   const id = row.id;
   useEffect(() => {
     let active = true;
     setCheck(undefined);
     setResult(undefined);
+    setFailure("");
     call<Check>(machine, { action: "mcpdoctor", id, project: project || null })
       .then((value) => {
         if (active) setCheck(value);
@@ -81,16 +90,15 @@ export function Diagnostics({
 
   function test(review: string) {
     setResult(undefined);
-    void perform(async () => {
-      setResult(
-        await call<Result>(machine, {
-          action: "mcpdoctor",
-          id,
-          project: project || null,
-          test: review,
-        }),
-      );
-    });
+    setFailure("");
+    void perform(() =>
+      call<Result>(machine, {
+        action: "mcpdoctor",
+        id,
+        project: project || null,
+        test: review,
+      }).then(setResult, (error) => setFailure(String(error))),
+    );
   }
   const status = explain(row, workers);
   const ready = check && "review" in check ? check : undefined;
@@ -171,10 +179,17 @@ export function Diagnostics({
               </ul>
             </div>
           ) : (
-            <p className="text-muted">
-              The test runs this server with your access to files and lists its
-              tools without calling them. Read its command first.
-            </p>
+            <>
+              {failure && (
+                <p role="alert" className={cn(alert, "mb-3")}>
+                  <Prose>{failure}</Prose>
+                </p>
+              )}
+              <p className="text-muted">
+                The test runs this server with your access to files and lists
+                its tools without calling them. Read its command first.
+              </p>
+            </>
           )}
           <div className="mt-5 flex justify-end">
             <button
@@ -182,7 +197,11 @@ export function Diagnostics({
               disabled={busy}
               onClick={() => test(check.review)}
             >
-              {busy ? "Testing…" : result ? "Test again" : "Test connection"}
+              {busy
+                ? "Testing…"
+                : result || failure
+                  ? "Test again"
+                  : "Test connection"}
             </button>
           </div>
         </>

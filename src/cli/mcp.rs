@@ -123,7 +123,21 @@ pub(super) fn run(c: &Client, cmd: Mcp) -> Result<()> {
             project,
             yes,
             test,
-        } => doctor(c, one(id)?, project, yes, test),
+        } => {
+            let scan = c.call(Request::Scan)?;
+            let names = Names::new(c, &scan);
+            let id = names.server(&id)?;
+            let project = match project {
+                Some(path) => Some(names.project(&path)?),
+                // Start it where its harness would.
+                None => names.around(&id).filter(|_| {
+                    let servers = c.call(Request::McpList).unwrap_or_default();
+                    let mut rows = servers.as_array().into_iter().flatten();
+                    !rows.any(|row| row["id"] == *id && row["mode"] == "global")
+                }),
+            };
+            doctor(c, id, project.map(Into::into), yes, test)
+        }
         Mcp::Status => {
             let running = c.call(Request::McpStatus)?;
             if !c.words() {
