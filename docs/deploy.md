@@ -132,6 +132,37 @@ Choose **Home** to add servers to the top-level `mcpServers` in `~/.claude.json`
 
 RigRune manages only the servers it added. Claude Code, Codex and other harnesses can rewrite the rest of their settings at any time, and updating or removing the deployment keeps those changes.
 
+### Servers that need an API key
+
+Keep the key in an environment variable and refer to it in the server's settings, as in this Claude Code entry:
+
+```json
+{
+  "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": { "Authorization": "Bearer ${GITHUB_TOKEN}" }
+    }
+  }
+}
+```
+
+When you deploy the server, RigRune writes the reference the way each harness reads it. It never looks up the value.
+
+| Harness | In `env` and `headers` | In `args` | Default values |
+| --- | --- | --- | --- |
+| Claude Code, Gemini CLI, GitHub Copilot and Grok | `${NAME}` | Yes | `${NAME:-default}` |
+| Cursor | `${env:NAME}` | Yes | No |
+| OpenCode and Kilo Code | `{env:NAME}` | Yes | No |
+| Kiro | `${NAME}`, after you allow the variable in Kiro | No | No |
+| Codex | `env_vars`, `bearer_token_env_var` and `env_http_headers` | No | No |
+| Antigravity | Local servers get every variable. Headers can't use one | No | No |
+
+A server that needs something its destination can't do is listed as **Left out**, with the reason. So is one with a key written in its settings. Replace the key with a reference, or [share the server](shared-mcp.md#enable-sharing) to keep the key in a private file.
+
+The variable has to exist where the harness starts. A desktop app opened from a menu may not see what your shell sets.
+
 ## Share agents and commands between harnesses
 
 Each harness keeps subagents and slash commands in its own format. When a collection reaches a harness that cannot read the original, RigRune writes a translation in that harness's format. The review lists each one as **Translate**.

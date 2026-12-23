@@ -8,6 +8,8 @@
 - Deploy into a repository your team shares. **Copy into projects** in **Settings → Deployment** puts copies into projects and keeps live links at home. Without it, the review warns that links into a Git repository only work on your machine.
 - Links between two folders of the same project are relative, so they still work in another checkout.
 - When a project was deleted or moved, you can remove its deployments and then the project. RigRune stopped with **No such file or directory**, which left both stuck. The grid marks the project instead of offering updates for it.
+- Deploy MCP servers that read an API key from an environment variable. RigRune writes a reference such as `${GITHUB_TOKEN}` the way each harness reads it, in `env`, `headers` and `args`. These servers used to be left out, and a reference in `args` was copied as plain text to harnesses that can't fill it in.
+- Servers added with `claude mcp add` or Copilot CLI deploy to other harnesses. Their empty `env` or `tools` setting used to leave them out. If a server was left out of a deployment for this reason, open the deployment and select it under **Include**.
 - Deploy MCP servers and hooks into a settings file that's still empty. When a file can't be read, the message names the line to fix.
 - `rigrune list` ends with what the scan skipped and why.
 - When another machine runs an older RigRune that can't do something, the error says so and names the command that updates it. It used to blame the connection.

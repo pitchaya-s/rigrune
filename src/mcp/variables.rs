@@ -1,0 +1,376 @@
+//! References to environment variables in server definitions. Each harness
+//! writes them its own way and some can't read them at all. Between two
+//! harnesses, a reference looks as it does in Claude Code: `${NAME}` or
+//! `${NAME:-default}`. RigRune never looks up a value.
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::{Map, Value, json};
+use std::collections::BTreeSet;
+
+/// Set by Claude Code itself, for its own project or plugin.
+const CLAUDE_ONLY: [&str; 3] = [
+    "CLAUDE_PROJECT_DIR",
+    "CLAUDE_PLUGIN_ROOT",
+    "CLAUDE_PLUGIN_DATA",
+];
+
+#[derive(Debug, PartialEq)]
+enum Part<'a> {
+    Text(&'a str),
+    Variable(&'a str, Option<&'a str>),
+}
+
+fn valid(name: &str) -> bool {
+    !name.starts_with(|c: char| c.is_ascii_digit())
+        && !name.is_empty()
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// Split text at its references. Other `${…}` forms belong to one harness.
+fn parts(mut text: &str) -> Result<Vec<Part<'_>>> {
+    let mut found = vec![];
+    while let Some((before, rest)) = text.split_once("${") {
+        let (inner, after) = rest
+            .split_once('}')
+            .context("It has a `${` without a closing `}`")?;
+        let (name, default) = match inner.split_once(":-") {
+            Some((name, default)) => (name, Some(default)),
+            None => (inner, None),
+        };
+        // The text could be part of a password, so don't repeat it.
+        ensure!(
+            valid(name),
+            "It has a `${{…}}` value that other harnesses don't read"
+        );
+        found.push(Part::Text(before));
+        found.push(Part::Variable(name, default));
+        text = after;
+    }
+    found.push(Part::Text(text));
+    found.retain(|part| *part != Part::Text(""));
+    Ok(found)
+}
+
+/// Whether text in a harness's settings reaches the server as it is.
+fn literal(h: &str) -> bool {
+    matches!(h, "Codex" | "Antigravity")
+}
+
+/// A value from a harness's settings, with its references in the common form.
+pub(super) fn read(h: &str, text: &str) -> Result<String> {
+    let braces = matches!(h, "OpenCode" | "Kilo Code");
+    ensure!(
+        !braces || !text.contains("{file:"),
+        "Only {h} can take a value from a file"
+    );
+    if literal(h) || braces && !text.contains("{env:") {
+        return Ok(text.into());
+    }
+    let mut text = match h {
+        "OpenCode" | "Kilo Code" => text.replace("{env:", "${"),
+        "Cursor" | "Kiro" => {
+            for own in ["${userHome}", "${workspaceFolder", "${pathSeparator}"] {
+                ensure!(!text.contains(own), "`{own}` is something only {h} knows");
+            }
+            text.replace("${env:", "${")
+        }
+        _ => text.to_owned(),
+    };
+    if h == "Gemini CLI" {
+        // Gemini CLI also reads $NAME.
+        let mut out = String::new();
+        let mut rest = text.as_str();
+        while let Some((before, after)) = rest.split_once('$') {
+            let end = after
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(after.len());
+            out.push_str(before);
+            if valid(&after[..end]) {
+                out.push_str(&format!("${{{}}}", &after[..end]));
+                rest = &after[end..];
+            } else {
+                out.push('$');
+                rest = after;
+            }
+        }
+        text = out + rest;
+    }
+    parts(&text)?;
+    Ok(text)
+}
+
+/// Whether `value` is one reference, with at most a word such as `Bearer`
+/// before it, or something plainly harmless. Anything else could be a secret.
+pub(super) fn safe(name: &str, value: &str) -> bool {
+    let Ok(found) = parts(value) else {
+        return false;
+    };
+    let word = |text: &str| {
+        let text = text.trim_end();
+        !text.is_empty() && text.len() <= 10 && text.bytes().all(|b| b.is_ascii_alphabetic())
+    };
+    let default = |default: &Option<&str>| default.is_none_or(|d| harmless(name, d));
+    match &found[..] {
+        [Part::Variable(_, d)] => default(d),
+        [Part::Text(scheme), Part::Variable(_, d)] => {
+            scheme.ends_with(' ') && word(scheme) && default(d)
+        }
+        [Part::Text(text)] => harmless(name, text),
+        [] => true,
+        _ => false,
+    }
+}
+
+/// Whether an argument is a reference, alone or after its name, as in
+/// `--token=${TOKEN}` and `Authorization: Bearer ${TOKEN}`.
+pub(super) fn only_reference(arg: &str) -> bool {
+    match &parts(arg).unwrap_or_default()[..] {
+        [Part::Variable(_, None)] => true,
+        [Part::Text(name), Part::Variable(_, None)] => {
+            name.len() <= 60
+                && name.ends_with(['=', ':', ' '])
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphabetic() || b"-_=: ".contains(&b))
+        }
+        _ => false,
+    }
+}
+
+/// A switch, a small number, a word or two, or the address of an API, under a
+/// name that doesn't suggest a secret.
+fn harmless(name: &str, value: &str) -> bool {
+    let lower = name.to_lowercase();
+    let private = [
+        "key",
+        "pass",
+        "pwd",
+        "cred",
+        "auth",
+        "cookie",
+        "session",
+        "dsn",
+        "pin",
+        "signature",
+        "private",
+    ];
+    if super::definition::names_secret(name) || private.iter().any(|word| lower.contains(word)) {
+        return false;
+    }
+    let digits = value.len() <= 6 && value.bytes().all(|b| b.is_ascii_digit());
+    let one_case = |s: &str| {
+        s.bytes().all(|b| b.is_ascii_lowercase()) || s.bytes().all(|b| b.is_ascii_uppercase())
+    };
+    let words = value.len() <= 60
+        && value
+            .split([',', '-', '_', '.', ' '])
+            .all(|word| word.len() <= 20 && one_case(word));
+    // Webhook addresses keep their secret in the path, so only parts such as
+    // `api` and `v4` pass.
+    let site = value.strip_prefix("https://").is_some_and(|address| {
+        let mut parts = address.trim_end_matches('/').split('/');
+        parts.next().is_some_and(|host| {
+            host.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-:".contains(&b))
+        }) && parts.all(|part| {
+            part.len() <= 6
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
+    });
+    digits || words || site
+}
+
+/// The variables a definition in the common form reads.
+pub fn names(definition: &Value) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let args = definition["args"].as_array().into_iter().flatten();
+    let maps = ["env", "headers"]
+        .iter()
+        .filter_map(|key| definition[key].as_object())
+        .flat_map(Map::values);
+    for text in args.chain(maps).filter_map(Value::as_str) {
+        for part in parts(text).unwrap_or_default() {
+            if let Part::Variable(name, None) = part {
+                found.insert(name.to_owned());
+            }
+        }
+    }
+    found
+}
+
+/// Write a value in the way `h` reads it. `place` is the setting it is in.
+fn write(h: &str, place: &str, text: &str) -> Result<String> {
+    let mut out = String::new();
+    for part in parts(text)? {
+        let (name, default) = match part {
+            Part::Text(text) => {
+                out.push_str(text);
+                continue;
+            }
+            Part::Variable(name, default) => (name, default),
+        };
+        ensure!(
+            h == "Claude Code" || !CLAUDE_ONLY.contains(&name),
+            "Only Claude Code sets {name}"
+        );
+        ensure!(
+            !literal(h) && (h != "Kiro" || place != "args"),
+            "{h} doesn't fill in variables in `{place}`, and this server reads {name} there"
+        );
+        out.push_str(&match (h, default) {
+            ("Claude Code" | "Gemini CLI" | "GitHub Copilot" | "Grok", Some(value)) => {
+                format!("${{{name}:-{value}}}")
+            }
+            (_, Some(_)) => bail!("{h} can't read {name} with a default value"),
+            ("OpenCode" | "Kilo Code", None) => format!("{{env:{name}}}"),
+            ("Cursor", None) => format!("${{env:{name}}}"),
+            _ => format!("${{{name}}}"),
+        });
+    }
+    Ok(out)
+}
+
+/// Turn a definition in the common form into the settings of `h`. Codex and
+/// Antigravity name variables in other ways, or only pass them on.
+pub(super) fn translate(h: &str, mut definition: Value, literal_args: bool) -> Result<Value> {
+    let map = definition.as_object_mut().context("Expected a server")?;
+    let env = map.remove("env");
+    let headers = map.remove("headers");
+    if !literal_args && let Some(args) = map.get_mut("args").and_then(Value::as_array_mut) {
+        for arg in args {
+            *arg = json!(write(h, "args", arg.as_str().unwrap_or_default())?);
+        }
+    }
+    let mut entry = super::definition::convert(h, &definition)?;
+    let mut plain = Map::new();
+    let mut forwarded = vec![];
+    for (name, value) in env.iter().filter_map(Value::as_object).flatten() {
+        let text = value.as_str().unwrap_or_default();
+        match &parts(text)?[..] {
+            [Part::Variable(from, None)] if literal(h) => {
+                ensure!(
+                    from == name,
+                    "{h} only passes on variables under their own name, and this server gets {name} from {from}"
+                );
+                forwarded.push(name);
+            }
+            _ => {
+                plain.insert(name.clone(), json!(write(h, "env", text)?));
+            }
+        }
+    }
+    // Antigravity's servers get its whole environment.
+    if h == "Codex" && !forwarded.is_empty() {
+        entry["env_vars"] = json!(forwarded);
+    }
+    if !plain.is_empty() {
+        let key = match h {
+            "OpenCode" | "Kilo Code" => "environment",
+            _ => "env",
+        };
+        entry[key] = Value::Object(plain);
+    }
+    let (mut plain, mut named) = (Map::new(), Map::new());
+    for (name, value) in headers.iter().filter_map(Value::as_object).flatten() {
+        let text = value.as_str().unwrap_or_default();
+        match &parts(text)?[..] {
+            [Part::Variable(from, None)] if h == "Codex" => {
+                named.insert(name.clone(), json!(from));
+            }
+            [Part::Text("Bearer "), Part::Variable(from, None)]
+                if h == "Codex" && name.eq_ignore_ascii_case("authorization") =>
+            {
+                entry["bearer_token_env_var"] = json!(from);
+            }
+            _ => {
+                plain.insert(name.clone(), json!(write(h, "headers", text)?));
+            }
+        }
+    }
+    for (key, map) in [
+        (
+            if h == "Codex" {
+                "http_headers"
+            } else {
+                "headers"
+            },
+            plain,
+        ),
+        ("env_http_headers", named),
+    ] {
+        if !map.is_empty() {
+            entry[key] = Value::Object(map);
+        }
+    }
+    Ok(entry)
+}
+
+/// Take the settings that hold environment variables out of an entry, in the
+/// common form.
+pub(super) fn take_env(h: &str, map: &mut Map<String, Value>) -> Result<Map<String, Value>> {
+    let mut env = Map::new();
+    for key in ["env", "environment"] {
+        for (name, value) in map
+            .remove(key)
+            .iter()
+            .filter_map(Value::as_object)
+            .flatten()
+        {
+            let value = super::definition::text(value, name)?;
+            env.insert(name.clone(), json!(read(h, &value)?));
+        }
+    }
+    for entry in map
+        .remove("env_vars")
+        .iter()
+        .filter_map(Value::as_array)
+        .flatten()
+    {
+        let name = match entry {
+            Value::Object(entry) if entry.get("source").is_none_or(|s| s == "local") => {
+                entry.get("name").and_then(Value::as_str)
+            }
+            entry => entry.as_str(),
+        };
+        let name = name
+            .filter(|name| valid(name))
+            .context("`env_vars` has an entry that can't be copied")?;
+        env.insert(name.into(), json!(format!("${{{name}}}")));
+    }
+    Ok(env)
+}
+
+/// Take the request headers out of an entry, in the common form.
+pub(super) fn take_headers(h: &str, map: &mut Map<String, Value>) -> Result<Map<String, Value>> {
+    let mut headers = Map::new();
+    for key in ["headers", "http_headers"] {
+        for (name, value) in map
+            .remove(key)
+            .iter()
+            .filter_map(Value::as_object)
+            .flatten()
+        {
+            let value = super::definition::text(value, name)?;
+            headers.insert(name.clone(), json!(read(h, &value)?));
+        }
+    }
+    let named = map.remove("env_http_headers");
+    for (name, from) in named.iter().filter_map(Value::as_object).flatten() {
+        let from = from.as_str().filter(|from| valid(from));
+        let from = from.context("`env_http_headers` has an entry that can't be copied")?;
+        headers.insert(name.clone(), json!(format!("${{{from}}}")));
+    }
+    if let Some(from) = map.remove("bearer_token_env_var") {
+        let from = from.as_str().filter(|from| valid(from));
+        let from = from.context("`bearer_token_env_var` can't be copied")?;
+        headers.insert("Authorization".into(), json!(format!("Bearer ${{{from}}}")));
+    }
+    Ok(headers)
+}
+
+/// Whether a harness passes `${NAME}` in arguments to the server as it is.
+pub(super) fn literal_args(h: &str, server: &Value) -> bool {
+    literal(h)
+        || matches!(h, "OpenCode" | "Kilo Code") && !server["command"].to_string().contains("{env:")
+}

@@ -2,14 +2,29 @@ use crate::{deploy::portable, inventory::Resource};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
 
+use super::variables;
+
 /// Translate only definitions that can be represented without dropping fields.
-/// No template expansion, environment lookup or command execution occurs here.
+/// References to environment variables get one form for every harness.
+/// No environment lookup or command execution occurs here.
 pub fn canonical(item: &Resource) -> Result<Value> {
+    let h = crate::native::owner(item);
     let value = item.server.as_ref().context("No MCP definition")?;
     let mut map = value
         .as_object()
         .context("Re-enable the original server before copying it")?
         .clone();
+    // Harnesses write these out even when nothing is set.
+    map.retain(|key, value| match key.as_str() {
+        "tools" => *value != json!(["*"]),
+        "env" | "environment" | "headers" | "autoApprove" | "alwaysAllow" | "disabledTools" => {
+            !(value.as_object().is_some_and(Map::is_empty)
+                || value.as_array().is_some_and(Vec::is_empty))
+        }
+        _ => true,
+    });
+    let env = variables::take_env(h, &mut map)?;
+    let headers = variables::take_headers(h, &mut map)?;
     let transport = map.remove("type");
     let kind = match &transport {
         None => "",
@@ -68,11 +83,50 @@ pub fn canonical(item: &Resource) -> Result<Value> {
             "Add this server to the other tool by hand, or make a version without them"
         }
     );
+    let remote = definition.get("url").is_some();
+    let args = definition.get_mut("args").and_then(Value::as_array_mut);
+    for arg in args.into_iter().flatten() {
+        if let Some(text) = arg.as_str() {
+            *arg = json!(variables::read(h, text)?);
+        }
+    }
     deployable(&definition)?;
     if definition["args"].as_array().is_some_and(Vec::is_empty) {
         definition.as_object_mut().unwrap().remove("args");
     }
+    for (key, values, used) in [("env", env, !remote), ("headers", headers, remote)] {
+        if values.is_empty() {
+            continue;
+        }
+        ensure!(used, "`{key}` does nothing for this kind of server");
+        for (name, value) in &values {
+            ensure!(
+                variables::safe(name, value.as_str().unwrap_or_default()),
+                "{name} in `{key}` could hold a secret, so RigRune doesn't copy it. {}",
+                if remote {
+                    "Use an environment variable instead, such as ${API_KEY}".into()
+                } else {
+                    format!("Write it as ${{{name}}}, or share this server under MCP servers")
+                }
+            );
+        }
+        definition[key] = Value::Object(values);
+    }
     Ok(definition)
+}
+
+/// The settings a harness needs for a server from another one.
+pub fn translate(h: &str, item: &Resource) -> Result<Value> {
+    let server = item.server.as_ref().context("No MCP definition")?;
+    let literal = variables::literal_args(crate::native::owner(item), server);
+    variables::translate(h, canonical(item)?, literal)
+}
+
+/// The variables a server reads from the environment it runs in.
+pub fn environment(item: &Resource) -> Vec<String> {
+    canonical(item)
+        .map(|server| variables::names(&server).into_iter().collect())
+        .unwrap_or_default()
 }
 
 /// A command on the PATH, or a full path. Harnesses start servers from
@@ -106,17 +160,31 @@ pub fn deployable(definition: &Value) -> Result<()> {
 
 fn secret_args(definition: &Value) -> bool {
     let args = definition["args"].as_array().into_iter().flatten();
+    let mut args = args.filter_map(Value::as_str).peekable();
     let mut previous = "";
-    args.filter_map(Value::as_str).any(|arg| {
-        // `docker run -e TOKEN` names a variable without its value.
-        let variable = matches!(previous, "-e" | "--env") && !arg.contains('=');
+    while let Some(arg) = args.next() {
+        // `docker run -e TOKEN` names a variable without its value, and
+        // `--token ${TOKEN}` has none either.
+        let named = !arg.contains('=')
+            && (matches!(previous, "-e" | "--env")
+                || arg.starts_with('-')
+                    && args
+                        .peek()
+                        .is_some_and(|next| variables::only_reference(next)));
         previous = arg;
+        if variables::only_reference(arg) {
+            continue;
+        }
         let arg = arg.to_lowercase();
-        !variable && names_secret(&arg)
+        if !named && names_secret(&arg)
             || ["bearer ", "headers", "sk-", "ghp_"]
                 .iter()
                 .any(|s| arg.contains(s))
-    })
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// The command as someone would type it. Arguments that could hold a
@@ -182,7 +250,7 @@ pub(super) fn convert(h: &str, server: &Value) -> Result<Value> {
 /// read by its harness alone, such as timeouts or the enabled switch.
 const LAUNCH: [&str; 6] = ["type", "command", "args", "env", "environment", "cwd"];
 
-fn text(value: &Value, what: &str) -> Result<String> {
+pub(super) fn text(value: &Value, what: &str) -> Result<String> {
     Ok(match value {
         Value::String(s) => s.clone(),
         Value::Number(_) | Value::Bool(_) => value.to_string(),

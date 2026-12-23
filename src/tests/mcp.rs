@@ -1059,3 +1059,152 @@ fn added_servers_deploy_without_their_values() -> Result<()> {
     assert!(config()?.unwrap().contains("other-s3cret"));
     Ok(())
 }
+
+/// A server someone added to Claude Code, deployed to `h` and read back.
+fn deployed(h: &'static str, server: &Value) -> Result<(Value, Value)> {
+    let f = Fixture::new()?;
+    fs::write(
+        f.source.join(".mcp.json"),
+        json!({"mcpServers":{"docs":server}}).to_string(),
+    )?;
+    let change = |review| {
+        f.lib.execute(Request::Switch {
+            target: Target {
+                group: "Work".into(),
+                harness: h.into(),
+                project: None,
+            },
+            enable: true,
+            review,
+            adopt: false,
+            existing: Default::default(),
+            minutes: None,
+            exclude: Default::default(),
+        })
+    };
+    let plan = change(None)?;
+    assert_eq!(plan["blocked"], json!([]), "{h}");
+    change(Some(plan["review"].as_str().unwrap().into()))?;
+    let file = crate::inventory::harnesses()
+        .iter()
+        .find_map(|other| (other.name == h).then_some(other.mcp_user?))
+        .unwrap();
+    let inv = crate::inventory::scan(&f.lib.home, &Catalog::default());
+    let item = inv
+        .items
+        .iter()
+        .find(|item| item.name == "docs" && item.path == f.lib.home.join(file));
+    let Some(item) = item else {
+        return Ok((Value::Null, plan["changes"].clone()));
+    };
+    let written = item.server.clone().unwrap();
+    Ok((written, crate::mcp::canonical(item)?))
+}
+
+#[test]
+fn servers_read_the_same_variables_in_every_harness() -> Result<()> {
+    let local = json!({"command":"docs","args":["--stdio"],"env":{"TOKEN":"${TOKEN}"}});
+    let remote = json!({"type":"http","url":"https://example.org/mcp",
+        "headers":{"Authorization":"Bearer ${TOKEN}","X-Key":"${KEY}"}});
+    for h in crate::inventory::harnesses() {
+        if h.mcp_user.is_none() {
+            continue;
+        }
+        let (written, read) = deployed(h.name, &local)?;
+        let expected = match h.name {
+            "Codex" => json!({"command":"docs","args":["--stdio"],"env_vars":["TOKEN"]}),
+            // Its servers get the whole environment.
+            "Antigravity" => {
+                assert_eq!(written, json!({"command":"docs","args":["--stdio"]}));
+                continue;
+            }
+            "OpenCode" | "Kilo Code" => {
+                json!({"type":"local","command":["docs","--stdio"],"environment":{"TOKEN":"{env:TOKEN}"}})
+            }
+            "Cursor" => {
+                json!({"command":"docs","args":["--stdio"],"env":{"TOKEN":"${env:TOKEN}"}})
+            }
+            "GitHub Copilot" => {
+                json!({"type":"local","command":"docs","args":["--stdio"],"env":{"TOKEN":"${TOKEN}"}})
+            }
+            _ => local.clone(),
+        };
+        assert_eq!((written, read), (expected, local.clone()), "{}", h.name);
+        let (written, read) = deployed(h.name, &remote)?;
+        if h.name == "Codex" {
+            assert_eq!(
+                written,
+                json!({"url":"https://example.org/mcp","bearer_token_env_var":"TOKEN",
+                    "env_http_headers":{"X-Key":"KEY"}})
+            );
+        }
+        assert_eq!(read, remote, "{}", h.name);
+    }
+    // A harness that can't fill in a value never gets the reference as text.
+    let default = json!({"command":"docs","args":["--port","${PORT:-3000}"]});
+    assert_eq!(deployed("Grok", &default)?.1, default);
+    for h in ["Codex", "Cursor", "OpenCode", "Antigravity"] {
+        let (written, changes) = deployed(h, &default)?;
+        assert!(written.is_null() && changes.to_string().contains("PORT"));
+    }
+    Ok(())
+}
+
+#[test]
+fn secrets_and_values_only_one_harness_knows_are_never_copied() -> Result<()> {
+    let f = Fixture::new()?;
+    let env = |name: &str, value: &str| json!({"command":"docs","env":{(name):value}});
+    let header = |value: &str| json!({"type":"http","url":"https://example.org/mcp","headers":{"Authorization":value}});
+    let args = |args: Value| json!({"command":"docs","args":args});
+    for (server, ok) in [
+        // What `claude mcp add` and Copilot CLI write when nothing is set.
+        (
+            json!({"type":"stdio","command":"docs","args":[],"env":{},"tools":["*"]}),
+            true,
+        ),
+        (env("LOG_LEVEL", "debug"), true),
+        (env("API_URL", "https://example.org/api/v4"), true),
+        (env("TOKEN", "${GITHUB_TOKEN}"), true),
+        (env("TOKEN", "canary"), false),
+        (
+            env("DATABASE", "postgres://me:canary@example.org/db"),
+            false,
+        ),
+        (env("API_URL", "https://me:canary@example.org"), false),
+        (
+            env("API_URL", "https://example.org/hooks/Canary8f3aC91b"),
+            false,
+        ),
+        (env("ID", "Canary8f3aC91b"), false),
+        (env("TOKEN", "${TOKEN:-canary}"), false),
+        (env("TOKEN", "canary${TOKEN}"), false),
+        (env("DATA", "${CLAUDE_PLUGIN_DATA:canary}"), false),
+        (header("Bearer ${TOKEN}"), true),
+        (header("Bearer canary"), false),
+        (header("Bearer ${TOKEN:-canary}"), false),
+        (args(json!(["--token", "${TOKEN}"])), true),
+        (
+            args(json!(["--header", "Authorization: Bearer ${TOKEN}"])),
+            true,
+        ),
+        (args(json!(["--token", "canary"])), false),
+        (args(json!(["--token", "${TOKEN:-canary}"])), false),
+        (
+            args(json!(["--token", "${TOKEN}", "--secret", "canary"])),
+            false,
+        ),
+        (args(json!(["-e", "TOKEN=canary"])), false),
+        (args(json!(["--api-key=canary${KEY}"])), false),
+    ] {
+        fs::write(
+            f.lib.home.join(".claude.json"),
+            json!({"mcpServers":{"docs":server}}).to_string(),
+        )?;
+        let inv = crate::inventory::scan(&f.lib.home, &Catalog::default());
+        let item = inv.items.iter().find(|item| item.name == "docs").unwrap();
+        let result = crate::mcp::canonical(item);
+        assert_eq!(result.is_ok(), ok, "{server}");
+        assert!(!format!("{result:?}").to_lowercase().contains("canary"));
+    }
+    Ok(())
+}

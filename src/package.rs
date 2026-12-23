@@ -267,6 +267,15 @@ impl Package {
             if item.server.is_some() {
                 let server = crate::mcp::canonical(item)
                     .with_context(|| format!("Cannot share {}", item.name))?;
+                let settings = ["env", "headers"]
+                    .iter()
+                    .find(|key| server.get(key).is_some());
+                if let Some(key) = settings {
+                    anyhow::bail!(
+                        "Cannot share {}. Its `{key}` settings stay on this computer",
+                        item.name
+                    );
+                }
                 ensure!(
                     deploy::portable(&server),
                     "Cannot share {}. It starts from {}, a path other machines may not have",

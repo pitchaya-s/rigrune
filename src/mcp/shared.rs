@@ -173,7 +173,7 @@ impl Render<'_> {
             // unreviewed edit from the source.
             convert(h, config)
         } else {
-            convert(h, &super::canonical(item)?)
+            super::translate(h, item)
         }
     }
 }

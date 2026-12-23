@@ -226,20 +226,26 @@ impl Planner<'_> {
         } else {
             // A shared server deploys as a connection to its shared config.
             if shared.is_none()
-                && let Err(error) = crate::mcp::canonical(item)
+                && let Err(error) = crate::mcp::translate(self.harness, item)
             {
                 return Ok(self.leave_out(item, &error.to_string(), exclusions));
             }
             self.fingerprint.push(hash(server.to_string()));
+            let variables = crate::mcp::environment(item).join(", ");
             // Arguments can hold private values, so a review names the file.
             self.plan.changes.push(format!(
                 "MCP · {} from {}{}",
                 item.name,
                 item.path.display(),
                 match shared {
-                    None => "",
-                    Some(crate::mcp::shared::Mode::Global) => ". Harnesses share one process",
-                    Some(_) => ". Harnesses in a project share one process",
+                    None if variables.is_empty() => String::new(),
+                    None if self.harness == "Kiro" => {
+                        format!(". Allow Kiro to read {variables} when it asks")
+                    }
+                    None => format!(". Reads {variables} from the environment"),
+                    Some(crate::mcp::shared::Mode::Global) =>
+                        ". Harnesses share one process".into(),
+                    Some(_) => ". Harnesses in a project share one process".into(),
                 }
             ));
         }

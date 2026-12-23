@@ -3,12 +3,13 @@ mod native;
 pub(crate) mod shared;
 use native::native;
 mod definition;
+mod variables;
 use crate::{
     deploy::{Operation, Owned, hash},
     inventory::read_text,
 };
 use anyhow::{Context, Result, bail, ensure};
-pub use definition::{canonical, command_line, deployable, launch};
+pub use definition::{canonical, command_line, deployable, environment, launch, translate};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -159,17 +160,10 @@ fn insert(
             if i > 0 {
                 fragment.push('\n');
             }
-            let bare = |b: u8| b.is_ascii_alphanumeric() || b"-_".contains(&b);
-            let key = if name.bytes().all(bare) {
-                name.clone()
-            } else {
-                serde_json::to_string(name)?
-            };
-            let values = toml::Table::try_from(server).context("Invalid TOML data")?;
-            fragment.push_str(&format!(
-                "[mcp_servers.{key}]\n{}",
-                toml::to_string(&values)?
-            ));
+            // Tables inside the server, such as env, need its whole name too.
+            let table = json!({"mcp_servers": {(name): server}});
+            let table = toml::Table::try_from(&table).context("Invalid TOML data")?;
+            fragment.push_str(&toml::to_string(&table)?);
         }
         let result = format!("{text}{fragment}");
         ensure!(
@@ -545,9 +539,7 @@ pub(crate) fn outdated<'a>(
             && shared::lookup(registry, id).is_none()
             && entries.and_then(|e| e.get(*id)).is_some_and(|name| {
                 let source = inventory.items.iter().find(|r| &r.id == *id);
-                let next = source
-                    .and_then(|item| canonical(item).ok())
-                    .and_then(|server| shared::convert(h, &server).ok());
+                let next = source.and_then(|item| translate(h, item).ok());
                 next.is_some() && entry(&doc, h, name) != next.as_ref()
             })
     })

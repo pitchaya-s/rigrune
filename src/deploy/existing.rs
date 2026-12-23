@@ -412,7 +412,7 @@ impl Planner<'_> {
             return false;
         }
         // Never ask about a server that can't be copied here anyway.
-        if !shared && crate::mcp::canonical(item).is_err() {
+        if !shared && crate::mcp::translate(self.harness, item).is_err() {
             return true;
         }
         if self.members.contains(&there.id) {
