@@ -63,6 +63,7 @@ Shared preferences usually live in `~/.local/share/rigrune/preferences.json`. Op
 | Shortcut | Action |
 | --- | --- |
 | **Ctrl+,** | Open Settings |
-| **Ctrl+K** | Search the library |
+| **Ctrl+K** | Go to a page, collection, resource or machine |
+| **Ctrl+F** | Search the current page |
 | **F5** | Rescan |
 | **Esc** | Leave Settings or dismiss an open menu |

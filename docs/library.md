@@ -1,6 +1,6 @@
 # Library and collections
 
-Open **All resources** to see what RigRune found on the selected machine. A resource can be a skill directory, an MCP server definition, an agent, command or hook, or a configuration file.
+Open **All resources** to see what RigRune found on the selected machine. Press **Ctrl+K** on any page to go straight to a resource, collection, page or machine. A resource can be a skill directory, an MCP server definition, an agent, command or hook, or a configuration file.
 
 ![The Frontend collection with browser-testing selected and its potential readers listed](assets/library-light.png#only-light){ .preview loading=lazy }
 ![The Frontend collection with browser-testing selected and its potential readers listed](assets/library-dark.png#only-dark){ .preview loading=lazy }
@@ -60,7 +60,7 @@ Choose **Undo** after deletion or open **History → Restore previous state**. A
 
 ## Organize resources
 
-Use **Inbox** to find resources awaiting organization. The gray pill beside the view name shows the total resource count. To review suggested groupings for Inbox resources, choose **New collection** (**+** beside **Collections**) and then **Suggest collections**. The count below the list reflects your current search and filters. Press **Ctrl+K** to search, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. The scope and reader menus also take several choices: a resource shows when it matches any of them. **Similar names** appears in the sidebar when resources share a name. The details pane says whether each one is **Identical** or **Different**, and shows the differences when you compare them. **Deployed** appears once you deploy a collection.
+Use **Inbox** to find resources awaiting organization. The gray pill beside the view name shows the total resource count. To review suggested groupings for Inbox resources, choose **New collection** (**+** beside **Collections**) and then **Suggest collections**. The count below the list reflects your current search and filters. Press **Ctrl+F** to search, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. The scope and reader menus also take several choices: a resource shows when it matches any of them. **Similar names** appears in the sidebar when resources share a name. The details pane says whether each one is **Identical** or **Different**, and shows the differences when you compare them. **Deployed** appears once you deploy a collection.
 
 Create a collection with the **+** next to **Collections**, then drag a resource onto its name. A resource can belong to multiple collections. Removing a membership leaves the original file intact.
 

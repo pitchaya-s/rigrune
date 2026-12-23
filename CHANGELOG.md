@@ -31,6 +31,7 @@
 
 ### Interface
 
+- Press **Ctrl+K** or choose **Go to…** to jump to any resource, collection, page or machine. **Ctrl+F** searches the current page.
 - **MCP servers** shows which harnesses read each server. Clients, memory and status appear once a server is shared.
 - **Similar names** says whether copies are **Identical** or **Different** and shows the lines that differ.
 - An empty library, **Deploy & sync** and **MCP servers** page point to **Add folder** and Discover.

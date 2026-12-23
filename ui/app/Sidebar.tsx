@@ -16,6 +16,7 @@ import {
   List,
   Inbox,
   Plus,
+  Search,
   FolderPlus,
   LayoutGrid,
   ChevronRight,
@@ -68,6 +69,7 @@ export function Sidebar({
   machineMenu,
   collectionMenu,
   busy,
+  find,
   open,
   navigate,
   view,
@@ -82,6 +84,7 @@ export function Sidebar({
   machineMenu: ReactNode;
   collectionMenu: (group: string) => MenuItem[];
   busy: boolean;
+  find: () => void;
   open: Open;
   navigate: Navigate;
   view: string;
@@ -187,6 +190,13 @@ export function Sidebar({
         className="border-b border-line pb-2.5 short:pb-1.5"
         aria-label="Main navigation"
       >
+        <button className={navItem} onClick={find}>
+          <Search />
+          <span>Go to…</span>
+          <kbd className="ml-auto border-0 bg-transparent p-0 font-normal text-muted">
+            Ctrl K
+          </kbd>
+        </button>
         <button
           className={navItem}
           aria-current={page === "discover" ? "page" : undefined}

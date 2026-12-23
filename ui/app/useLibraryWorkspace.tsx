@@ -182,6 +182,12 @@ export function useLibraryWorkspace(
     setReaders([]);
     setLocations([]);
   };
+  /** Show one resource in the full list, with its details. */
+  const show = (id: string) => {
+    navigate(all);
+    setFocus(id);
+    setInspector(true);
+  };
   const open: Open = (m) => {
     if (m === "settings" || m === "add")
       return showSettings(m === "add" ? "sources" : "appearance");
@@ -320,6 +326,7 @@ export function useLibraryWorkspace(
       savePaths,
       update,
       navigate,
+      show,
       organize,
       groupAssignments,
       showSwitch,

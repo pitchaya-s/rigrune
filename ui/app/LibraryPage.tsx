@@ -155,14 +155,14 @@ export function LibraryPage({
               aria-label="Search resources, tags, paths"
               type="search"
               placeholder="Search resources…"
-              title="Search resources, tags, paths (Ctrl K)"
+              title="Search resources, tags, paths (Ctrl F)"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
                 setSelected([]);
               }}
             />
-            <kbd className="@max-[1030px]:hidden">Ctrl K</kbd>
+            <kbd className="@max-[1030px]:hidden">Ctrl F</kbd>
           </label>
           <button
             className={headerButton}

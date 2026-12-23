@@ -24,6 +24,7 @@ export function useNavigation({
     setPage(next);
   }
   const [settings, setSettings] = useState<SettingsPage>();
+  const [finding, setFinding] = useState(false);
   const previousFocus = useRef<HTMLElement | null>(null);
   const showSettings = useCallback(
     (start: SettingsPage) => {
@@ -49,6 +50,11 @@ export function useNavigation({
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        if (ready && !busy) setFinding(true);
+        return;
+      }
       if (settings) {
         if (e.key === "F5") e.preventDefault();
         if (e.key === "Escape" && !busy) {
@@ -62,7 +68,7 @@ export function useNavigation({
           showSettings("appearance");
         }
       }
-      if ((e.metaKey || e.ctrlKey) && ["k", "f"].includes(e.key)) {
+      if ((e.metaKey || e.ctrlKey) && e.key === "f") {
         if (
           busy ||
           (e.target instanceof Element && e.target.closest(".cm-editor"))
@@ -92,5 +98,7 @@ export function useNavigation({
     settings,
     showSettings,
     closeSettings,
+    finding,
+    setFinding,
   };
 }

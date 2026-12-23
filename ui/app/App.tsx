@@ -16,6 +16,7 @@ import { LibraryDialogs } from "./LibraryDialogs";
 import { LibraryPage } from "./LibraryPage";
 import { MachineMenu } from "./MachinePicker";
 import { all } from "./navigation";
+import { QuickOpen } from "./QuickOpen";
 import { Sidebar } from "./Sidebar";
 import { useActivity } from "../library/activity";
 import { useLibrary } from "./useLibrary";
@@ -55,6 +56,8 @@ export function App() {
     settings,
     showSettings,
     closeSettings,
+    finding,
+    setFinding,
   } = navigation;
   const [addingMachine, setAddingMachine] = useState(false);
   const [mode, setMode] = useState<Mode>("Deploy");
@@ -187,6 +190,7 @@ export function App() {
                 />
               }
               busy={busy}
+              find={() => setFinding(true)}
               open={open}
               navigate={navigate}
               page={page}
@@ -240,11 +244,7 @@ export function App() {
               harnesses={layout.visible.map((h) => h.name)}
               snapshot={snapshot}
               activity={activity}
-              show={(id) => {
-                navigate(all);
-                model.selection.setFocus(id);
-                model.setInspector(true);
-              }}
+              show={model.actions.show}
               showUnused={() => navigate("Unused")}
             />
           </main>
@@ -324,6 +324,15 @@ export function App() {
   return (
     <>
       {workspace}
+      {finding && (
+        <QuickOpen
+          model={model}
+          navigation={navigation}
+          known={known}
+          connect={(next) => void connect(next)}
+          close={() => setFinding(false)}
+        />
+      )}
       {addingMachine && (
         <AddMachineDialog
           known={known}

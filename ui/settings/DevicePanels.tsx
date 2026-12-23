@@ -220,7 +220,8 @@ export function Interface() {
       <h3>Keyboard shortcuts</h3>
       {Object.entries({
         Settings: "Ctrl + ,",
-        Search: "Ctrl + K",
+        "Go to a page, collection or resource": "Ctrl + K",
+        "Search this page": "Ctrl + F",
         Rescan: "F5",
       }).map(([title, key]) => (
         <div key={title} className={cn(line, "py-1.5 text-sm")}>
