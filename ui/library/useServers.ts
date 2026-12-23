@@ -4,6 +4,7 @@ export type ServerDraft = {
   name: string;
   config: {
     url?: string;
+    /** Keys stay in environment variables. `${}` still needs a name. */
     headers?: Record<string, string>;
     command?: string;
     args?: string[];
@@ -46,16 +47,25 @@ export function useServers(
       // Keep the values someone filled in before they changed the text.
       setServers((prev) =>
         read.map((server, i) => {
-          const filled = prev[i]?.config.env;
-          const env = Object.entries(server.config.env ?? {});
-          if (!filled || !env.length) return server;
+          const filled = prev[i]?.config;
+          const keep = (
+            key: "env" | "headers",
+            blank: (value: string) => boolean,
+          ) =>
+            server.config[key] && {
+              [key]: Object.fromEntries(
+                Object.entries(server.config[key]).map(([name, value]) => [
+                  name,
+                  blank(value) ? (filled?.[key]?.[name] ?? value) : value,
+                ]),
+              ),
+            };
           return {
             ...server,
             config: {
               ...server.config,
-              env: Object.fromEntries(
-                env.map(([key, value]) => [key, value || (filled[key] ?? "")]),
-              ),
+              ...keep("env", (value) => !value),
+              ...keep("headers", (value) => value.endsWith("${}")),
             },
           };
         }),

@@ -55,7 +55,7 @@ export function Cards({
         const skill = !!entry.repo;
         const kind = entryKind(entry);
         const same = owned(inventory, entry);
-        const guided = !skill && !entry.url && !!entry.setup && setUp;
+        const guided = !skill && !!entry.setup && setUp;
         const unsupported = !skill && !entry.url && !guided;
         return (
           <article

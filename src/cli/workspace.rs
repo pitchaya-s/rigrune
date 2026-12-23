@@ -810,6 +810,9 @@ pub(super) fn add_servers(
     };
     let mut servers: Vec<crate::mcp::add::Draft> =
         serde_json::from_value(c.call(Request::McpRead { text })?["servers"].take())?;
+    for server in &mut servers {
+        server.skip_headers();
+    }
     if let Some(name) = name {
         let [server] = servers.as_mut_slice() else {
             anyhow::bail!("--name works with one server. This config has several");

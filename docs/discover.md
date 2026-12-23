@@ -80,7 +80,7 @@ The library keeps each hook as `hooks/NAME.json`, as a Claude Code plugin does, 
 
 ## Add an MCP server
 
-Servers from the MCP Registry come in two forms. One with a web address has **Install**. One that runs on your computer has **Set up**, which opens its command and the variables it needs, with the publisher's description of each. RigRune runs it with `npx`, `uvx` or `docker`, so that program has to be installed. It keeps the version you added.
+Servers from the MCP Registry come in two forms. One with a web address has **Install**, or **Set up** when it needs a key. RigRune asks which [environment variable](deploy.md#servers-that-need-an-api-key) holds that key, and doesn't store it. One that runs on your computer has **Set up**, which opens its command and the variables it needs, with the publisher's description of each. RigRune runs it with `npx`, `uvx` or `docker`, so that program has to be installed. It keeps the version you added.
 
 To add a server that isn't listed, [paste its command, URL or config](library.md#add-an-mcp-server).
 

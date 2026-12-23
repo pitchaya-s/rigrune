@@ -185,18 +185,21 @@ pub fn search(query: &str, mcp: bool, source: Option<&str>, page: u32) -> Result
             .context("Invalid registry response")?
         {
             let server = &item["server"];
-            let url = server["remotes"]
+            let remote = server["remotes"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .find(|v| v["type"] == "streamable-http")
-                .and_then(|v| v["url"].as_str());
+                .find(|v| v["type"] == "streamable-http");
+            let url = remote.and_then(|v| v["url"].as_str());
             if let Some(name) = server["name"].as_str() {
                 results.push(json!({
                     "name": name,
                     "description": server["description"].as_str().unwrap_or_default(),
                     "url": url,
-                    "setup": if url.is_none() { super::registry::local(server) } else { None },
+                    "setup": match (url, remote) {
+                        (Some(url), Some(remote)) => super::registry::remote(name, url, remote),
+                        _ => super::registry::local(server),
+                    },
                 }));
             }
         }

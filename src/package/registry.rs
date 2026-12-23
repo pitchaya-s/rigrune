@@ -1,4 +1,5 @@
-//! Turn a package listed in the MCP Registry into a command to run.
+//! Turn a server listed in the MCP Registry into a command to run, or an
+//! address with the headers it needs.
 use serde_json::{Map, Value, json};
 
 /// How to run a registry server that has no address, and the variables it
@@ -93,6 +94,59 @@ pub(super) fn local(server: &Value) -> Option<Value> {
     Some(json!({"config": config, "variables": variables}))
 }
 
+/// The headers a remote server can't do without. Each refers to an
+/// environment variable, with a name to start from.
+pub(super) fn remote(name: &str, url: &str, remote: &Value) -> Option<Value> {
+    let inputs = remote["headers"].as_array()?;
+    if !inputs.iter().any(|input| input["isRequired"] == true) {
+        return None;
+    }
+    let mut parts = name.rsplit('/');
+    let short = parts.next().filter(|part| *part != "mcp");
+    let short = capitals(short.or_else(|| parts.next())?);
+    let (mut headers, mut variables) = (Map::new(), vec![]);
+    for input in inputs {
+        let Some(header) = input["name"].as_str() else {
+            continue;
+        };
+        let bearer = header.eq_ignore_ascii_case("authorization");
+        // `Bearer {api_key}` names the part to fill in.
+        let part = input["value"]
+            .as_str()
+            .and_then(|value| value.split_once('{')?.1.split_once('}'))
+            .map(|(part, _)| capitals(part));
+        let part = part.unwrap_or_else(|| if bearer { "TOKEN" } else { "API_KEY" }.into());
+        let variable = match input["isRequired"] == true {
+            true if part.starts_with(&short) => part,
+            true => format!("{short}_{part}"),
+            false => String::new(),
+        };
+        let scheme = if bearer { "Bearer " } else { "" };
+        headers.insert(header.into(), json!(format!("{scheme}${{{variable}}}")));
+        variables.push(json!({
+            "name": header,
+            "description": input["description"],
+            "required": input["isRequired"] == true,
+            "secret": input["isSecret"] == true,
+        }));
+    }
+    Some(json!({
+        "config": {"type": "http", "url": url, "headers": headers},
+        "variables": variables,
+    }))
+}
+
+/// A name as environment variables write it.
+fn capitals(name: &str) -> String {
+    name.trim_start_matches(|c: char| !c.is_ascii_alphabetic())
+        .chars()
+        .map(|c| match c {
+            c if c.is_ascii_alphanumeric() => c.to_ascii_uppercase(),
+            _ => '_',
+        })
+        .collect()
+}
+
 /// The words one registry argument adds. A required one without a value
 /// becomes `<name>`, to be filled in. An optional one is left out.
 fn argument(input: &Value) -> Vec<String> {
@@ -123,6 +177,31 @@ mod tests {
 
     fn config(package: Value) -> Value {
         local(&json!({"packages": [package]})).unwrap()["config"].take()
+    }
+
+    #[test]
+    fn required_headers_refer_to_variables() {
+        let headers = |list: Value| {
+            remote(
+                "com.acme/notes-app",
+                "https://acme.example/mcp",
+                &json!({"headers": list}),
+            )
+            .map(|mut setup| setup["config"]["headers"].take())
+        };
+        assert_eq!(headers(json!([{"name": "X-Key"}])), None);
+        assert_eq!(
+            headers(json!([
+                {"name": "Authorization", "isRequired": true},
+                {"name": "X-Org", "isRequired": true, "value": "{org-id}"},
+                {"name": "X-Region"},
+            ])),
+            Some(json!({
+                "Authorization": "Bearer ${NOTES_APP_TOKEN}",
+                "X-Org": "${NOTES_APP_ORG_ID}",
+                "X-Region": "${}",
+            }))
+        );
     }
 
     #[test]

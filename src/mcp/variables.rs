@@ -461,10 +461,13 @@ pub(super) fn literal_args(h: &str, server: &Value) -> bool {
         || matches!(h, "OpenCode" | "Kilo Code") && !server["command"].to_string().contains("{env:")
 }
 
-/// Take the request headers out of a config someone pasted, and name those
-/// that could hold a secret. A setup page doesn't say which harness it is for,
-/// so every way to refer to a variable counts.
-pub(super) fn pasted_headers(map: &mut Map<String, Value>) -> (Map<String, Value>, Vec<String>) {
+/// A header whose variable someone still has to name, as in `Bearer ${}`.
+pub(super) const BLANK: &str = "${}";
+
+/// Take the request headers out of a config someone pasted. One that could
+/// hold a secret loses its value and becomes a blank. A setup page doesn't
+/// say which harness it is for, so every way to refer to a variable counts.
+pub(super) fn pasted_headers(map: &mut Map<String, Value>) -> Map<String, Value> {
     // Codex names variables beside the headers instead of in them.
     let mut found = Map::new();
     if let Some(from) = map.remove("bearer_token_env_var") {
@@ -482,8 +485,8 @@ pub(super) fn pasted_headers(map: &mut Map<String, Value>) -> (Map<String, Value
             found.extend(values);
         }
     }
-    let mut secret = vec![];
-    found.retain(|name, value| {
+    found.retain(|name, _| named(name, true));
+    for (name, value) in &mut found {
         let mut text = value.as_str().unwrap_or_default().to_owned();
         text = text.replace("${env:", "${").replace("{env:", "${");
         // Shells read $NAME. Only capitals, so part of a password isn't a name.
@@ -493,14 +496,14 @@ pub(super) fn pasted_headers(map: &mut Map<String, Value>) -> (Map<String, Value
         {
             text = format!("{before}${{{from}}}");
         }
-        let keep = named(name, true) && !text.is_empty() && safe(name, &text);
-        if !keep {
-            secret.push(name.clone());
+        if text.is_empty() || !safe(name, &text) {
+            let schemes = ["Bearer ", "Basic ", "Token "];
+            let scheme = schemes.iter().find(|scheme| text.starts_with(**scheme));
+            text = format!("{}{BLANK}", scheme.unwrap_or(&""));
         }
         *value = json!(text);
-        keep
-    });
-    (found, secret)
+    }
+    found
 }
 
 #[cfg(test)]

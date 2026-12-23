@@ -4,7 +4,7 @@ export type Entry = {
   repo?: string;
   installs?: number;
   url?: string;
-  /** How to run an MCP server that has no address. */
+  /** How to run an MCP server that has no address, or what one asks for. */
   setup?: Setup | null;
   title?: string;
   sources?: string[];
@@ -17,7 +17,13 @@ export type Entry = {
 };
 
 export type Setup = {
-  config: { command: string; args: string[]; env?: Record<string, string> };
+  config: {
+    command?: string;
+    args?: string[];
+    env?: Record<string, string>;
+    url?: string;
+    headers?: Record<string, string>;
+  };
   variables: {
     name: string;
     description?: string | null;

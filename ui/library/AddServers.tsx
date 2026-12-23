@@ -9,6 +9,12 @@ import { useServers, type ServerDraft } from "./useServers";
 
 const secret = /key|token|secret|password|credential/i;
 
+/** A header that takes its key from an environment variable. */
+const reference = /^(.*)\$\{([A-Z0-9_]*)\}$/;
+
+const field =
+  "my-2! grid! grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-x-3 gap-y-1";
+
 /** The server's address, or its command as someone would type it. */
 const line = ({ url, command = "", args = [] }: ServerDraft["config"]) =>
   url ??
@@ -53,7 +59,15 @@ export function AddServers({
     ({ name, config, ...server }) => ({
       ...server,
       name: setup ? serverName(setup) : name,
-      config: { ...config, env: { ...known?.config.env, ...config.env } },
+      config: {
+        ...config,
+        ...(known?.config.env && {
+          env: { ...known.config.env, ...config.env },
+        }),
+        ...(known?.config.headers && {
+          headers: { ...known.config.headers, ...config.headers },
+        }),
+      },
     }),
   );
   const about = new Map(known?.variables.map((v) => [v.name, v]));
@@ -83,7 +97,11 @@ export function AddServers({
       }}
     >
       <label>
-        {setup ? "Command" : "Command, URL or config"}
+        {!setup
+          ? "Command, URL or config"
+          : known?.config.url
+            ? "URL"
+            : "Command"}
         <textarea
           autoFocus={!setup}
           required
@@ -115,7 +133,11 @@ export function AddServers({
       )}
       <div className="divide-y divide-line">
         {servers.map(({ name, config, notes, skip }, i) => {
-          const { env = {} } = config;
+          const { env = {}, headers = {} } = config;
+          const named = Object.entries(headers).flatMap(([header, value]) => {
+            const [, scheme = "", variable] = value.match(reference) ?? [];
+            return variable == null ? [] : [{ header, scheme, variable }];
+          });
           return (
             <fieldset
               key={i}
@@ -153,21 +175,18 @@ export function AddServers({
               {!setup && (
                 <p className="my-2 font-mono text-xs wrap-anywhere text-muted">
                   {line(config)}
-                  {Object.entries(config.headers ?? {}).map(
-                    ([header, value]) => (
+                  {Object.entries(headers)
+                    .filter(([, value]) => !reference.test(value))
+                    .map(([header, value]) => (
                       <span key={header} className="block">
                         {header}: {value}
                       </span>
-                    ),
-                  )}
+                    ))}
                 </p>
               )}
               {!skip &&
                 sorted(env, about).map(([key, value]) => (
-                  <label
-                    key={key}
-                    className="my-2! grid! grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-x-3 gap-y-1"
-                  >
+                  <label key={key} className={field}>
                     <span className="font-mono text-xs font-normal wrap-anywhere">
                       {key}
                     </span>
@@ -202,6 +221,49 @@ export function AddServers({
                     )}
                   </label>
                 ))}
+              {!skip &&
+                named.map(({ header, scheme, variable }) => (
+                  <label key={header} className={field}>
+                    <span className="font-mono text-xs font-normal wrap-anywhere">
+                      {header}
+                      {scheme && ": " + scheme}
+                    </span>
+                    <input
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={64}
+                      pattern="[A-Z_][A-Z0-9_]*"
+                      title="Start the variable's name with a letter"
+                      placeholder="Variable name, or leave empty"
+                      value={variable}
+                      onChange={(e) => {
+                        const name = e.target.value
+                          .toUpperCase()
+                          .replace(/[^A-Z0-9]/g, "_");
+                        edit(i, {
+                          config: {
+                            ...config,
+                            headers: {
+                              ...headers,
+                              [header]: scheme + "${" + name + "}",
+                            },
+                          },
+                        });
+                      }}
+                    />
+                    {about.get(header)?.description && (
+                      <small className="col-start-2 font-normal">
+                        {about.get(header)!.description}
+                      </small>
+                    )}
+                  </label>
+                ))}
+              {!skip && named.length > 0 && (
+                <p className="my-2 text-xs text-muted">
+                  Name the environment variable that holds the key, and set it
+                  where your harnesses start. Don't put the key itself here.
+                </p>
+              )}
               {!skip && Object.keys(env).length > 0 && (
                 <p className="my-2 text-xs text-muted">
                   These values stay in a private file on this machine. Harness

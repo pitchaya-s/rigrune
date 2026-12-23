@@ -10,7 +10,7 @@ use std::path::Path;
 
 /// A server ready to add. `config` holds `command`, `args`, `env` and `cwd`,
 /// or the `url` and `headers` of a remote one. A value still to fill in is
-/// empty.
+/// empty, or `${}` in a header.
 #[derive(Serialize, Deserialize)]
 pub struct Draft {
     pub name: String,
@@ -443,19 +443,9 @@ fn draft(name: String, server: &Value, home: &Path) -> Result<Draft> {
             crate::deploy::portable(&config),
             "Use an HTTPS address without a query, such as https://example.com/mcp. Only this computer can use plain HTTP"
         );
-        let (headers, secret) = variables::pasted_headers(&mut map);
+        let headers = variables::pasted_headers(&mut map);
         if !headers.is_empty() {
             config["headers"] = Value::Object(headers);
-        }
-        if !secret.is_empty() {
-            let one = secret.len() == 1;
-            notes.push(format!(
-                "{} {} left out, because {} could hold a key. To keep {}, put the key in an environment variable and write `${{NAME}}` in its place. Many servers also let you sign in from the harness instead.",
-                quoted(&secret),
-                if one { "is" } else { "are" },
-                if one { "it" } else { "they" },
-                if one { "it" } else { "them" },
-            ));
         }
         notes.extend(ignored(&map));
         config
@@ -520,10 +510,35 @@ fn draft(name: String, server: &Value, home: &Path) -> Result<Draft> {
     })
 }
 
+/// Leave out headers without a variable, and return their names.
+fn filled_headers(config: &mut Value) -> Vec<String> {
+    let mut blank = vec![];
+    let Some(map) = config.as_object_mut() else {
+        return blank;
+    };
+    if let Some(headers) = map.get_mut("headers").and_then(Value::as_object_mut) {
+        headers.retain(|name, value| {
+            let keep = !value
+                .as_str()
+                .is_some_and(|v| v.ends_with(variables::BLANK));
+            if !keep {
+                blank.push(name.clone());
+            }
+            keep
+        });
+        if headers.is_empty() {
+            map.remove("headers");
+        }
+    }
+    blank
+}
+
 /// What can be kept in the library and deployed from it.
 fn check(config: &Value) -> Result<()> {
     if config.get("url").is_some() {
-        return super::deployable(config);
+        let mut config = config.clone();
+        filled_headers(&mut config);
+        return super::deployable(&config);
     }
     super::definition::validate(config)?;
     let program = config["command"].as_str().unwrap_or_default();
@@ -561,6 +576,22 @@ impl Draft {
         self.config.get("env").is_some() || self.config.get("cwd").is_some()
     }
 
+    /// Leave out headers without a variable, and say so. The command line has
+    /// no form to name one in.
+    pub fn skip_headers(&mut self) {
+        let blank = filled_headers(&mut self.config);
+        if !blank.is_empty() {
+            let one = blank.len() == 1;
+            self.notes.push(format!(
+                "{} {} left out, because {} could hold a key. To keep {}, put the key in an environment variable and write `${{NAME}}` in its place. Many servers also let you sign in from the harness instead.",
+                quoted(&blank),
+                if one { "is" } else { "are" },
+                if one { "it" } else { "they" },
+                if one { "it" } else { "them" },
+            ));
+        }
+    }
+
     /// Leave out what was never filled in, and check the rest.
     pub fn finish(mut self) -> Result<Self> {
         ensure!(
@@ -577,6 +608,7 @@ impl Draft {
                 map.remove("env");
             }
         }
+        filled_headers(&mut self.config);
         let unfilled = unfilled(&self.config);
         ensure!(
             unfilled.is_empty(),
@@ -705,12 +737,15 @@ mod tests {
         let draft = one(
             r#"claude mcp add --transport http corridor https://app.corridor.dev/api/mcp --header "Authorization: Bearer abc""#,
         );
+        let url = "https://app.corridor.dev/api/mcp";
         assert_eq!(
             draft.config,
-            json!({"type":"http","url":"https://app.corridor.dev/api/mcp"})
+            json!({"type":"http","url":url,"headers":{"Authorization":"Bearer ${}"}})
         );
-        assert!(draft.notes[0].starts_with("`Authorization` is left out"));
-        assert!(!format!("{:?}", draft.notes).contains("abc"));
+        assert_eq!(
+            draft.finish().unwrap().config,
+            json!({"type":"http","url":url})
+        );
         let kept = json!({"Authorization":"Bearer ${KEY}"});
         for text in [
             r#"{"a":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${KEY}"}}}"#,
@@ -732,8 +767,8 @@ mod tests {
             let draft = one(
                 &json!({"url":"https://example.com/mcp","headers":{"X-Key":value}}).to_string(),
             );
-            assert!(draft.config.get("headers").is_none(), "{value}");
-            assert!(!draft.notes[0].contains(value));
+            let blank = draft.config["headers"]["X-Key"].as_str().unwrap();
+            assert!(matches!(blank, "${}" | "Bearer ${}"), "{value}");
         }
         let draft = one("npx -y @modelcontextprotocol/server-filesystem /path/to/files <other>");
         assert_eq!(

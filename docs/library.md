@@ -56,7 +56,7 @@ Choose **New**, then **MCP server**, in the library or on the **MCP servers** pa
 
 RigRune reads the text without running it, then shows each server's name and the variables it needs. Fill in the ones you use. Values such as API keys stay in a private file on this machine, and [harness settings only get a connection to the server](shared-mcp.md#edit-the-shared-config). They never reach collections you share or other machines.
 
-RigRune names anything it leaves out, such as a timeout. It keeps a request header that [refers to an environment variable](deploy.md#servers-that-need-an-api-key), as in `Authorization: Bearer ${GITHUB_TOKEN}`, but not one with the key itself. It refuses a key passed as an argument, because other programs can read arguments. Most servers also take the key as a variable, as in `API_KEY=… npx -y example-mcp`.
+RigRune names anything it leaves out, such as a timeout. For a request header with a key, it asks for the name of an [environment variable](deploy.md#servers-that-need-an-api-key) that holds the key, and writes `Authorization: Bearer ${GITHUB_TOKEN}`. The key itself is never stored. It refuses a key passed as an argument, because other programs can read arguments. Most servers also take the key as a variable, as in `API_KEY=… npx -y example-mcp`.
 
 ```bash
 rigrune mcp add -- npx -y @upstash/context7-mcp
