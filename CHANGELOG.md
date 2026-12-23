@@ -16,6 +16,7 @@
 - Read-only folders are found during the review instead of partway through applying it.
 - MCP entries follow the indentation of the file they're added to.
 - Files with SELinux labels, as on Fedora, are no longer refused.
+- Testing an MCP server that quits right away says to check its command instead of showing **Broken pipe**.
 - Merging a package reuses an identical resource even when another one has the same name.
 
 ### Interface

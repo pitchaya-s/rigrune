@@ -116,19 +116,23 @@ fn inspect(input: impl Read, mut output: impl Write) -> Result<Value> {
     let mut input = BufReader::new(input);
     let mut router = Router::default();
     let mut request = |id: u64, method: &str, params: Value| -> Result<Value> {
+        // A server that quits early can fail the write before the read.
+        let lost = |_| {
+            anyhow::anyhow!(
+                "Connection closed or invalid data during {method}. Check the command and stdio transport."
+            )
+        };
         let message = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params});
         for action in router.client(1, message)? {
             if let Send::Server(v) = action {
-                send(&mut output, &v)?;
+                send(&mut output, &v).map_err(lost)?;
             }
         }
         for _ in 0..128 {
-            let frame = read(&mut input).map_err(|_| {
-                anyhow::anyhow!("Connection closed or invalid data during {method}. Check the command and stdio transport.")
-            })?;
+            let frame = read(&mut input).map_err(lost)?;
             for action in router.server(frame)? {
                 match action {
-                    Send::Server(v) => send(&mut output, &v)?,
+                    Send::Server(v) => send(&mut output, &v).map_err(lost)?,
                     Send::Client(_, v) if v["id"] == id => {
                         ensure!(v.get("error").is_none(), "Server rejected {method}");
                         if method == "initialize" {
