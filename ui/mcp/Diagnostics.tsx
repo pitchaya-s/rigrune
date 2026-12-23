@@ -3,12 +3,19 @@ import { CheckCircle2 } from "lucide-react";
 import { short } from "../app/navigation";
 import { SelectField } from "../components/FilterMenu";
 import { alert, cn, line, outline, primary } from "../components/ui";
+import { tokenCount } from "../library/activity";
 import { call } from "../lib/hosts";
 import type { DashboardProps, Instance, ServerRow } from "./model";
 
 type Check =
   { reason: string } | { review: string; executable: string; cwd: string };
-type Result = { tools: string[]; protocol: string; elapsedMs: number };
+type Result = {
+  tools: string[];
+  /** Estimated size of the tool definitions. */
+  tokens?: number;
+  protocol: string;
+  elapsedMs: number;
+};
 type Props = Pick<DashboardProps, "snapshot" | "machine"> & {
   row: ServerRow;
   workers: Instance[];
@@ -135,6 +142,12 @@ export function Diagnostics({
               <h3 className="mt-4 mb-1">
                 Available tools ({result.tools.length})
               </h3>
+              {!!result.tokens && (
+                <p className="mt-0 mb-2 text-xs text-muted">
+                  Their definitions are about {tokenCount(result.tokens)}{" "}
+                  tokens. Some harnesses load them only when needed.
+                </p>
+              )}
               <ul className="my-0 max-h-52 list-none divide-y divide-line overflow-y-auto pl-0 font-mono text-xs">
                 {result.tools.map((name, i) => (
                   <li className="py-2" key={i}>

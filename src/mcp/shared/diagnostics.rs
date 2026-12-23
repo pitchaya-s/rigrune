@@ -151,6 +151,7 @@ fn inspect(input: impl Read, mut output: impl Write) -> Result<Value> {
     };
     let hello = request(0, "initialize", json!({"protocolVersion":"2025-11-25"}))?;
     let mut tools = Vec::new();
+    let mut size = 0;
     let mut params = json!({});
     for page in 1..=32 {
         let result = request(page, "tools/list", params)?;
@@ -160,11 +161,21 @@ fn inspect(input: impl Read, mut output: impl Write) -> Result<Value> {
                 tools.len() < 1024 && !name.is_empty() && name.len() <= 256,
                 "Invalid or oversized tool list"
             );
+            // Harnesses pass on the name, description and input schema.
+            size += ["name", "description", "inputSchema"]
+                .iter()
+                .filter_map(|key| tool.get(key))
+                .map(|v| v.to_string().len())
+                .sum::<usize>();
             tools.push(name.to_owned());
         }
         let Some(cursor) = result.get("nextCursor") else {
             tools.sort();
-            return Ok(json!({"tools":tools,"protocol":hello["protocolVersion"]}));
+            return Ok(json!({
+                "tools": tools,
+                "tokens": size.div_ceil(4),
+                "protocol": hello["protocolVersion"],
+            }));
         };
         ensure!(cursor.is_string(), "Invalid tool cursor");
         params = json!({"cursor":cursor});
