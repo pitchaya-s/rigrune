@@ -210,6 +210,14 @@ impl Session<'_> {
         native::locate(&self.scan(), id, false)
     }
 
+    fn resource_name(&self, id: &str) -> String {
+        self.scan()
+            .items
+            .into_iter()
+            .find(|item| item.id == id)
+            .map_or_else(|| id.into(), |item| item.name)
+    }
+
     fn review_or_apply(
         &mut self,
         plan: deploy::Plan,
@@ -286,7 +294,8 @@ impl Session<'_> {
                 };
                 let plan =
                     crate::mcp::shared::plan(state, self.scan(), &id, mode, idle, &links, None)?;
-                return self.review_or_apply(plan, review, format!("Update MCP links · {id}"));
+                let title = format!("Change what shares {}", self.resource_name(&id));
+                return self.review_or_apply(plan, review, title);
             }
             Request::McpMode {
                 id,
@@ -303,7 +312,13 @@ impl Session<'_> {
                     &Default::default(),
                     None,
                 )?;
-                return self.review_or_apply(plan, review, format!("MCP mode · {mode:?} · {id}"));
+                let name = self.resource_name(&id);
+                let title = match mode {
+                    crate::mcp::shared::Mode::Dedicated => format!("Stop sharing {name}"),
+                    crate::mcp::shared::Mode::Project => format!("Share {name} per project"),
+                    crate::mcp::shared::Mode::Global => format!("Share {name} globally"),
+                };
+                return self.review_or_apply(plan, review, title);
             }
             Request::McpConfig { id } => {
                 let s = state
@@ -343,13 +358,8 @@ impl Session<'_> {
                     &Default::default(),
                     Some(&text),
                 )?;
-                let name = self
-                    .scan()
-                    .items
-                    .iter()
-                    .find(|i| i.id == id)
-                    .map_or(id.clone(), |i| i.name.clone());
-                return self.review_or_apply(plan, review, format!("Edit shared config · {name}"));
+                let title = format!("Edit shared config of {}", self.resource_name(&id));
+                return self.review_or_apply(plan, review, title);
             }
             Request::Scan => return self.snapshot(),
             Request::Outcome { id } => return Ok(state.journal.outcome(&id)),
@@ -397,10 +407,9 @@ impl Session<'_> {
                     "Refresh before deleting resources"
                 );
                 let plan = native::delete::plan(&self.scan(), state, &ids)?;
-                let title = if ids.len() == 1 {
-                    format!("Delete · {}", plan.changes[0])
-                } else {
-                    format!("Delete {} resources", ids.len())
+                let title = match (ids.first(), ids.len()) {
+                    (Some(id), 1) => format!("Delete {}", self.resource_name(id)),
+                    (_, n) => format!("Delete {n} resources"),
                 };
                 return self.review_or_apply(plan, review, title);
             }

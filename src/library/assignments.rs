@@ -8,11 +8,11 @@ use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use std::{collections::BTreeSet, path::Path};
 
-fn verb(action: Action) -> &'static str {
+fn words(action: Action) -> (&'static str, &'static str) {
     match action {
-        Action::Enable => "Deploy",
-        Action::Disable => "Remove",
-        Action::Refresh => "Update",
+        Action::Enable => ("Deploy", "to"),
+        Action::Disable => ("Remove", "from"),
+        Action::Refresh => ("Update", "for"),
     }
 }
 
@@ -24,12 +24,8 @@ fn title(action: Action, target: &Target, home: &Path) -> String {
         ),
         None => "Home".into(),
     };
-    format!(
-        "{} {} · {} · {place}",
-        verb(action),
-        target.group,
-        target.harness
-    )
+    let (verb, to) = words(action);
+    format!("{verb} {} {to} {} in {place}", target.group, target.harness)
 }
 
 impl Session<'_> {
@@ -54,17 +50,17 @@ impl Session<'_> {
             [row] => title(row.action, &row.target, &self.library.home),
             _ => {
                 let mixed = rows.iter().any(|row| row.action != rows[0].action);
+                let verb = if mixed {
+                    "Change"
+                } else {
+                    words(rows[0].action).0
+                };
                 let harnesses = rows
                     .iter()
                     .map(|row| row.target.harness.as_str())
                     .collect::<BTreeSet<_>>();
                 format!(
-                    "{} {} destinations · {}",
-                    if mixed {
-                        "Change"
-                    } else {
-                        verb(rows[0].action)
-                    },
+                    "{verb} {} destinations in {}",
                     rows.len(),
                     harnesses.into_iter().collect::<Vec<_>>().join(", ")
                 )
@@ -84,7 +80,7 @@ impl Session<'_> {
             .collect::<Vec<_>>();
         for target in targets {
             // A previous expiry may have changed shared claims.
-            let title = format!("Expire {} · {}", target.group, target.harness);
+            let title = format!("Expire {} for {}", target.group, target.harness);
             let plan = deploy::plan(
                 &self.library.home,
                 &self.store.state,

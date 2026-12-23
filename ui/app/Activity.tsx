@@ -1,5 +1,6 @@
 import { type Modal, short } from "./navigation";
 import { type Snapshot } from "../lib/types";
+import { when } from "../lib/when";
 import { change, cn, outline, placeholder, state } from "../components/ui";
 
 export function Activity({
@@ -25,7 +26,9 @@ export function Activity({
     <>
       {modal === "history" && (
         <>
-          <p className="mx-0 -mt-1.5 mb-0">{host}</p>
+          {host !== "This computer" && (
+            <p className="mx-0 -mt-1.5 mb-0">On {host}</p>
+          )}
           {undo ? (
             <>
               <h3>
@@ -65,20 +68,22 @@ export function Activity({
                 key={i}
                 className="flex items-start gap-2.5 border-t border-line py-2.25 text-sm leading-[1.45] wrap-anywhere"
               >
-                <span
-                  className={cn(
-                    state(e.status.toLowerCase()),
-                    "mt-px flex-none",
-                  )}
-                >
-                  {e.status}
-                </span>
-                <div>
+                <div className="min-w-0 flex-1">
                   {e.title}
-                  <small className="mt-0.5 block">
-                    {new Date(e.time * 1000).toLocaleString()}
+                  <small className="mt-0.5 block first-letter:uppercase">
+                    {when(e.time)}
                   </small>
                 </div>
+                {e.status !== "Applied" && (
+                  <span
+                    className={cn(
+                      state(e.status.toLowerCase()),
+                      "mt-px flex-none",
+                    )}
+                  >
+                    {e.status}
+                  </span>
+                )}
               </li>
             ))}
           </ol>
