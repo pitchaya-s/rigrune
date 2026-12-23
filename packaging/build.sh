@@ -9,6 +9,8 @@ esac
 VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
 export ARCH VERSION VERSION_SCHEMA=semver
 command -v nfpm >/dev/null || { echo "Install nFPM to build packages" >&2; exit 1; }
+# Panic messages name source files. Keep the builder's home out of them.
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=~"
 mkdir -p target/packages
 cargo build --release --locked
 cp target/release/rigrune target/release/rigrune-cli
