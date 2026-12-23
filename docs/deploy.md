@@ -227,6 +227,8 @@ A harness, another tool or a person can edit or delete what you deployed. The gr
 
 Keeping an edited version ends its deployment there. It's listed in your library again, and later updates leave it out. A replaced one moves to **History**.
 
+If you delete or move a project's folder, the grid marks the project and stops offering updates for it. Select its deployments to remove them, then remove the project under **Settings → Projects**. After a move, add the new folder and select the same cells there. Copies that match are [replaced for you](#choose-between-versions), and links that already lead to your library can be managed again.
+
 Renaming or moving a collection doesn't touch its files. Its deployments and restore points follow the new name.
 
 ## Recover after an interruption

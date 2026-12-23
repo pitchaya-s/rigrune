@@ -85,14 +85,17 @@ export function Paths({
           {paths.map((p) => {
             const active =
               projects && assignments.some((a) => a.target.project === p);
+            const gone = projects && snapshot.missingProjects?.includes(p);
             return (
               <div key={p} className={cn(line, "border-b border-line py-2")}>
                 <Folder className="text-purple" />
                 <div className="min-w-0 flex-1">
                   <code title={p}>{short(p, home)}</code>
-                  {active && (
+                  {(gone || active) && (
                     <small>
-                      Remove its deployments before removing this project.
+                      {gone && "This folder is no longer there. "}
+                      {active &&
+                        "Remove its deployments before removing this project."}
                     </small>
                   )}
                 </div>

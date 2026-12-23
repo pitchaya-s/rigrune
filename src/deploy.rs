@@ -354,9 +354,17 @@ pub(crate) fn plan_among(
         )
     }
     let base = target.project.as_deref().unwrap_or(home);
+    // Someone who deleted or moved a project can still remove what it had.
+    let gone = !base.try_exists()?;
     ensure!(
-        base.canonicalize()? == base && base.is_dir(),
-        "Unavailable target"
+        !gone || action == Action::Disable,
+        "{} is no longer there. Put the folder back, or remove its deployments and then the project.",
+        base.display()
+    );
+    ensure!(
+        gone || base.canonicalize()? == base && base.is_dir(),
+        "{} is a link or a file. Deployments need a real folder.",
+        base.display()
     );
     let mut plan = Plan {
         next: state.assignments.clone(),

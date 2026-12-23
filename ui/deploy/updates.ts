@@ -53,11 +53,14 @@ export const pending = (
 
 /** Every deployment on a machine whose collection has moved on. */
 export const waiting = (
-  { memberships, assignments }: Snapshot,
+  { memberships, assignments, missingProjects }: Snapshot,
   enabled: (harness: string) => boolean,
 ) =>
   assignments.filter(
-    (a) => enabled(a.target.harness) && pending(memberships, a),
+    (a) =>
+      enabled(a.target.harness) &&
+      !missingProjects?.includes(a.target.project ?? "") &&
+      pending(memberships, a),
   );
 
 export const refresh = (station: Station, active: Assignment): Row => ({

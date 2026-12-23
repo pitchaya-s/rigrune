@@ -15,10 +15,15 @@ impl Session<'_> {
                 .keys()
                 .any(|d| msg.starts_with(&format!("{} · linked", d.display())))
         });
+        // One notice about a missing project covers everything in it.
+        let projects = state.catalog.projects.iter();
+        let missing = projects.filter(|p| !p.exists()).collect::<Vec<_>>();
         let mut drifted = BTreeSet::new();
         for (path, receipt) in &state.owned {
             let known = format!("{} · ", path.display());
-            if inventory.warnings.iter().any(|w| w.starts_with(&known)) {
+            if missing.iter().any(|p| path.starts_with(p))
+                || inventory.warnings.iter().any(|w| w.starts_with(&known))
+            {
                 continue;
             }
             let problem = if std::fs::symlink_metadata(path).is_err() {
@@ -50,6 +55,12 @@ impl Session<'_> {
             );
             if !provided.is_empty() {
                 assignments[i]["provided"] = json!(provided);
+            }
+            // Nothing can be updated in a folder that is gone.
+            if let Some(project) = &assignment.target.project
+                && missing.contains(&project)
+            {
+                continue;
             }
             // What this deployment holds copies of, and what changed at its
             // source since. Live links change along with their source.
@@ -124,6 +135,7 @@ impl Session<'_> {
             "compat": crate::compat::switches(&self.library.home, state, &inventory),
             "home": self.library.home,
             "variants": variants(&inventory),
+            "missingProjects": missing,
             "suggestedProjects": projects::suggested(&self.library.home, &state.catalog),
         }))
     }

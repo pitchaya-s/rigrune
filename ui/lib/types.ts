@@ -60,6 +60,8 @@ export type Snapshot = {
   identity?: string;
   /** Folders other agent apps have opened that aren't registered here. */
   suggestedProjects?: string[];
+  /** Projects whose folder was moved or deleted. */
+  missingProjects?: string[];
   /** One value per distinct content, for resources that share a name. */
   variants?: Record<string, string>;
   imports: { path: string; origin?: string; paths: string[]; group: string }[];

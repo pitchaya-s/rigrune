@@ -128,6 +128,7 @@ pub fn home_readers(inventory: &Inventory) -> BTreeMap<&'static str, Vec<&'stati
 
 impl Inventory {
     pub(super) fn inspect(&mut self, catalog: &Catalog, base: &Path, scope: Scope) -> Result<()> {
+        ensure!(base.try_exists()?, "this folder is no longer there");
         ensure!(
             base.is_absolute() && base.canonicalize()? == base && base.is_dir(),
             "use an existing physical directory"

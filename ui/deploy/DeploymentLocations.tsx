@@ -1,4 +1,4 @@
-import { Monitor, Plus, Server } from "lucide-react";
+import { FolderX, Monitor, Plus, Server } from "lucide-react";
 import { short } from "../app/navigation";
 import { cn, seg, segButton } from "../components/ui";
 import { type Machine } from "../lib/hosts";
@@ -10,6 +10,8 @@ import { connect as connectButton, tone as toneClass } from "./styles";
 export type Place = { station: Station; project: string | null; key: string };
 const placeKey = (m: Machine, project: string | null) =>
   JSON.stringify([hostKey(m), project]);
+export const missing = ({ project, station }: Place) =>
+  !!project && !!station.data.missingProjects?.includes(project);
 export const where = (p: Place) =>
   p.project ? short(p.project, p.station.data.home) : "Home";
 export const describe = (p: Place) =>
@@ -104,16 +106,19 @@ export function DeploymentLocations({
                   aria-label={describe(p)}
                   disabled={visible && shown.length === 1}
                   title={
-                    visible && shown.length === 1
-                      ? "At least one location stays in view"
-                      : (visible ? "Hide " : "Show ") +
-                        (p.project ?? "Home") +
-                        " · " +
-                        n +
-                        " deployed"
+                    missing(p)
+                      ? p.project + " is no longer there"
+                      : visible && shown.length === 1
+                        ? "At least one location stays in view"
+                        : (visible ? "Hide " : "Show ") +
+                          (p.project ?? "Home") +
+                          " · " +
+                          n +
+                          " deployed"
                   }
                   onClick={() => show([p.key], !visible)}
                 >
+                  {missing(p) && <FolderX className="size-3.5 text-warn" />}
                   {p.project ? p.project.split("/").at(-1) : "Home"}
                   {n > 0 && <small>{n}</small>}
                 </button>

@@ -2,6 +2,7 @@ import {
   Check,
   CornerDownRight,
   FolderCode,
+  FolderX,
   House,
   Monitor,
   Plus,
@@ -24,6 +25,7 @@ import {
   describe,
   where,
   type Locations,
+  missing,
   type Place,
 } from "./DeploymentLocations";
 import { adoptable } from "./destinations";
@@ -283,7 +285,14 @@ export function buildDeploymentRows({
     const target = { group, project, harness };
     const key = rowKey(machine, target);
     const active = index.get(key);
-    const pending = active && pendingFor(data.memberships, active);
+    const gone = missing(p);
+    if (gone && !active)
+      return (
+        <td key={harness} className={unavailable}>
+          <span className="sr-only">Folder missing</span>
+        </td>
+      );
+    const pending = active && !gone && pendingFor(data.memberships, active);
     const staged = draft[key]?.action;
     const state = pending ? "Changed" : active ? "Enabled" : "Off";
     const name = [group, describe(p), harness];
@@ -391,7 +400,9 @@ export function buildDeploymentRows({
               : active
                 ? pending
                   ? `Update available: ${pending}. Select to update`
-                  : "On. Select to remove"
+                  : gone
+                    ? "The project folder is no longer there. Select to remove"
+                    : "On. Select to remove"
                 : via
                   ? "Its skills are provided by " +
                     via +
@@ -492,7 +503,9 @@ export function buildDeploymentRows({
           </span>
         )}
         <span title={p.project ?? data.home}>
-          {p.project ? (
+          {missing(p) ? (
+            <FolderX className="size-3.75 text-warn" aria-label="Missing" />
+          ) : p.project ? (
             <FolderCode className="size-3.75 text-muted" />
           ) : (
             <House className="size-3.75 text-muted" />

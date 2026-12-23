@@ -395,3 +395,23 @@ fn deployments_and_undo_follow_a_renamed_collection() -> Result<()> {
     f.apply("Crew/Daily", false)?;
     Ok(())
 }
+
+#[test]
+fn a_deleted_project_can_give_up_its_deployments() -> Result<()> {
+    let f = Fixture::new()?;
+    f.apply("Work", true)?;
+    f.apply("Shared", true)?;
+    fs::remove_dir_all(&f.project)?;
+    let scan = f.lib.execute(Request::Scan)?;
+    assert_eq!(scan["missingProjects"], json!([f.project]));
+    let notices = &scan["inventory"]["warnings"];
+    assert_eq!(notices.as_array().unwrap().len(), 1, "{notices}");
+    let update = f.refresh("Work", None, None).unwrap_err().to_string();
+    assert!(update.contains("no longer there"), "{update}");
+
+    f.apply("Work", false)?;
+    let scan = f.apply("Shared", false)?;
+    assert_eq!(scan["assignments"], json!([]));
+    assert!(!f.project.exists());
+    f.change_catalog(|c| c.projects.clear())
+}
