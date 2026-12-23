@@ -80,7 +80,11 @@ The library keeps each hook as `hooks/NAME.json`, as a Claude Code plugin does, 
 
 ## Add an MCP server
 
-Check who operates the endpoint and what project data the server will receive. Replace the example URL with the provider's HTTPS endpoint.
+Servers from the MCP Registry come in two forms. One with a web address has **Install**. One that runs on your computer has **Set up**, which opens its command and the variables it needs, with the publisher's description of each. RigRune runs it with `npx`, `uvx` or `docker`, so that program has to be installed. It keeps the version you added.
+
+To add a server that isn't listed, [paste its command, URL or config](library.md#add-an-mcp-server).
+
+Check who publishes a server and what project data it will receive before you add it. From the terminal, replace the example URL with the provider's HTTPS endpoint:
 
 ```bash
 rigrune install-mcp docs https://example.org/mcp --group Frontend

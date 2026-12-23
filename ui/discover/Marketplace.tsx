@@ -64,6 +64,7 @@ export function Marketplace({
   catalog,
   choose,
   install,
+  setUp,
   installTarget,
 }: Omit<CardActions, "choose"> & {
   machine: Machine;
@@ -487,6 +488,7 @@ export function Marketplace({
         catalog={catalog}
         choose={(entry) => choose(entry, entries)}
         install={install}
+        setUp={setUp}
         installTarget={installTarget}
       />
       {more.length > 0 && !(kinds.length === 1 && kinds[0] === "MCP") && (

@@ -4,6 +4,8 @@ export type Entry = {
   repo?: string;
   installs?: number;
   url?: string;
+  /** How to run an MCP server that has no address. */
+  setup?: Setup | null;
   title?: string;
   sources?: string[];
   topic?: string;
@@ -14,6 +16,15 @@ export type Entry = {
   kind?: DocumentKind;
 };
 
+export type Setup = {
+  config: { command: string; args: string[]; env?: Record<string, string> };
+  variables: {
+    name: string;
+    description?: string | null;
+    required: boolean;
+    secret: boolean;
+  }[];
+};
 export type DocumentKind = "Agent" | "Command" | "Hook";
 export type EntryKind = "Skill" | DocumentKind | "MCP";
 export const kindNames: Record<EntryKind, string> = {

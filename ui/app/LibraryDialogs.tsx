@@ -2,6 +2,7 @@ import React from "react";
 import { Dialog, DialogActions } from "../components/Dialog";
 import { cn, dangerous, dialogScope } from "../components/ui";
 import { Exchange } from "../discover/Exchange";
+import { serverName, type Entry } from "../discover/catalog";
 import { checkSnapshot } from "../lib/hosts";
 import { belongs } from "../lib/types";
 import { CreateDialog } from "../library/CreateDialog";
@@ -17,12 +18,15 @@ export function LibraryDialogs({
   model,
   modal,
   reveal,
+  setup,
   error,
 }: {
   model: LibraryWorkspace;
   modal: Modal;
   /** Set on the MCP servers page, where a new server shows up. */
   reveal?: (id: string) => void;
+  /** A server from Discover to set up. */
+  setup?: Entry;
   error: React.ReactNode;
 }) {
   const {
@@ -56,7 +60,7 @@ export function LibraryDialogs({
           rename: "Rename collection",
           history: "History",
           new: "New collection",
-          create: "New resource",
+          create: setup ? "Set up " + serverName(setup) : "New resource",
           composition: "Compose " + group,
           organize: "Organize " + what(ids),
           suggest: "Suggested collections",
@@ -122,11 +126,12 @@ export function LibraryDialogs({
         <CreateDialog
           model={model}
           initial={
-            reveal || (kinds.length === 1 && kinds[0] === "MCP")
+            setup || reveal || (kinds.length === 1 && kinds[0] === "MCP")
               ? "MCP"
               : "Skill"
           }
           reveal={reveal}
+          setup={setup}
         />
       )}
       {modal === "deploy" && <DeployDialog model={model} />}

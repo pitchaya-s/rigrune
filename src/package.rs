@@ -4,9 +4,10 @@ mod create;
 pub(crate) mod discovery;
 mod imports;
 mod merge;
+mod registry;
 
 pub(crate) use comparison::digests;
-pub(crate) use create::{Draft, add_servers, create};
+pub(crate) use create::{Added, Draft, add_servers, create};
 pub(crate) use imports::{Imported, differences, record, update};
 pub(crate) use merge::merge;
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 export type ServerDraft = {
   name: string;
@@ -14,8 +14,14 @@ export type ServerDraft = {
 };
 
 /** Reads pasted text into servers shortly after each change. */
-export function useServers(request: <T>(payload: object) => Promise<T>) {
-  const [text, setText] = useState("");
+export function useServers(
+  request: <T>(payload: object) => Promise<T>,
+  initial = "",
+  /** Adds what the text doesn't say. */
+  complete = (server: ServerDraft) => server,
+) {
+  const [text, setText] = useState(initial);
+  const completed = useEffectEvent(complete);
   const [servers, setServers] = useState<ServerDraft[]>([]);
   const [problem, setProblem] = useState("");
   useEffect(() => {
@@ -35,7 +41,24 @@ export function useServers(request: <T>(payload: object) => Promise<T>) {
           failed = String(e).replace(/^(Error: )+/, "");
         }
       if (!current) return;
-      setServers(next);
+      const read = next.map((server) => completed(server));
+      // Keep the values someone filled in before they changed the text.
+      setServers((prev) =>
+        read.map((server, i) => {
+          const filled = prev[i]?.config.env;
+          const env = Object.entries(server.config.env ?? {});
+          if (!filled || !env.length) return server;
+          return {
+            ...server,
+            config: {
+              ...server.config,
+              env: Object.fromEntries(
+                env.map(([key, value]) => [key, value || (filled[key] ?? "")]),
+              ),
+            },
+          };
+        }),
+      );
       setProblem(failed);
     }, 300);
     return () => {

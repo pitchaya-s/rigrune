@@ -951,6 +951,7 @@ fn added_servers_deploy_without_their_values() -> Result<()> {
             version,
             group: "Work".into(),
             servers: serde_json::from_value(servers.clone()).unwrap(),
+            origin: None,
         })
     };
     let snap = add(&found["servers"], 1)?;

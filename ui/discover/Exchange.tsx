@@ -64,6 +64,8 @@ type Input = {
   done: (snapshot: Snapshot, group: string, stay?: boolean) => void;
   /** Opens the deployments, for ones that an update left behind. */
   deployments?: () => void;
+  /** Asks for what an MCP server needs before it can run. */
+  setUp?: (entry: Entry) => void;
 };
 function parse(text: string): Pack {
   try {
@@ -89,6 +91,7 @@ export function Exchange({
   close = () => {},
   done,
   deployments,
+  setUp,
 }: Input) {
   const [source, setSource] = useState(sources[0]);
   const [query, setQuery] = useState("");
@@ -371,6 +374,7 @@ export function Exchange({
             {...actions}
             inventory={snapshot.inventory}
             catalog={snapshot.catalog}
+            setUp={setUp}
             choose={(entry, matches) =>
               entry.repo ? openSkill(entry, matches) : stage(remote(entry))
             }

@@ -1,3 +1,4 @@
+import type { Entry } from "../discover/catalog";
 import { Prose } from "../components/Prose";
 import { NavigationPanel, ResizablePanel } from "../components/WorkspacePanels";
 import { RefreshCw } from "lucide-react";
@@ -63,6 +64,8 @@ export function App() {
   const [addingMachine, setAddingMachine] = useState(false);
   const [mode, setMode] = useState<Mode>("Deploy");
   const [server, setServer] = useState<string>();
+  // An MCP server from Discover that needs its variables filled in.
+  const [setup, setSetup] = useState<Entry>();
   const [activation, setActivation] = useState<Target>();
   const {
     hiddenCollections: [hiddenCollections, setHiddenCollections],
@@ -88,6 +91,10 @@ export function App() {
     showSwitch,
     activity.data,
   );
+  const creating = model?.dialogs.modal === "create";
+  useEffect(() => {
+    if (!creating) setSetup(undefined);
+  }, [creating]);
   // Pick up edits made in another program. Leave the page alone while an
   // open editor, plan or settings panel depends on the last scan.
   const settled = page !== "deploy" && !settings && !model?.editor.item;
@@ -263,6 +270,10 @@ export function App() {
               sharing={false}
               setWorking={setBusy}
               deployments={() => showSwitch()}
+              setUp={(entry) => {
+                setSetup(entry);
+                open("create");
+              }}
               done={(data, g, stay) => {
                 setSnapshot(checkSnapshot(data));
                 if (stay) return;
@@ -320,6 +331,7 @@ export function App() {
             model={model}
             modal={modal}
             reveal={page === "mcp" ? setServer : undefined}
+            setup={setup}
             error={error()}
           />
         )}

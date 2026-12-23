@@ -173,7 +173,9 @@ pub fn search(query: &str, mcp: bool, source: Option<&str>, page: u32) -> Result
         return directory(source, page, &doc);
     }
     let url = if mcp {
-        format!("https://registry.modelcontextprotocol.io/v0.1/servers?search={q}&limit=100")
+        format!(
+            "https://registry.modelcontextprotocol.io/v0.1/servers?search={q}&limit=100&version=latest"
+        )
     } else {
         format!("https://skills.sh/api/search?q={q}&limit=200")
     };
@@ -192,7 +194,12 @@ pub fn search(query: &str, mcp: bool, source: Option<&str>, page: u32) -> Result
                 .find(|v| v["type"] == "streamable-http")
                 .and_then(|v| v["url"].as_str());
             if let Some(name) = server["name"].as_str() {
-                results.push(json!({"name":name,"description":server["description"].as_str().unwrap_or_default(),"url":url}));
+                results.push(json!({
+                    "name": name,
+                    "description": server["description"].as_str().unwrap_or_default(),
+                    "url": url,
+                    "setup": if url.is_none() { super::registry::local(server) } else { None },
+                }));
             }
         }
     } else {

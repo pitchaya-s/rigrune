@@ -50,6 +50,8 @@ pub(crate) enum Request {
         #[serde(default)]
         group: String,
         servers: Vec<crate::mcp::add::Draft>,
+        /// Where they came from, such as a registry entry.
+        origin: Option<String>,
     },
     Preferences,
     SetPreferences {

@@ -106,9 +106,13 @@ pub fn deployable(definition: &Value) -> Result<()> {
 
 fn secret_args(definition: &Value) -> bool {
     let args = definition["args"].as_array().into_iter().flatten();
+    let mut previous = "";
     args.filter_map(Value::as_str).any(|arg| {
+        // `docker run -e TOKEN` names a variable without its value.
+        let variable = matches!(previous, "-e" | "--env") && !arg.contains('=');
+        previous = arg;
         let arg = arg.to_lowercase();
-        names_secret(&arg)
+        !variable && names_secret(&arg)
             || ["bearer ", "headers", "sk-", "ghp_"]
                 .iter()
                 .any(|s| arg.contains(s))

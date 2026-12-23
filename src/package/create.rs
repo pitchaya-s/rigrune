@@ -108,12 +108,18 @@ pub(crate) fn create(
     Ok(())
 }
 
+/// Servers to add, and where they came from.
+pub(crate) struct Added {
+    pub servers: Vec<add::Draft>,
+    pub origin: Option<String>,
+}
+
 /// Keep servers in the library. Harness settings and collections never hold
 /// their environment, so a server that has one starts from a private config.
 pub(crate) fn add_servers(
     root: &Path,
     home: &Path,
-    servers: Vec<add::Draft>,
+    Added { servers, origin }: Added,
     group: &str,
     inv: &Inventory,
     state: &mut crate::State,
@@ -123,6 +129,7 @@ pub(crate) fn add_servers(
     let mut pack = Package {
         format: 1,
         local: true,
+        origin,
         ..Default::default()
     };
     let mut private = vec![];

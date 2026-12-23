@@ -17,6 +17,8 @@ export type CardActions = {
   catalog: Catalog;
   choose: (entry: Entry) => void;
   install: (entry: Entry, collection?: string) => void;
+  /** Asks for what a server needs before it can run. */
+  setUp?: (entry: Entry) => void;
   installTarget: { group: string; machine: string };
 };
 
@@ -26,6 +28,7 @@ export function Cards({
   catalog,
   choose,
   install,
+  setUp,
   installTarget,
   selection,
 }: CardActions & {
@@ -52,7 +55,8 @@ export function Cards({
         const skill = !!entry.repo;
         const kind = entryKind(entry);
         const same = owned(inventory, entry);
-        const unsupported = !skill && !entry.url;
+        const guided = !skill && !entry.url && !!entry.setup && setUp;
+        const unsupported = !skill && !entry.url && !guided;
         return (
           <article
             key={JSON.stringify([
@@ -111,7 +115,7 @@ export function Cards({
                   ? "Indexed by " + entry.sources.join(", ")
                   : undefined
               }
-              onClick={() => choose(entry)}
+              onClick={() => (guided || choose)(entry)}
               className={cn(
                 "block p-0 hover:bg-transparent after:absolute after:inset-0 after:rounded-xl mx-0 mt-2 mb-0.5 text-base font-medium wrap-anywhere",
                 list &&
@@ -164,10 +168,22 @@ export function Cards({
                 </small>
               ) : (
                 <small className={info}>
-                  {unsupported && "No HTTP endpoint"}
+                  {unsupported && "Needs manual setup"}
                 </small>
               )}
-              {!unsupported && (
+              {guided && (
+                <button
+                  className={cn(
+                    "relative rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-ink hover:border-accent hover:bg-accent hover:text-white",
+                    list && "justify-self-end [grid-area:action]",
+                  )}
+                  aria-label={"Set up " + (entry.title ?? entry.name)}
+                  onClick={() => guided(entry)}
+                >
+                  Set up
+                </button>
+              )}
+              {!unsupported && !guided && (
                 <span
                   className={cn(
                     "relative flex",

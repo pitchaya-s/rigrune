@@ -822,6 +822,7 @@ pub(super) fn add_servers(
         version: c.version(None)?,
         group,
         servers,
+        origin: None,
     })?;
     c.print(&json!({ "added": added }))
 }

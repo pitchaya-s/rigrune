@@ -4,16 +4,40 @@ import { CollectionField } from "../components/CollectionChoice";
 import { DialogActions } from "../components/Dialog";
 import { alert, cn, primary } from "../components/ui";
 import type { LibraryWorkspace } from "../app/useLibraryWorkspace";
-import { useServers } from "./useServers";
+import { serverName, type Entry } from "../discover/catalog";
+import { useServers, type ServerDraft } from "./useServers";
 
 const secret = /key|token|secret|password|credential/i;
+
+/** The server's address, or its command as someone would type it. */
+const line = ({ url, command = "", args = [] }: ServerDraft["config"]) =>
+  url ??
+  [command, ...args]
+    .map((word) =>
+      /[\s"'\\<>$&|;]/.test(word) ? `'${word.replaceAll("'", "'\\''")}'` : word,
+    )
+    .join(" ");
+
+/** What a server can't run without comes first. */
+const sorted = (
+  env: Record<string, string>,
+  about: Map<string, { required: boolean }>,
+) =>
+  Object.entries(env).sort(
+    ([a], [b]) =>
+      Number(about.get(b)?.required ?? false) -
+      Number(about.get(a)?.required ?? false),
+  );
 
 /** Adds MCP servers from what a setup page tells people to paste. */
 export function AddServers({
   model,
+  setup,
   added,
 }: {
   model: LibraryWorkspace;
+  /** A server from Discover, with what its publisher says it needs. */
+  setup?: Entry;
   added: (id: string) => void;
 }) {
   const {
@@ -22,7 +46,17 @@ export function AddServers({
     library: { busy, load, request },
     dialogs: { setModal },
   } = model;
-  const { text, setText, servers, edit, problem } = useServers(request);
+  const known = setup?.setup;
+  const { text, setText, servers, edit, problem } = useServers(
+    request,
+    known ? line(known.config) : "",
+    ({ name, config, ...server }) => ({
+      ...server,
+      name: setup ? serverName(setup) : name,
+      config: { ...config, env: { ...known?.config.env, ...config.env } },
+    }),
+  );
+  const about = new Map(known?.variables.map((v) => [v.name, v]));
   const [collection, setCollection] = useState(group);
   const target = collection.trim();
   const chosen = servers.filter((server) => !server.skip);
@@ -36,6 +70,7 @@ export function AddServers({
             action: "mcpadd",
             version,
             group: target,
+            origin: setup && "MCP registry / " + setup.name,
             servers: chosen.map(({ name, config }) => ({ name, config })),
           },
           (data) => {
@@ -48,12 +83,15 @@ export function AddServers({
       }}
     >
       <label>
-        Command, URL or config
+        {setup ? "Command" : "Command, URL or config"}
         <textarea
-          autoFocus
+          autoFocus={!setup}
           required
           spellCheck={false}
-          className="mt-1.5 block h-26 bg-surface p-2.5 font-mono text-xs"
+          className={cn(
+            "mt-1.5 block bg-surface p-2.5 font-mono text-xs",
+            setup ? "h-16" : "h-26",
+          )}
           placeholder={
             "npx -y @upstash/context7-mcp\nhttps://mcp.example.com/mcp\nclaude mcp add …\n" +
             '{ "mcpServers": { … } }'
@@ -67,7 +105,8 @@ export function AddServers({
           <Prose>{problem}</Prose>
         </p>
       ) : (
-        !servers.length && (
+        !servers.length &&
+        !setup && (
           <p className="my-3 text-sm text-muted">
             Paste what the server's setup page gives you. RigRune reads it and
             doesn't run anything.
@@ -76,12 +115,7 @@ export function AddServers({
       )}
       <div className="divide-y divide-line">
         {servers.map(({ name, config, notes, skip }, i) => {
-          const { url, command, args = [], env = {} } = config;
-          const shown =
-            url ??
-            [command, ...args]
-              .map((word) => (/[\s"'\\]/.test(word!) ? `'${word}'` : word))
-              .join(" ");
+          const { env = {} } = config;
           return (
             <fieldset
               key={i}
@@ -116,23 +150,34 @@ export function AddServers({
                   </label>
                 )}
               </div>
-              <p className="my-2 font-mono text-xs wrap-anywhere text-muted">
-                {shown}
-              </p>
+              {!setup && (
+                <p className="my-2 font-mono text-xs wrap-anywhere text-muted">
+                  {line(config)}
+                </p>
+              )}
               {!skip &&
-                Object.entries(env).map(([key, value]) => (
+                sorted(env, about).map(([key, value]) => (
                   <label
                     key={key}
-                    className="my-2! grid! grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3"
+                    className="my-2! grid! grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-x-3 gap-y-1"
                   >
                     <span className="font-mono text-xs font-normal wrap-anywhere">
                       {key}
                     </span>
                     <input
-                      type={secret.test(key) ? "password" : "text"}
+                      type={
+                        (about.get(key)?.secret ?? secret.test(key))
+                          ? "password"
+                          : "text"
+                      }
                       autoComplete="off"
                       spellCheck={false}
-                      placeholder="Leave empty to skip it"
+                      required={about.get(key)?.required}
+                      placeholder={
+                        about.get(key)?.required
+                          ? "Required"
+                          : "Leave empty to skip it"
+                      }
                       value={value}
                       onChange={(e) =>
                         edit(i, {
@@ -143,6 +188,11 @@ export function AddServers({
                         })
                       }
                     />
+                    {about.get(key)?.description && (
+                      <small className="col-start-2 font-normal">
+                        {about.get(key)!.description}
+                      </small>
+                    )}
                   </label>
                 ))}
               {!skip && Object.keys(env).length > 0 && (

@@ -475,6 +475,19 @@ fn draft(name: String, server: &Value, home: &Path) -> Result<Draft> {
             }
         }
         notes.extend(ignored(&extras));
+        // `docker run -e TOKEN` passes on a variable that still needs a value.
+        if matches!(config["command"].as_str(), Some("docker" | "podman")) {
+            let args = config["args"].as_array().cloned().unwrap_or_default();
+            for pair in args.windows(2) {
+                if let [Value::String(flag), Value::String(name)] = pair
+                    && matches!(flag.as_str(), "-e" | "--env")
+                    && !name.contains('=')
+                    && config["env"].get(name).is_none()
+                {
+                    config["env"][name] = json!("");
+                }
+            }
+        }
         if let Some(env) = config.get_mut("env").and_then(Value::as_object_mut) {
             for value in env.values_mut() {
                 if value.as_str().is_some_and(placeholder) {
@@ -669,6 +682,9 @@ mod tests {
             one("docker run -i --rm -e TOKEN ghcr.io/github/github-mcp-server").name,
             "github"
         );
+        let docker = one("docker run -i --rm -e TOKEN ghcr.io/github/github-mcp-server");
+        assert_eq!(docker.config["env"], json!({"TOKEN": ""}));
+        assert!(docker.finish().is_ok());
         assert_eq!(one("npx @playwright/mcp@latest").name, "playwright");
         assert_eq!(
             one("http://127.0.0.1:3845/mcp").config["url"],

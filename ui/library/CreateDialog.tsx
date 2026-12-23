@@ -4,6 +4,7 @@ import { all } from "../app/navigation";
 import { CollectionField } from "../components/CollectionChoice";
 import { DialogActions } from "../components/Dialog";
 import { cn, primary, seg, segButton } from "../components/ui";
+import type { Entry } from "../discover/catalog";
 import { AddServers } from "./AddServers";
 
 const types = {
@@ -21,11 +22,14 @@ export function CreateDialog({
   model,
   initial,
   reveal,
+  setup,
 }: {
   model: LibraryWorkspace;
   initial: Kind;
   /** Shows a new MCP server on the page that asked for it. */
   reveal?: (id: string) => void;
+  /** A server from Discover. It needs no choice of type. */
+  setup?: Entry;
 }) {
   const [kind, setKind] = useState(initial);
   const {
@@ -34,23 +38,28 @@ export function CreateDialog({
   } = model;
   return (
     <>
-      <div className={cn(seg, "w-fit")} role="group" aria-label="Type">
-        {(Object.keys(types) as Kind[]).map((value) => (
-          <button
-            key={value}
-            type="button"
-            className={segButton}
-            aria-pressed={kind === value}
-            onClick={() => setKind(value)}
-          >
-            {value === "MCP" ? "MCP server" : value}
-          </button>
-        ))}
-      </div>
-      <p className="my-3 min-h-10 text-sm text-muted">{types[kind]}</p>
+      {!setup && (
+        <div className={cn(seg, "w-fit")} role="group" aria-label="Type">
+          {(Object.keys(types) as Kind[]).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={segButton}
+              aria-pressed={kind === value}
+              onClick={() => setKind(value)}
+            >
+              {value === "MCP" ? "MCP server" : value}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className={cn("my-3 text-sm text-muted", !setup && "min-h-10")}>
+        {setup ? setup.description : types[kind]}
+      </p>
       {kind === "MCP" ? (
         <AddServers
           model={model}
+          setup={setup}
           added={(id) => {
             setModal(undefined);
             (reveal ?? show)(id);

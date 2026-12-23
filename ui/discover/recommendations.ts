@@ -71,10 +71,10 @@ export function recommend(
     .flatMap(({ topic, entries }) =>
       entries.flatMap((entry, index) => {
         if (owned(inventory, entry)) return [];
-        // Restrict recommendations to portable HTTPS servers. Search still
-        // exposes other registry entries along with their availability.
+        // Recommend servers RigRune can add. Search still shows the others.
         if (
           !entry.repo &&
+          !entry.setup &&
           (!entry.url?.startsWith("https://") || /[?#@{}\s]/.test(entry.url))
         )
           return [];

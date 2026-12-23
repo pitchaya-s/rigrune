@@ -603,13 +603,21 @@ impl Session<'_> {
                 version,
                 group,
                 servers,
+                origin,
             } => {
                 ensure!(
                     state.version == version,
                     "Library changed. Refresh before adding."
                 );
                 let (inv, home) = (self.scan(), &self.library.home);
-                package::add_servers(root, home, servers, &group, &inv, &mut self.store.state)?;
+                package::add_servers(
+                    root,
+                    home,
+                    package::Added { servers, origin },
+                    &group,
+                    &inv,
+                    &mut self.store.state,
+                )?;
             }
             Request::Save { version, catalog } => {
                 ensure!(

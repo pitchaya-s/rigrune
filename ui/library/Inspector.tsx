@@ -1,4 +1,5 @@
 import { FileActions, fileMenu } from "./FileActions";
+import { place } from "./place";
 import { ResourceHeading } from "./ResourceHeading";
 import { CollectionFolder } from "../components/CollectionFolder";
 import { Plus, Boxes, X } from "lucide-react";
@@ -109,8 +110,14 @@ export function Inspector({
                 : undefined
             }
           />
-          <h3>{item.scope} location</h3>
-          <Location path={item.path} home={home} />
+          <h3>Location</h3>
+          {snapshot.imports.some((i) => item.path.startsWith(i.path + "/")) ? (
+            <span className="block text-sm wrap-anywhere" title={item.path}>
+              {place(item, snapshot)}
+            </span>
+          ) : (
+            <Location path={item.path} home={home} />
+          )}
           {item.links?.map((path) => (
             <Location key={path} path={path} home={home} linked />
           ))}
@@ -132,10 +139,10 @@ export function Inspector({
                 <Readers names={names} />
               </div>
             ))
-          ) : item.readers.length ? (
+          ) : item.readers.some((name) => name !== "Local folder") ? (
             <Readers names={item.readers} />
           ) : (
-            <p className="m-0">No harness reads this location.</p>
+            <p className="m-0">No harness reads it here.</p>
           )}
           <UseSummary item={item} activity={activity} />
           {deployments.length > 0 && (
