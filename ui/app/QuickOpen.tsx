@@ -27,7 +27,8 @@ import { CollectionFolder } from "../components/CollectionFolder";
 import { MemberIcon } from "../components/resources/ResourceIcon";
 import { bareInput, cn } from "../components/ui";
 import { local, type Machine } from "../lib/hosts";
-import { all, short, type Page } from "./navigation";
+import { all, type Page } from "./navigation";
+import { place } from "../library/place";
 import type { LibraryWorkspace } from "./useLibraryWorkspace";
 import type { useNavigation } from "./useNavigation";
 
@@ -92,7 +93,7 @@ export function QuickOpen({
   const entries = useMemo<Entry[]>(() => {
     const { navigate, show } = model.actions;
     const { open } = model.dialogs;
-    const { catalog, inventory, home } = snapshot;
+    const { catalog, inventory } = snapshot;
     const page = (label: string, to: Page, icon: ReactNode, words = "") => ({
       key: "page:" + to,
       type: "Page",
@@ -192,10 +193,7 @@ export function QuickOpen({
         key: "resource:" + r.id,
         type: kindName(r.kind),
         label: r.name,
-        detail: short(
-          r.kind === "MCP" ? r.path : r.path.slice(0, r.path.lastIndexOf("/")),
-          home,
-        ),
+        detail: place(r, snapshot),
         words: r.description,
         icon: <MemberIcon item={r} catalog={catalog} />,
         run: () => show(r.id),

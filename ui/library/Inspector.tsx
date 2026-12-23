@@ -117,8 +117,9 @@ export function Inspector({
           {Object.entries(c.origins ?? {})
             .filter(([dir]) => item.path.startsWith(dir + "/"))
             .map(([dir, origin]) => (
-              <p key={dir} className="mt-1 mb-0">
-                Imported from {origin}
+              <p key={dir} className="mt-1 mb-0" title={origin}>
+                Imported from{" "}
+                {origin.replace(/@([0-9a-f]{7})[0-9a-f]+$/, ", commit $1")}
               </p>
             ))}
           <h3>Potential readers</h3>

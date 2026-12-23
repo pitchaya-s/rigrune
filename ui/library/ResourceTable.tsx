@@ -15,15 +15,10 @@ import {
   Trash2,
   Copy,
 } from "lucide-react";
-import {
-  type Open,
-  type Navigate,
-  type Modal,
-  all,
-  short,
-} from "../app/navigation";
+import { type Open, type Navigate, type Modal, all } from "../app/navigation";
 import { deployable, kindName, kindOrder } from "../lib/kinds";
 import { likeness } from "./SimilarNames";
+import { place } from "./place";
 import {
   anchorOf,
   ContextMenu,
@@ -238,12 +233,6 @@ export function ResourceTable({
       },
     ];
   }
-  // Where a resource is kept. A skill is a folder, so name its parent.
-  const folder = (r: Resource) =>
-    short(
-      r.kind === "MCP" ? r.path : r.path.slice(0, r.path.lastIndexOf("/")),
-      snapshot.home,
-    );
   function alike(r: Resource) {
     const found = (similar.get(r.id) ?? []).flatMap((other) =>
       other.id === r.id ? [] : (likeness(snapshot, r.id, other.id) ?? []),
@@ -398,7 +387,7 @@ export function ResourceTable({
                     )}
                   </span>
                   <small className="block truncate" title={r.path}>
-                    {folder(r)}
+                    {place(r, snapshot)}
                   </small>
                 </span>
               </button>
