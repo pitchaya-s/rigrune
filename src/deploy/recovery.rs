@@ -14,7 +14,7 @@ use std::{
     collections::BTreeMap,
     fs,
     io::Write,
-    os::unix::fs::{MetadataExt, symlink},
+    os::unix::fs::{MetadataExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
 };
 
@@ -404,6 +404,9 @@ pub fn apply(
                     if expected.is_some() {
                         crate::mcp::writable(&live)?;
                         file.set_permissions(fs::metadata(&live)?.permissions())?;
+                    } else if crate::package::script(&live.to_string_lossy()) {
+                        // Instructions may run a skill's scripts directly.
+                        file.set_permissions(fs::Permissions::from_mode(0o755))?;
                     }
                     file.sync_all()?;
                 }

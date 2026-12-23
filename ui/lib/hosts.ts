@@ -16,6 +16,7 @@ export async function call<T>(machine: Machine, payload: object): Promise<T> {
       "batch",
       "edit",
       "deleteresources",
+      "replace",
       "refresh",
       "switch",
       "mcpmode",

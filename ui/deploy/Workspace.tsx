@@ -5,7 +5,6 @@ import {
   ArrowLeftRight,
   Monitor,
   Plus,
-  Check,
   ArrowLeft,
 } from "lucide-react";
 import { AddMachineDialog } from "../app/AddMachineDialog";
@@ -15,8 +14,7 @@ import type { Snapshot, Target } from "../lib/types";
 import { MachineStatus } from "./MachineStatus";
 import { Compare } from "./Compare";
 import { DeploymentGrid, type Start } from "./DeploymentGrid";
-import { label, hostKey, readStation, type Station } from "./stations";
-import { connect } from "./styles";
+import { hostKey, readStation, type Station } from "./stations";
 import {
   alert,
   change,
@@ -162,35 +160,6 @@ export function Workspace({
           {receipt}
         </p>
       )}
-      {mode === "Compare" && all.length > 1 && (
-        <div className="mb-5.5 flex flex-wrap items-center gap-2.25">
-          <b className="mr-1.25 text-sm">Machines</b>
-          {all.map((m) =>
-            stations.some((s) => s.machine.alias === m.alias) ? (
-              <span
-                key={m.alias}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-mint px-2.5 text-sm font-medium text-green [&_svg]:size-3.75"
-              >
-                <Check />
-                {label(m)}
-              </span>
-            ) : (
-              <button
-                key={m.alias}
-                className={connect}
-                onClick={() =>
-                  run(async () => {
-                    store(await readStation(m));
-                  })
-                }
-              >
-                <Plus />
-                Connect {label(m)}
-              </button>
-            ),
-          )}
-        </div>
-      )}
       {adding && (
         <AddMachineDialog
           known={known}
@@ -274,7 +243,7 @@ export function Workspace({
       {mode === "Compare" && (
         <Compare
           key={generation}
-          stations={stations}
+          machines={all}
           add={all.length < 2 ? () => setAdding(true) : undefined}
           setBusy={setBusy}
           changed={store}

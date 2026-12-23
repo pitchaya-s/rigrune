@@ -682,11 +682,11 @@ fn compare(c: &Client, peer: &str, only_changes: bool) -> Result<()> {
     let other = Client::new((peer != "local").then(|| peer.into()), None, c.json)?;
     ensure!(c.host != other.host, "Choose two different machines");
     let mut keys = Vec::new();
-    let mut rows = BTreeMap::<String, [Vec<Value>; 2]>::new();
-    for (side, machine) in [c, &other].into_iter().enumerate() {
-        let data = machine.call(Request::Scan)?;
+    let mut sides = Vec::new();
+    for machine in [c, &other] {
+        let mut data = machine.call(Request::Scan)?;
         let version = data["version"].as_u64().context("Invalid version")?;
-        let hashes = machine.call(Request::Digests { version })?;
+        let mut hashes = machine.call(Request::Digests { version })?;
         keys.push(
             json!([
                 machine.host.as_deref().unwrap_or(""),
@@ -694,55 +694,45 @@ fn compare(c: &Client, peer: &str, only_changes: bool) -> Result<()> {
             ])
             .to_string(),
         );
-        for item in data["inventory"]["items"]
-            .as_array()
-            .context("No inventory")?
-        {
-            let kind = text(&item["kind"]);
-            if !matches!(kind, "Skill" | "MCP") {
-                continue;
-            }
-            let id = text(&item["id"]);
-            let name = format!("{kind} · {}", text(&item["name"]));
-            rows.entry(name).or_default()[side]
-                .push(json!({"id":id,"digest":hashes["digests"][id]}));
-        }
+        let digests = hashes["digests"].take();
+        sides.push(serde_json::from_value::<crate::package::Side>(json!({
+            "home": data["home"].take(),
+            "items": data["inventory"]["items"].take(),
+            "digests": digests,
+        }))?);
     }
     keys.sort();
     let key = format!("baseline:{}", keys.join("|"));
-    let mut base = preferences()?.get(&key).cloned().unwrap_or(json!({}));
-    let mut diff = Vec::new();
-    for (name, [left, right]) in rows {
-        let a = left.first().and_then(|r| r["digest"].as_str());
-        let b = right.first().and_then(|r| r["digest"].as_str());
-        let old = base[&name].as_str();
-        let status = if left.len() > 1 || right.len() > 1 {
-            "Duplicate name"
-        } else if !left.is_empty() && a.is_none() || !right.is_empty() && b.is_none() {
-            "Unavailable"
-        } else if left.is_empty() {
-            "Right only"
-        } else if right.is_empty() {
-            "Left only"
-        } else if a == b {
-            base[&name] = json!(a);
+    let mut base: BTreeMap<String, String> = preferences()?
+        .get(&key)
+        .cloned()
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default();
+    let [left, right] = &sides[..] else {
+        unreachable!("two machines")
+    };
+    let mut rows = Vec::new();
+    for row in crate::package::compare(left, right, &base.clone()) {
+        if let Some(digest) = &row.shared {
+            base.insert(row.key.clone(), digest.clone());
             if only_changes {
                 continue;
             }
-            "In sync"
-        } else if old.is_none() {
-            "Different"
-        } else if old == a {
-            "Right changed"
-        } else if old == b {
-            "Left changed"
-        } else {
-            "Conflict"
+        }
+        let side = |ids: &[String], side: &crate::package::Side| {
+            ids.iter()
+                .map(|id| json!({"id": id, "digest": side.digests.get(id)}))
+                .collect::<Vec<_>>()
         };
-        diff.push(json!({"name":name,"state":status,"left":left,"right":right}));
+        rows.push(json!({
+            "name": row.key,
+            "state": row.state,
+            "left": side(&row.left, left),
+            "right": side(&row.right, right),
+        }));
     }
-    set(&key, base)?;
-    c.print(&json!({"left":c.name(),"right":other.name(),"rows":diff}))
+    set(&key, json!(base))?;
+    c.print(&json!({"left":c.name(),"right":other.name(),"rows":rows}))
 }
 
 pub(super) fn add_servers(

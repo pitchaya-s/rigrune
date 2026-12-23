@@ -52,7 +52,7 @@ pub fn canonical(item: &Resource) -> Result<Value> {
     };
     ensure!(
         map.is_empty(),
-        "{} {} can't be copied to another tool. {}",
+        "{} {} can't be copied. {}",
         map.keys()
             .map(|k| format!("`{k}`"))
             .collect::<Vec<_>>()

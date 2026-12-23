@@ -101,6 +101,20 @@ pub(crate) enum Request {
     Digests {
         version: u64,
     },
+    /// Match the resources of two machines. The digests come from each one.
+    Differences {
+        left: package::Side,
+        right: package::Side,
+        #[serde(default)]
+        base: std::collections::BTreeMap<String, String>,
+    },
+    /// Put another machine's version in place of the copies here.
+    Replace {
+        version: u64,
+        ids: BTreeSet<String>,
+        package: package::Package,
+        review: Option<String>,
+    },
     /// What `right` changes compared with `left`, file by file.
     Compare {
         left: String,

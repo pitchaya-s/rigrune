@@ -20,12 +20,13 @@
 - Read-only folders are found during the review instead of partway through applying it.
 - MCP entries follow the indentation of the file they're added to.
 - Files with SELinux labels, as on Fedora, are no longer refused.
-- Usage from current Gemini CLI sessions and OpenCode 2 is counted. RigRune only read their older formats, so newer sessions were missing.
-- Testing an MCP server that quits right away says to check its command instead of showing **Broken pipe**.
 - Merging a package reuses an identical resource even when another one has the same name.
+- **Compare** shows what differs between two machines in one step, now with agents, commands and hooks. Copy several missing resources at once, or replace a skill, agent or command that differs and undo it in **History**. Resources that share a name are matched by where they are instead of being skipped as **Duplicate name**.
 
 ### Library and usage
 
+- Testing an MCP server that quits right away says to check its command instead of showing **Broken pipe**.
+- Usage from current Gemini CLI sessions and OpenCode 2 is counted. RigRune only read their older formats, so newer sessions were missing.
 - Switching accounts twice in quick succession no longer reports **Another account switch is in progress** when the first one has finished.
 - Create a skill, agent or command with **New** in the library, then write it in the editor. The CLI has `rigrune create`.
 - Add an MCP server by pasting its command, URL, config or `claude mcp add` line. Choose **New**, then **MCP server**. Values such as API keys stay in a private file, and harness settings only get a connection to the server. The CLI has `rigrune mcp add`.

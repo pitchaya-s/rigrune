@@ -524,7 +524,28 @@ impl Session<'_> {
                     version == state.version,
                     "Library changed. Rescan before comparing."
                 );
-                return Ok(json!({"digests": package::digests(&self.scan(), &state.catalog)}));
+                return Ok(package::digests(&self.scan(), &state.catalog));
+            }
+            Request::Differences { left, right, base } => {
+                return Ok(json!({"rows": package::compare(&left, &right, &base)}));
+            }
+            Request::Replace {
+                version,
+                ids,
+                package,
+                review,
+            } => {
+                ensure!(
+                    version == state.version,
+                    "Library changed. Compare again before replacing."
+                );
+                let (plan, files) = package::replace(&self.scan(), state, &ids, &package)?;
+                if review.is_none() {
+                    return Ok(json!({"review": plan.review, "files": files}));
+                }
+                let name = ids.first().map(|id| self.resource_name(id));
+                let title = format!("Replace {}", name.unwrap_or_default());
+                return self.review_or_apply(plan, review, title);
             }
             Request::Pack { group } => {
                 let inv = self.scan();

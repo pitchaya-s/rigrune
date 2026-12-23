@@ -27,14 +27,13 @@ test("collection merge, divergence and recovery after a lost deployment reply", 
   assert.equal(right.execute({ action: "scan" }).inventory.items.length, 1);
 
   await click("Deploy & sync");
-  await click("Connect lab");
   await click("Compare");
   await click("Compare now");
-  await page.getByText("In sync", { exact: true }).waitFor();
+  await page.getByText("Everything RigRune can compare").waitFor();
   left.edit("local");
   right.edit("remote");
-  await click("Compare now");
-  await page.getByText("Conflict", { exact: true }).waitFor();
+  await click("Compare again");
+  await page.getByText("Changed on both", { exact: true }).waitFor();
   await click("Deploy");
   for (const machine of ["This computer", "lab"]) {
     await click(machine + " · ~/project");

@@ -5,11 +5,13 @@ pub(crate) mod discovery;
 mod imports;
 mod merge;
 mod registry;
+mod replace;
 
-pub(crate) use comparison::digests;
+pub(crate) use comparison::{Side, differences as compare, digests};
 pub(crate) use create::{Added, Draft, add_servers, create};
 pub(crate) use imports::{Imported, differences, record, update};
 pub(crate) use merge::merge;
+pub(crate) use replace::replace;
 
 use crate::{
     Catalog, deploy,
@@ -121,7 +123,7 @@ fn visit_files(
 }
 
 /// A file a shell or interpreter runs.
-fn script(path: &str) -> bool {
+pub(crate) fn script(path: &str) -> bool {
     path.rsplit_once('.').is_some_and(|(_, ext)| {
         matches!(
             ext,
@@ -262,7 +264,7 @@ impl Package {
                     .with_context(|| format!("Cannot share {}", item.name))?;
                 ensure!(
                     deploy::portable(&server),
-                    "Cannot share {}. It starts from {}, a path on this computer",
+                    "Cannot share {}. It starts from {}, a path other machines may not have",
                     item.name,
                     server["command"].as_str().unwrap_or_default()
                 );

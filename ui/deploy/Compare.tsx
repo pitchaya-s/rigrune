@@ -1,12 +1,9 @@
-import { storeDevice } from "../lib/devicePreferences";
-import { ArrowLeftRight } from "lucide-react";
-import { SelectField } from "../components/FilterMenu";
+import { ArrowLeftRight, RefreshCw, Search } from "lucide-react";
 import { useState } from "react";
-import { DiffLines, diffBlocks } from "../components/Diff";
-import { call, checkSnapshot } from "../lib/hosts";
-import { differences, type Digests } from "./comparison";
-import { label, hostKey, readStation, type Station } from "./stations";
-import type { Snapshot, Resource } from "../lib/types";
+import { SelectField } from "../components/FilterMenu";
+import { Prose } from "../components/Prose";
+import { ResourceIcon } from "../components/resources/ResourceIcon";
+import { resolveIcon } from "../components/resources/icons";
 import { ScrollTable } from "../components/ScrollTable";
 import {
   alert,
@@ -16,10 +13,27 @@ import {
   outline,
   placeholder,
   primary,
-  state as stateChip,
+  seg,
+  segButton,
 } from "../components/ui";
+import { call, checkSnapshot, type Machine } from "../lib/hosts";
+import { kindName } from "../lib/kinds";
+import type { Snapshot } from "../lib/types";
+import { place } from "../library/place";
 import {
-  buttons,
+  alone,
+  compareMachines,
+  exported,
+  find,
+  named,
+  same,
+  unreadable,
+  type Comparison,
+  type Row,
+  type Side,
+} from "./comparison";
+import type { Station } from "./stations";
+import {
   dataCell,
   firstHeadCell,
   headCell,
@@ -28,121 +42,37 @@ import {
   rowHead,
   tableButton,
 } from "./styles";
+import {
+  CopyReview,
+  VersionReview,
+  type Copy,
+  type Versions,
+} from "./TransferReview";
 
-type Entry = { station: Station; digests: Digests; items: Resource[] };
-type Pair = { left: Entry; right: Entry; baseline: Record<string, string> };
-type Transfer = {
-  from: Station;
-  to: Station;
-  text: string;
-  previous?: string;
-  prior?: string;
-  conflict: boolean;
-};
 type Props = {
-  stations: Station[];
+  /** The current machine first, then every other one. */
+  machines: Machine[];
   /** Offered while there is no other machine to compare with. */
   add?: () => void;
   setBusy: (v: boolean) => void;
   changed: (s: Station) => void;
 };
-// One part of the transfer preview.
-const pre = "m-0 text-sm whitespace-pre-wrap";
 
-export function Compare({ stations, add, setBusy, changed }: Props) {
-  const [peer, setPeer] = useState(1);
-  const [pair, setPair] = useState<Pair>();
-  const [draft, setDraft] = useState<Transfer>();
-  const [group, setGroup] = useState("Shared");
-  const [replace, setReplace] = useState(false);
-  const [message, setMessage] = useState("");
-  const [filter, setFilter] = useState("");
-  async function run(work: () => Promise<void>) {
-    setBusy(true);
-    setMessage("");
-    try {
-      await work();
-    } catch (e) {
-      setMessage(String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function compare() {
-    setPair(undefined);
-    setDraft(undefined);
-    const [left, right] = await Promise.all(
-      [stations[0], stations[peer]].map(async (s) => {
-        const station = await readStation(s.machine);
-        changed(station);
-        const { digests } = await call<{ digests: Digests }>(s.machine, {
-          action: "digests",
-          version: station.data.version,
-        });
-        return { station, digests, items: station.data.inventory.items };
-      }),
-    );
-    const key =
-      "baseline:" +
-      [hostKey(left.station.machine), hostKey(right.station.machine)]
-        .sort()
-        .join("|");
-    const baseline: Record<string, string> = JSON.parse(
-      localStorage.getItem(key) ?? "{}",
-    );
-    for (const row of differences(left, right, baseline))
-      if (row.shared) baseline[row.key] = row.shared;
-    storeDevice(key, baseline);
-    setPair({ left, right, baseline });
-  }
-  async function pack(station: Station, id: string) {
-    const response = await call<{ package: unknown }>(station.machine, {
-      action: "export",
-      ids: [id],
-    });
-    return JSON.stringify(response.package, null, 2);
-  }
-  async function stage(
-    from: Station,
-    to: Station,
-    source: Resource,
-    dest?: Resource,
-    conflict = false,
-  ) {
-    const prior =
-      dest &&
-      to.data.imports.find(
-        (i) =>
-          dest.path.startsWith(i.path + "/") &&
-          to.data.inventory.items.filter((r) => r.path.startsWith(i.path + "/"))
-            .length === 1,
-      );
-    const text = await pack(from, source.id);
-    const previous = dest ? await pack(to, dest.id) : undefined;
-    setDraft({ from, to, text, previous, prior: prior?.path, conflict });
-    setReplace(false);
-    setGroup(from.data.catalog.labels[source.id]?.groups[0] ?? "Shared");
-  }
-  async function transfer() {
-    if (!draft) return;
-    const next = checkSnapshot(
-      await call<Snapshot>(draft.to.machine, {
-        action: replace ? "update" : "import",
-        version: draft.to.data.version,
-        source: replace ? draft.prior : undefined,
-        group,
-        package: JSON.parse(draft.text),
-      }),
-    );
-    changed({ machine: draft.to.machine, data: next });
-    setPair(undefined);
-    setDraft(undefined);
-    setMessage(
-      "Saved an inactive revision on " +
-        label(draft.to.machine) +
-        ". Compare again to verify both sides.",
-    );
-  }
+const count = (n: number) => n + (n === 1 ? " resource" : " resources");
+const labelsOf = ({ station }: Side, id: string) =>
+  station.data.catalog.labels[id];
+
+export function Compare({ machines, add, setBusy, changed }: Props) {
+  const [peer, setPeer] = useState<string>();
+  const [found, setFound] = useState<Comparison>();
+  const [view, setView] = useState("differences");
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [copy, setCopy] = useState<Copy>();
+  const [versions, setVersions] = useState<Versions>();
+  const [progress, setProgress] = useState("");
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
   if (add)
     return (
       <div className={empty}>
@@ -157,221 +87,460 @@ export function Compare({ stations, add, setBusy, changed }: Props) {
         </button>
       </div>
     );
-  if (stations.length < 2)
-    return (
-      <p className={cn(change, placeholder)}>
-        Connect another machine above to compare and copy resources.
-      </p>
+  const other = machines.find((m) => m.alias === peer) ?? machines[1];
+
+  async function run(doing: string, work: () => Promise<void>) {
+    setBusy(true);
+    setProgress(doing);
+    setError("");
+    setDone("");
+    try {
+      await work();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setProgress("");
+      setBusy(false);
+    }
+  }
+  async function compare() {
+    const next = await compareMachines([machines[0], other]);
+    changed(next.left.station);
+    changed(next.right.station);
+    setFound(next);
+    setPicked([]);
+  }
+  const reading = `Reading ${named(machines[0])} and ${named(other)}…`;
+
+  /** Packages hold one resource per name, so equal names go in separate ones. */
+  async function startCopy(rows: Row[]) {
+    const right = rows[0].state === "Left only";
+    const [from, to] = right
+      ? [found!.left, found!.right]
+      : [found!.right, found!.left];
+    const groups: Row[][] = [];
+    for (const row of rows) {
+      const free = groups.find(
+        (g) => !g.some((r) => r.kind === row.kind && r.name === row.name),
+      );
+      if (free) free.push(row);
+      else groups.push([row]);
+    }
+    const id = (row: Row) => (right ? row.left : row.right)[0];
+    const packs = await Promise.all(
+      groups.map(async (rows) => ({
+        rows,
+        pack: await exported(from, rows.map(id)),
+      })),
     );
-  const changes = draft?.previous
-    ? diffBlocks(draft.previous, draft.text)
-    : undefined;
-  return (
+    // Suggest a collection that already holds all of them.
+    const [first, ...rest] = rows.map(
+      (row) => labelsOf(from, id(row))?.groups ?? [],
+    );
+    const group = first.find((g) => rest.every((names) => names.includes(g)));
+    setCopy({ from, to, packs, group: group ?? "" });
+  }
+  async function addTo(to: Side, packs: unknown[], group: string) {
+    let { data } = to.station;
+    for (const pack of packs)
+      data = checkSnapshot(
+        await call<Snapshot>(to.station.machine, {
+          action: "import",
+          version: data.version,
+          group,
+          package: pack,
+        }),
+      );
+    changed({ machine: to.station.machine, data });
+  }
+  async function startReview(row: Row) {
+    const sides: [Side, Side] = [found!.left, found!.right];
+    const packs = await Promise.all([
+      exported(sides[0], row.left.slice(0, 1)),
+      exported(sides[1], row.right.slice(0, 1)),
+    ]);
+    const replace = await Promise.all(
+      sides.map(({ station }, i) =>
+        call<{ review: string }>(station.machine, {
+          action: "replace",
+          version: station.data.version,
+          ids: i ? row.right : row.left,
+          package: packs[1 - i],
+        }).catch((e) => ({ problem: String(e) })),
+      ),
+    );
+    setVersions({ row, sides, packs, replace });
+  }
+
+  const message = (
     <>
-      {message && (
-        <p role="status" className={change}>
-          {message}
+      {error && (
+        <p role="alert" className={alert}>
+          <Prose>{error}</Prose>
         </p>
       )}
-      {draft ? (
-        <>
-          <h2>
-            {label(draft.from.machine)} → {label(draft.to.machine)}
-          </h2>
-          <p>
-            Check every file, argument and URL for secrets, because all of it is
-            copied. Nothing already deployed changes.
-          </p>
-          {draft.conflict && (
-            <p className={alert}>
-              Both sides changed. Add it as a separate copy unless you know
-              which one to keep.
-            </p>
+      {(progress || done) && (
+        <p
+          role="status"
+          className={cn(change, "flex items-center gap-2.25 text-sm")}
+        >
+          {progress && (
+            <RefreshCw className="size-3.75 animate-spin text-purple" />
           )}
-          <div className="max-h-[42vh] overflow-auto rounded-lg bg-bg p-3">
-            {changes ? (
-              <DiffLines blocks={changes} />
-            ) : (
-              <pre className={pre}>{draft.text}</pre>
-            )}
-          </div>
-          {draft.prior && (
-            <label>
-              <input
-                type="checkbox"
-                checked={replace}
-                onChange={(e) => setReplace(e.target.checked)}
-              />{" "}
-              Update the existing import. This stops if it has local edits or
-              deployments.
-            </label>
-          )}
-          {!replace && (
-            <label>
-              Destination collection
-              <input value={group} onChange={(e) => setGroup(e.target.value)} />
-            </label>
-          )}
-          <div className={buttons}>
-            <button
-              className={cn(outline, "shrink-0")}
-              onClick={() => setDraft(undefined)}
-            >
-              Cancel
-            </button>
-            <button
-              className={cn(primary, "shrink-0")}
-              disabled={!replace && !group.trim()}
-              onClick={() => run(transfer)}
-            >
-              {replace ? "Update import" : "Save separate copy"}
-            </button>
-          </div>
-        </>
+          {progress || done}
+        </p>
+      )}
+    </>
+  );
+  if (copy) {
+    const target = named(copy.to.station.machine);
+    const rows = copy.packs.flatMap((p) => p.rows);
+    return (
+      <>
+        {message}
+        <CopyReview
+          copy={copy}
+          back={() => {
+            setCopy(undefined);
+            setError("");
+          }}
+          apply={(group) =>
+            run(`Copying to ${target}…`, async () => {
+              await addTo(
+                copy.to,
+                copy.packs.map((p) => p.pack),
+                group,
+              );
+              setCopy(undefined);
+              await compare();
+              setDone(
+                `Copied ${rows.length === 1 ? rows[0].name : count(rows.length)} to the library on ${target}. Nothing is deployed yet.`,
+              );
+            })
+          }
+        />
+      </>
+    );
+  }
+  if (versions) {
+    const { row, sides, packs, replace } = versions;
+    return (
+      <>
+        {message}
+        <VersionReview
+          versions={versions}
+          back={() => {
+            setVersions(undefined);
+            setError("");
+          }}
+          apply={(to) => {
+            const { machine, data } = sides[to].station;
+            void run(
+              `Replacing ${row.name} on ${named(machine)}…`,
+              async () => {
+                const next = await call<Snapshot>(machine, {
+                  action: "replace",
+                  version: data.version,
+                  ids: to ? row.right : row.left,
+                  package: packs[1 - to],
+                  review: replace[to].review,
+                });
+                changed({ machine, data: checkSnapshot(next) });
+                setVersions(undefined);
+                await compare();
+                setDone(
+                  `Replaced ${row.name} on ${named(machine)}. You can undo this in History${machine.alias === machines[0].alias ? "" : " there"}.`,
+                );
+              },
+            );
+          }}
+          add={(to) => {
+            const target = named(sides[to].station.machine);
+            void run(`Copying to ${target}…`, async () => {
+              await addTo(sides[to], [packs[1 - to]], "");
+              setVersions(undefined);
+              await compare();
+              setDone(
+                `Added ${row.name} to the library on ${target}, beside the one already there.`,
+              );
+            });
+          }}
+        />
+      </>
+    );
+  }
+
+  const [here, there] = [machines[0], other].map(named);
+  const what = "skills, MCP servers, agents, commands and hooks";
+  const controls = (
+    <div className="mb-4 flex flex-wrap items-center gap-2.5">
+      <span>Compare {here} with</span>
+      {machines.length > 2 ? (
+        <SelectField
+          label="Compare with"
+          className="w-auto min-w-45"
+          value={other.alias}
+          onChange={(alias) => {
+            setPeer(alias);
+            setFound(undefined);
+            setDone("");
+          }}
+          options={machines
+            .slice(1)
+            .map((m) => ({ value: m.alias, label: named(m) }))}
+        />
       ) : (
-        <>
-          <p className={lead}>
-            Compare portable skill and MCP contents. Matching content
-            establishes a baseline on this desktop. Missing and unreadable items
-            never trigger deletion.
-          </p>
-          <div className="mb-4 flex flex-wrap items-center gap-2.5">
-            <b>{label(stations[0].machine)}</b>
-            <span className="text-muted" aria-hidden="true">
-              ⇄
-            </span>
-            <SelectField
-              label="Compare with"
-              className="w-auto min-w-45"
-              value={String(peer)}
-              onChange={(next) => {
-                setPeer(Number(next));
-                setPair(undefined);
-              }}
-              options={stations.slice(1).map((s, i) => ({
-                value: String(i + 1),
-                label: label(s.machine),
-              }))}
-            />
-            <button className={outline} onClick={() => run(compare)}>
-              Compare now
-            </button>
-          </div>
-          {pair && (
-            <>
-              <p>
-                Opening a transfer displays the selected files and server
-                arguments on this desktop.
-              </p>
-              <input
-                type="search"
-                className="max-w-90"
-                aria-label="Filter comparison"
-                placeholder="Filter names or status"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              />
-              <ScrollTable
-                table={{ className: matrix }}
-                head={
-                  <tr>
-                    <th className={firstHeadCell}>Resource</th>
-                    <th className={headCell}>
-                      {label(pair.left.station.machine)}
-                    </th>
-                    <th className={headCell}>Status</th>
-                    <th className={headCell}>
-                      {label(pair.right.station.machine)}
-                    </th>
-                  </tr>
-                }
+        <b className="-ml-1">{there}</b>
+      )}
+      <button
+        className={found ? outline : primary}
+        onClick={() => run(reading, compare)}
+      >
+        {found ? "Compare again" : "Compare now"}
+      </button>
+    </div>
+  );
+  if (!found)
+    return (
+      <>
+        <p className={lead}>
+          Find the {what} that differ between two machines, and copy them either
+          way.
+        </p>
+        {controls}
+        {message}
+      </>
+    );
+
+  const { left, right, rows } = found;
+  const only = (state: Row["state"]) => (row: Row) => row.state === state;
+  const edited = (row: Row) => !alone(row) && !same(row) && !unreadable(row);
+  const views = [
+    {
+      key: "differences",
+      label: "Differences",
+      test: (row: Row) => alone(row) || edited(row),
+    },
+    { key: "left", label: "Only on " + here, test: only("Left only") },
+    { key: "right", label: "Only on " + there, test: only("Right only") },
+    { key: "edited", label: "Different", test: edited },
+    { key: "same", label: "Same", test: same },
+    { key: "unreadable", label: "Can't compare", test: unreadable },
+  ].map((v) => ({ ...v, rows: rows.filter(v.test) }));
+  const shown = views.find((v) => v.key === view && v.rows.length) ?? views[0];
+  const q = query.trim().toLowerCase();
+  const listed = shown.rows.filter((r) =>
+    (r.name + " " + kindName(r.kind)).toLowerCase().includes(q),
+  );
+  const stateLabels: Record<Row["state"], string> = {
+    "Left only": "Only on " + here,
+    "Right only": "Only on " + there,
+    "Left changed": "Changed on " + here,
+    "Right changed": "Changed on " + there,
+    Conflict: "Changed on both",
+    Different: "Different",
+    "In sync": "Same",
+    Unavailable: "Can't compare",
+  };
+  const problem = (row: Row) =>
+    [...row.left.map((id) => left.problems[id])].find(Boolean) ??
+    row.right.map((id) => right.problems[id]).find(Boolean);
+  const copyable = (row: Row) => alone(row) && !problem(row);
+  const chosen = rows.filter((r) => copyable(r) && picked.includes(r.key));
+  // On a list of missing resources, one button copies everything it shows.
+  const offered = chosen.length
+    ? chosen
+    : shown.key === "left" || shown.key === "right"
+      ? listed.filter(copyable)
+      : [];
+  const bulk = (["Left only", "Right only"] as const)
+    .map((state) => offered.filter(only(state)))
+    .filter((rows) => rows.length > (chosen.length ? 0 : 1));
+  const places = (row: Row) => {
+    const [l, r] = [
+      [left, row.left],
+      [right, row.right],
+    ].map(([side, ids]) => {
+      const item = find(side as Side, (ids as string[])[0]);
+      return item && place(item, (side as Side).station.data);
+    });
+    if (!l || !r || l === r) return l ?? r;
+    return `${l} on ${here}, ${r} on ${there}`;
+  };
+  return (
+    <>
+      {controls}
+      {message}
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <div
+          className={cn(seg, "max-w-full flex-wrap")}
+          role="group"
+          aria-label="Show"
+        >
+          {views
+            .filter((v) => v.rows.length || v === shown)
+            .map((v) => (
+              <button
+                key={v.key}
+                className={segButton}
+                aria-pressed={v === shown}
+                onClick={() => setView(v.key)}
               >
-                <tbody>
-                  {differences(pair.left, pair.right, pair.baseline)
-                    .filter((r) =>
-                      (r.key + " " + r.state)
-                        .toLowerCase()
-                        .includes(filter.toLowerCase()),
-                    )
-                    .map(({ key, l, r, state }) => {
-                      const canCopy = ![
-                        "Duplicate name",
-                        "In sync",
-                        "Unavailable",
-                      ].includes(state);
-                      const conflict = ["Different", "Conflict"].includes(
-                        state,
-                      );
-                      return (
-                        <tr key={key}>
-                          <th className={rowHead}>{key}</th>
-                          <td
-                            className={dataCell}
-                            title={l.map((i) => i.path).join("\n")}
-                          >
-                            {canCopy && l.length ? (
-                              <button
-                                className={tableButton}
-                                onClick={() =>
-                                  run(() =>
-                                    stage(
-                                      pair.left.station,
-                                      pair.right.station,
-                                      l[0],
-                                      r[0],
-                                      conflict,
-                                    ),
-                                  )
-                                }
-                              >
-                                Push →
-                              </button>
-                            ) : (
-                              l.length || "—"
-                            )}
-                          </td>
-                          <td className={dataCell}>
-                            <span
-                              className={stateChip(
-                                state.toLowerCase().replace(/\s+/g, "-"),
-                              )}
-                            >
-                              {state}
-                            </span>
-                          </td>
-                          <td
-                            className={dataCell}
-                            title={r.map((i) => i.path).join("\n")}
-                          >
-                            {canCopy && r.length ? (
-                              <button
-                                className={tableButton}
-                                onClick={() =>
-                                  run(() =>
-                                    stage(
-                                      pair.right.station,
-                                      pair.left.station,
-                                      r[0],
-                                      l[0],
-                                      conflict,
-                                    ),
-                                  )
-                                }
-                              >
-                                ← Pull
-                              </button>
-                            ) : (
-                              r.length || "—"
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                </tbody>
-              </ScrollTable>
-            </>
-          )}
-        </>
+                {v.label}
+                <span className="ml-0.5 text-muted tabular-nums">
+                  {v.rows.length}
+                </span>
+              </button>
+            ))}
+        </div>
+        <label className="relative m-0 block max-w-65 flex-[1_1_130px] font-normal">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.75 -translate-y-1/2 text-muted" />
+          <input
+            type="search"
+            className="pl-8"
+            aria-label="Filter resources"
+            placeholder="Filter resources"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <div className="ml-auto flex flex-wrap gap-2">
+          {bulk.map((rows) => (
+            <button
+              key={rows[0].state}
+              className={chosen.length ? primary : outline}
+              onClick={() =>
+                run("Reading the files to copy…", () => startCopy(rows))
+              }
+            >
+              Copy {chosen.length ? rows.length : "all " + rows.length} to{" "}
+              {rows[0].state === "Left only" ? there : here}
+            </button>
+          ))}
+        </div>
+      </div>
+      {listed.length ? (
+        <ScrollTable
+          table={{ className: matrix }}
+          head={
+            <tr>
+              <th className={cn(firstHeadCell, "w-2/5 max-w-none border-r-0")}>
+                Name
+              </th>
+              <th className={headCell}>Type</th>
+              <th className={headCell}>Status</th>
+              <th className={headCell}>
+                <span className="sr-only">Action</span>
+              </th>
+            </tr>
+          }
+        >
+          <tbody>
+            {listed.map((row) => {
+              const side = row.left.length ? left : right;
+              const item = find(side, row.left[0] ?? row.right[0])!;
+              const { catalog } = side.station.data;
+              const reason = problem(row);
+              return (
+                <tr key={row.key}>
+                  <th
+                    className={cn(
+                      rowHead,
+                      "max-w-0 border-r-0 border-line py-2",
+                    )}
+                  >
+                    <label className="m-0! flex! items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        className={cn(
+                          "flex-none",
+                          !copyable(row) && "invisible",
+                        )}
+                        disabled={!copyable(row)}
+                        aria-label={"Select " + row.name}
+                        checked={picked.includes(row.key)}
+                        onChange={() =>
+                          setPicked(
+                            picked.includes(row.key)
+                              ? picked.filter((key) => key !== row.key)
+                              : [...picked, row.key],
+                          )
+                        }
+                      />
+                      <ResourceIcon
+                        kind={row.kind}
+                        icon={resolveIcon(item, catalog)}
+                        color={catalog.labels[item.id]?.icon_color}
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate" title={row.name}>
+                          {row.name}
+                        </span>
+                        <small
+                          className="block truncate font-normal"
+                          title={item.path}
+                        >
+                          {places(row)}
+                        </small>
+                      </span>
+                    </label>
+                  </th>
+                  <td
+                    className={cn(
+                      dataCell,
+                      "px-3.5 text-xs text-muted first-of-type:pl-3.5",
+                    )}
+                  >
+                    {kindName(row.kind)}
+                  </td>
+                  <td className={cn(dataCell, "px-3.5")}>
+                    {stateLabels[row.state]}
+                    {reason && (
+                      <small className="block max-w-80 whitespace-normal">
+                        <Prose>{reason}</Prose>
+                      </small>
+                    )}
+                  </td>
+                  <td className={cn(dataCell, "w-44")}>
+                    {copyable(row) ? (
+                      <button
+                        className={tableButton}
+                        aria-label={`Copy ${row.name} to ${row.left.length ? there : here}`}
+                        onClick={() =>
+                          run("Reading the files to copy…", () =>
+                            startCopy([row]),
+                          )
+                        }
+                      >
+                        Copy to {row.left.length ? there : here}
+                      </button>
+                    ) : (
+                      edited(row) && (
+                        <button
+                          className={tableButton}
+                          aria-label={"Review " + row.name}
+                          onClick={() =>
+                            run(`Reading both versions of ${row.name}…`, () =>
+                              startReview(row),
+                            )
+                          }
+                        >
+                          Review
+                        </button>
+                      )
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </ScrollTable>
+      ) : (
+        <p className={cn(change, placeholder)}>
+          {q
+            ? "No resources match."
+            : `Everything RigRune can compare is the same on ${here} and ${there}.`}
+        </p>
       )}
     </>
   );

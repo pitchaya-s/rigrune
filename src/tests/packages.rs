@@ -294,3 +294,52 @@ fn an_import_updates_while_it_is_deployed() -> Result<()> {
     assert_eq!(updates(&snap), [3, 1]);
     Ok(())
 }
+
+#[test]
+fn another_version_replaces_a_skill_in_place_and_can_be_undone() -> Result<()> {
+    let f = Fixture::new()?;
+    let skill = f.source.join("review");
+    fs::create_dir(skill.join("notes"))?;
+    fs::write(skill.join("notes/old.md"), "old")?;
+    fs::write(skill.join("kept.md"), "kept")?;
+    let before = fs::read_to_string(skill.join("SKILL.md"))?;
+    let pack = json!({"format": 1, "servers": {}, "skills": {"review": {
+        "SKILL.md": "---\ndescription: Newer\n---", "kept.md": "kept", "scripts/run.sh": "echo hi",
+    }}});
+    let replace = |ids: &str, review: Option<&str>| {
+        f.lib.execute(Request::Replace {
+            version: 1,
+            ids: [ids.to_owned()].into(),
+            package: serde_json::from_value(pack.clone())?,
+            review: review.map(Into::into),
+        })
+    };
+    let id = skill.to_str().unwrap();
+    let plan = replace(id, None)?;
+    let changed = plan["files"].as_array().unwrap();
+    let paths = changed.iter().map(|f| f["path"].as_str().unwrap());
+    assert_eq!(
+        paths.collect::<Vec<_>>(),
+        ["SKILL.md", "notes/old.md", "scripts/run.sh"]
+    );
+    let review = plan["review"].as_str().unwrap();
+    // An edit made after the review stops it before anything is written.
+    fs::write(skill.join("SKILL.md"), "edited")?;
+    assert!(replace(id, Some(review)).is_err());
+    assert!(!skill.join("scripts").exists());
+    fs::write(skill.join("SKILL.md"), &before)?;
+
+    replace(id, Some(review))?;
+    assert!(fs::read_to_string(skill.join("SKILL.md"))?.contains("Newer"));
+    assert_eq!(fs::read_to_string(skill.join("scripts/run.sh"))?, "echo hi");
+    assert!(!skill.join("notes/old.md").exists());
+    f.lib.execute(Request::Restore { id: review.into() })?;
+    assert_eq!(fs::read_to_string(skill.join("SKILL.md"))?, before);
+    assert_eq!(fs::read_to_string(skill.join("notes/old.md"))?, "old");
+    assert!(!skill.join("scripts/run.sh").exists());
+
+    // A server shares its file with other settings.
+    let server = format!("mcp:{}#docs", f.source.join(".mcp.json").display());
+    assert!(replace(&server, None).is_err());
+    Ok(())
+}

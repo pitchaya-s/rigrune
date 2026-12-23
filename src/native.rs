@@ -63,7 +63,7 @@ pub fn external(file: PathBuf) -> Result<Value> {
 
 /// Whether RigRune owns the file itself. For hooks it owns only its own
 /// entries, so the rest stays editable.
-fn managed(state: &State, path: &Path) -> bool {
+pub(crate) fn managed(state: &State, path: &Path) -> bool {
     state
         .owned
         .get(path)
