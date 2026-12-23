@@ -1,3 +1,4 @@
+import { when } from "../lib/when";
 import { LayoutGrid } from "lucide-react";
 import { FilterMenu } from "../components/FilterMenu";
 import { HarnessLogo, HarnessLogos } from "../components/harnesses/HarnessLogo";
@@ -133,15 +134,13 @@ export function Limits({
             <Meter percent={v.percent} threshold={threshold} />
             <small
               className="mt-1.5 block"
-              title={
-                v.reset ? new Date(v.reset * 1000).toLocaleString() : undefined
-              }
+              title={v.reset ? "Resets " + when(v.reset) : undefined}
             >
-              {v.detail && v.detail + " · "}
+              {v.detail && v.detail + ". "}
               {!v.reset
                 ? (v.resetLabel ?? "Reset unknown")
                 : left <= 0
-                  ? "Reset due · Refresh to check"
+                  ? "Reset due. Refresh to check"
                   : "Resets in " + duration(left)}
             </small>
           </div>

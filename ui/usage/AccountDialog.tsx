@@ -1,6 +1,6 @@
-import { Dialog } from "../components/Dialog";
+import { Dialog, DialogActions } from "../components/Dialog";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
-import { alert, cn, line, primary } from "../components/ui";
+import { alert, primary } from "../components/ui";
 import type { Task, Controls } from "./AccountActions";
 import { providers, type Account } from "./data";
 import { usePreferences } from "../settings/preferences";
@@ -289,25 +289,29 @@ export function AccountDialog({
         </p>
       )}
       {!prompt && (
-        <div className={cn(line, "mt-5 justify-end")}>
-          {browser && !cli?.host && (
-            <button
-              disabled={busy}
-              className="mr-auto text-muted"
-              onClick={() =>
-                open({
-                  ...task,
-                  terminal: true,
-                  operation: tool === "GitHub Copilot" ? "manage" : op,
-                })
-              }
-            >
-              Use terminal
-            </button>
-          )}
-          <button disabled={busy} onClick={() => open()}>
-            {op === "check" ? "Later" : "Cancel"}
-          </button>
+        <DialogActions
+          cancel={() => open()}
+          label={op === "check" ? "Later" : "Cancel"}
+          busy={busy}
+          note={
+            browser &&
+            !cli?.host && (
+              <button
+                disabled={busy}
+                className="-ml-2 text-muted hover:text-ink"
+                onClick={() =>
+                  open({
+                    ...task,
+                    terminal: true,
+                    operation: tool === "GitHub Copilot" ? "manage" : op,
+                  })
+                }
+              >
+                Use terminal
+              </button>
+            )
+          }
+        >
           <button
             className={primary}
             disabled={busy}
@@ -322,7 +326,7 @@ export function AccountDialog({
           >
             {busy ? "Working…" : primaryLabel}
           </button>
-        </div>
+        </DialogActions>
       )}
     </Dialog>
   );
@@ -348,7 +352,7 @@ function SwitchingDetails({ tool }: { tool?: string }) {
   ] as const;
   return (
     <details open={!tool} className="rounded-lg bg-bg px-3.25 py-2.5">
-      <summary className="cursor-pointer font-[550]">
+      <summary className="cursor-pointer font-medium">
         What changes on this machine
       </summary>
       <ul className="mt-2 mb-0 grid list-disc gap-1 pl-5">

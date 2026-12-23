@@ -1,3 +1,4 @@
+import { kindName } from "../lib/kinds";
 import { Monitor } from "lucide-react";
 import { useState } from "react";
 import { short } from "../app/navigation";
@@ -19,7 +20,6 @@ import {
   type useActivity,
 } from "../library/activity";
 import type { Snapshot } from "../lib/types";
-import { Meter } from "./UsageComponents";
 
 type SortKey = "name" | "kind" | "tokens" | "used";
 const columns: [SortKey, string, boolean?][] = [
@@ -141,25 +141,25 @@ export function Context({
         </p>
       ) : (
         <>
-          <ul
-            aria-label="Harnesses"
-            className="m-0 mb-5 list-none divide-y divide-line overflow-hidden rounded-lg border border-line p-0"
-          >
+          <ul aria-label="Harnesses" className="m-0 -mx-2 mb-6 list-none p-0">
             {rows.map((r) => (
               <li key={r.name}>
                 <button
                   aria-pressed={r.name === current.name}
-                  className="grid w-full grid-cols-[150px_minmax(60px,1fr)_72px_minmax(0,1.6fr)] items-center gap-4 rounded-none px-4 py-2.75 text-left hover:bg-bg aria-pressed:bg-pale aria-pressed:shadow-[inset_3px_0_var(--accent)] max-[1000px]:grid-cols-[140px_minmax(60px,1fr)_60px]"
+                  className="grid w-full grid-cols-[150px_minmax(60px,1fr)_72px_minmax(0,1.6fr)] items-center gap-4 rounded-md px-2 py-1.75 text-left hover:bg-bg aria-pressed:bg-pale max-[1000px]:grid-cols-[140px_minmax(60px,1fr)_60px]"
                   onClick={() => choose(r.name)}
                 >
-                  <span className="flex min-w-0 items-center gap-2 font-[590]">
+                  <span className="flex min-w-0 items-center gap-2 font-medium">
                     <HarnessLogo name={r.name} />
                     <span className="truncate">{r.name}</span>
                   </span>
-                  <span className="[&>div]:mt-0">
-                    <Meter percent={(r.total / most) * 100} />
+                  <span aria-hidden className="block">
+                    <span
+                      style={{ width: (r.total / most) * 100 + "%" }}
+                      className="block h-2 min-w-0.5 rounded-r-sm bg-accent"
+                    />
                   </span>
-                  <span className="text-right font-[590] tabular-nums">
+                  <span className="text-right font-medium tabular-nums">
                     {tokenCount(r.total)}
                   </span>
                   <span className="truncate text-xs text-muted max-[1000px]:hidden">
@@ -168,15 +168,15 @@ export function Context({
                         part(r.loaded.map((l) => ({ ...l, name: "" }))),
                       )
                       .filter(Boolean)
-                      .join(" · ")}
+                      .join(", ")}
                   </span>
                 </button>
               </li>
             ))}
           </ul>
           <h2 className="mb-2.5 text-md">Loaded by {current.name}</h2>
-          <div className="overflow-hidden rounded-lg border border-line [&>*:last-child]:border-b-0">
-            <div style={grid} className={cn(gridHeader, "static border-t-0")}>
+          <div>
+            <div style={grid} className={cn(gridHeader, "static px-0")}>
               {columns.map(([key, label, high]) => (
                 <div key={key} className="flex items-center self-stretch">
                   {heading(key, label, high)}
@@ -187,14 +187,15 @@ export function Context({
               <div
                 key={item.id}
                 style={grid}
-                className={gridRow(false, false)}
+                className={cn(gridRow(false, false), "px-0")}
                 onClick={() => show(item.id)}
               >
                 <button
                   title={"Show " + item.name + " in the library"}
-                  className="justify-start p-0 text-left font-[590] text-ink hover:bg-transparent hover:text-purple"
+                  className="justify-start gap-2 p-0 text-left font-medium text-ink hover:bg-transparent hover:text-purple"
                 >
                   <ResourceIcon
+                    className="-ml-1"
                     kind={item.kind}
                     icon={resolveIcon(item, catalog)}
                     color={catalog.labels[item.id]?.icon_color}
@@ -202,7 +203,7 @@ export function Context({
                   <span className="min-w-0">
                     <span className="block truncate">{item.name}</span>
                     <small
-                      className="mt-0.5 block truncate text-[11.5px]"
+                      className="mt-0.5 block truncate text-xs"
                       title={item.path}
                     >
                       {short(
@@ -214,9 +215,7 @@ export function Context({
                     </small>
                   </span>
                 </button>
-                <span className="text-muted">
-                  {item.kind === "MCP" ? "MCP server" : item.kind}
-                </span>
+                <span className="text-muted">{kindName(item.kind)}</span>
                 <span className="tabular-nums">
                   {tokens ? (
                     tokenCount(tokens)
@@ -225,7 +224,7 @@ export function Context({
                   )}
                 </span>
                 <span className="text-muted">
-                  {use?.last ? ago(use.last) : use?.unused ? "Unused" : "–"}
+                  {use?.last ? ago(use.last) : use?.unused ? "Unused" : ""}
                 </span>
               </div>
             ))}

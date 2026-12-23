@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { Copy, ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Dialog } from "../components/Dialog";
+import { Dialog, DialogActions } from "../components/Dialog";
 import { alert, cn, line, outline, primary } from "../components/ui";
 import { call, type Machine } from "../lib/hosts";
 
@@ -162,7 +162,7 @@ export function LoginDialog({
                   window open until approval.
                 </p>
                 <div className={cn(line, "rounded-xl bg-bg px-4 py-3")}>
-                  <code className="select-text text-xl font-semibold tracking-widest">
+                  <code className="select-text text-lg font-semibold tracking-widest">
                     {step.deviceCode}
                   </code>
                   <button
@@ -237,10 +237,11 @@ export function LoginDialog({
           </p>
         )}
         {notice && <small role="status">{notice}</small>}
-        <div className={cn(line, "justify-end")}>
-          <button disabled={busy && !failed} onClick={close}>
-            {failed ? "Close" : "Cancel"}
-          </button>
+        <DialogActions
+          cancel={close}
+          label={failed ? "Close" : "Cancel"}
+          busy={busy && !failed}
+        >
           {!failed && step.manual && (
             <button
               className={primary}
@@ -250,7 +251,7 @@ export function LoginDialog({
               Continue
             </button>
           )}
-        </div>
+        </DialogActions>
       </div>
     </Dialog>
   );

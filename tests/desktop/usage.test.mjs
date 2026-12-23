@@ -86,7 +86,7 @@ test("usage separates account actions, machine scope, token categories and prici
   await page
     .getByRole("button", { name: "Usage", exact: true, pressed: true })
     .waitFor();
-  for (const name of ["Token usage", "By harness", "Token breakdown"])
+  for (const name of ["Token usage", "Token breakdown"])
     await page.getByRole("heading", { name, exact: true }).waitFor();
 
   await chooseOption(page, "Harness filter", "Cursor");
@@ -297,7 +297,7 @@ test("usage separates account actions, machine scope, token categories and prici
   );
   await click("Usage");
   await page.getByText(/No recorded usage/).waitFor();
-  assert.equal(await page.getByText(/quota window used/).count(), 0);
+  assert.equal(await page.getByText(/quota window is used/).count(), 0);
   const checks = await page.evaluate(() => window.checks.slice(-4));
   for (const check of checks) {
     assert.ok(check.harnesses.length > 0);

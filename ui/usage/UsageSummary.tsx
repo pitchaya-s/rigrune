@@ -120,12 +120,14 @@ export function UsageSummary({
               title={value}
             >
               {value && (
-                <span className="text-[20px] font-[650] tabular-nums">
+                <span className="text-lg font-semibold tabular-nums">
                   {value}
                 </span>
               )}
               <span
-                className={value ? "text-sm text-muted" : "text-md font-[600]"}
+                className={
+                  value ? "text-sm text-muted" : "text-md font-semibold"
+                }
               >
                 {unit}
               </span>
@@ -136,7 +138,14 @@ export function UsageSummary({
           </div>
         ))}
       </dl>
-      <div className="grid grid-cols-[minmax(0,1.65fr)_minmax(230px,1fr)] mb-4 gap-4 max-[970px]:grid-cols-1">
+      <div
+        className={cn(
+          "mb-4 grid gap-4",
+          // One harness would only repeat the total.
+          byTool.length > 1 &&
+            "grid-cols-[minmax(0,1.65fr)_minmax(230px,1fr)] max-[970px]:grid-cols-1",
+        )}
+      >
         <section className={panel}>
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="text-md">Token usage</h2>
@@ -224,23 +233,25 @@ export function UsageSummary({
             </div>
           </div>
         </section>
-        <section className={panel}>
-          <h2 className="text-md">By harness</h2>
-          <div className="max-h-52 overflow-y-auto">
-            {byTool.map(([name, t]) => (
-              <div key={name} className="mt-5">
-                <div className={line}>
-                  <div className="flex items-center gap-2 text-sm font-[550]">
-                    <HarnessLogo name={name} />
-                    {name}
+        {byTool.length > 1 && (
+          <section className={panel}>
+            <h2 className="text-md">By harness</h2>
+            <div className="max-h-52 overflow-y-auto">
+              {byTool.map(([name, t]) => (
+                <div key={name} className="mt-5">
+                  <div className={line}>
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                      <HarnessLogo name={name} />
+                      {name}
+                    </div>
+                    <small>{compact(total(t))}</small>
                   </div>
-                  <small>{compact(total(t))}</small>
+                  <Meter percent={(total(t) / total(sum)) * 100} />
                 </div>
-                <Meter percent={(total(t) / total(sum)) * 100} />
-              </div>
-            ))}
-          </div>
-        </section>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
       <section className={panel}>
         <div className={line}>

@@ -1,7 +1,7 @@
 import { ArrowUpCircle, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Dialog } from "../components/Dialog";
-import { alert, cn, line, outline, primary } from "../components/ui";
+import { Dialog, DialogActions } from "../components/Dialog";
+import { alert, outline, primary } from "../components/ui";
 import { call, type Machine } from "../lib/hosts";
 import { scope } from "./useReport";
 
@@ -173,14 +173,11 @@ function VersionBadge({
                 {error}
               </p>
             )}
-            <div className={cn(line, "justify-end")}>
-              <button disabled={busy} onClick={() => show(false)}>
-                Cancel
-              </button>
+            <DialogActions cancel={() => show(false)} busy={busy}>
               <button disabled={busy} className={primary} onClick={upgrade}>
                 {busy ? "Upgrading…" : "Upgrade"}
               </button>
-            </div>
+            </DialogActions>
           </div>
         </Dialog>
       )}

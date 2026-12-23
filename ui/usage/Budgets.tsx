@@ -36,9 +36,9 @@ export function Budgets({
       <section className={panel}>
         <h2>Monthly budget</h2>
         <p>
-          In-app warnings apply to the current machine scope. Estimates use
-          costs the harness records, then the model rates below. They do not
-          measure subscription charges or enforce limits.
+          RigRune warns you as the month's estimate gets close. It uses the
+          costs your harnesses record, then the rates below. Subscriptions
+          aren't counted, and nothing stops at the limit.
         </p>
         <div className="grid grid-cols-2 gap-4">
           <label>

@@ -147,6 +147,17 @@ export function Usage({
             </button>
           );
         })}
+        {section !== "Context" && (
+          <button
+            className="-mr-2 ml-auto text-muted hover:text-ink"
+            title="Refresh"
+            aria-label="Refresh"
+            disabled={loading}
+            onClick={refreshAll}
+          >
+            <RefreshCw className={loading ? "animate-spin" : ""} />
+          </button>
+        )}
       </WorkspaceBar>
       {section === "Context" ? (
         <Context
@@ -166,7 +177,7 @@ export function Usage({
           <div
             className={cn(
               line,
-              "mb-5 flex-wrap",
+              "mb-5 flex-wrap empty:hidden",
               filters && "justify-start gap-2",
             )}
           >
@@ -209,25 +220,13 @@ export function Usage({
                 onChange={setSelectedTools}
               />
             )}
-            <div
-              className={cn(
-                "ml-auto flex flex-wrap gap-2",
-                filters && "grow items-center justify-between",
-              )}
-            >
-              {filters && period.controls}
-              {expanded && versions.control}
-              {section === "Accounts" && <AddAccount />}
-              <button
-                className="text-muted hover:text-ink"
-                title="Refresh"
-                aria-label="Refresh"
-                disabled={loading}
-                onClick={refreshAll}
-              >
-                <RefreshCw className={loading ? "animate-spin" : ""} />
-              </button>
-            </div>
+            {filters && period.controls}
+            {section === "Accounts" && (
+              <div className="ml-auto flex flex-wrap gap-2">
+                {expanded && versions.control}
+                <AddAccount />
+              </div>
+            )}
           </div>
           {[...usage.errors, ...accounts.errors].map((e, i) => (
             <p key={i} role="alert" className={alert}>
@@ -236,6 +235,7 @@ export function Usage({
           ))}
           {warnings.length > 0 && (
             <p className={alert} role="status">
+              At least {threshold}% of a quota window is used for{" "}
               {warnings
                 .map(
                   (a) =>
@@ -245,8 +245,8 @@ export function Usage({
                       .map((host) => host || "this computer")
                       .join(" and "),
                 )
-                .join(", ")}{" "}
-              · At least {threshold}% of a quota window used.
+                .join(", ")}
+              .
             </p>
           )}
           {budget >= threshold && (
@@ -276,9 +276,9 @@ export function Usage({
             ))}
           {filters && usage.items.length > 0 && (
             <p className="text-xs text-muted">
-              Local activity in UTC. Input includes cache reads. Output includes
-              reported reasoning. History covers all accounts on the selected
-              machines. Missing records are excluded from totals.
+              Days are in UTC. Input counts cache reads, and output counts
+              reasoning. Totals cover every account on the selected machines and
+              leave out sessions without usage records.
             </p>
           )}
           {section === "Accounts" && (

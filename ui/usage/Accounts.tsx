@@ -1,10 +1,10 @@
 import { storeDevice } from "../lib/devicePreferences";
 import { AccountButtons } from "./AccountActions";
-import { Pencil } from "lucide-react";
+import { Pencil, Users } from "lucide-react";
 import { useState } from "react";
 import { SelectField } from "../components/FilterMenu";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
-import { cn, placeholder, primary, state } from "../components/ui";
+import { cn, empty, placeholder, primary, state } from "../components/ui";
 import type { AccountRowData } from "./data";
 import { HarnessFilter, Limits } from "./UsageComponents";
 
@@ -81,6 +81,17 @@ export function AccountList({
     setStatus("");
     setSelected([]);
   }
+  if (!items.length)
+    return (
+      <div className={empty}>
+        <Users />
+        <h2>No accounts found</h2>
+        <p>
+          Sign in to one of your harnesses, then refresh to see its plan and
+          quota here.
+        </p>
+      </div>
+    );
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -158,11 +169,7 @@ export function AccountList({
           ))}
         </ul>
       ) : (
-        <p className={placeholder}>
-          {items.length
-            ? "No accounts match these filters."
-            : "No accounts found for enabled harnesses."}
-        </p>
+        <p className={placeholder}>No accounts match these filters.</p>
       )}
     </>
   );
