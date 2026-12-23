@@ -65,7 +65,7 @@ export function UsageSummary({
       <p className={placeholder}>
         {harnesses.length === 1 && harnesses[0] === "Cursor"
           ? "No synced Cursor usage found. RigRune reads the local Tokscale usage.json cache."
-          : "No recorded usage for this period. Try a longer date range."}
+          : "No recorded usage for this period. RigRune reads the session logs that harnesses keep. Try a longer date range."}
       </p>
     );
   return (

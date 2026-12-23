@@ -1,4 +1,5 @@
 import { storeDevice } from "../lib/devicePreferences";
+import { ArrowLeftRight } from "lucide-react";
 import { SelectField } from "../components/FilterMenu";
 import { useState } from "react";
 import { DiffLines, diffBlocks } from "../components/Diff";
@@ -11,6 +12,7 @@ import {
   alert,
   change,
   cn,
+  empty,
   outline,
   placeholder,
   primary,
@@ -39,13 +41,15 @@ type Transfer = {
 };
 type Props = {
   stations: Station[];
+  /** Offered while there is no other machine to compare with. */
+  add?: () => void;
   setBusy: (v: boolean) => void;
   changed: (s: Station) => void;
 };
 // One part of the transfer preview.
 const pre = "m-0 text-sm whitespace-pre-wrap";
 
-export function Compare({ stations, setBusy, changed }: Props) {
+export function Compare({ stations, add, setBusy, changed }: Props) {
   const [peer, setPeer] = useState(1);
   const [pair, setPair] = useState<Pair>();
   const [draft, setDraft] = useState<Transfer>();
@@ -139,11 +143,24 @@ export function Compare({ stations, setBusy, changed }: Props) {
         ". Compare again to verify both sides.",
     );
   }
+  if (add)
+    return (
+      <div className={empty}>
+        <ArrowLeftRight />
+        <h2>Nothing to compare with yet</h2>
+        <p>
+          Add another machine to see which skills and MCP servers differ, and
+          copy them either way.
+        </p>
+        <button className={outline} onClick={add}>
+          Add machine
+        </button>
+      </div>
+    );
   if (stations.length < 2)
     return (
       <p className={cn(change, placeholder)}>
-        Connect a second machine above to compare and exchange portable
-        resources.
+        Connect another machine above to compare and copy resources.
       </p>
     );
   const changes = draft?.previous

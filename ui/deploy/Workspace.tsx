@@ -146,7 +146,7 @@ export function Workspace({
           {receipt}
         </p>
       )}
-      {mode === "Compare" && (
+      {mode === "Compare" && all.length > 1 && (
         <div className="mb-5.5 flex flex-wrap items-center gap-2.25">
           <b className="mr-1.25 text-sm">Machines</b>
           {all.map((m) =>
@@ -258,6 +258,7 @@ export function Workspace({
         <Compare
           key={generation}
           stations={stations}
+          add={all.length < 2 ? () => setAdding(true) : undefined}
           setBusy={setBusy}
           changed={store}
         />

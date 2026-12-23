@@ -34,6 +34,7 @@
 - Press **Ctrl+K** or choose **Go to…** to jump to any resource, collection, page or machine. **Ctrl+F** searches the current page.
 - **MCP servers** shows which harnesses read each server. Clients, memory and status appear once a server is shared.
 - The editor highlights the frontmatter in skills, agents and commands instead of showing it as a heading.
+- **Compare** offers **Add machine** when there is nothing to compare with.
 - **Similar names** says whether copies are **Identical** or **Different** and shows the lines that differ.
 - An empty library, **Deploy & sync** and **MCP servers** page point to **Add folder** and Discover.
 - The library rescans this computer when you return to the window.
