@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isRescan } from "../lib/shortcuts";
 import type { Page } from "./navigation";
 
 type SettingsPage = "appearance" | "sources" | "harnesses" | "projects";
@@ -56,7 +57,7 @@ export function useNavigation({
         return;
       }
       if (settings) {
-        if (e.key === "F5") e.preventDefault();
+        if (isRescan(e)) e.preventDefault();
         if (e.key === "Escape" && !busy) {
           closeSettings();
         }
@@ -82,7 +83,7 @@ export function useNavigation({
           input.focus();
         }
       }
-      if (e.key === "F5") {
+      if (isRescan(e)) {
         e.preventDefault();
         if (!busy) void load();
       }

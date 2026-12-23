@@ -44,7 +44,6 @@ async function read(machine: Machine): Promise<Side> {
   const station = await readStation(machine);
   return {
     station,
-
     ...(await call<Omit<Side, "station">>(machine, {
       action: "digests",
       version: station.data.version,

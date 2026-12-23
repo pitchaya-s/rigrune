@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { type Open, type Navigate, type Page, all } from "./navigation";
 import { notices } from "./scanNotices";
+import { shortcut } from "../lib/shortcuts";
 import { type Snapshot, type Resource, toggle } from "../lib/types";
 import { cn, line, sidebar, sidebarItem as railItem } from "../components/ui";
 
@@ -199,7 +200,7 @@ export function Sidebar({
           <Search />
           <span>Go to…</span>
           <kbd className="ml-auto border-0 bg-transparent p-0 font-normal text-muted">
-            Ctrl K
+            {shortcut("K")}
           </kbd>
         </button>
         <button
@@ -416,7 +417,7 @@ export function Sidebar({
       <footer className="flex gap-0.5 border-t border-line pt-1.5">
         <button
           className={footerItem}
-          title="Settings (Ctrl+,)"
+          title={`Settings (${shortcut(",")})`}
           aria-label="Settings"
           onClick={() => open("settings")}
         >

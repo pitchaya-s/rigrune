@@ -8,6 +8,7 @@ import { Compartment, EditorState } from "@codemirror/state";
 import { StreamLanguage } from "@codemirror/language";
 import { editorTheme } from "./editorTheme";
 import { isDark } from "../lib/theme";
+import { shortcut } from "../lib/shortcuts";
 import { markdown } from "@codemirror/lang-markdown";
 import { json } from "@codemirror/lang-json";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
@@ -288,7 +289,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
                             ? "Unsaved changes"
                             : fieldsOpen
                               ? "No changes"
-                              : "Ctrl+F to search"}
+                              : `${shortcut("F")} to search`}
             </p>
             <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
               {dirty && (

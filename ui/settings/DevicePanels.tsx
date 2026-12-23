@@ -6,6 +6,7 @@ import { Check, Moon, Sun, SunMoon } from "lucide-react";
 import { cn, line, seg, segButton } from "../components/ui";
 import { ViewToggle } from "../components/ViewToggle";
 import { motionLevels, type Motion } from "../lib/motion";
+import { rescanKey, shortcut } from "../lib/shortcuts";
 import { themes, type Theme } from "../lib/theme";
 import {
   accents,
@@ -219,10 +220,10 @@ export function Interface() {
       <IconColorSettings />
       <h3>Keyboard shortcuts</h3>
       {Object.entries({
-        Settings: "Ctrl + ,",
-        "Go to a page, collection or resource": "Ctrl + K",
-        "Search this page": "Ctrl + F",
-        Rescan: "F5",
+        Settings: shortcut(","),
+        "Go to a page, collection or resource": shortcut("K"),
+        "Search this page": shortcut("F"),
+        Rescan: rescanKey,
       }).map(([title, key]) => (
         <div key={title} className={cn(line, "py-1.5 text-sm")}>
           <span>{title}</span>

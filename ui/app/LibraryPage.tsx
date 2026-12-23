@@ -26,6 +26,7 @@ import {
 } from "../library/LibraryToolbar";
 import { useDeleteResources } from "../library/useDeleteResources";
 import { ResourceTable } from "../library/ResourceTable";
+import { rescanKey, shortcut } from "../lib/shortcuts";
 import type { LibraryWorkspace } from "./useLibraryWorkspace";
 
 const headerButton = "text-muted hover:text-ink aria-pressed:text-ink";
@@ -144,18 +145,18 @@ export function LibraryPage({
               aria-label="Search resources, tags, paths"
               type="search"
               placeholder="Search resources…"
-              title="Search resources, tags, paths (Ctrl F)"
+              title={`Search resources, tags, paths (${shortcut("F")})`}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
                 setSelected([]);
               }}
             />
-            <kbd className="@max-[1030px]:hidden">Ctrl F</kbd>
+            <kbd className="@max-[1030px]:hidden">{shortcut("F")}</kbd>
           </label>
           <button
             className={headerButton}
-            title="Rescan (F5)"
+            title={`Rescan (${rescanKey})`}
             aria-label="Rescan"
             disabled={busy}
             onClick={() => load(undefined, () => setSelected([]))}
