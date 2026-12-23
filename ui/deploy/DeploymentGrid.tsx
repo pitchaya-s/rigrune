@@ -36,7 +36,12 @@ const columnsButton = cn(
 );
 
 /** How to make the first collection. */
-export type Start = { create: () => void; suggest?: () => void };
+export type Start = {
+  create: () => void;
+  suggest?: () => void;
+  /** Where to get resources, while the library has none. */
+  find?: { add: () => void; discover: () => void };
+};
 type Props = {
   manageHarnesses: () => void;
   addProject: () => void;
@@ -153,18 +158,32 @@ export function DeploymentGrid({
           <LayoutGrid />
           <h2>Nothing to deploy yet</h2>
           <p>
-            Put skills, MCP servers and other files in a collection. Then choose
-            the harnesses and projects that get it.
+            {start.find
+              ? "Your library is empty. Add a folder of skills or install some from Discover first."
+              : "Put skills, MCP servers and other files in a collection. Then choose the harnesses and projects that get it."}
           </p>
           <div className="mt-1 flex flex-wrap justify-center gap-2">
-            {start.suggest && (
-              <button className={primary} onClick={start.suggest}>
-                Suggest collections
-              </button>
+            {start.find ? (
+              <>
+                <button className={primary} onClick={start.find.add}>
+                  Add folder
+                </button>
+                <button className={outline} onClick={start.find.discover}>
+                  Browse Discover
+                </button>
+              </>
+            ) : (
+              <>
+                {start.suggest && (
+                  <button className={primary} onClick={start.suggest}>
+                    Suggest collections
+                  </button>
+                )}
+                <button className={outline} onClick={start.create}>
+                  New collection
+                </button>
+              </>
             )}
-            <button className={outline} onClick={start.create}>
-              New collection
-            </button>
           </div>
         </div>
       </>
@@ -367,7 +386,12 @@ export function DeploymentGrid({
               const key = (e.target as Element).closest<HTMLElement>(
                 "button[data-key]",
               )?.dataset.key;
-              if (key && (paint.current === "stage") !== !!draft[key])
+              // Only a direct click takes over files that are already there.
+              if (
+                key &&
+                !stageable.get(key)?.adopt &&
+                (paint.current === "stage") !== !!draft[key]
+              )
                 flip(key);
             },
             onClick: (e) => {

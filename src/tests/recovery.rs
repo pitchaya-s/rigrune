@@ -1,16 +1,12 @@
 use super::*;
 #[test]
-fn edits_block_retirement() -> Result<()> {
+fn retirement_leaves_edited_files_alone() -> Result<()> {
     let f = Fixture::new()?;
     f.apply("Work", true)?;
     fs::write(f.project.join(".mcp.json"), "{}")?;
-    let plan = f.switch("Work", false, None)?;
-    assert!(!plan["blocked"].as_array().unwrap().is_empty());
-    assert!(
-        f.switch("Work", false, Some(plan["review"].as_str().unwrap().into()))
-            .is_err()
-    );
-    assert!(f.project.join(".claude/skills/review").exists());
+    let snap = f.apply("Work", false)?;
+    assert_eq!(snap["assignments"], json!([]));
+    assert!(!f.project.join(".claude/skills/review").exists());
     assert_eq!(fs::read_to_string(f.project.join(".mcp.json"))?, "{}");
     Ok(())
 }
@@ -357,5 +353,45 @@ command="keep-hook"
         f.lib.execute(Request::Restore { id })?;
         assert_eq!(fs::read_to_string(file)?, original);
     }
+    Ok(())
+}
+
+#[test]
+fn deployments_and_undo_follow_a_renamed_collection() -> Result<()> {
+    let f = Fixture::new()?;
+    f.apply("Shared", true)?;
+    let snap = f.apply("Work", true)?;
+    let rename = |snap: &Value, from: &str, to: &str| {
+        f.lib.execute(Request::Rename {
+            version: snap["version"].as_u64().unwrap(),
+            from: from.into(),
+            to: to.into(),
+        })
+    };
+    assert!(rename(&snap, "Work", "Shared").is_err());
+    assert!(rename(&snap, "Work", "Work/Inner").is_err());
+    let snap = rename(&snap, "Work", "Team/Daily")?;
+    let groups = |snap: &Value| {
+        let all = snap["assignments"].as_array().unwrap().iter();
+        all.map(|a| a["target"]["group"].as_str().unwrap().to_owned())
+            .collect::<BTreeSet<_>>()
+    };
+    assert_eq!(
+        groups(&snap),
+        BTreeSet::from(["Shared".into(), "Team/Daily".into()])
+    );
+    let removed = f.apply("Team/Daily", false)?;
+    assert!(!f.project.join(".mcp.json").exists());
+    let snap = rename(&removed, "Team", "Crew")?;
+    let snap = f.lib.execute(Request::Restore {
+        id: snap["history"]["restore"]["id"].as_str().unwrap().into(),
+    })?;
+    assert!(f.project.join(".mcp.json").exists());
+    assert_eq!(
+        groups(&snap),
+        BTreeSet::from(["Shared".into(), "Crew/Daily".into()])
+    );
+    assert!(!snap["catalog"]["groups"].to_string().contains("Team"));
+    f.apply("Crew/Daily", false)?;
     Ok(())
 }

@@ -70,7 +70,7 @@ rigrune switch "Review demo" --harness codex --apply REVIEW_TOKEN
 rigrune assignments
 ```
 
-To remove the deployment, select its cell in **Deploy & sync** and choose **Review removal**, or preview the same change below. Use the **new** review token for the second command.
+To remove the deployment, select its cell in **Deploy & sync**, choose **Review 1 destination**, then **Apply changes**. From the command line, preview the same change first. Use the **new** review token for the second command.
 
 ```bash
 rigrune switch "Review demo" --harness codex --disable

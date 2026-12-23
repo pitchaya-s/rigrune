@@ -57,7 +57,9 @@ From the command line, run the preview and read `conflicts`. Pass each `key` bac
 rigrune switch Frontend --harness claude --replace RESOURCE_KEY --keep OTHER_KEY
 ```
 
-`--adopt`, or **Also manage what is already here** under **Options**, is for skills that only exist at the destination. It moves those folders into RigRune's library and leaves a live link in their place.
+**Already there** in the grid means the harness already reads the whole collection from where it is, so there is nothing to deploy.
+
+`--adopt`, or **Also manage what is already here** under **Options**, is for resources that only exist at the destination. It moves skill folders into RigRune's library and leaves a live link in their place, and MCP servers can then be turned off with the collection. Selecting an **Already there** cell turns this option on.
 
 ## Share instructions between harnesses
 
@@ -126,7 +128,7 @@ From the command line, use `rigrune compat HARNESS` to turn a switch on and `rig
 
 Choose **Home** to add servers to the top-level `mcpServers` in `~/.claude.json`. Choose a project for its `.mcp.json`. When another server there has the same name, [choose which one to keep](#choose-between-versions).
 
-RigRune checks the deployed definitions again when you remove the deployment. If Claude Code updated its account or project settings, RigRune keeps those changes. Editing a deployed server outside RigRune blocks its removal.
+RigRune manages only the servers it added. Claude Code, Codex and other harnesses can rewrite the rest of their settings at any time, and updating or removing the deployment keeps those changes.
 
 ## Share agents and commands between harnesses
 
@@ -156,7 +158,7 @@ Commands translate between Claude Code, Gemini CLI, OpenCode and Kilo Code. `$AR
 
 Translate those by hand, or clear the item in the member list to deploy the rest.
 
-Each translation starts with a comment that points back to the original. Edit the original rather than the translation. Updating the deployment then shows **Update translation**. If someone edits the translation directly, RigRune blocks the change instead of overwriting it. Removing the deployment removes the translation.
+Each translation starts with a comment that points back to the original. Edit the original rather than the translation. Updating the deployment then shows **Update translation**. Removing the deployment removes the translation. An [edited one](#when-deployed-files-change) stays unless you replace it.
 
 ## Share hooks between harnesses
 
@@ -208,6 +210,20 @@ rigrune switch Frontend --harness claude --project "$HOME/work/shop" --refresh
 ```
 
 Use `--exclude RESOURCE_ID` to leave an item out. It stays out on later updates unless you pass `--reset-exclusions`. To remove a deployment, replace `--refresh` with `--disable`. Review and apply each operation separately.
+
+## When deployed files change
+
+A harness, another tool or a person can edit or delete what you deployed. The grid then shows **Update available**, and **Scan notices** names the file. Select the cell to update it.
+
+| What happened | When you update | When you remove the deployment |
+| --- | --- | --- |
+| A copy, translation or MCP server was edited | The review shows the edit. Choose **Keep existing** or **Replace** | The edited version stays, listed as **Left in place** |
+| It was deleted | RigRune adds it again | Nothing is left to remove |
+| The original is gone | Links are removed. Copies, translations and servers stay as deployed | Removed as usual |
+
+Keeping an edited version ends its deployment there. It's listed in your library again, and later updates leave it out. A replaced one moves to **History**.
+
+Renaming or moving a collection doesn't touch its files. Its deployments and restore points follow the new name.
 
 ## Recover after an interruption
 

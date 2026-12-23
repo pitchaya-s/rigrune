@@ -9,10 +9,19 @@
 - Deploy straight from the library. Select resources, choose **Deploy**, then pick a collection, harness and place.
 - Add projects from a list of folders where you have used Claude Code or Codex.
 - Resources that a harness can't take are listed as **Left out** instead of blocking the rest of the collection.
+- Deployments survive changes made outside RigRune. Codex, Gemini CLI and other harnesses can rewrite their settings without blocking an update or removal. An edited copy, translation or MCP server can be kept or replaced, a deleted one is added again, and removing a deployment leaves edited files in place. The grid shows **Update available** when something changed.
+- Update a deployment after an MCP server's source changes, or after a source is deleted.
+- Rename or move a collection while it's deployed. Deployments and restore points follow.
+- The grid marks collections a harness already reads where they are as **Already there**.
+- Read-only folders are found during the review instead of partway through applying it.
+- MCP entries follow the indentation of the file they're added to.
+- Files with SELinux labels, as on Fedora, are no longer refused.
+- Merging a package reuses an identical resource even when another one has the same name.
 
 ### Interface
 
 - **Similar names** says whether copies are **Identical** or **Different** and shows the lines that differ.
+- An empty library, **Deploy & sync** and **MCP servers** page point to **Add folder** and Discover.
 - The library rescans this computer when you return to the window.
 - **Settings → About** shows the installed version and checks for a newer one when you ask.
 - Harness names appear above the deployment grid. The staged changes bar appears only when something is staged.

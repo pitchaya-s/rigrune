@@ -384,41 +384,11 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
             );
             match op {
                 Rename { name, to } => {
-                    ensure!(
-                        !to.starts_with(&format!("{name}/")) && !catalog.groups.contains(&to),
-                        "Choose an unused collection outside this folder"
-                    );
-                    let rename = |s: &str| {
-                        if s == name || s.starts_with(&format!("{name}/")) {
-                            format!("{to}{}", &s[name.len()..])
-                        } else {
-                            s.to_owned()
-                        }
-                    };
-                    let updated: BTreeSet<_> = catalog.groups.iter().map(|s| rename(s)).collect();
-                    ensure!(
-                        updated.len() == catalog.groups.len(),
-                        "Collection name collision"
-                    );
-                    catalog.groups = updated;
-                    catalog.add_group(&to);
-                    for map in [&mut catalog.folder_colors, &mut catalog.folder_icons] {
-                        *map = std::mem::take(map)
-                            .into_iter()
-                            .map(|(s, v)| (rename(&s), v))
-                            .collect();
-                    }
-                    for labels in catalog.labels.values_mut() {
-                        labels.groups = labels.groups.iter().map(|s| rename(s)).collect();
-                    }
-                    catalog.recipes = catalog
-                        .recipes
-                        .into_iter()
-                        .map(|(s, mut v)| {
-                            v.includes = v.includes.iter().map(|g| rename(g)).collect();
-                            (rename(&s), v)
-                        })
-                        .collect();
+                    return c.call(Request::Rename {
+                        version: serde_json::from_value(scan["version"].clone())?,
+                        from: name,
+                        to,
+                    });
                 }
                 Create { name } => catalog.add_group(&name),
                 Add { name, ids } => {

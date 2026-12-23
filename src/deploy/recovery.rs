@@ -129,6 +129,21 @@ impl Journal {
             .filter(|d| !d.is_empty())
             .collect()
     }
+    /// Restoring an earlier operation finds the collection by its new name.
+    pub fn rename(&mut self, from: &str, to: &str) {
+        for record in self.pending.iter_mut().chain(&mut self.past) {
+            for assignment in &mut record.assignments {
+                let group = &mut assignment.target.group;
+                *group = crate::catalog::renamed(group, from, to);
+            }
+            let relabeled = record.relabeled.values_mut();
+            for labels in record.deleted.values_mut().chain(
+                relabeled.flat_map(|(before, after)| before.as_mut().into_iter().chain([after])),
+            ) {
+                labels.rename(from, to);
+            }
+        }
+    }
     pub fn pending(&self) -> bool {
         self.pending.is_some()
     }
@@ -232,6 +247,19 @@ fn body_digest(path: &Path) -> Result<Option<Owned>> {
         path,
     )?))))
 }
+
+fn write_private(path: &Path, text: &str) -> Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(path)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    Ok(file)
+}
+
 pub fn apply(
     path: &Path,
     state: &mut State,
@@ -299,11 +327,32 @@ pub fn apply(
             Operation::Replace(before, next) => (Some(before), *next),
             op => (None, op),
         };
+        let (original, op) = match op {
+            Operation::Rebase(text, next) => {
+                let file = area.path().join(format!("{index}.original"));
+                write_private(&file, &text)?;
+                (Some((file, hash(&text))), *next)
+            }
+            op => (None, op),
+        };
         let (live, before, after) = match op {
-            Operation::Replace(..) => anyhow::bail!("Invalid replacement"),
+            Operation::Replace(..) | Operation::Rebase(..) => {
+                anyhow::bail!("Invalid replacement")
+            }
             Operation::Remember(path, value) => {
-                ensure!(matches_receipt(&path, &value), "Native file changed");
+                let current = match &value {
+                    // Servers someone else changed stay as they are.
+                    Owned::Patch { digest, .. } => {
+                        crate::inventory::read_text(&path).is_ok_and(|s| hash(s) == *digest)
+                    }
+                    value => matches_receipt(&path, value),
+                };
+                ensure!(current, "Changed since review: {}", path.display());
                 owned.insert(path, value);
+                continue;
+            }
+            Operation::Forget(path) => {
+                owned.remove(&path);
                 continue;
             }
             Operation::Copy {
@@ -314,7 +363,10 @@ pub fn apply(
             } => {
                 super::files::stage_copy(&source, &slot, skill, &digest)?;
                 let receipt = Owned::Copy { digest, skill };
-                let before = owned.insert(live.clone(), receipt.clone());
+                // One that was deleted by hand leaves nothing to put back.
+                let before = owned
+                    .insert(live.clone(), receipt.clone())
+                    .filter(|_| fs::symlink_metadata(&live).is_ok());
                 (live, before, Some(receipt))
             }
             Operation::Link(live, source) => {
@@ -330,13 +382,7 @@ pub fn apply(
                 after,
             } => {
                 if let Some(text) = body {
-                    use std::os::unix::fs::OpenOptionsExt;
-                    let mut file = fs::OpenOptions::new()
-                        .create_new(true)
-                        .write(true)
-                        .mode(0o600)
-                        .open(&slot)?;
-                    file.write_all(text.as_bytes())?;
+                    let file = write_private(&slot, &text)?;
                     if expected.is_some() {
                         crate::mcp::writable(&live)?;
                         file.set_permissions(fs::metadata(&live)?.permissions())?;
@@ -349,7 +395,7 @@ pub fn apply(
                         && baseline.is_none()
                         && let Some(Owned::Document(digest)) = &before
                     {
-                        *baseline = Some((slot.clone(), digest.clone()))
+                        *baseline = Some(original.unwrap_or((slot.clone(), digest.clone())))
                     }
                     owned.insert(live.clone(), value);
                 } else {
@@ -414,8 +460,12 @@ pub fn apply(
     state.journal.pending = Some(record.clone());
     persist(path, state)?;
     for step in &record.steps {
-        step.transition(true)
-            .context("Change interrupted. Open History and restore before retrying")?;
+        step.transition(true).with_context(|| {
+            format!(
+                "Stopped at {}. Open History and restore before retrying",
+                step.live.display()
+            )
+        })?;
     }
     state.owned = owned;
     state.managed = managed;

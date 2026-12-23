@@ -39,7 +39,7 @@ try {
   catalog.labels = {};
   left.execute({ action: "save", catalog, version });
   await page.reload();
-  await page.getByText("Start with a skill folder").waitFor();
+  await page.getByText("Your library is empty").waitFor();
   await capture("install", page.locator("main:visible"));
   catalog.groups = ["Review demo", "Frontend", "Release"];
   const source = left.home + "/skills";

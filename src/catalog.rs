@@ -53,7 +53,54 @@ pub(crate) struct Catalog {
     pub(crate) origins: BTreeMap<PathBuf, String>,
 }
 
+/// A collection's name once `from` is called `to`.
+pub(crate) fn renamed(name: &str, from: &str, to: &str) -> String {
+    match name.strip_prefix(from) {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{to}{rest}"),
+        _ => name.to_owned(),
+    }
+}
+
+impl Labels {
+    pub(crate) fn rename(&mut self, from: &str, to: &str) {
+        self.groups = self.groups.iter().map(|g| renamed(g, from, to)).collect();
+    }
+}
+
 impl Catalog {
+    pub(crate) fn rename(&mut self, from: &str, to: &str) -> Result<()> {
+        ensure!(self.groups.contains(from), "Unknown collection {from}");
+        ensure!(
+            !to.starts_with(&format!("{from}/")),
+            "Choose a name outside the collection itself."
+        );
+        let new = |name: &String| renamed(name, from, to);
+        let groups = self.groups.iter().map(new).collect::<BTreeSet<_>>();
+        ensure!(
+            !self.groups.contains(to) && groups.len() == self.groups.len(),
+            "A collection named {to} already exists."
+        );
+        self.groups = groups;
+        self.add_group(to);
+        for map in [&mut self.folder_colors, &mut self.folder_icons] {
+            *map = std::mem::take(map)
+                .into_iter()
+                .map(|(name, value)| (new(&name), value))
+                .collect();
+        }
+        for labels in self.labels.values_mut() {
+            labels.rename(from, to);
+        }
+        self.recipes = std::mem::take(&mut self.recipes)
+            .into_iter()
+            .map(|(name, mut recipe)| {
+                recipe.includes = recipe.includes.iter().map(new).collect();
+                (new(&name), recipe)
+            })
+            .collect();
+        Ok(())
+    }
+
     pub(crate) fn add_group(&mut self, group: &str) {
         let mut name = String::new();
         for segment in group.split('/') {

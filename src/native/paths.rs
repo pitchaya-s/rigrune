@@ -205,7 +205,7 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
         }
         if path.canonicalize().ok().as_ref() != Some(&path) {
             inv.warnings
-                .push(format!("{} · linked path skipped", path.display()));
+                .push(format!("{} · {}", path.display(), crate::inventory::LINKED));
             continue;
         }
         if FILES.contains(&(*home, *workspace, *kind, *h)) {
@@ -259,7 +259,7 @@ pub fn discover_library(inv: &mut Inventory, root: &Path) {
         }
         if path.canonicalize().ok().as_ref() != Some(&path) {
             inv.warnings
-                .push(format!("{} · linked path skipped", path.display()));
+                .push(format!("{} · {}", path.display(), crate::inventory::LINKED));
             continue;
         }
         let Ok(entries) = fs::read_dir(&path) else {

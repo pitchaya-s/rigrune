@@ -18,7 +18,8 @@ pub fn config_path(root: &std::path::Path, s: &Shared) -> std::path::PathBuf {
 }
 pub(crate) use runtime::{connect, instances, restart, worker};
 
-use super::definition::{convert, extras, identity, launch};
+pub(super) use super::definition::convert;
+use super::definition::{extras, identity, launch};
 use crate::{
     State,
     deploy::{Plan, hash},
@@ -128,6 +129,9 @@ pub struct Render<'a> {
     /// The shared config of a server switching back to dedicated.
     pub restore: Option<Value>,
     pub change: Option<&'a BTreeSet<String>>,
+    /// Servers of the deployment under review. If someone removed one by
+    /// hand, this review may write it again.
+    pub renewing: BTreeSet<String>,
     /// Entries to take out of the file before adding the deployed ones.
     pub replacing: Vec<&'a Resource>,
 }
@@ -279,6 +283,7 @@ pub fn plan(
         registry: &registry,
         change: Some(&ids),
         restore: state.sharing.get(id).and_then(|s| s.config().ok()),
+        renewing: BTreeSet::new(),
         replacing: vec![],
     };
     let mut operations = vec![];
@@ -296,9 +301,8 @@ pub fn plan(
         state.catalog.check_destination(path)?;
         let receipt = state.owned.get(path);
         ensure!(
-            path.canonicalize()? == *path
-                && receipt.is_none_or(|r| crate::deploy::matches_receipt(path, r)),
-            "Configuration changed outside RigRune · {}",
+            path.canonicalize()? == *path,
+            "{} is reached through a link",
             path.display()
         );
         let claims = state
@@ -309,7 +313,8 @@ pub fn plan(
             .collect();
         match super::reconcile(path, harness, receipt, claims, &render) {
             Ok(change) => {
-                changes.push(change.message);
+                changes.extend(change.message);
+                changes.extend(change.notes);
                 fingerprints.extend(change.fingerprints);
                 operations.extend(change.op);
             }

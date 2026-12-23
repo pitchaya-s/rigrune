@@ -6,7 +6,7 @@
 use super::{
     Owned, Planner, Target,
     difference::{self, Difference},
-    files::skill_fingerprint,
+    files::{matches_receipt, skill_fingerprint},
     hash,
 };
 use crate::inventory::{Resource, read_text};
@@ -225,9 +225,12 @@ impl Planner<'_> {
 
     fn keep(&mut self, item: &Resource, path: &Path, exclusions: &mut BTreeSet<String>) {
         exclusions.insert(item.id.clone());
-        self.plan
-            .changes
-            .push(format!("Keep existing · {}", path.display()));
+        // Giving up something deployed here is reported with its file.
+        if !self.active.contains(&item.id) {
+            self.plan
+                .changes
+                .push(format!("Keep existing · {}", path.display()));
+        }
     }
 
     /// Whether this resource takes `path` over from `rival`, a resource of
@@ -287,9 +290,13 @@ impl Planner<'_> {
         exclusions: &mut BTreeSet<String>,
     ) -> Result<bool> {
         let parent = path.parent().context("Invalid destination")?;
-        if self.state.owned.contains_key(path)
-            || path == item.path
-            || item.links.iter().any(|link| link == path)
+        let receipt = self.state.owned.get(path);
+        if path == item.path
+            || match receipt {
+                // Anything else was edited or replaced since it was deployed.
+                Some(receipt) => matches_receipt(path, receipt),
+                None => item.links.iter().any(|link| link == path),
+            }
             // A linked parent is refused later, with its own message.
             || parent.canonicalize().ok().as_deref() != Some(parent)
         {
@@ -387,12 +394,10 @@ impl Planner<'_> {
         }) else {
             return true;
         };
-        // This assignment already put its own entry there.
-        if self.active.contains(&item.id) {
-            return true;
-        }
         let shared = crate::mcp::shared::lookup(&self.state.sharing, &item.id).is_some();
         if !shared
+            // Someone edited the entry this assignment put there.
+            && !self.active.contains(&item.id)
             && there
                 .server
                 .as_ref()
@@ -420,11 +425,13 @@ impl Planner<'_> {
         match self.choices.get(&item.id) {
             Some(Existing::Keep) => {
                 exclusions.insert(item.id.clone());
-                self.plan.changes.push(format!(
-                    "Keep existing · {} in {}",
-                    item.name,
-                    document.display()
-                ));
+                if !self.active.contains(&item.id) {
+                    self.plan.changes.push(format!(
+                        "Keep existing · {} in {}",
+                        item.name,
+                        document.display()
+                    ));
+                }
                 false
             }
             Some(Existing::Replace) if locked.is_none() => {

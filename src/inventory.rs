@@ -20,6 +20,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Why a file or folder isn't read, for the scan's warnings.
+pub(crate) const LINKED: &str = "linked, so RigRune neither reads nor changes it";
+
 #[derive(Serialize, Clone)]
 pub struct Resource {
     pub id: String,
@@ -143,6 +146,9 @@ fn collect(home: &Path, catalog: &Catalog) -> Inventory {
             inventory.warnings.push(format!("{} · {e}", base.display()))
         }
     }
+    // Several readers can report the same file.
+    let mut seen = std::collections::BTreeSet::new();
+    inventory.warnings.retain(|w| seen.insert(w.clone()));
     inventory.items.sort_by_key(|r| r.id.clone());
     inventory.items.dedup_by(|a, b| a.id == b.id);
     inventory.items.sort_by_key(|r| r.name.to_lowercase());
@@ -183,10 +189,18 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
         !state.managed.contains_key(&i.path)
             && !empty(i)
             && match state.owned.get(&i.path) {
-                Some(Owned::Patch { entries, .. })
-                | Some(Owned::Native {
-                    imports: entries, ..
-                }) => !server(i, entries),
+                // One that someone edited is theirs again.
+                Some(
+                    receipt @ (Owned::Patch { entries, .. }
+                    | Owned::Native {
+                        imports: entries, ..
+                    }),
+                ) => {
+                    !server(i, entries)
+                        || i.server
+                            .as_ref()
+                            .is_some_and(|s| crate::mcp::edited(receipt, &i.name, s))
+                }
                 Some(Owned::Hooks { .. }) | None => true,
                 _ => false,
             }

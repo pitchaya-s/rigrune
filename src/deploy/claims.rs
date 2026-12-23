@@ -1,6 +1,9 @@
 //! Resolve each included resource to its intended destination. External
 //! resources left in place become exclusions for subsequent refreshes.
-use super::{Assignment, Owned, Planner, files::skill_fingerprint, hash, valid_name};
+use super::{
+    Assignment, Owned, Planner, files::skill_fingerprint, hash, matches_receipt,
+    reconcile::readable, valid_name,
+};
 use crate::{
     inventory::{Resource, read_text},
     native::{instructions, translate},
@@ -23,7 +26,8 @@ impl Planner<'_> {
     ) -> Result<bool> {
         ensure!(
             self.state.catalog.groups.contains(&assignment.target.group),
-            "Unknown collection"
+            "Unknown collection {}",
+            assignment.target.group
         );
         let mut exclusions = exclude.clone();
         let resolved = self.state.catalog.resolve(self.inventory)?;
@@ -41,13 +45,12 @@ impl Planner<'_> {
         let inventory = self.inventory;
         for id in &[active, new].concat() {
             let Some(item) = inventory.items.iter().find(|i| &i.id == id) else {
-                if self.active.contains(id) {
-                    self.plan.blocked.push(format!("Missing source · {id}"));
-                } else {
+                if !self.keep_without_source(id, assignment) {
                     exclusions.insert(id.clone());
-                    self.plan
-                        .changes
-                        .push(format!("Left out · {id} · no longer on this machine"));
+                    self.plan.changes.push(format!(
+                        "Left out · {} · no longer on this machine",
+                        readable(id)
+                    ));
                 }
                 continue;
             };
@@ -109,6 +112,36 @@ impl Planner<'_> {
         // Never turn a destination with nothing to install into an empty
         // assignment. A batch goes on without it.
         Ok(!assignment.claims.is_empty() || self.covered > 0 || !self.plan.blocked.is_empty())
+    }
+
+    /// A copy or an entry still works after its source has gone. A link
+    /// doesn't, and neither does anything that was changed since.
+    fn keep_without_source(&mut self, id: &str, assignment: &mut Assignment) -> bool {
+        let mut kept = false;
+        for (path, ids) in &self.prior {
+            let works = ids.contains(id)
+                && self.state.owned.get(path).is_some_and(|receipt| {
+                    matches_receipt(path, receipt)
+                        && match receipt {
+                            Owned::Link(_) => false,
+                            Owned::Patch { entries, hooks, .. } => {
+                                entries.contains_key(id) || hooks.contains_key(id)
+                            }
+                            Owned::Native { imports, .. } => imports.contains_key(id),
+                            _ => true,
+                        }
+                });
+            if works {
+                let claim = assignment.claims.entry(path.clone()).or_default();
+                claim.insert(id.to_owned());
+                self.plan.changes.push(format!(
+                    "Source missing · {} stays as deployed and can't be updated",
+                    readable(id)
+                ));
+                kept = true;
+            }
+        }
+        kept
     }
 
     fn server_destination(
@@ -200,11 +233,9 @@ impl Planner<'_> {
                 return Ok(self.leave_out(item, &error.to_string(), exclusions));
             }
             self.fingerprint.push(hash(server.to_string()));
-            self.plan.changes.push(format!(
-                "MCP · {} from {} · copy to this scope. Review the source before enabling",
-                item.name,
-                item.path.display()
-            ));
+            self.plan
+                .changes
+                .push(format!("MCP · {} from {}", item.name, item.path.display()));
         }
         Ok(Some(document))
     }

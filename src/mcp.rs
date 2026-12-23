@@ -18,17 +18,33 @@ use std::{
 
 pub fn writable(path: &Path) -> Result<()> {
     let meta = fs::symlink_metadata(path)?;
+    // A link's target may be kept somewhere RigRune has no reason to touch.
     ensure!(
-        meta.is_file()
-            && meta.nlink() == 1
-            && meta.mode() & 0o7111 == 0
-            && meta.uid() == rustix::process::geteuid().as_raw()
-            && !meta.permissions().readonly(),
-        "Expected a writable, unlinked, non-executable file owned by this account"
+        !meta.is_symlink(),
+        "This is a link. RigRune only edits regular files, so replace the link with the file it points to"
+    );
+    ensure!(meta.is_file(), "This isn't a regular file");
+    ensure!(
+        meta.nlink() == 1,
+        "This file has hard links, which an edit would break"
     );
     ensure!(
-        rustix::fs::listxattr(path, &mut [0u8; 4096][..])? == 0,
-        "Extended file attributes require manual editing"
+        meta.uid() == rustix::process::geteuid().as_raw(),
+        "Another account owns this file"
+    );
+    ensure!(!meta.permissions().readonly(), "This file is read-only");
+    ensure!(
+        meta.mode() & 0o7111 == 0,
+        "This file is executable, so RigRune won't edit it"
+    );
+    let mut names = [0u8; 4096];
+    let len = rustix::fs::listxattr(path, &mut names[..])?;
+    // SELinux labels every file. Anything else would be lost in the edit.
+    ensure!(
+        names[..len]
+            .split(|b| *b == 0)
+            .all(|name| name.is_empty() || name == b"security.selinux"),
+        "This file has extended attributes, which an edit would lose"
     );
     Ok(())
 }
@@ -101,8 +117,14 @@ fn insert(
         let existing = toml::from_str::<toml::Table>(text)
             .ok()
             .context("Cannot parse TOML")?;
-        let mut fragment = String::from("\n");
-        for (name, server) in servers {
+        // One blank line before each table, whatever the file ends with.
+        let mut fragment = String::from(match text {
+            "" => "",
+            _ if text.ends_with("\n\n") => "",
+            _ if text.ends_with('\n') => "\n",
+            _ => "\n\n",
+        });
+        for (i, (name, server)) in servers.iter().enumerate() {
             ensure!(
                 existing
                     .get("mcp_servers")
@@ -110,10 +132,18 @@ fn insert(
                     .is_none(),
                 "Conflicting native MCP name"
             );
+            if i > 0 {
+                fragment.push('\n');
+            }
+            let bare = |b: u8| b.is_ascii_alphanumeric() || b"-_".contains(&b);
+            let key = if name.bytes().all(bare) {
+                name.clone()
+            } else {
+                serde_json::to_string(name)?
+            };
             let values = toml::Table::try_from(server).context("Invalid TOML data")?;
             fragment.push_str(&format!(
-                "\n[mcp_servers.{}]\n{}",
-                serde_json::to_string(name)?,
+                "[mcp_servers.{key}]\n{}",
                 toml::to_string(&values)?
             ));
         }
@@ -140,32 +170,132 @@ fn insert(
         if let Some(name) = servers.keys().find(|name| map.get(name).is_some()) {
             bail!("MCP server '{name}' already exists. Rename one entry before deploying.");
         }
-        (map, serde_json::to_string_pretty(servers)?)
+        (map, json!(servers))
     } else if let Some(obj) = root.get(key) {
         let map = obj.value.as_object().context("Expected a server map")?;
         if let Some(name) = servers.keys().find(|name| map.get(name).is_some()) {
             bail!("MCP server '{name}' already exists. Rename one entry before deploying.");
         }
-        (map, serde_json::to_string_pretty(servers)?)
+        (map, json!(servers))
     } else {
-        (root, serde_json::to_string_pretty(&json!({(key):servers}))?)
+        (root, json!({(key):servers}))
     };
     let at = parent.range.start + 1;
-    let mut data = addition[1..addition.len() - 1].trim_end().to_owned();
-    data.push_str(if parent.properties.is_empty() {
-        "\n"
-    } else {
-        ",\n"
-    });
+    let data = properties(text, root, parent, &addition)?;
     let mut result = text.to_owned();
     result.insert_str(at, &data);
     unique_json(&result)?;
     Ok((result, at, data.len()))
 }
 
-/// Keep account and project state out of receipts. Only the managed MCP
-/// definitions have to match after Claude Code has rewritten its profile.
-pub(crate) fn claude_entries_match(
+/// New properties for the start of `parent`, indented like the file around it.
+fn properties(
+    text: &str,
+    root: &jsonc_parser::ast::Object,
+    parent: &jsonc_parser::ast::Object,
+    addition: &Value,
+) -> Result<String> {
+    // The whitespace a line starts with, when nothing else comes before `at`.
+    let margin = |at: usize| {
+        let line = text[..at].rfind('\n')? + 1;
+        let margin = &text[line..at];
+        margin.trim().is_empty().then_some(margin)
+    };
+    let first = |object: &jsonc_parser::ast::Object| {
+        margin(object.properties.first()?.range.start).map(str::to_owned)
+    };
+    let unit = first(root)
+        .filter(|unit| !unit.is_empty())
+        .unwrap_or("  ".into());
+    let line = text[..parent.range.start].rfind('\n').map_or(0, |i| i + 1);
+    let outer = &text[line..][..text[line..].len() - text[line..].trim_start().len()];
+    let inner = first(parent).unwrap_or(format!("{outer}{unit}"));
+    let mut pretty = Vec::new();
+    let format = serde_json::ser::PrettyFormatter::with_indent(unit.as_bytes());
+    serde::Serialize::serialize(
+        addition,
+        &mut serde_json::Serializer::with_formatter(&mut pretty, format),
+    )?;
+    let pretty = String::from_utf8(pretty)?;
+    let lines = pretty.lines().collect::<Vec<_>>();
+    let mut data = String::new();
+    for line in lines.get(1..lines.len() - 1).unwrap_or_default() {
+        data.push('\n');
+        data.push_str(&inner);
+        data.push_str(line.strip_prefix(&unit).unwrap_or(line));
+    }
+    let rest = &text[parent.range.start + 1..parent.range.end];
+    if !parent.properties.is_empty() {
+        data.push(',');
+    } else if !rest.contains('\n') {
+        data.push('\n');
+        data.push_str(outer);
+    }
+    Ok(data)
+}
+
+fn digest_of(server: &Value) -> String {
+    hash(server.to_string())
+}
+
+/// The digests to keep for servers RigRune wrote, as they read back.
+fn written<'a>(
+    path: &Path,
+    text: &str,
+    h: &str,
+    names: impl Iterator<Item = &'a String>,
+) -> Result<BTreeMap<String, String>> {
+    let doc = crate::inventory::parse_text(path, text)?;
+    names
+        .map(|name| {
+            let server = entry(&doc, h, name).context("Missing deployed server")?;
+            Ok((name.clone(), digest_of(server)))
+        })
+        .collect()
+}
+
+/// Whether someone changed this server after RigRune wrote it.
+pub(crate) fn edited(receipt: &Owned, name: &str, server: &Value) -> bool {
+    let (Owned::Patch { values, .. } | Owned::Native { values, .. }) = receipt else {
+        return false;
+    };
+    values
+        .get(name)
+        .is_some_and(|digest| *digest != digest_of(server))
+}
+
+/// Whether every server RigRune wrote is still there as deployed. The rest
+/// of the file belongs to its harness, which may rewrite it at any time.
+pub(crate) fn intact(path: &Path, text: &str, receipt: &Owned) -> bool {
+    let (digest, values) = match receipt {
+        Owned::Patch { hooks, .. }
+            if !crate::hooks::contains(
+                text,
+                &hooks.values().flatten().cloned().collect::<Vec<_>>(),
+            ) && !hooks.is_empty() =>
+        {
+            return false;
+        }
+        Owned::Patch { digest, values, .. } | Owned::Native { digest, values, .. } => {
+            (digest, values)
+        }
+        _ => return false,
+    };
+    if values.is_empty() {
+        return hash(text) == *digest
+            || matches!(receipt, Owned::Patch { entries, claude_digest, .. }
+                if claude_entries_match(path, text, entries, claude_digest.as_deref()));
+    }
+    let Ok(doc) = crate::inventory::parse_text(path, text) else {
+        return false;
+    };
+    values.iter().all(|(name, digest)| {
+        crate::native::entry::servers(&doc, name).any(|server| digest_of(server) == *digest)
+    })
+}
+
+/// Older libraries kept one digest for the servers in Claude Code's profile.
+fn claude_entries_match(
     path: &Path,
     text: &str,
     entries: &BTreeMap<String, String>,
@@ -188,14 +318,65 @@ pub(crate) fn claude_entries_match(
         && serde_json::to_vec(&servers).is_ok_and(|data| hash(data) == expected)
 }
 
-fn without_patch(path: &Path, text: &str, receipt: &Owned) -> Result<Option<String>> {
+/// What became of a server since RigRune wrote it.
+#[derive(Clone, Copy, PartialEq)]
+enum Fate {
+    Same,
+    Edited,
+    Gone,
+}
+
+/// The fate of each deployed server, by name. `expected` renders a server
+/// again for receipts from libraries that kept no digest of their own.
+fn fates(
+    path: &Path,
+    text: &str,
+    h: &str,
+    receipt: &Owned,
+    expected: impl Fn(&str) -> Option<Value>,
+) -> Result<BTreeMap<String, Fate>> {
+    let Owned::Patch {
+        digest,
+        entries,
+        values,
+        ..
+    } = receipt
+    else {
+        bail!("Expected an MCP deployment")
+    };
+    let whole = hash(text) == *digest;
+    let legacy = values.is_empty() && intact(path, text, receipt);
+    let doc = crate::inventory::parse_text(path, text)?;
+    Ok(entries
+        .iter()
+        .map(|(id, name)| {
+            let fate = match (entry(&doc, h, name), values.get(name)) {
+                (None, _) => Fate::Gone,
+                (Some(server), Some(digest)) if digest_of(server) == *digest => Fate::Same,
+                (Some(_), Some(_)) => Fate::Edited,
+                (Some(_), None) if whole || legacy => Fate::Same,
+                (Some(server), None) if expected(id).as_ref() == Some(server) => Fate::Same,
+                _ => Fate::Edited,
+            };
+            (name.clone(), fate)
+        })
+        .collect())
+}
+
+/// The file without the servers RigRune wrote. Edited ones stay. None means
+/// RigRune created the file and nothing else is in it.
+fn without_patch(
+    path: &Path,
+    text: &str,
+    h: &str,
+    receipt: &Owned,
+    fates: &BTreeMap<String, Fate>,
+) -> Result<Option<String>> {
     let Owned::Patch {
         digest,
         start,
         len,
         created,
-        entries,
-        claude_digest,
         ..
     } = receipt
     else {
@@ -213,28 +394,33 @@ fn without_patch(path: &Path, text: &str, receipt: &Owned) -> Result<Option<Stri
         base.replace_range(*start..end, "");
         return Ok(Some(base));
     }
-    ensure!(
-        claude_entries_match(path, text, entries, claude_digest.as_deref()),
-        "File changed outside RigRune"
-    );
-    // The original byte offsets no longer apply. Remove only verified entries
-    // from the current profile, even if RigRune originally created the file.
-    let root = jsonc_parser::cst::CstRootNode::parse(text, &Default::default())
-        .ok()
-        .context("Invalid Claude Code profile")?;
-    let servers = root
-        .object_value()
-        .and_then(|o| o.object_value("mcpServers"))
-        .context("Missing server map")?;
-    for name in entries.values() {
-        servers
-            .get(name)
-            .context("Missing managed server")?
-            .remove();
-    }
-    let base = root.to_string();
-    crate::inventory::parse_text(path, &base)?;
-    Ok(Some(base))
+    // The original byte offsets no longer apply. Take out only the entries
+    // that are still RigRune's, even if it created the file.
+    let names = fates
+        .iter()
+        .filter(|(_, fate)| **fate == Fate::Same)
+        .map(|(name, _)| name);
+    Ok(Some(without_servers(path, text, h, names)?))
+}
+
+/// The file without some named servers. Comments and other settings stay.
+fn without_servers<'a>(
+    path: &Path,
+    text: &str,
+    h: &str,
+    names: impl Iterator<Item = &'a String>,
+) -> Result<String> {
+    let doc = crate::inventory::parse_text(path, text)?;
+    let keys = names
+        .map(|name| {
+            if nested(&doc, h, name) {
+                vec!["mcp", "servers", name]
+            } else {
+                vec![server_key(h), name]
+            }
+        })
+        .collect::<Vec<_>>();
+    crate::native::delete::remove_keys(path, text, &keys)
 }
 
 /// Edit entries beside a deployment. Reinsert the managed servers so their
@@ -247,7 +433,14 @@ pub(crate) fn edit_unmanaged(
     edit: impl FnOnce(&str) -> Result<String>,
 ) -> Result<String> {
     let base = if matches!(receipt, Owned::Patch { .. }) {
-        without_patch(path, text, receipt)?
+        let fates = fates(path, text, harness, receipt, |_| None)?;
+        ensure!(
+            fates.values().all(|fate| *fate == Fate::Same),
+            "Update the deployment that uses {} first. Its MCP entries changed since",
+            path.display()
+        );
+        // Text that RigRune created still has the edit applied to it.
+        without_patch(path, text, harness, receipt, &fates)?
     } else {
         None
     };
@@ -260,6 +453,7 @@ pub(crate) fn edit_unmanaged(
             created,
             entries,
             hooks,
+            values,
             ..
         } => {
             let doc = crate::inventory::parse_text(path, text)?;
@@ -275,6 +469,7 @@ pub(crate) fn edit_unmanaged(
             *start = offset;
             *len = size;
             *digest = hash(&body);
+            *values = written(path, &body, harness, servers.keys())?;
             (body, hooks)
         }
         _ => bail!("Remove the deployment before editing this managed file"),
@@ -289,10 +484,45 @@ pub(crate) fn edit_unmanaged(
     Ok(body)
 }
 
+/// Deployed servers whose source now says something else.
+pub(crate) fn outdated<'a>(
+    path: &'a Path,
+    h: &'a str,
+    receipt: &'a Owned,
+    ids: &'a BTreeSet<String>,
+    inventory: &'a crate::inventory::Inventory,
+    registry: &'a shared::Registry,
+) -> impl Iterator<Item = &'a String> {
+    let entries = match receipt {
+        Owned::Patch { entries, .. }
+        | Owned::Native {
+            imports: entries, ..
+        } => Some(entries),
+        _ => None,
+    };
+    let doc = read_text(path)
+        .and_then(|text| crate::inventory::parse_text(path, &text))
+        .unwrap_or_default();
+    ids.iter().filter(move |id| {
+        // A shared server's entry only names its private config.
+        !registry.contains_key(*id)
+            && shared::lookup(registry, id).is_none()
+            && entries.and_then(|e| e.get(*id)).is_some_and(|name| {
+                let source = inventory.items.iter().find(|r| &r.id == *id);
+                let next = source
+                    .and_then(|item| canonical(item).ok())
+                    .and_then(|server| shared::convert(h, &server).ok());
+                next.is_some() && entry(&doc, h, name) != next.as_ref()
+            })
+    })
+}
+
 pub struct Change {
     pub op: Option<Operation>,
     pub fingerprints: Vec<String>,
-    pub message: String,
+    pub message: Option<String>,
+    /// What happens to servers that were edited or removed by hand.
+    pub notes: Vec<String>,
 }
 
 pub fn reconcile(
@@ -326,10 +556,6 @@ pub fn reconcile(
             hook_claims.is_empty(),
             "Hooks cannot share a file with MCP entries managed where they are"
         );
-        ensure!(
-            render.replacing.is_empty(),
-            "RigRune manages other servers in this file where they are. Keep the existing entry"
-        );
         return native(path, h, receipt, claims, render);
     }
     let digest = current.as_ref().map(hash);
@@ -337,24 +563,83 @@ pub fn reconcile(
     let mut original = current.clone();
     let mut servers = BTreeMap::new();
     let mut names = BTreeMap::new();
+    // Changed servers another deployment still claims. Leave them for its
+    // own review and remember what RigRune wrote.
+    let mut carried = BTreeMap::new();
+    let mut notes = vec![];
     let mut owned_hooks = BTreeMap::new();
     let mut created_hooks = false;
     let mut had_servers = false;
     if let Some(receipt) = receipt {
         match receipt {
-            Owned::Patch { entries, hooks, .. } => {
-                let text = current.as_deref().context("Missing file")?;
-                original = without_patch(path, text, receipt)?;
-                let doc = crate::inventory::parse_text(path, text)?;
+            Owned::Patch {
+                entries,
+                hooks,
+                values,
+                ..
+            } => {
+                owned_hooks = hooks.clone();
                 had_servers = !entries.is_empty();
+                let expected = |id: &str| {
+                    let item = render.inventory.items.iter().find(|r| r.id == id)?;
+                    render.server(item, h).ok()
+                };
+                let fates = match &current {
+                    Some(text) => fates(path, text, h, receipt, expected)?,
+                    None => entries.values().map(|n| (n.clone(), Fate::Gone)).collect(),
+                };
+                let doc = match &current {
+                    Some(text) => {
+                        original = without_patch(path, text, h, receipt, &fates)?;
+                        crate::inventory::parse_text(path, text)?
+                    }
+                    None => Value::Null,
+                };
                 for (id, name) in entries {
-                    if claims.contains(id) && !render.changing(id) {
-                        let prior = entry(&doc, h, name).context("Missing owned entry")?;
-                        servers.insert(name.clone(), prior.clone());
-                        names.insert(id.clone(), name.clone());
+                    let replaced = render.replacing.iter().any(|r| &r.name == name);
+                    let fate = fates[name];
+                    if !claims.contains(id) {
+                        if fate == Fate::Edited && !replaced {
+                            notes.push(format!(
+                                "Left in place · {name} in {} was edited since it was deployed",
+                                path.display()
+                            ));
+                        }
+                        continue;
+                    }
+                    let own = render.renewing.contains(id) || render.changing(id);
+                    match fate {
+                        Fate::Same if !render.changing(id) => {
+                            let prior = entry(&doc, h, name).context("Missing owned entry")?;
+                            // Keep the reviewed version while its source is
+                            // offline or under someone else's review.
+                            if render.renewing.contains(id)
+                                && shared::lookup(render.registry, id).is_none()
+                                && expected(id).is_some_and(|next| next != *prior)
+                            {
+                                notes.push(format!(
+                                    "Update server · {name} in {} to match its source",
+                                    path.display()
+                                ));
+                                continue;
+                            }
+                            servers.insert(name.clone(), prior.clone());
+                            names.insert(id.clone(), name.clone());
+                        }
+                        Fate::Gone if own => notes.push(format!(
+                            "Add again · {name} is no longer in {}",
+                            path.display()
+                        )),
+                        Fate::Edited if own && !replaced => bail!(
+                            "{name} was edited since it was deployed. Remove this deployment to keep the edit"
+                        ),
+                        Fate::Edited | Fate::Gone if !own => {
+                            carried.insert(name.clone(), values.get(name).cloned());
+                            names.insert(id.clone(), name.clone());
+                        }
+                        _ => {}
                     }
                 }
-                owned_hooks = hooks.clone();
             }
             Owned::Hooks { created, entries } => {
                 owned_hooks = entries.clone();
@@ -426,20 +711,26 @@ pub fn reconcile(
             &written,
         )?);
     }
-    let (body, after) = if !servers.is_empty() {
-        let (text, start, len) = insert(text.as_deref(), h, &servers)?;
+    let (body, after) = if !servers.is_empty() || !carried.is_empty() {
+        let (text, start, len) = if servers.is_empty() {
+            (text.unwrap_or("{}".into()), 0, 0)
+        } else {
+            insert(text.as_deref(), h, &servers)?
+        };
         ensure!(text.len() <= 2_000_000, "Result exceeds 2 MB");
+        let mut values = written(path, &text, h, servers.keys())?;
+        for (name, digest) in carried {
+            // Without a digest of its own, only a changed one can be true.
+            values.insert(name, digest.unwrap_or_default());
+        }
         let next = Owned::Patch {
             digest: hash(&text),
             start,
             len,
             created: original.is_none(),
-            claude_digest: if path.ends_with(".claude.json") {
-                Some(hash(serde_json::to_vec(&servers)?))
-            } else {
-                None
-            },
+            claude_digest: None,
             entries: names,
+            values,
             hooks,
         };
         (Some(text), Some(next))
@@ -464,8 +755,22 @@ pub fn reconcile(
         _ if current == body => "Still in use".to_owned(),
         _ => format!("Edit {what}"),
     };
+    let mut message = Some(format!("{action} · {}", path.display()));
+    if current == body && after.is_none() {
+        // Nothing RigRune wrote is left to take out.
+        message = notes
+            .is_empty()
+            .then(|| format!("Already gone · {what} in {}", path.display()));
+    }
     let op = if current == body {
-        None
+        // The file stays as it is, but RigRune may own more or less of it.
+        match (receipt, after) {
+            (Some(_), None) => Some(Operation::Forget(path.into())),
+            (Some(was), Some(now)) if serde_json::to_value(was)? != serde_json::to_value(&now)? => {
+                Some(Operation::Remember(path.into(), now))
+            }
+            _ => None,
+        }
     } else {
         if let Some(text) = &body {
             fingerprints.push(hash(text))
@@ -480,7 +785,8 @@ pub fn reconcile(
     Ok(Change {
         op,
         fingerprints,
-        message: format!("{action} · {}", path.display()),
+        message,
+        notes,
     })
 }
 

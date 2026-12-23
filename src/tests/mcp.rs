@@ -912,12 +912,7 @@ fn claude_home_owns_only_deployed_servers_across_profile_changes() -> Result<()>
     assert_eq!(fs::read_to_string(&path)?, updated);
     doc["mcpServers"]["docs"] = json!({"command":"user-replacement"});
     fs::write(&path, serde_json::to_string(&doc)?)?;
-    assert!(
-        !switch(false, None)?["blocked"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
+    run(false)?;
     assert_eq!(crate::inventory::parse_config(&path)?, doc);
     Ok(())
 }

@@ -43,6 +43,8 @@ export type Target = { group: string; project: string | null; harness: string };
 export type Assignment = {
   copies?: string[];
   copyUpdates?: string[];
+  /** Deployed files that were edited or deleted since. */
+  changed?: string[];
   // Skills this harness reads from another harness's folder, by ID.
   provided?: Record<string, string>;
   // Skills left in a folder the harness no longer reads. An update moves them.

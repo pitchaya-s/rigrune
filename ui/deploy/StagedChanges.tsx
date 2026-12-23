@@ -57,7 +57,7 @@ export function StagedChanges({
             [
               staging[r.action],
               r.target.group,
-              "→",
+              r.action === "disable" ? "from" : "→",
               r.target.harness,
               ...(r.target.project
                 ? ["in", short(r.target.project, r.station.data.home)]

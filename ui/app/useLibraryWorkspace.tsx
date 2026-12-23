@@ -103,6 +103,7 @@ export function useLibraryWorkspace(
     catalog: c,
     inventory: { items },
     assignments,
+    version,
   } = snapshot;
   const host = machine.alias || "This computer";
   const { labels, inView } = index;
@@ -216,45 +217,16 @@ export function useLibraryWorkspace(
       setProblem("A collection named “" + name + "” already exists.");
       return;
     }
-    if (assignments.some((a) => belongs([a.target.group], fromPath))) {
-      setProblem(
-        "Remove the deployments of this collection and its children before renaming or moving it.",
-      );
-      return;
-    }
-    const replace = (v: string) =>
-      belongs([v], fromPath) ? name + v.slice(fromPath.length) : v;
-    save(
-      (d) => {
-        d.groups = d.groups.map(replace);
-        for (const key of ["folder_colors", "folder_icons"] as const) {
-          const map = d[key];
-          if (map)
-            d[key] = Object.fromEntries(
-              Object.entries(map).map(([path, value]) => [
-                replace(path),
-                value,
-              ]),
-            );
-        }
-        d.recipes = Object.fromEntries(
-          Object.entries(d.recipes).map(([key, r]) => [
-            replace(key),
-            { ...r, includes: r.includes.map(replace) },
-          ]),
-        );
-        const parts = name.split("/");
-        for (let i = 1; i < parts.length; i++) {
-          const parent = parts.slice(0, i).join("/");
-          if (!d.groups.includes(parent)) d.groups.push(parent);
-        }
-        Object.values(d.labels).forEach(
-          (l) => (l.groups = l.groups.map(replace)),
-        );
+    void load(
+      {
+        action: "rename",
+        version,
+        from: fromPath,
+        to: name,
       },
       () => {
         if (group && belongs([group], fromPath))
-          setView("group:" + replace(group));
+          setView("group:" + name + group.slice(fromPath.length));
         setModal(undefined);
       },
     );

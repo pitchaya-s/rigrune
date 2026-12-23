@@ -538,6 +538,19 @@ impl Session<'_> {
                 catalog.validate(&self.library.home, state)?;
                 self.store.state.catalog = catalog;
             }
+            Request::Rename { version, from, to } => {
+                ensure!(
+                    version == state.version,
+                    "Library changed. Refresh before editing."
+                );
+                let state = &mut self.store.state;
+                state.catalog.rename(&from, &to)?;
+                for a in &mut state.assignments {
+                    a.target.group = crate::catalog::renamed(&a.target.group, &from, &to);
+                }
+                state.journal.rename(&from, &to);
+                state.catalog.validate(&self.library.home, state)?;
+            }
         }
         persist(&self.store.path, &mut self.store.state)?;
         self.snapshot()

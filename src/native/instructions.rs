@@ -149,7 +149,7 @@ pub(super) fn discover(inv: &mut Inventory, catalog: &Catalog, root: &Path, proj
         // the file itself is the link.
         if real != path && !meta.is_symlink() {
             inv.warnings
-                .push(format!("{} · linked path skipped", path.display()));
+                .push(format!("{} · {}", path.display(), crate::inventory::LINKED));
             continue;
         }
         let mut names = readers(catalog, root, project, &path);

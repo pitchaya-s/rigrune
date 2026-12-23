@@ -1,7 +1,7 @@
 //! One reviewed journal transaction per host. Different hosts can fail independently.
 use crate::{
     State, Target,
-    deploy::{self, Action, Choices, Operation, Options, Owned, Plan},
+    deploy::{self, Action, Choices, Operation, Options, Owned, Plan, reconcile::left_in_place},
     inventory::{Inventory, harnesses},
 };
 use anyhow::{Context, Result, ensure};
@@ -23,15 +23,16 @@ pub struct Selection {
 }
 
 impl Operation {
-    fn destination(&self) -> &PathBuf {
+    pub(super) fn destination(&self) -> &PathBuf {
         match self {
             Self::ArchiveSkill(p, _)
             | Self::Adopt(p, _)
             | Self::Remember(p, _)
             | Self::Link(p, _)
+            | Self::Forget(p)
             | Self::Remove(p) => p,
             Self::Copy { path, .. } | Self::Write { path, .. } => path,
-            Self::Replace(_, next) => next.destination(),
+            Self::Replace(_, next) | Self::Rebase(_, next) => next.destination(),
         }
     }
 
@@ -215,21 +216,27 @@ pub fn plan(
         } else if claims[0].0 == Action::Disable
             && !combined.next.iter().any(|a| a.claims.contains_key(&path))
         {
+            let receipt = state.owned.get(&path);
             ensure!(
                 matches!(
-                    state.owned.get(&path),
-                    Some(Owned::Link(_) | Owned::Copy { .. })
+                    receipt,
+                    Some(Owned::Link(_) | Owned::Copy { .. } | Owned::Document(_)) | None
                 ),
                 "Unexpected shared resource"
             );
             combined
                 .changes
                 .retain(|msg| !msg.starts_with(&format!("Shared · retain {} · ", path.display())));
-            combined.changes.push(format!(
-                "Remove last shared deployment · {}",
-                path.display()
-            ));
-            operations.insert(path.clone(), Operation::Remove(path));
+            if receipt.is_some_and(|receipt| deploy::matches_receipt(&path, receipt)) {
+                combined.changes.push(format!(
+                    "Remove last shared deployment · {}",
+                    path.display()
+                ));
+                operations.insert(path.clone(), Operation::Remove(path));
+            } else {
+                combined.changes.push(left_in_place(&path));
+                operations.insert(path.clone(), Operation::Forget(path));
+            }
         }
     }
     for op in operations.values() {

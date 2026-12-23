@@ -32,6 +32,10 @@ If you're already signed in, check the selected machine. On an SSH machine, the 
 
 Check whether it is a copy or a live link. For copies or changed collection memberships, [update the deployment](deploy.md#update-a-deployment). For links, verify the target path and whether the harness has reloaded its skills.
 
+## My settings file is a link
+
+RigRune doesn't edit linked settings files or deploy into linked folders, because the target may be shared with other machines or tracked in a dotfiles repository. The review names the path. Replace the link with a real file or folder, for example by letting your dotfiles manager copy the file, then review again. Resources with other destinations still deploy when you leave this one out under **Options**.
+
 ## Sign-in opens the wrong account
 
 Check the selected machine, then verify the identity under **Show harness details**. Close running sessions and reopen the harness. Check for a custom configuration directory or a separate IDE login. For interrupted changes, follow [switch recovery](accounts.md#recover-an-interrupted-switch).

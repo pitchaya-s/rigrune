@@ -197,6 +197,7 @@ export function App() {
             model={model}
             error={!modal && error(pageError)}
             manageHarnesses={() => showSettings("harnesses")}
+            discover={() => changePage("discover")}
           />
         )}
         {page === "mcp" && (
@@ -206,6 +207,7 @@ export function App() {
           >
             {error(pageError)}
             <McpServers
+              discover={() => changePage("discover")}
               update={model.actions.update}
               deploy={(id) => {
                 setSelected([id]);
@@ -273,6 +275,12 @@ export function App() {
                 suggest: model.inboxItems.length
                   ? () => open("suggest")
                   : undefined,
+                find: source.inventory.items.length
+                  ? undefined
+                  : {
+                      add: () => showSettings("sources"),
+                      discover: () => changePage("discover"),
+                    },
               }}
               mode={mode}
               setMode={(next) => {

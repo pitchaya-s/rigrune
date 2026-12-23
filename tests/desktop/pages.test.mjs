@@ -381,7 +381,16 @@ test("a collection row stages visible harnesses and keeps deployed ones", async 
   const row = page.locator('tr[data-group="Review"]');
   const heading = row.locator("th button");
   const active = row.locator('td[data-harness="Grok"] button');
-  const available = (await row.locator("td button").count()) - 1;
+  // Kiro already reads this skill from its own folder. Taking that over needs
+  // a click on its cell, so the row leaves it alone.
+  const there = row.locator('td button[aria-label$="Already there"]');
+  assert.deepEqual(
+    await there.evaluateAll((cells) =>
+      cells.map((cell) => cell.closest("td").dataset.harness),
+    ),
+    ["Kiro"],
+  );
+  const available = (await row.locator("td button").count()) - 2;
   assert.ok(available > 1);
   await heading.click();
   assert.equal(

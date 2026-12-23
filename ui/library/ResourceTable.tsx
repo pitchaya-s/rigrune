@@ -44,7 +44,7 @@ import { ResourceIcon } from "../components/resources/ResourceIcon";
 import { resolveIcon } from "../components/resources/icons";
 import { readersAt } from "./organization";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
-import { cn, empty, option, outline } from "../components/ui";
+import { cn, empty, option, outline, primary } from "../components/ui";
 
 import {
   gridHeader,
@@ -61,6 +61,7 @@ const columns: { key: SortKey; label: string }[] = [
 ];
 
 export function ResourceTable({
+  discover,
   remove,
   snapshot,
   selected,
@@ -83,6 +84,7 @@ export function ResourceTable({
   manageHarnesses,
   hiddenResources,
 }: {
+  discover: () => void;
   remove?: (ids: string[]) => void;
   snapshot: Snapshot;
   selected: string[];
@@ -425,7 +427,7 @@ export function ResourceTable({
               <PackageOpen />
               <h2>
                 {!items.length
-                  ? "Start with a skill folder"
+                  ? "Your library is empty"
                   : filtered
                     ? "No matching resources"
                     : view.startsWith("group:")
@@ -434,26 +436,31 @@ export function ResourceTable({
               </h2>
               <p>
                 {!items.length
-                  ? "Choose a folder containing skills or a .mcp.json file. RigRune will read it in place."
+                  ? "Add a folder that holds skills or a .mcp.json file, which RigRune reads in place. Or find something to install in Discover."
                   : filtered
                     ? "Try a different search or filter."
                     : view.startsWith("group:")
                       ? "Drag resources from another view onto this collection in the sidebar, or use Organize."
                       : "Resources appear here as you favorite, deploy or organize them."}
               </p>
-              <button
-                className={outline}
-                onClick={() =>
-                  !items.length ? open("add") : navigate(filtered ? view : all)
-                }
-              >
-                {!items.length
-                  ? "Add folder"
-                  : filtered
-                    ? "Clear filters"
-                    : "See all resources"}
-                <ArrowRight />
-              </button>
+              {items.length ? (
+                <button
+                  className={outline}
+                  onClick={() => navigate(filtered ? view : all)}
+                >
+                  {filtered ? "Clear filters" : "See all resources"}
+                  <ArrowRight />
+                </button>
+              ) : (
+                <div className="mt-1 flex flex-wrap justify-center gap-2">
+                  <button className={primary} onClick={() => open("add")}>
+                    Add folder
+                  </button>
+                  <button className={outline} onClick={discover}>
+                    Browse Discover
+                  </button>
+                </div>
+              )}
             </div>
           )
         )}

@@ -137,6 +137,8 @@ mod tests {
     #[test]
     fn forwards_arguments_without_shell_expansion() -> Result<()> {
         let temp = tempfile::tempdir()?;
+        let script = temp.path().join("script");
+        fs::write(&script, "#!/bin/sh\nprintf '%s\\n' \"$@\" > args\n")?;
         for (name, expected) in [
             ("kitty", ""),
             ("ghostty", "-e\n"),
@@ -146,8 +148,13 @@ mod tests {
             ("xfce4-terminal", "-x\n"),
         ] {
             let terminal = temp.path().join(name);
-            fs::write(&terminal, "#!/bin/sh\nprintf '%s\\n' \"$@\" > args\n")?;
-            fs::set_permissions(&terminal, fs::Permissions::from_mode(0o700))?;
+            // Another test may fork while this process still has the file open
+            // for writing, and then it can't run. Let another process write it.
+            let installed = Command::new("install")
+                .args(["-m", "700"])
+                .args([&script, &terminal])
+                .status()?;
+            assert!(installed.success());
             Launcher(terminal).launch(
                 Path::new("/path with spaces/claude"),
                 temp.path(),

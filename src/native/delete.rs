@@ -6,7 +6,10 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Plan> {
     ensure!(!ids.is_empty(), "Select resources to delete");
@@ -25,13 +28,21 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
             "Unlink {} or switch it to Dedicated before deleting it.",
             item.name
         );
+        let users = state
+            .assignments
+            .iter()
+            .filter(|a| a.claims.values().any(|c| c.contains(id)))
+            .map(|a| format!("{} ({})", a.target.group, a.target.harness))
+            .collect::<BTreeSet<_>>();
         ensure!(
-            !state
-                .assignments
-                .iter()
-                .any(|a| a.claims.values().any(|c| c.contains(id)))
-                && item.scope != "Managed",
-            "Remove deployments using {} before deleting it.",
+            users.is_empty(),
+            "{} is deployed. Remove {} from Deploy & sync before deleting it.",
+            item.name,
+            users.into_iter().collect::<Vec<_>>().join(", ")
+        );
+        ensure!(
+            item.scope != "Managed",
+            "{} is managed by RigRune. Remove its deployments before deleting it.",
             item.name
         );
         ensure!(
@@ -256,6 +267,19 @@ pub(crate) fn remove_entries(text: &str, items: &[&Resource]) -> Result<String> 
             ensure!(paths.insert(path), "Overlapping entries");
         }
     }
+    remove_paths(file, text, &paths)
+}
+
+/// Remove properties by their keys from the top of the file.
+pub(crate) fn remove_keys(file: &Path, text: &str, keys: &[Vec<&str>]) -> Result<String> {
+    let paths = keys
+        .iter()
+        .map(|path| path.iter().map(|k| Key(k.to_string())).collect())
+        .collect();
+    remove_paths(file, text, &paths)
+}
+
+fn remove_paths(file: &Path, text: &str, paths: &BTreeSet<Vec<Part>>) -> Result<String> {
     // Remove later array indices first. Preserve comments and unrelated settings.
     let result = if file.extension().is_some_and(|e| e == "toml") {
         let mut root = text

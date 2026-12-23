@@ -123,6 +123,7 @@ mod batch;
 mod compat;
 mod composition;
 mod copies;
+mod drift;
 mod existing;
 mod harnesses;
 mod hooks;

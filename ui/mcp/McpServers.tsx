@@ -26,7 +26,7 @@ import {
   type ServerRow,
 } from "./model";
 
-export function McpServers(props: DashboardProps) {
+export function McpServers(props: DashboardProps & { discover: () => void }) {
   const { machine, snapshot } = props;
   const [rows, setRows] = useState<ServerRow[]>();
   const [workers, setWorkers] = useState<Instance[]>([]);
@@ -189,9 +189,12 @@ export function McpServers(props: DashboardProps) {
               <Server />
               <h2>No MCP servers yet</h2>
               <p>
-                Install an MCP server from Discover or add a folder with an MCP
-                configuration to your library.
+                Servers in your harness settings and library folders appear
+                here. You can also install one from Discover.
               </p>
+              <button className={outline} onClick={props.discover}>
+                Browse Discover
+              </button>
             </div>
           )}
           {!!rows?.length && (

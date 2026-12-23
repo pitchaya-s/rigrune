@@ -52,7 +52,6 @@ fn copies_refresh_and_restore_without_overwriting_local_changes() -> Result<()> 
     f.lib.execute(Request::Restore { id })?;
     assert_eq!(fs::read(dest.join("SKILL.md"))?, original);
     fs::write(dest.join("tools/run"), "edited")?;
-    assert_ne!(f.switch("Shared", false, None)?["blocked"], json!([]));
     assert_ne!(f.refresh("Shared", None, None)?["blocked"], json!([]));
     fs::write(dest.join("tools/run"), [0, 255, 42])?;
     f.apply("Shared", false)?;

@@ -1,6 +1,6 @@
 //! Grok imports from Claude Code and Cursor independently for each resource type.
 use super::{GROK, Owned, hash, read_text};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use std::{collections::BTreeSet, path::Path};
 
 // Grok's agents flag controls instruction files. Custom subagents still
@@ -115,7 +115,12 @@ fn grok_body(text: &str, off: bool) -> Result<String> {
 
 // Grok appends imported MCP servers as a byte range. Edit the surrounding
 // config separately so removing the servers later preserves isolation.
-pub(super) fn edit_grok(text: &str, after: &mut Option<Owned>, on: bool) -> Result<String> {
+pub(super) fn edit_grok(
+    path: &std::path::Path,
+    text: &str,
+    after: &mut Option<Owned>,
+    on: bool,
+) -> Result<String> {
     match after {
         Some(Owned::Patch {
             digest,
@@ -123,11 +128,7 @@ pub(super) fn edit_grok(text: &str, after: &mut Option<Owned>, on: bool) -> Resu
             len,
             created,
             ..
-        }) => {
-            ensure!(
-                *digest == hash(text),
-                "Grok settings changed outside RigRune"
-            );
+        }) if *digest == hash(text) => {
             let patch = text
                 .get(*start..)
                 .filter(|p| p.len() == *len)
@@ -139,13 +140,16 @@ pub(super) fn edit_grok(text: &str, after: &mut Option<Owned>, on: bool) -> Resu
             *digest = hash(&body);
             Ok(body)
         }
+        Some(receipt @ Owned::Patch { .. }) => {
+            crate::mcp::edit_unmanaged(path, "Grok", receipt, text, |base| grok_body(base, on))
+        }
         Some(Owned::Native { digest, .. }) => {
-            ensure!(
-                *digest == hash(text),
-                "Grok settings changed outside RigRune"
-            );
             let body = grok_body(text, on)?;
-            *digest = hash(&body);
+            // Other settings changed too. Leave the digest behind so the
+            // next MCP change starts from the file as it is now.
+            if *digest == hash(text) {
+                *digest = hash(&body);
+            }
             Ok(body)
         }
         None => grok_body(text, on),

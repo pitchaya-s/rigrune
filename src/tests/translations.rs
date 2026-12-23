@@ -158,7 +158,7 @@ fn translations_follow_the_original_and_never_overwrite_edits() -> Result<()> {
     assert_eq!(
         plan["blocked"],
         json!([format!(
-            "Missing or changed outside RigRune · {}",
+            "A different reviewer.md is already in {}. Keep it or replace it.",
             path.display()
         )])
     );

@@ -172,7 +172,8 @@ impl Session<'_> {
                 "Choose 1 to 10080 minutes without adopting existing resources"
             );
             plan.changes.push(format!(
-                "Expires in {duration} minutes when RigRune checks this machine"
+                "Expires in {duration} minute{} when RigRune checks this machine",
+                if duration == 1 { "" } else { "s" }
             ));
             plan.review = deploy::hash(format!("{}-{duration}", plan.review));
             if let Some(assignment) = plan.next.last_mut() {

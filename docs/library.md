@@ -53,7 +53,7 @@ Create a collection with the **+** next to **Collections**, then drag a resource
 
 Click the collection name in the toolbar once or double-click it in the sidebar to rename it. Press **Enter** or click away to save. Press **Esc** to cancel.
 
-Drag a collection onto another collection in the sidebar to make it a child. To move it back to the top level, drag it onto the **Collections** heading. Its children, icons, colors and resource memberships move with it. Remove deployments of the collection and its children before moving or renaming them.
+Drag a collection onto another collection in the sidebar to make it a child. To move it back to the top level, drag it onto the **Collections** heading. Its children, icons, colors, resource memberships and deployments move with it.
 
 ```bash
 rigrune collection create Frontend

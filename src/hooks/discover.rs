@@ -358,7 +358,7 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
         }
         if path.canonicalize().ok().as_ref() != Some(&path) {
             inv.warnings
-                .push(format!("{} · linked path skipped", path.display()));
+                .push(format!("{} · {}", path.display(), crate::inventory::LINKED));
             continue;
         }
         let files: Vec<PathBuf> = if source.folder {
@@ -480,8 +480,11 @@ pub fn discover_library(inv: &mut Inventory, root: &Path) {
         return;
     }
     if folder.canonicalize().ok().as_ref() != Some(&folder) {
-        inv.warnings
-            .push(format!("{} · linked path skipped", folder.display()));
+        inv.warnings.push(format!(
+            "{} · {}",
+            folder.display(),
+            crate::inventory::LINKED
+        ));
         return;
     }
     for file in library_hooks(root) {

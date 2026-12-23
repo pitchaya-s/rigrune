@@ -19,6 +19,16 @@ pub(super) const TABLES: [&[&str]; 5] = [
     &["mcp_servers"],
 ];
 
+/// Every server with this name in a parsed config, in lookup order.
+pub(crate) fn servers<'a>(
+    doc: &'a serde_json::Value,
+    name: &str,
+) -> impl Iterator<Item = &'a serde_json::Value> {
+    TABLES
+        .iter()
+        .filter_map(move |table| table.iter().try_fold(doc, |v, k| v.get(k))?.get(name))
+}
+
 fn toml_file(path: &std::path::Path) -> bool {
     path.extension().is_some_and(|e| e == "toml")
 }

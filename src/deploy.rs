@@ -60,10 +60,14 @@ pub enum Owned {
         len: usize,
         created: bool,
         entries: BTreeMap<String, String>,
-        /// Claude Code rewrites its profile during use. Verify only the
-        /// deployed server values if the surrounding file has changed.
+        /// Older libraries kept one digest for all servers in Claude Code's
+        /// profile and none for other files.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         claude_digest: Option<String>,
+        /// Harnesses rewrite their settings during use. A digest of each
+        /// deployed server, by name, tells its own edits from the rest.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        values: BTreeMap<String, String>,
         /// Hook entries in the same file, by resource ID.
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         hooks: BTreeMap<String, Vec<crate::hooks::Entry>>,
@@ -84,6 +88,9 @@ pub enum Owned {
         imports: BTreeMap<String, String>,
         #[serde(default)]
         original_patch: Option<(usize, usize)>,
+        /// Digests of the servers RigRune wrote, by name.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        values: BTreeMap<String, String>,
     },
 }
 
@@ -125,6 +132,10 @@ pub enum Operation {
         after: Option<Owned>,
     },
     Remove(PathBuf),
+    /// Stop managing a path and leave whatever is there alone.
+    Forget(PathBuf),
+    /// Save this text as the original to return to, then run the write.
+    Rebase(String, Box<Operation>),
     /// Move what is there now into the journal, then run the operation.
     Replace(Owned, Box<Operation>),
     ArchiveSkill(PathBuf, String),
@@ -236,10 +247,14 @@ pub(crate) fn plan_among(
     let h = harnesses()
         .into_iter()
         .find(|h| h.name == target.harness)
-        .context("Unknown harness")?;
+        .with_context(|| format!("Unknown harness {}", target.harness))?;
     let project = target.project.is_some();
     if let Some(p) = &target.project {
-        ensure!(state.catalog.projects.contains(p), "Unknown project")
+        ensure!(
+            state.catalog.projects.contains(p),
+            "{} isn't one of your projects. Add it first with rigrune path project or in Settings.",
+            p.display()
+        )
     }
     let base = target.project.as_deref().unwrap_or(home);
     ensure!(
@@ -252,8 +267,14 @@ pub(crate) fn plan_among(
     };
     let old = plan.next.iter().position(|a| a.target == target);
     ensure!(
-        (action == Action::Enable) == old.is_none(),
-        "This deployment changed. Rescan and try again."
+        action != Action::Enable || old.is_none(),
+        "{} is already deployed there. Update or remove that deployment instead.",
+        target.group
+    );
+    ensure!(
+        action == Action::Enable || old.is_some(),
+        "{} isn't deployed there any more. Rescan and try again.",
+        target.group
     );
     let previous = old.map(|index| plan.next.remove(index));
     let expires = previous.as_ref().and_then(|a| a.expires);
@@ -280,6 +301,10 @@ pub(crate) fn plan_among(
         home,
         choices: existing,
         active,
+        prior: previous
+            .as_ref()
+            .map(|a| a.claims.clone())
+            .unwrap_or_default(),
         members: BTreeSet::new(),
         replacing: BTreeMap::new(),
         replacing_servers: BTreeMap::new(),
@@ -326,6 +351,18 @@ pub(crate) fn plan_among(
         next.insert(old.unwrap_or(next.len()), assignment.clone());
     }
     planner.reconcile(previous.as_ref(), &assignment, action)?;
+    for folder in planner
+        .plan
+        .operations
+        .iter()
+        .filter_map(files::read_only)
+        .collect::<BTreeSet<_>>()
+    {
+        planner.plan.blocked.push(format!(
+            "{} is read-only. Change its permissions, then review again.",
+            folder.display()
+        ));
+    }
     // Other harnesses may read this target's skills from its folder.
     let mut after: Vec<Assignment> = others
         .iter()
@@ -374,6 +411,8 @@ struct Planner<'a> {
     members: BTreeSet<String>,
     /// Resources this assignment has deployed already.
     active: BTreeSet<String>,
+    /// Where it deployed them.
+    prior: BTreeMap<PathBuf, BTreeSet<String>>,
     /// What to move aside before installing, and whether it is identical.
     replacing: BTreeMap<PathBuf, (Owned, bool)>,
     replacing_servers: BTreeMap<PathBuf, Vec<&'a crate::inventory::Resource>>,

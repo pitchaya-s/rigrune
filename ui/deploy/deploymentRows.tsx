@@ -14,26 +14,32 @@ import { CollectionFolder } from "../components/CollectionFolder";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { cn } from "../components/ui";
 import { type Machine } from "../lib/hosts";
-import { assignmentSkills, type Assignment, type Target } from "../lib/types";
+import {
+  assignmentSkills,
+  type Assignment,
+  type Resource,
+  type Target,
+} from "../lib/types";
 import {
   describe,
   where,
   type Locations,
   type Place,
 } from "./DeploymentLocations";
+import { adoptable } from "./destinations";
 import { staging } from "./StagedChanges";
 import { label, rowKey, type Row, type Station } from "./stations";
 import { rowHead, tone as toneClass } from "./styles";
 
-// Resource kinds by ID, built once per scan.
-const kindCache = new WeakMap<Station["data"], Map<string, string>>();
-function kindsOf(data: Station["data"]) {
-  let kinds = kindCache.get(data);
-  if (!kinds) {
-    kinds = new Map(data.inventory.items.map((r) => [r.id, r.kind]));
-    kindCache.set(data, kinds);
+// Resources by ID, built once per scan.
+const itemCache = new WeakMap<Station["data"], Map<string, Resource>>();
+function itemsOf(data: Station["data"]) {
+  let items = itemCache.get(data);
+  if (!items) {
+    items = new Map(data.inventory.items.map((r) => [r.id, r]));
+    itemCache.set(data, items);
   }
-  return kinds;
+  return items;
 }
 
 // Nearest parent first: "A/B/C" gives "A/B", then "A".
@@ -185,9 +191,10 @@ export function buildDeploymentRows({
     )
       return { via: [] };
     const members = Object.keys(data.memberships[group] ?? {});
-    const kinds = kindsOf(data);
-    if (!members.some((id) => kinds.get(id) === "Skill")) return { via: [] };
-    const partial = members.some((id) => kinds.get(id) !== "Skill");
+    const items = itemsOf(data);
+    const isSkill = (id: string) => items.get(id)?.kind === "Skill";
+    if (!members.some(isSkill)) return { via: [] };
+    const partial = !members.every(isSkill);
     const sources = data.skillSources?.[harness];
     const at = (project: string | null, names: string[] = []) =>
       names.filter((name) =>
@@ -200,6 +207,40 @@ export function buildDeploymentRows({
       ]),
     ];
     return { via, harnesses: true, partial };
+  }
+
+  // The harness already reads every resource from where it is, such as skills
+  // in its own folder, so a deployment would have nothing to install.
+  function inPlace({ station: { data }, project }: Place, target: Target) {
+    const ids = Object.keys(data.memberships[target.group] ?? {});
+    const items = itemsOf(data);
+    const skips = data.compat?.some(
+      (s) => s.harness === target.harness && s.on,
+    );
+    // Readers a deployment adds don't count. Removing it takes them away.
+    const { home = [], project: local = [] } =
+      data.skillSources?.[target.harness] ?? {};
+    const folders = [target.harness, ...home, ...local];
+    const deployed = new Set(
+      data.assignments
+        .filter((a) => folders.includes(a.target.harness))
+        .flatMap((a) => [...assignmentSkills(a).current]),
+    );
+    return (
+      ids.length > 0 &&
+      ids.every((id) => {
+        const item = items.get(id);
+        const readers = [
+          ...(item?.locations?.Home ?? []),
+          ...(project ? (item?.locations?.[project] ?? []) : []),
+        ];
+        return (
+          readers.includes(target.harness) &&
+          !deployed.has(id) &&
+          (!skips || readers[0] === target.harness)
+        );
+      })
+    );
   }
 
   const inUse = new Set(
@@ -254,6 +295,7 @@ export function buildDeploymentRows({
     const pending =
       active &&
       (active.copyUpdates?.length ||
+        active.changed?.length ||
         active.moved?.length ||
         duplicates.length ||
         expected.length !== claim.size ||
@@ -297,6 +339,38 @@ export function buildDeploymentRows({
           </span>
         </td>
       );
+    if (!active && !staged && inPlace(p, target)) {
+      // Nothing to install, but RigRune can take over what is in the
+      // harness's own folder and settings.
+      const manage = adoptable(data, target, []);
+      const Cell = manage ? "button" : "span";
+      if (manage)
+        stageable.set(key, {
+          station,
+          target,
+          action: "enable",
+          adopt: true,
+          exclude: [],
+        });
+      return (
+        <td key={harness} className={gridCell} data-harness={harness}>
+          <Cell
+            className={cn(viaCell, manage && "bg-transparent hover:bg-bg")}
+            role={manage ? undefined : "img"}
+            data-key={key}
+            aria-label={[...name, "Already there"].join(" · ")}
+            title={
+              `${harness} already reads everything in ${group} from where it is. ` +
+              (manage
+                ? "Select to manage it with this collection"
+                : "There is nothing to deploy")
+            }
+          >
+            <Check />
+          </Cell>
+        </td>
+      );
+    }
     stageable.set(key, {
       station,
       target,
@@ -328,7 +402,9 @@ export function buildDeploymentRows({
               ? "Staged. Select again to undo"
               : active
                 ? pending
-                  ? "Update available. Select to update"
+                  ? active.changed?.length
+                    ? "Something deployed here was edited or deleted. Select to update"
+                    : "Update available. Select to update"
                   : "On. Select to remove"
                 : via
                   ? "Its skills are provided by " +
@@ -461,7 +537,8 @@ export function buildDeploymentRows({
       )
       .filter(
         (key) =>
-          stageable.get(key)?.action === "enable" ||
+          (stageable.get(key)?.action === "enable" &&
+            !stageable.get(key)?.adopt) ||
           draft[key]?.action === "disable",
       );
     const undo =
@@ -602,6 +679,17 @@ export function GridLegend() {
           <CornerDownRight />
         </i>
         Provided by Home, a parent or another harness
+      </span>
+      <span>
+        <i
+          className={cn(
+            legendKey,
+            "border-dashed border-line text-xs text-muted",
+          )}
+        >
+          <Check />
+        </i>
+        Already there
       </span>
       <span>
         <Socket state="Partial" />

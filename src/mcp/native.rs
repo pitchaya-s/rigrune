@@ -106,6 +106,146 @@ fn pause(base: &str, h: &str, disabled: &BTreeSet<String>) -> Result<String> {
     Ok(result)
 }
 
+/// Whether an entry only connects to a server RigRune shares.
+fn connects(server: &Value) -> bool {
+    server.to_string().contains(r#""mcp","connect","#)
+}
+
+/// The original file as it would be now, after its harness or its owner
+/// changed other parts of it.
+struct Rebased {
+    original: String,
+    notes: Vec<String>,
+    /// Edited servers another deployment still claims, with the digest of
+    /// what RigRune wrote. They wait for that deployment's own review.
+    carried: BTreeMap<String, String>,
+    /// Shared servers whose entry was edited. The edit is the original now.
+    edited: BTreeSet<String>,
+}
+
+/// Take out what RigRune wrote and put back the entries it had taken out.
+fn rebase(
+    path: &Path,
+    text: &str,
+    h: &str,
+    baseline: Option<&str>,
+    receipt: Option<&Owned>,
+    claims: &BTreeSet<&String>,
+    render: &shared::Render,
+) -> Result<Rebased> {
+    let none = (BTreeMap::new(), BTreeMap::new(), BTreeSet::new());
+    let (imports, values, mut removed) = match receipt {
+        Some(Owned::Native {
+            values,
+            imports,
+            paused,
+            ..
+        }) => (imports.clone(), values.clone(), paused.clone()),
+        Some(Owned::Patch {
+            values, entries, ..
+        }) => (entries.clone(), values.clone(), BTreeSet::new()),
+        _ => none,
+    };
+    let doc = crate::inventory::parse_text(path, text)?;
+    let replaced = |name: &str| render.replacing.iter().any(|r| r.name == name);
+    let mut notes = vec![];
+    let mut ours = BTreeSet::new();
+    let mut carried = BTreeMap::new();
+    for (id, name) in &imports {
+        let Some(server) = entry(&doc, h, name) else {
+            continue;
+        };
+        let digest = values.get(name);
+        let same = match digest {
+            Some(digest) => *digest == digest_of(server),
+            // Older libraries kept no digest for each server.
+            None => {
+                let item = render.inventory.items.iter().find(|r| &r.id == id);
+                connects(server)
+                    || item
+                        .and_then(|item| render.server(item, h).ok())
+                        .is_some_and(|expected| expected == *server)
+            }
+        };
+        if same || replaced(name) {
+            ours.insert(name);
+        } else if !claims.contains(id) {
+            notes.push(format!(
+                "Left in place · {name} in {} was edited since it was deployed",
+                path.display()
+            ));
+        } else if render.renewing.contains(id) || render.changing(id) {
+            bail!(
+                "{name} was edited since it was deployed. Remove this deployment to keep the edit"
+            );
+        } else {
+            ours.insert(name);
+            carried.insert(name.clone(), digest.cloned().unwrap_or_default());
+        }
+    }
+    // Shared entries stand in for the originals of the same name.
+    let imported = imports.values().collect::<BTreeSet<_>>();
+    let mut shared = values.keys().cloned().collect::<BTreeSet<_>>();
+    if let Some(Owned::Native { entries, .. }) = receipt
+        && values.is_empty()
+    {
+        let direct = render.direct(path).map(|(_, member, _)| &member.name);
+        shared.extend(entries.values().chain(direct).cloned());
+    }
+    shared.retain(|name| !imported.contains(name));
+    let mut edited = BTreeSet::new();
+    for name in &shared {
+        match (entry(&doc, h, name), values.get(name)) {
+            (Some(server), Some(digest)) if digest_of(server) == *digest => {
+                ours.insert(name);
+            }
+            (Some(server), None) if connects(server) => {
+                ours.insert(name);
+            }
+            (Some(_), Some(_)) => {
+                edited.insert(name.clone());
+            }
+            _ => {}
+        }
+    }
+    // Without a digest, an entry that is still there was never taken out.
+    removed.extend(
+        shared
+            .iter()
+            .filter(|name| ours.contains(name) || values.contains_key(*name))
+            .cloned(),
+    );
+    let mut rest = without_servers(path, text, h, ours.into_iter())?;
+    let now = crate::inventory::parse_text(path, &rest)?;
+    let replacing = render
+        .replacing
+        .iter()
+        .filter(|r| entry(&now, h, &r.name).is_some())
+        .copied()
+        .collect::<Vec<_>>();
+    if !replacing.is_empty() {
+        rest = crate::native::delete::remove_entries(&rest, &replacing)?;
+    }
+    let before = match baseline {
+        Some(text) => crate::inventory::parse_text(path, text)?,
+        None => Value::Null,
+    };
+    let originals = removed
+        .iter()
+        .filter(|name| entry(&now, h, name).is_none())
+        .filter_map(|name| Some((name.clone(), entry(&before, h, name)?.clone())))
+        .collect::<BTreeMap<_, _>>();
+    if !originals.is_empty() {
+        rest = insert(Some(&rest), h, &originals)?.0;
+    }
+    Ok(Rebased {
+        original: rest,
+        notes,
+        carried,
+        edited,
+    })
+}
+
 pub(super) fn native(
     path: &Path,
     h: &str,
@@ -115,35 +255,32 @@ pub(super) fn native(
 ) -> Result<Change> {
     let text = read_text(path)?;
     let expected = hash(&text);
-    let (baseline, mut entries, previous_imports, original_patch) = match receipt {
+    let (mut baseline, mut entries, previous_imports, mut original_patch) = match receipt {
         Some(Owned::Native {
             baseline,
             entries,
-            digest,
             imports,
             original_patch,
             ..
-        }) => {
-            ensure!(digest == &expected, "Native file changed outside RigRune");
-            (
-                baseline.clone(),
-                entries.clone(),
-                imports.clone(),
-                *original_patch,
-            )
-        }
+        }) => (
+            baseline.clone(),
+            entries.clone(),
+            imports.clone(),
+            *original_patch,
+        ),
         // When adopting a native entry after a portable installation, the
         // first backup still includes the previously inserted fragment.
         Some(Owned::Patch {
-            digest,
             start,
             len,
-            created: false,
             entries,
             hooks,
             ..
-        }) if hooks.is_empty() => {
-            ensure!(digest == &expected, "File changed outside RigRune");
+        }) => {
+            ensure!(
+                hooks.is_empty(),
+                "Hooks cannot share a file with MCP entries managed where they are"
+            );
             (None, BTreeMap::new(), entries.clone(), Some((*start, *len)))
         }
         None => (None, BTreeMap::new(), BTreeMap::new(), None),
@@ -156,13 +293,36 @@ pub(super) fn native(
     } else {
         text.clone()
     };
-    if let Some((start, len)) = original_patch {
+    // The last backup no longer describes the rest of this file.
+    let rebasing = !render.replacing.is_empty()
+        || match receipt {
+            Some(Owned::Patch { created: true, .. }) => true,
+            Some(
+                receipt @ (Owned::Native { digest, values, .. }
+                | Owned::Patch { digest, values, .. }),
+            ) => {
+                // An edited server can sit in a file RigRune wrote since.
+                *digest != expected || !(values.is_empty() || intact(path, &text, receipt))
+            }
+            _ => false,
+        };
+    if let Some((start, len)) = original_patch
+        && (baseline.is_some() || !rebasing)
+    {
         let end = start.checked_add(len).context("Invalid fragment")?;
         ensure!(
             original.get(start..end).is_some(),
             "Missing original fragment"
         );
         original.replace_range(start..end, "");
+    }
+    let (mut notes, mut carried, mut edited) = (vec![], BTreeMap::new(), BTreeSet::new());
+    if rebasing {
+        let saved = baseline.is_some().then_some(original.as_str());
+        let rebased = rebase(path, &text, h, saved, receipt, &claims, render)?;
+        original = rebased.original;
+        (notes, carried, edited) = (rebased.notes, rebased.carried, rebased.edited);
+        (baseline, original_patch) = (None, None);
     }
     // Grok isolation can change independently of the MCP baseline. Keep
     // its current compatibility table when restoring or pausing servers.
@@ -198,6 +358,7 @@ pub(super) fn native(
     let wrapper = |id: &str, name: &str, setting: &shared::Shared| {
         if !render.changing(id)
             && (setting.standalone(id) || render.change.is_some())
+            && !edited.contains(name)
             && let Some(existing) = entry(&current, h, name)
         {
             return Ok(existing.clone());
@@ -208,31 +369,57 @@ pub(super) fn native(
         wrapped.insert(member.name.clone(), wrapper(id, &member.name, setting)?);
     }
     for &id in &claims {
-        let (name, value) =
-            if let Some(name) = previous_imports.get(id).filter(|_| !render.changing(id)) {
-                // Keep the reviewed version even if its source has changed or gone offline.
-                (
-                    name,
-                    entry(&current, h, name)
-                        .context("Missing imported server")?
-                        .clone(),
-                )
-            } else {
-                let item = render
-                    .inventory
-                    .items
-                    .iter()
-                    .find(|r| &r.id == id)
-                    .context("Missing server")?;
-                if item.path == path {
-                    entries.insert(id.clone(), item.name.clone());
-                    if let Some(s) = shared::lookup(render.registry, id) {
-                        wrapped.insert(item.name.clone(), wrapper(id, &item.name, s)?);
-                    }
-                    continue;
-                }
-                (&item.name, render.server(item, h)?)
+        let item = render.inventory.items.iter().find(|r| &r.id == id);
+        let previous = previous_imports
+            .get(id)
+            .filter(|name| {
+                !render.changing(id) && !render.replacing.iter().any(|r| r.name == **name)
+            })
+            .and_then(|name| Some((name, entry(&current, h, name)?)));
+        // The review of its own deployment brings a server up to date.
+        // Otherwise keep the reviewed version, even if its source has
+        // changed or gone offline.
+        let next = item
+            .filter(|_| {
+                render.renewing.contains(id) && shared::lookup(render.registry, id).is_none()
+            })
+            .and_then(|item| render.server(item, h).ok());
+        let (name, value) = if let Some((name, server)) =
+            previous.filter(|(_, server)| next.as_ref().is_none_or(|next| next == *server))
+        {
+            (name, server.clone())
+        } else {
+            // One that sat in this file and was deleted from it.
+            if item.is_none()
+                && let Some(name) = entries.remove(id)
+            {
+                notes.push(format!("Already gone · {name} in {}", path.display()));
+                continue;
+            }
+            let Some(item) = item else {
+                // Another deployment lost this one. Its own review tells.
+                ensure!(!render.renewing.contains(id), "Source missing");
+                continue;
             };
+            if let Some(name) = previous_imports.get(id).filter(|_| !render.changing(id)) {
+                notes.push(if previous.is_some() {
+                    format!(
+                        "Update server · {name} in {} to match its source",
+                        path.display()
+                    )
+                } else {
+                    format!("Add again · {name} is no longer in {}", path.display())
+                });
+            }
+            if item.path == path {
+                entries.insert(id.clone(), item.name.clone());
+                if let Some(s) = shared::lookup(render.registry, id) {
+                    wrapped.insert(item.name.clone(), wrapper(id, &item.name, s)?);
+                }
+                continue;
+            }
+            (&item.name, render.server(item, h)?)
+        };
         ensure!(
             servers.insert(name.clone(), value).is_none(),
             "Duplicate MCP name"
@@ -243,12 +430,31 @@ pub(super) fn native(
         !entries.values().any(|name| servers.contains_key(name)),
         "Conflicting native MCP name"
     );
+    // One that someone deleted from the file isn't there to pause.
+    entries.retain(|_, name| {
+        let there = wrapped.contains_key(name) || entry(&before, h, name).is_some();
+        if !there {
+            notes.push(format!("Already gone · {name} in {}", path.display()));
+        }
+        there
+    });
     let paused: BTreeSet<_> = entries
         .iter()
         .filter(|(id, _)| !claims.contains(id))
         .map(|(_, name)| name.clone())
         .collect();
-    let omit = paused.iter().chain(wrapped.keys()).cloned().collect();
+    let omit = paused
+        .iter()
+        .chain(wrapped.keys())
+        .filter(|name| entry(&before, h, name).is_some())
+        .cloned()
+        .collect();
+    for name in edited.iter().filter(|name| wrapped.contains_key(*name)) {
+        notes.push(format!(
+            "Share again · {name} in {} was edited. Your version returns when it stops being shared",
+            path.display()
+        ));
+    }
     let mut rendered = pause(&original, h, &omit)?;
     ensure!(
         !wrapped.keys().any(|name| servers.contains_key(name)),
@@ -256,6 +462,7 @@ pub(super) fn native(
     );
     let release = entries.is_empty() && imports.is_empty() && wrapped.is_empty();
     servers.extend(wrapped);
+    let names_written = servers.keys().cloned().collect::<Vec<_>>();
     if !servers.is_empty() {
         rendered = insert(Some(&rendered), h, &servers)?.0;
         ensure!(rendered.len() <= 2_000_000, "Result exceeds 2 MB");
@@ -263,6 +470,8 @@ pub(super) fn native(
     let digest = hash(&rendered);
     let fingerprints = vec![expected.clone(), digest.clone()];
     let names = paused.iter().cloned().collect::<Vec<_>>().join(", ");
+    let mut values = written(path, &rendered, h, names_written.iter())?;
+    values.extend(carried);
     let after = Owned::Native {
         baseline,
         digest,
@@ -270,8 +479,9 @@ pub(super) fn native(
         paused,
         imports,
         original_patch,
+        values,
     };
-    let op = if rendered == text {
+    let op = if rendered == text && !rebasing {
         Operation::Remember(path.into(), after)
     } else {
         Operation::Write {
@@ -281,10 +491,15 @@ pub(super) fn native(
             after: (!release).then_some(after),
         }
     };
+    let op = if rebasing {
+        Operation::Rebase(original, Box::new(op))
+    } else {
+        op
+    };
     Ok(Change {
         op: Some(op),
         fingerprints,
-        message: if release {
+        message: Some(if release {
             format!("Restore original file · {}", path.display())
         } else if names.is_empty() {
             format!("Update MCP entries · {}", path.display())
@@ -293,6 +508,7 @@ pub(super) fn native(
                 "Update MCP entries · {} · paused after change: {names}",
                 path.display()
             )
-        },
+        }),
+        notes,
     })
 }

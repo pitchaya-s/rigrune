@@ -188,6 +188,13 @@ pub(crate) enum Request {
         version: u64,
         catalog: Catalog,
     },
+    /// Rename or move a collection and everything inside it. Its
+    /// deployments follow.
+    Rename {
+        version: u64,
+        from: String,
+        to: String,
+    },
     Restore {
         id: String,
     },

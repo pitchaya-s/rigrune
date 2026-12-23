@@ -3,7 +3,7 @@
 use crate::{
     State,
     deploy::hash,
-    inventory::Inventory,
+    inventory::{Inventory, Resource},
     package::{self, Package},
 };
 use anyhow::{Result, ensure};
@@ -46,29 +46,33 @@ pub fn merge(
             .iter()
             .filter(|r| r.kind == kind && r.name == name)
             .collect::<Vec<_>>();
-        match existing.as_slice() {
-            [] => changes.push(format!("Import {key}")),
-            [item] => {
-                let one = Inventory::single((*item).clone());
-                let matches =
-                    Package::export(&BTreeSet::from([item.id.clone()]), &one, &state.catalog)
-                        .is_ok_and(|local| match kind {
-                            "Skill" => local.skills.get(&name) == pack.skills.get(&name),
-                            "Agent" => local.agents.get(&name) == pack.agents.get(&name),
-                            "Command" => local.commands.get(&name) == pack.commands.get(&name),
-                            "Hook" => {
-                                let file = format!("{name}.json");
-                                local.hooks.get(&file) == pack.hooks.get(&file)
-                                    && hook_files(&local, &name) == hook_files(&pack, &name)
-                            }
-                            _ => local.servers.get(&name) == pack.servers.get(&name),
-                        });
-                if !matches {
-                    blocked.push(format!(
-                        "{key} differs or cannot be compared. Review the two versions separately."
-                    ));
-                    continue;
-                }
+        let matches = |item: &&Resource| {
+            let one = Inventory::single((*item).clone());
+            Package::export(&BTreeSet::from([item.id.clone()]), &one, &state.catalog).is_ok_and(
+                |local| match kind {
+                    "Skill" => local.skills.get(&name) == pack.skills.get(&name),
+                    "Agent" => local.agents.get(&name) == pack.agents.get(&name),
+                    "Command" => local.commands.get(&name) == pack.commands.get(&name),
+                    "Hook" => {
+                        let file = format!("{name}.json");
+                        local.hooks.get(&file) == pack.hooks.get(&file)
+                            && hook_files(&local, &name) == hook_files(&pack, &name)
+                    }
+                    _ => local.servers.get(&name) == pack.servers.get(&name),
+                },
+            )
+        };
+        match existing.iter().copied().find(matches) {
+            None if existing.is_empty() => changes.push(format!("Import {key}")),
+            None => blocked.push(format!(
+                "{key} differs or cannot be compared with {}. Review the versions separately.",
+                existing
+                    .iter()
+                    .map(|item| item.path.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(" and ")
+            )),
+            Some(item) => {
                 if state
                     .catalog
                     .recipes
@@ -92,7 +96,6 @@ pub fn merge(
                     _ => pack.servers.remove(&name).is_some(),
                 };
             }
-            _ => blocked.push(format!("Ambiguous name · {key}")),
         }
     }
     let id = hash(serde_json::to_vec(&(

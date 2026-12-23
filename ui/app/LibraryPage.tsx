@@ -33,10 +33,12 @@ export function LibraryPage({
   model,
   error,
   manageHarnesses,
+  discover,
 }: {
   model: LibraryWorkspace;
   error: React.ReactNode;
   manageHarnesses: () => void;
+  discover: () => void;
 }) {
   const {
     snapshot,
@@ -235,6 +237,7 @@ export function LibraryPage({
         {deletion.notice}
         {deletion.dialog}
         <ResourceTable
+          discover={discover}
           remove={deletion.remove}
           snapshot={snapshot}
           selected={selected}

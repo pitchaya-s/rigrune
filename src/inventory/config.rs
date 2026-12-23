@@ -57,7 +57,7 @@ impl Inventory {
         if !path.try_exists()? {
             return Ok(());
         }
-        ensure!(path.canonicalize()? == path, "linked configuration skipped");
+        ensure!(path.canonicalize()? == path, super::LINKED);
         let doc = parse_config(path)?;
         let Some(map) = doc.get(key) else {
             return Ok(());

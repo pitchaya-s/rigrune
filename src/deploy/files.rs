@@ -1,4 +1,4 @@
-use super::{Owned, hash};
+use super::{Operation, Owned, hash};
 use crate::inventory::read_text;
 use anyhow::{Result, bail, ensure};
 use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
@@ -7,7 +7,7 @@ use std::{
     collections::BTreeMap,
     fs,
     os::fd::OwnedFd,
-    path::{Component, Path},
+    path::{Component, Path, PathBuf},
 };
 pub fn matches_receipt(path: &Path, owned: &Owned) -> bool {
     match owned {
@@ -16,18 +16,10 @@ pub fn matches_receipt(path: &Path, owned: &Owned) -> bool {
         }
         Owned::Folder(expected) => folder_hash(path).is_ok_and(|actual| &actual == expected),
         Owned::Link(src) => fs::read_link(path).is_ok_and(|p| p == *src),
-        Owned::Patch {
-            digest,
-            entries,
-            claude_digest,
-            ..
-        } => read_text(path).is_ok_and(|text| {
-            hash(&text) == *digest
-                || crate::mcp::claude_entries_match(path, &text, entries, claude_digest.as_deref())
-        }),
-        Owned::Native { digest, .. } | Owned::Document(digest) => {
-            read_text(path).is_ok_and(|s| hash(s) == *digest)
+        Owned::Patch { .. } | Owned::Native { .. } => {
+            read_text(path).is_ok_and(|text| crate::mcp::intact(path, &text, owned))
         }
+        Owned::Document(digest) => read_text(path).is_ok_and(|s| hash(s) == *digest),
         Owned::Hooks { entries, .. } => read_text(path).is_ok_and(|text| {
             crate::hooks::contains(
                 &text,
@@ -35,6 +27,22 @@ pub fn matches_receipt(path: &Path, owned: &Owned) -> bool {
             )
         }),
     }
+}
+
+/// The folder an operation would have to change but can't.
+pub(super) fn read_only(operation: &Operation) -> Option<PathBuf> {
+    use rustix::fs::{Access, access};
+    if matches!(operation, Operation::Remember(..) | Operation::Forget(_)) {
+        return None;
+    }
+    let folder = operation
+        .destination()
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.is_dir())?;
+    access(folder, Access::WRITE_OK | Access::EXEC_OK)
+        .is_err()
+        .then(|| folder.to_owned())
 }
 
 pub fn copy_digest(path: &Path, skill: bool) -> Result<String> {

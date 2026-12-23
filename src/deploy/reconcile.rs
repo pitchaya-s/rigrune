@@ -14,6 +14,27 @@ enum OtherClaims {
     Conflicting,
 }
 
+/// A resource's name and file, for one the library may no longer list.
+pub(super) fn readable(id: &str) -> String {
+    let entry = id.strip_prefix("mcp:").or(id.strip_prefix("hook:"));
+    match entry.and_then(|entry| entry.rsplit_once('#')) {
+        Some((path, name)) => format!("{name} from {path}"),
+        None => id.strip_prefix("native:").unwrap_or(id).to_owned(),
+    }
+}
+
+/// What removing a deployment does with something that isn't as RigRune
+/// left it.
+pub(super) fn left_in_place(path: &Path) -> String {
+    if fs::symlink_metadata(path).is_err() {
+        return format!("Already gone · {}", path.display());
+    }
+    format!(
+        "Left in place · {} was changed since it was deployed",
+        path.display()
+    )
+}
+
 impl Planner<'_> {
     pub(super) fn reconcile(
         &mut self,
@@ -28,11 +49,13 @@ impl Planner<'_> {
             .chain(before.into_iter().flat_map(|c| c.keys()))
             .collect::<BTreeSet<_>>();
         let skill_root = self.resolve(self.skills);
-        if paths.iter().any(|path| path.starts_with(&skill_root)) {
+        let readers = self.inventory.readers(self.skills, self.project);
+        // A folder only this harness reads needs no mention.
+        if readers.len() > 1 && paths.iter().any(|path| path.starts_with(&skill_root)) {
             self.plan.changes.push(format!(
                 "Possible readers of {} · {}",
                 self.skills,
-                self.inventory.readers(self.skills, self.project).join(", ")
+                readers.join(", ")
             ));
         }
         if self.project && paths.iter().any(|path| path.ends_with(".mcp.json")) {
@@ -46,8 +69,18 @@ impl Planner<'_> {
                 .changes
                 .push("Possible readers of .cursor/mcp.json · Cursor and Grok".into());
         }
+        // The answer decides what happens to these.
+        let undecided = self
+            .plan
+            .conflicts
+            .iter()
+            .map(|c| c.id.clone())
+            .collect::<BTreeSet<_>>();
         for path in paths {
             let prior = before.and_then(|claims| claims.get(path));
+            if prior.is_some_and(|ids| !ids.is_disjoint(&undecided)) {
+                continue;
+            }
             let desired = assignment.claims.get(path);
             let enable = desired.is_some();
             let ids = desired.or(prior).context("Missing claim")?;
@@ -60,7 +93,7 @@ impl Planner<'_> {
                 {
                     self.plan
                         .changes
-                        .push(format!("Remove from deployment · {id}"));
+                        .push(format!("Remove from deployment · {}", readable(id)));
                 }
             }
             let parent = path.parent().context("Invalid destination")?;
@@ -69,48 +102,26 @@ impl Planner<'_> {
                 .find(|a| a.exists())
                 .is_none_or(|a| a.canonicalize().ok().as_deref() != Some(a))
             {
-                self.plan
-                    .blocked
-                    .push(format!("Linked parent · {}", parent.display()));
+                self.plan.blocked.push(format!(
+                    "{} is reached through a link. RigRune only deploys into real folders.",
+                    parent.display()
+                ));
                 continue;
             }
-            if enable && prior == desired {
-                if !self
-                    .state
-                    .owned
-                    .get(path)
-                    .is_some_and(|receipt| matches_receipt(path, receipt))
-                    || !path.exists()
-                {
-                    self.plan.blocked.push(format!(
-                        "Missing or changed outside RigRune · {}",
-                        path.display()
-                    ));
-                } else if let Some(Owned::Copy { digest, .. }) = self.state.owned.get(path)
-                    && let Some(source_digest) = ids.first().and_then(|id| self.sources.get(id))
-                    && source_digest != digest
-                {
-                    self.install(path, ids, true)?;
-                } else if let Some(Owned::Document(digest)) = self.state.owned.get(path)
-                    && self
-                        .translations
-                        .get(path)
-                        .is_some_and(|(_, t)| hash(&t.body) != *digest)
-                {
-                    self.write_translation(path, Some(digest.clone()));
-                } else if self.hooks_changed(path, ids) {
-                    self.reconcile_servers(path);
-                } else {
-                    self.plan.changes.push(format!("Keep · {}", path.display()));
-                }
-                continue;
-            }
-
+            let receipt = self.state.owned.get(path);
             if ids.iter().all(|id| {
                 id.starts_with("mcp:")
                     || (id.starts_with("hook:") && crate::hooks::patched(self.harness))
             }) {
-                self.reconcile_servers(path);
+                let same = enable
+                    && prior == desired
+                    && !self.replacing_servers.contains_key(path)
+                    && receipt.is_some_and(|receipt| matches_receipt(path, receipt));
+                if same && !self.hooks_changed(path, ids) && !self.servers_changed(path, ids) {
+                    self.plan.changes.push(format!("Keep · {}", path.display()));
+                } else {
+                    self.reconcile_servers(path, desired);
+                }
                 continue;
             }
             let mut others = self
@@ -121,7 +132,26 @@ impl Planner<'_> {
                 .filter_map(|a| a.claims.get(path))
                 .peekable();
             let shared = others.peek().is_some();
-            if let Some(receipt) = self.state.owned.get(path) {
+            let Some(receipt) = receipt else {
+                self.reconcile_unowned(path, ids, enable)?;
+                continue;
+            };
+            let gone = fs::symlink_metadata(path).is_err();
+            if enable && (gone || self.replacing.contains_key(path)) {
+                if gone {
+                    self.plan
+                        .changes
+                        .push(format!("Add again · {} is no longer there", path.display()));
+                }
+                self.install(path, ids, false)?;
+            } else if enable && prior == desired {
+                self.renew(path, ids, receipt)?;
+            } else if enable && prior.is_some() && !shared && matches_receipt(path, receipt) {
+                // The collection now holds another version of this resource.
+                self.replacing
+                    .insert(path.to_owned(), (receipt.clone(), false));
+                self.install(path, ids, false)?;
+            } else {
                 let claims = if !shared {
                     OtherClaims::None
                 } else if others.any(|set| ids.is_subset(set)) {
@@ -130,11 +160,50 @@ impl Planner<'_> {
                     OtherClaims::Conflicting
                 };
                 self.reconcile_owned(path, receipt, enable, claims);
-            } else {
-                self.reconcile_unowned(path, ids, enable, shared)?;
             }
         }
         Ok(())
+    }
+
+    /// Bring something this assignment deployed before up to date.
+    fn renew(&mut self, path: &Path, ids: &BTreeSet<String>, receipt: &Owned) -> Result<()> {
+        if !matches_receipt(path, receipt) || !path.exists() {
+            self.plan.blocked.push(format!(
+                "Changed since it was deployed · {}",
+                path.display()
+            ));
+        } else if let Owned::Copy { digest, .. } = receipt
+            && let Some(source_digest) = ids.first().and_then(|id| self.sources.get(id))
+            && source_digest != digest
+        {
+            self.install(path, ids, true)?;
+        } else if let Owned::Document(digest) = receipt
+            && self
+                .translations
+                .get(path)
+                .is_some_and(|(_, t)| hash(&t.body) != *digest)
+        {
+            self.write_translation(path, Some(digest.clone()));
+        } else {
+            self.plan.changes.push(format!("Keep · {}", path.display()));
+        }
+        Ok(())
+    }
+
+    /// Whether a server's source changed since RigRune wrote its entry.
+    fn servers_changed(&self, path: &Path, ids: &BTreeSet<String>) -> bool {
+        self.state.owned.get(path).is_some_and(|receipt| {
+            crate::mcp::outdated(
+                path,
+                self.harness,
+                receipt,
+                ids,
+                self.inventory,
+                &self.state.sharing,
+            )
+            .next()
+            .is_some()
+        })
     }
 
     /// Whether a hook's source changed since RigRune wrote its entries.
@@ -154,7 +223,7 @@ impl Planner<'_> {
         })
     }
 
-    fn reconcile_servers(&mut self, path: &Path) {
+    fn reconcile_servers(&mut self, path: &Path, desired: Option<&BTreeSet<String>>) {
         let claims = self
             .plan
             .next
@@ -172,6 +241,7 @@ impl Planner<'_> {
                 registry: &self.state.sharing,
                 change: None,
                 restore: None,
+                renewing: desired.cloned().unwrap_or_default(),
                 replacing: self
                     .replacing_servers
                     .get(path)
@@ -181,7 +251,8 @@ impl Planner<'_> {
         ) {
             Ok(change) => {
                 self.fingerprint.extend(change.fingerprints);
-                self.plan.changes.push(change.message);
+                self.plan.changes.extend(change.message);
+                self.plan.changes.extend(change.notes);
                 if let Some(op) = change.op {
                     self.plan.operations.push(op)
                 }
@@ -194,10 +265,20 @@ impl Planner<'_> {
     }
 
     fn reconcile_owned(&mut self, path: &Path, receipt: &Owned, enable: bool, claims: OtherClaims) {
-        if !matches_receipt(path, receipt) {
+        let retained = !enable && matches!(claims, OtherClaims::Covering);
+        if !retained && !matches_receipt(path, receipt) {
+            if enable {
+                self.plan.blocked.push(format!(
+                    "Changed since it was deployed · {}",
+                    path.display()
+                ));
+                return;
+            }
+            // Removing a deployment never deletes someone's edits.
+            self.plan.changes.push(left_in_place(path));
             self.plan
-                .blocked
-                .push(format!("Changed outside RigRune · {}", path.display()));
+                .operations
+                .push(Operation::Forget(path.to_owned()));
             return;
         }
         match claims {
@@ -235,7 +316,6 @@ impl Planner<'_> {
         path: &Path,
         ids: &BTreeSet<String>,
         enable: bool,
-        shared: bool,
     ) -> Result<()> {
         if enable
             && self.adopt
@@ -282,10 +362,9 @@ impl Planner<'_> {
             self.plan
                 .operations
                 .push(Operation::Adopt(path.to_owned(), digest));
-        } else if !enable
-            || shared
-            || (fs::symlink_metadata(path).is_ok() && !self.replacing.contains_key(path))
-        {
+        } else if !enable {
+            self.plan.changes.push(left_in_place(path));
+        } else if fs::symlink_metadata(path).is_ok() && !self.replacing.contains_key(path) {
             self.plan.blocked.push(format!(
                 "RigRune has no record of deploying {}. Move or delete it, then try again.",
                 path.display()

@@ -3,7 +3,7 @@ use super::{Session, projects};
 use crate::{catalog::roots, deploy, inventory};
 use anyhow::Result;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 impl Session<'_> {
     pub(super) fn snapshot(&self) -> Result<Value> {
@@ -15,13 +15,23 @@ impl Session<'_> {
                 .keys()
                 .any(|d| msg.starts_with(&format!("{} · linked", d.display())))
         });
+        let mut drifted = BTreeSet::new();
         for (path, receipt) in &state.owned {
-            if !deploy::matches_receipt(path, receipt) || !path.exists() {
-                inventory.warnings.push(format!(
-                    "{} · missing or changed since it was deployed",
-                    path.display()
-                ));
+            let known = format!("{} · ", path.display());
+            if inventory.warnings.iter().any(|w| w.starts_with(&known)) {
+                continue;
             }
+            let problem = if std::fs::symlink_metadata(path).is_err() {
+                "deployed here, but no longer there"
+            } else if !path.exists() {
+                "links to a resource that is gone"
+            } else if !deploy::matches_receipt(path, receipt) {
+                "changed since it was deployed"
+            } else {
+                continue;
+            };
+            inventory.warnings.push(known + problem);
+            drifted.insert(path);
         }
         // Copy status belongs to the current scan, not the persisted assignment.
         let mut assignments = serde_json::to_value(&state.assignments)?;
@@ -53,7 +63,8 @@ impl Session<'_> {
                         let item = inventory.items.iter().find(|item| &item.id == id)?;
                         deploy::copy_digest(&item.path, *skill).ok()
                     });
-                    if current.as_ref() != Some(digest) {
+                    // A copy whose source is gone has nothing to update from.
+                    if current.as_ref().is_some_and(|current| current != digest) {
                         updates.push(id);
                     }
                 }
@@ -61,6 +72,16 @@ impl Session<'_> {
             if !copies.is_empty() {
                 assignments[i]["copies"] = json!(copies);
                 assignments[i]["copyUpdates"] = json!(updates);
+            }
+            // Files that were edited or deleted here. An update puts them back
+            // or asks which version to keep.
+            let changed = assignment
+                .claims
+                .keys()
+                .filter(|path| drifted.contains(path))
+                .collect::<Vec<_>>();
+            if !changed.is_empty() {
+                assignments[i]["changed"] = json!(changed);
             }
             // Skills left in a folder the harness no longer uses. An update
             // moves them.

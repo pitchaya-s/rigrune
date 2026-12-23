@@ -80,7 +80,8 @@ export function AssignmentRow({
   const pending = !!(
     added.length ||
     removed.length ||
-    assignment.copyUpdates?.length
+    assignment.copyUpdates?.length ||
+    assignment.changed?.length
   );
   return (
     <button className={cn(option, className)} onClick={() => open(target)}>
@@ -107,6 +108,8 @@ export function AssignmentRow({
             {added.length} to add, {removed.length} to remove
             {!!assignment.copyUpdates?.length &&
               ", " + assignment.copyUpdates.length + " to update"}
+            {!!assignment.changed?.length &&
+              ", " + assignment.changed.length + " edited or deleted"}
           </small>
         )}
       </div>
@@ -223,7 +226,13 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
     )
     .sort((a, b) => name(a).localeCompare(name(b)));
   const updates = active?.copyUpdates?.filter((id) => desired.has(id)) ?? [];
-  const pending = !!(added.length || removed.length || updates.length);
+  const edited = active?.changed ?? [];
+  const pending = !!(
+    added.length ||
+    removed.length ||
+    updates.length ||
+    edited.length
+  );
   const changedExclusions =
     active &&
     overrides &&
@@ -388,6 +397,12 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
               {updates.length > 0 && (
                 <small className="mt-1 block">
                   Copies to update: {updates.map(name).join(", ")}
+                </small>
+              )}
+              {edited.length > 0 && (
+                <small className="mt-1 block">
+                  Edited or deleted since:{" "}
+                  {edited.map((path) => short(path, home)).join(", ")}
                 </small>
               )}
               {removed.length > 0 && (

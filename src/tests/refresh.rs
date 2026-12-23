@@ -93,7 +93,7 @@ fn refresh_preserves_deadline_exclusions_and_unchanged_links() -> Result<()> {
 }
 
 #[test]
-fn refresh_rejects_stale_membership_and_externally_modified_files() -> Result<()> {
+fn refresh_rejects_stale_membership_and_restores_a_removed_server() -> Result<()> {
     let f = Fixture::new()?;
     f.apply("Work", true)?;
     let excluded = BTreeSet::from([f.source.join("review").display().to_string()]);
@@ -110,9 +110,13 @@ fn refresh_rejects_stale_membership_and_externally_modified_files() -> Result<()
         .is_err()
     );
     fs::write(f.project.join(".mcp.json"), "{}")?;
-    let conflict = f.refresh("Work", Some(excluded), None)?;
-    assert_ne!(conflict["blocked"], json!([]));
+    let plan = f.refresh("Work", Some(excluded.clone()), None)?;
+    assert_eq!(plan["blocked"], json!([]), "{plan}");
     assert!(f.project.join(".claude/skills/review").is_symlink());
+    let review = plan["review"].as_str().unwrap().into();
+    f.refresh("Work", Some(excluded), Some(review))?;
+    assert!(fs::read_to_string(f.project.join(".mcp.json"))?.contains("docs"));
+    assert!(!f.project.join(".claude/skills/review").exists());
     Ok(())
 }
 

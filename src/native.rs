@@ -1,6 +1,6 @@
 //! Inspect native documents and prepare reviewed edits.
 pub(crate) mod delete;
-mod entry;
+pub(crate) mod entry;
 pub(crate) mod instructions;
 mod paths;
 mod settings;

@@ -354,9 +354,17 @@ fn receipt(state: &State, path: &Path, body: Option<&str>) -> Result<Option<Owne
             paused,
             imports,
             original_patch,
-            ..
+            values,
+            digest,
         }) => Some(Owned::Native {
-            digest: hash(body.context("RigRune manages this file")?),
+            // If the file had other changes already, keep the old digest so
+            // the next MCP change starts from the file as it is now.
+            digest: if hash(read_text(path)?) == *digest {
+                hash(body.context("RigRune manages this file")?)
+            } else {
+                digest.clone()
+            },
+            values: values.clone(),
             baseline: baseline.clone(),
             entries: entries.clone(),
             paused: paused.clone(),
@@ -627,12 +635,14 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
         }
         if harness == "Grok"
             && start
-            && let Some(Operation::Write { body, after, .. }) = plan
+            && let Some(Operation::Write {
+                path, body, after, ..
+            }) = plan
                 .operations
                 .iter_mut()
                 .find(|op| matches!(op, Operation::Write {path, ..} if path == &home.join(GROK)))
         {
-            match edit_grok(body.as_deref().unwrap_or_default(), after, true) {
+            match edit_grok(path, body.as_deref().unwrap_or_default(), after, true) {
                 Ok(updated) if body.as_ref() == Some(&updated) => (),
                 Ok(updated) => {
                     extra.push(updated.clone());
@@ -712,7 +722,7 @@ fn folder_ops(
     let text = now.clone().unwrap_or_default();
     let mut after = state.owned.get(&path).cloned();
     let body = if harness == "Grok" {
-        edit_grok(&text, &mut after, on)?
+        edit_grok(&path, &text, &mut after, on)?
     } else {
         let text = if now.is_some() { text } else { "{}\n".into() };
         let entry = [copilot_entry()];
