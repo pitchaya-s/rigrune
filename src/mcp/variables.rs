@@ -1,7 +1,7 @@
 //! References to environment variables in server definitions. Each harness
 //! writes them its own way and some can't read them at all. Between two
 //! harnesses, a reference looks as it does in Claude Code: `${NAME}` or
-//! `${NAME:-default}`. RigRune never looks up a value.
+//! `${NAME:-default}`. RigRune only looks up a value to test a server.
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
@@ -65,14 +65,21 @@ fn literal(h: &str) -> bool {
     matches!(h, "Codex" | "Antigravity")
 }
 
+/// Whether a harness looks for references in this text.
+fn expands(h: &str, text: &str) -> bool {
+    match h {
+        "OpenCode" | "Kilo Code" => text.contains("{env:"),
+        _ => !literal(h),
+    }
+}
+
 /// A value from a harness's settings, with its references in the common form.
 pub(super) fn read(h: &str, text: &str) -> Result<String> {
-    let braces = matches!(h, "OpenCode" | "Kilo Code");
     ensure!(
-        !braces || !text.contains("{file:"),
+        !matches!(h, "OpenCode" | "Kilo Code") || !text.contains("{file:"),
         "Only {h} can take a value from a file"
     );
-    if literal(h) || braces && !text.contains("{env:") {
+    if !expands(h, text) {
         return Ok(text.into());
     }
     let mut text = match h {
@@ -219,11 +226,7 @@ pub fn used(h: &str, server: &Value) -> BTreeSet<String> {
 
 /// A value in the common form, when `h` fills in references there.
 fn filled(h: &str, text: &str) -> Option<String> {
-    let braces = matches!(h, "OpenCode" | "Kilo Code");
-    if literal(h) || braces && !text.contains("{env:") {
-        return None;
-    }
-    read(h, text).ok()
+    expands(h, text).then(|| read(h, text).ok())?
 }
 
 /// Fill in a server's references the way its harness does, to test it.
@@ -325,26 +328,20 @@ fn pass_to_container(map: &mut Map<String, Value>, env: &mut Option<Value>) {
         return;
     }
     let args = map.get_mut("args").and_then(Value::as_array_mut);
-    let mut passed = Map::new();
+    let env = env.get_or_insert_with(|| json!({}));
     let mut previous = String::new();
     for arg in args.into_iter().flatten() {
         let text = arg.as_str().unwrap_or_default().to_owned();
         if matches!(previous.as_str(), "-e" | "--env")
             && let Some((name, value)) = text.split_once('=')
             && value == format!("${{{name}}}")
+            // Its own settings can give Docker another value.
+            && env.get(name).is_none_or(|own| own == value)
         {
-            passed.insert(name.into(), json!(value));
+            env[name] = json!(value);
             *arg = json!(name);
         }
         previous = text;
-    }
-    if !passed.is_empty() {
-        let env = env.get_or_insert_with(|| json!({}));
-        for (name, value) in passed {
-            if env.get(&name).is_none() {
-                env[name] = value;
-            }
-        }
     }
 }
 
@@ -491,8 +488,7 @@ pub(super) fn take_headers(h: &str, map: &mut Map<String, Value>) -> Result<Map<
 
 /// Whether a harness passes `${NAME}` in arguments to the server as it is.
 pub(super) fn literal_args(h: &str, server: &Value) -> bool {
-    literal(h)
-        || matches!(h, "OpenCode" | "Kilo Code") && !server["command"].to_string().contains("{env:")
+    !expands(h, &server["command"].to_string())
 }
 
 /// A header whose variable someone still has to name, as in `Bearer ${}`.
