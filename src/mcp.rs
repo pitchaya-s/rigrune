@@ -50,6 +50,24 @@ pub fn writable(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Parse TOML. Errors name the line and never quote it, since settings can
+/// hold secrets.
+pub(crate) fn toml_table(text: &str) -> Result<toml::Table> {
+    toml::from_str(text).map_err(|error: toml::de::Error| match error.span() {
+        Some(span) => {
+            let line = text[..span.start].matches('\n').count() + 1;
+            anyhow::anyhow!("Invalid TOML on line {line}")
+        }
+        None => anyhow::anyhow!("Invalid TOML"),
+    })
+}
+
+/// Whether a JSON file holds nothing yet, or only comments.
+pub(crate) fn blank_json(text: &str) -> bool {
+    jsonc_parser::parse_to_ast(text, &Default::default(), &Default::default())
+        .is_ok_and(|doc| doc.value.is_none())
+}
+
 pub fn unique_json(text: &str) -> Result<jsonc_parser::ast::Value<'_>> {
     fn visit(node: &jsonc_parser::ast::Value) -> Result<()> {
         if let Some(obj) = node.as_object() {
@@ -74,9 +92,9 @@ pub fn unique_json(text: &str) -> Result<jsonc_parser::ast::Value<'_>> {
             ..Default::default()
         },
     )
-    .ok()
-    .and_then(|doc| doc.value)
-    .context("Invalid JSON or JSONC")?;
+    .map_err(|error| anyhow::anyhow!("Invalid JSON on line {}", error.line_display()))?
+    .value
+    .context("This file is empty")?;
     visit(&value)?;
     Ok(value)
 }
@@ -115,9 +133,7 @@ fn insert(
     let key = server_key(h);
     if key == "mcp_servers" {
         let text = base.unwrap_or("");
-        let existing = toml::from_str::<toml::Table>(text)
-            .ok()
-            .context("Cannot parse TOML")?;
+        let existing = toml_table(text)?;
         // One blank line before each table, whatever the file ends with.
         let mut fragment = String::from(match text {
             "" => "",
@@ -151,9 +167,21 @@ fn insert(
         let result = format!("{text}{fragment}");
         ensure!(
             toml::from_str::<toml::Table>(&result).is_ok(),
-            "Cannot safely extend this TOML file"
+            "This file lists mcp_servers on one line. Write each server as its own [mcp_servers.NAME] table, then try again"
         );
         return Ok((result, text.len(), fragment.len()));
+    }
+    // Some harnesses create their settings file empty.
+    if let Some(text) = base
+        && blank_json(text)
+    {
+        let gap = if text.is_empty() || text.ends_with('\n') {
+            ""
+        } else {
+            "\n"
+        };
+        let addition = format!("{gap}{}\n", insert(None, h, servers)?.0);
+        return Ok((format!("{text}{addition}"), text.len(), addition.len()));
     }
     let text = base.unwrap_or("{}");
     let value = unique_json(text)?;
@@ -794,6 +822,21 @@ pub fn reconcile(
 #[cfg(test)]
 mod layout_tests {
     use super::*;
+
+    #[test]
+    fn empty_files_take_servers_and_errors_never_quote_the_file() {
+        let servers = BTreeMap::from([("docs".to_owned(), json!({"command": "docs"}))]);
+        for text in ["", "\n", "// mine"] {
+            let (body, start, len) = insert(Some(text), "Cursor", &servers).unwrap();
+            unique_json(&body).unwrap();
+            assert!(body[start..start + len].contains("docs"));
+            assert_eq!(format!("{}{}", &body[..start], &body[start + len..]), text);
+        }
+        let error = unique_json("{\n \"key\": \"canary\" 1\n}").err().unwrap();
+        assert_eq!(error.to_string(), "Invalid JSON on line 2");
+        let error = toml_table("a = 1\nkey = canary").unwrap_err();
+        assert_eq!(error.to_string(), "Invalid TOML on line 2");
+    }
 
     #[test]
     fn new_servers_join_opencode_2_servers_table() {

@@ -182,7 +182,7 @@ fn write(path: PathBuf, state: &State, expected: String, text: String) -> Result
             crate::mcp::unique_json(&text)?;
         }
         Some("toml") => {
-            ensure!(toml::from_str::<toml::Table>(&text).is_ok(), "Invalid TOML");
+            crate::mcp::toml_table(&text)?;
         }
         _ => (),
     }

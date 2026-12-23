@@ -37,8 +37,11 @@ pub fn parse_text(path: &Path, text: &str) -> Result<Value> {
     let text = text.to_owned();
     let invalid = || anyhow::anyhow!("cannot parse configuration");
     if path.extension().is_some_and(|s| s == "toml") {
-        let doc: toml::Table = toml::from_str(&text).map_err(|_| invalid())?;
+        let doc = crate::mcp::toml_table(&text)?;
         return serde_json::to_value(doc).map_err(|_| invalid());
+    }
+    if crate::mcp::blank_json(&text) {
+        return Ok(Value::Object(Default::default()));
     }
     crate::mcp::unique_json(&text)?;
     jsonc_parser::parse_to_serde_value(&text, &Default::default())

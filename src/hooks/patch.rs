@@ -54,7 +54,8 @@ fn object_at(root: &CstRootNode, path: &[String]) -> Option<CstObject> {
 /// Add entries to a JSON or JSONC document. A new list holds all its
 /// entries at once, which keeps the file's layout tidy.
 pub fn insert(text: &str, entries: &[Entry]) -> Result<String> {
-    let root = parse(text)?;
+    let blank = text.trim().is_empty();
+    let root = parse(if blank { "{}" } else { text })?;
     let mut lists: Vec<(&Entry, Vec<&Value>)> = Vec::new();
     for entry in entries {
         match lists.iter_mut().find(|(first, _)| {
