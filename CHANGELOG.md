@@ -30,6 +30,8 @@
 - **Test connection** estimates the size of an MCP server's tool definitions.
 - Searching no longer matches the path to your home directory. A search or saved filter that contained part of your user name used to match everything, including in collections built from filters.
 - Share resources with **Copy**. The dialog showed text to select by hand, and offered to save a copy to the same computer.
+- Imported resources show where they came from, as in **From anthropics/skills**, instead of a path with a long digest.
+- **Import JSON** says when the pasted text is incomplete.
 - Suggested tags leave out ones a resource already has.
 - **History** names what changed, as in **Deploy Frontend to Codex in Home**, and says when in plain dates.
 - Descriptions written over several lines, as in `description: >`, are read in full. Agents, commands and rules show their own description.

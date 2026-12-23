@@ -64,6 +64,17 @@ type Input = {
   close?: () => void;
   done: (snapshot: Snapshot, group: string, stay?: boolean) => void;
 };
+function parse(text: string): Pack {
+  try {
+    const pack = JSON.parse(text);
+    if (pack?.format) return pack;
+  } catch {
+    // Reported below.
+  }
+  throw new Error(
+    "This isn't a complete RigRune export. Copy all of the text and paste it again.",
+  );
+}
 const sources = ["Browse", "GitHub", "Import JSON", "Updates"];
 const icons = [Compass, FolderGit2, FileJson, RefreshCw];
 export function Exchange({
@@ -521,8 +532,9 @@ export function Exchange({
           ) : source === sources[2] ? (
             <>
               <p>
-                Paste the exported collection here. You can review and edit it
-                before saving.
+                Paste the text someone shared with you, or the output of{" "}
+                <code>rigrune pack</code>. You read it through before anything
+                is saved.
               </p>
               <textarea
                 aria-label="Paste collection JSON"
@@ -531,9 +543,8 @@ export function Exchange({
               />
               <button
                 className={cn(primary, panelButton, "mt-4")}
-                onClick={() =>
-                  withProgress(async () => stage(JSON.parse(query)))
-                }
+                disabled={!query.trim()}
+                onClick={() => withProgress(async () => stage(parse(query)))}
               >
                 Review import
               </button>

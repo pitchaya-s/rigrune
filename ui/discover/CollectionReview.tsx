@@ -46,6 +46,7 @@ export function CollectionReview({
 }) {
   const [plan, setPlan] = useState<Plan>();
   const [copied, setCopied] = useState("");
+  const several = machines.length > 1;
   const box = useRef<HTMLTextAreaElement>(null);
   async function copy() {
     try {
@@ -83,7 +84,7 @@ export function CollectionReview({
           </button>
         </div>
       )}
-      {sharing && machines.length > 1 && (
+      {sharing && several && (
         <>
           <h3>Or send it to one of your machines</h3>
           <p>
@@ -92,23 +93,25 @@ export function CollectionReview({
           </p>
         </>
       )}
-      {(!sharing || machines.length > 1) && (
+      {(!sharing || several) && (
         <>
-          <div className={line}>
-            <label className="min-w-0 flex-1">
-              Destination
-              <SelectField
-                label="Destination"
-                className="mt-1.5"
-                value={target}
-                onChange={changeDestination}
-                options={machines.map(({ alias }) => ({
-                  value: alias,
-                  label: label(alias),
-                }))}
-                disabled={!!plan}
-              />
-            </label>
+          <div className={cn(line, "mt-3")}>
+            {several && (
+              <label className="min-w-0 flex-1">
+                Destination
+                <SelectField
+                  label="Destination"
+                  className="mt-1.5"
+                  value={target}
+                  onChange={changeDestination}
+                  options={machines.map(({ alias }) => ({
+                    value: alias,
+                    label: label(alias),
+                  }))}
+                  disabled={!!plan}
+                />
+              </label>
+            )}
             <div className="flex-1 min-w-0 font-medium">
               <CollectionField
                 optional
@@ -175,22 +178,27 @@ export function CollectionReview({
               </div>
             </>
           ) : (
-            <div className={line}>
-              {!prior && (
-                <button
-                  className={cn(outline, "m-0")}
-                  disabled={!group.trim()}
-                  onClick={() => preview(setPlan)}
-                >
-                  Review merge on {label(target)}
-                </button>
+            <div className={cn(line, "mt-4 justify-end")}>
+              {!prior && group.trim() && (
+                <>
+                  {!sharing && (
+                    <small className="mr-auto">
+                      Merging reuses resources you already have. A copy is kept
+                      separately.
+                    </small>
+                  )}
+                  <button className={outline} onClick={() => preview(setPlan)}>
+                    Review merge{several && " on " + label(target)}
+                  </button>
+                </>
               )}
               <button
-                className={cn(sharing ? outline : primary, "ml-auto")}
+                className={sharing ? outline : primary}
                 onClick={() => apply()}
               >
-                <Download /> {prior ? "Update on" : "Save copy to"}{" "}
-                {label(target)}
+                <Download />
+                {prior ? "Update" : "Save copy"}
+                {several && (prior ? " on " : " to ") + label(target)}
               </button>
             </div>
           )}
