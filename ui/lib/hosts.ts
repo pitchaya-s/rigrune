@@ -34,7 +34,10 @@ export async function call<T>(machine: Machine, payload: object): Promise<T> {
     identity: machine.identity || null,
   }).catch((error: unknown) => {
     // The CLI and the desktop bridge can each add their own error prefix.
-    throw String(error).replace(/^(?:Error:\s*)+/, "") || "Request failed";
+    const message = String(error).replace(/^(?:Error:\s*)+/, "");
+    if (machine.alias && /\bunknown variant `/.test(message))
+      throw `RigRune on ${machine.alias} is older and can't do this. Run \`rigrune machine update ${machine.alias}\`, then try again.`;
+    throw message || "Request failed";
   });
   if (pending) storeDevice(pending, null);
   return result;
