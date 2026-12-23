@@ -38,7 +38,7 @@ echo "$demo"
     rigrune list --group "Review demo"
     ```
 
-    The last command should print one skill. Its ID is the full directory path.
+    The last command should print one skill, with its folder. You can also name a resource instead of giving its path, as long as only one has that name.
 
 ## 3. Preview the change
 
@@ -49,10 +49,10 @@ echo "$demo"
 === "CLI"
 
     ```bash
-    rigrune switch "Review demo" --harness codex
+    rigrune deploy "Review demo" codex
     ```
 
-    Read `changes`, check that `blocked` is empty and keep the `review` value. This command only previews the deployment.
+    It lists the changes, then asks **Apply this?** Press **Enter** to stop here. Nothing changes until you answer `y`.
 
 Look for the destination path and the list of possible readers. If the destination is a folder other harnesses also read, such as `.claude/skills`, they may pick up the skill too. See [Skills in shared folders](deploy.md#skills-in-shared-folders).
 
@@ -63,18 +63,17 @@ This example uses a temporary home directory. Your paths will differ. The previe
 
 ## 4. Apply and undo (optional)
 
-Choose **Apply changes** in the desktop app, or replace `REVIEW_TOKEN` with the value you just received.
+Choose **Apply changes** in the desktop app, or run the command again and answer `y`. `rigrune deployments` then lists it.
 
 ```bash
-rigrune switch "Review demo" --harness codex --apply REVIEW_TOKEN
-rigrune assignments
+rigrune deploy "Review demo" codex
+rigrune deployments
 ```
 
-To remove the deployment, select its cell in **Deploy & sync**, choose **Review 1 destination**, then **Apply changes**. From the command line, preview the same change first. Use the **new** review token for the second command.
+To remove the deployment, select its cell in **Deploy & sync**, choose **Review 1 destination**, then **Apply changes**. From the command line, add `--remove`.
 
 ```bash
-rigrune switch "Review demo" --harness codex --disable
-rigrune switch "Review demo" --harness codex --disable --apply NEW_TOKEN
+rigrune deploy "Review demo" codex --remove
 ```
 
 Once nothing deploys the demo, you can remove **Review demo** and its source folder registration. The original skill stays on disk.

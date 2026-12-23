@@ -107,28 +107,24 @@ A successful test confirms that the command can start and advertise tools. Check
 
 ## Command line
 
-Find the resource ID with `rigrune mcp list`. Use the same arguments for preview and apply.
+Each change shows its review and asks before it goes ahead. Name a server as `rigrune mcp list` shows it. When two share a name, use the path with the name, such as `~/.codex/config.toml#docs`.
 
 ```bash
 rigrune mcp list
-rigrune mcp mode "RESOURCE_ID" project --idle 300
-rigrune mcp mode "RESOURCE_ID" project --idle 300 --apply REVIEW_TOKEN
+rigrune mcp mode docs project --idle 300
 rigrune mcp status
 
-# Choose a second ID from the first entry's matches
-rigrune mcp consolidate "RESOURCE_ID" "MATCH_ID"
-rigrune mcp consolidate "RESOURCE_ID" "MATCH_ID" --apply REVIEW_TOKEN
+# Let two equivalent entries share one server
+rigrune mcp consolidate ~/.claude.json#docs ~/.codex/config.toml#docs
 
 # Print a shared server's config, then review and apply an edited copy
-rigrune mcp config "RESOURCE_ID"
-rigrune mcp config "RESOURCE_ID" --expected REVISION < config.json
-rigrune mcp config "RESOURCE_ID" --expected REVISION --apply REVIEW_TOKEN < config.json
+rigrune mcp config docs
+rigrune mcp config docs --expected REVISION < config.json
 
-# Check first, then start a temporary process with the returned token
-rigrune mcp doctor "RESOURCE_ID"
-rigrune mcp doctor "RESOURCE_ID" --test REVIEW_TOKEN
+# See what a server starts, then start it once to list its tools
+rigrune mcp doctor docs
 ```
 
-For a working directory other than home, pass `--project /absolute/registered/path` to both doctor commands.
+For a working directory other than home, pass `--project PATH` with a registered project.
 
 The other mode names are `global` and `dedicated`. To restart a worker, use `rigrune mcp restart INSTANCE_ID` with its `instance` value from status. The generated harness configuration invokes `rigrune mcp connect` automatically.

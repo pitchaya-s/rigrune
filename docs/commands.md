@@ -6,12 +6,12 @@ Both the standalone CLI and the installed desktop binary accept `rigrune [OPTION
 rigrune --version
 rigrune --help
 rigrune account login --help
-rigrune switch --help
+rigrune deploy --help
 ```
 
 | Global flag | Purpose |
 | --- | --- |
-| `--json` | Emit compact JSON for scripts. |
+| `--json` | Print compact JSON for scripts. |
 | `--ssh NAME` | Run a supported command on an added machine or a trusted SSH alias. |
 | `--identity ID` | Supply the expected remote installation ID when it is not already registered. |
 
@@ -26,10 +26,10 @@ Uppercase names in the guides are placeholders. Quote paths and collection names
 | [Find and group resources](library.md) | `list`, `filter`, `label`, `organize`, `collections`, `collection` |
 | Manage scan paths and catalog | `path`, `root`, `catalog`, `save`, `scan` |
 | [Read and change a document](library.md#inspect-and-edit) | `inspect`, `configure`, `edit`, `external` |
-| [Deploy collections](deploy.md) | `deployment`, `assignments`, `switch`, `batch`, `expire`, `compat` |
+| [Deploy collections](deploy.md) | `deploy`, `deployments`, `deployment`, `batch`, `expire`, `compat` |
 | [Share MCP servers](shared-mcp.md) | `mcp add`, `mcp list`, `mcp mode`, `mcp consolidate`, `mcp doctor`, `mcp status`, `mcp restart` |
 | [Manage a local install](install.md#desktop-launchers-and-upgrades) | `install-launcher` (desktop), `self-update` |
-| Check or reverse a change | `history`, `outcome`, `restore` |
+| Check or reverse a change | `history`, `undo`, `outcome` |
 | Transfer individual resources | `export`, `import`, `update` |
 | [Add machines, compare and transfer collections](machines.md) | `machines`, `machine`, `pair`, `digests`, `compare`, `pack`, `merge` |
 | [Report identities and usage](usage.md) | `accounts`, `usage`, `context`, `budget` |
@@ -39,27 +39,37 @@ Uppercase names in the guides are placeholders. Quote paths and collection names
 | Send a JSON request on standard input | `request` |
 | [Run a hook written for another harness](deploy.md#share-hooks-between-harnesses) | `hook run` |
 
-## Two ways to switch
+## Name things the short way
 
-`account switch` changes the default identity for one harness. `switch` previews or applies a collection's deployment.
+Use a resource's name, such as `review`. If several share it, the command lists their paths and you pass one, such as `~/.codex/skills/review`. Harnesses go by the short names in `rigrune harnesses`, and upper or lower case doesn't matter in collection names.
 
 ```bash
-rigrune account switch codex "name@example.org"
-rigrune switch Frontend --harness codex
+rigrune collection create Frontend
+rigrune collection add Frontend review reviewer
+rigrune deploy Frontend codex claude
+rigrune deployments
 ```
 
-![Output of rigrune switch --help showing the required harness and collection and optional flags](assets/commands-light.png#only-light){ .preview loading=lazy }
-![Output of rigrune switch --help showing the required harness and collection and optional flags](assets/commands-dark.png#only-dark){ .preview loading=lazy }
+![A terminal where rigrune deploy lists its changes for two harnesses and asks before applying them](assets/commands-light.png#only-light){ .preview loading=lazy }
+![A terminal where rigrune deploy lists its changes for two harnesses and asks before applying them](assets/commands-dark.png#only-dark){ .preview loading=lazy }
 
-Read `<GROUP>` as the collection name. A value in angle brackets is a placeholder, and square brackets mark optional arguments. Omitting `--project` selects Home.
+Commands that write files, such as `deploy`, `merge`, `mcp mode` and `compat`, show a review and ask first. `rigrune undo` takes back the latest change. Changes to the library, such as creating a collection, take effect at once.
 
-## Script a reviewed operation
+## Use it in a script
 
-Commands such as `switch`, `batch`, `edit` and `merge` return a review token before applying changes. Most catalog commands, including creating a collection, take effect immediately.
+Add `--yes` to apply without a question. If something needs a decision, the command stops and says what to add.
 
-1. Run the operation without `--apply`. Inspect the target, changes and blockers.
-2. Repeat with the same arguments, machine and input, adding `--apply REVIEW_TOKEN`.
-3. If the input or current state changed, generate a fresh review. For a lost response, check the outcome first.
+```bash
+rigrune deploy Frontend codex claude --replace all --yes
+```
+
+Commands print JSON when their output goes to a pipe or a file, or with `--json`. `list`, `usage`, `accounts`, `context` and `versions` print tables there too, unless you add `--json`.
+
+To look at a plan before a later step applies it, use its review token.
+
+1. Run the command with `--json`. Check `changes` and `blocked`.
+2. Repeat it with the same arguments, machine and input, adding `--apply REVIEW_TOKEN`.
+3. If the input or the machine changed in between, get a new review. For a lost response, run `rigrune outcome REVIEW_TOKEN` first.
 
 See the [worked example](quickstart.md#3-preview-the-change) for a reversible deployment.
 

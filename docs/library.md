@@ -93,7 +93,7 @@ Drag a collection onto another collection in the sidebar to make it a child. To 
 
 ```bash
 rigrune collection create Frontend
-rigrune collection add Frontend "$HOME/skills/review"
+rigrune collection add Frontend review reviewer
 rigrune collections
 rigrune organize
 ```
@@ -130,12 +130,11 @@ Files that also hold sign-in and account details, such as `~/.claude.json`, stay
 
 Potential readers follow the applied **Deployment isolation** settings for each resource and location. A harness that skips a Claude hook can still appear if you deploy a separate copy to it. Pending switches, manual Cursor preferences and individual shell overrides cannot be inferred from the switch alone.
 
-To review a proposed edit from the terminal, inspect the resource, copy its current revision and prepare the replacement text as `draft.md`. Substitute the actual resource ID and revision below.
+From the terminal, `rigrune external review` opens a resource in your editor. To review an edit that a script prepared, inspect the resource, copy its revision and pass the new text.
 
 ```bash
-rigrune inspect RESOURCE_ID
-rigrune edit RESOURCE_ID --expected REVISION < draft.md
-rigrune edit RESOURCE_ID --expected REVISION --apply REVIEW_TOKEN < draft.md
+rigrune inspect review
+rigrune edit review --expected REVISION < draft.md
 ```
 
 Use the same input for both edit commands. If the source changed in between, inspect it again and reconcile the draft.

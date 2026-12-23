@@ -41,10 +41,10 @@ The dashed cell is a staged change. **Clear all** discards the selection before 
 For example, preview giving Claude Code the **Frontend** collection in the **shop** project for an hour.
 
 ```bash
-rigrune switch Frontend --harness claude --project "$HOME/work/shop" --minutes 60
+rigrune deploy Frontend claude --project "$HOME/work/shop" --minutes 60
 ```
 
-Repeat with `--apply REVIEW_TOKEN` using the returned `review` value. The desktop app or `rigrune expire` must process expired deployments. A time limit alone cannot remove files while neither is running.
+It shows the changes and asks before it makes them. The desktop app or `rigrune expire` must process expired deployments. A time limit alone cannot remove files while neither is running.
 
 ## Choose between versions
 
@@ -61,10 +61,10 @@ When a collection holds two different versions that would go to the same place, 
 
 The version you replace comes back when you remove the deployment. Until then it stays in **History**. RigRune asks again each time a different version turns up. It doesn't apply an earlier answer to new changes.
 
-From the command line, run the preview and read `conflicts`. Pass each `key` back with `--keep` or `--replace`, then apply the new review.
+From the command line, `rigrune deploy` asks about each one and can show what differs. To answer in advance, name the resources. `--keep all` and `--replace all` cover the rest.
 
 ```bash
-rigrune switch Frontend --harness claude --replace RESOURCE_KEY --keep OTHER_KEY
+rigrune deploy Frontend claude --replace review --keep all
 ```
 
 **Already there** in the grid means the harness already reads the whole collection from where it is, so there is nothing to deploy.
@@ -145,7 +145,7 @@ OpenCode and Kilo Code use skill deny rules by name. These rules leave `CLAUDE.m
 - The rules apply everywhere. A skill deployed to OpenCode in any location stays visible in every project.
 - A `"*": "allow"` rule in your own `opencode.json` comes later and overrides RigRune's rules. Remove it, since allow is already the default.
 
-From the command line, use `rigrune compat HARNESS` to turn a switch on and `rigrune compat HARNESS --off` to turn it off. Both print a review. Repeat with `--apply REVIEW` to apply it.
+From the command line, use `rigrune compat HARNESS` to turn a switch on and `rigrune compat HARNESS --off` to turn it off. Both show a review and ask before they change anything.
 
 ## Deploy Claude Code MCP servers
 
@@ -262,14 +262,15 @@ Links show an edited skill at once. Everything else needs an update: a collectio
 
 Choose **Review updates** above the grid to go through all of them in one review, or select a single cell.
 
-From the command line, list the deployments and use the same project and harness as the original.
+From the command line, `rigrune deployments` shows where an update is waiting. Update everything in one review, or one deployment.
 
 ```bash
-rigrune assignments
-rigrune switch Frontend --harness claude --project "$HOME/work/shop" --refresh
+rigrune deployments
+rigrune deploy --update
+rigrune deploy Frontend claude --project "$HOME/work/shop"
 ```
 
-Use `--exclude RESOURCE_ID` to leave an item out. It stays out on later updates unless you pass `--reset-exclusions`. To remove a deployment, replace `--refresh` with `--disable`. Review and apply each operation separately.
+Use `--exclude NAME` to leave a resource out. It stays out on later updates unless you pass `--reset-exclusions`. Use `--remove` to take a deployment out again.
 
 ## When deployed files change
 
@@ -291,4 +292,4 @@ Renaming or moving a collection doesn't touch its files. Its deployments and res
 
 If a connection drops, the machine may already have applied the change. In **Deploy & sync → Machines**, use **Check outcome** before retrying. The CLI equivalent is `rigrune outcome REVIEW_TOKEN` on that machine.
 
-For a completed operation, open **History** and inspect the latest restore point. Run `rigrune history` and check the title and affected paths. Only use `rigrune restore HISTORY_ID` if you intend to restore that operation. A history ID and a preview token serve different purposes.
+For a completed operation, open **History** and inspect the latest restore point. From the command line, `rigrune history` lists the changes and `rigrune undo` takes back the latest one after you confirm it.

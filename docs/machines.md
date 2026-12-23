@@ -88,11 +88,10 @@ umask 077
 rigrune pack Frontend > frontend.json
 ```
 
-Preview the merge on the other machine. Read its proposed changes, then repeat with the review token and the identical file.
+Merge it on the other machine. It shows the changes and asks first.
 
 ```bash
 rigrune --ssh lab merge Frontend < frontend.json
-rigrune --ssh lab merge Frontend --apply REVIEW_TOKEN < frontend.json
 rigrune --ssh lab list --group Frontend
 ```
 

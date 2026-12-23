@@ -284,18 +284,35 @@ try {
   await capture("troubleshooting", page.getByRole("dialog"));
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  const output = execFileSync("target/debug/rigrune", ["switch", "--help"], {
-    encoding: "utf8",
-    env: { HOME: left.home },
-  });
-  await page.evaluate((text) => {
-    const terminal = document.createElement("pre");
-    terminal.id = "terminal";
-    terminal.style.cssText =
-      "position:fixed;inset:0 auto auto 0;z-index:99999;margin:0;padding:30px;font:16px/1.5 monospace;background:var(--surface);color:var(--ink);width:max-content;white-space:pre;";
-    terminal.textContent = "$ rigrune switch --help\n\n" + text.trim();
-    document.body.append(terminal);
-  }, output);
+  // The review only shows in a terminal, which `script` stands in for.
+  const inTerminal = (command) =>
+    execFileSync("script", ["-qec", "target/debug/" + command, "/dev/null"], {
+      encoding: "utf8",
+      env: {
+        HOME: left.home,
+        XDG_DATA_HOME: left.home + "/data",
+        PATH: "/usr/bin",
+      },
+      input: "y\n",
+    });
+  const command = "rigrune deploy Frontend codex gemini";
+  const output = inTerminal(command)
+    .replaceAll("\r", "")
+    // The answer is echoed before the question.
+    .replace(/^y\n/, "")
+    .replace("[y/N] ", "[y/N] y\n");
+  inTerminal("rigrune undo");
+  await page.evaluate(
+    (text) => {
+      const terminal = document.createElement("pre");
+      terminal.id = "terminal";
+      terminal.style.cssText =
+        "position:fixed;inset:0 auto auto 0;z-index:99999;margin:0;padding:30px;font:16px/1.5 monospace;background:var(--surface);color:var(--ink);width:max-content;white-space:pre;";
+      terminal.textContent = text.trim();
+      document.body.append(terminal);
+    },
+    "$ " + command + "\n" + output,
+  );
   await capture("commands", page.locator("#terminal"));
 
   const file = source + "/.mcp.json";
