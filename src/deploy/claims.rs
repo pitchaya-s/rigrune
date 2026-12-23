@@ -30,7 +30,7 @@ impl Planner<'_> {
             assignment.target.group
         );
         let mut exclusions = exclude.clone();
-        let resolved = self.state.catalog.resolve(self.inventory)?;
+        let resolved = self.state.catalog.resolve(self.inventory, self.home)?;
         self.members = resolved[&assignment.target.group]
             .keys()
             .filter(|id| !exclude.contains(*id))

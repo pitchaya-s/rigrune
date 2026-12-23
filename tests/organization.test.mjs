@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  matches,
   organizeDraft,
   propose,
   suggested,
 } from "../ui/library/organization.ts";
 
+const home = "/home/sam";
 const skill = (name) => ({
   kind: "Skill",
   name,
@@ -38,9 +40,9 @@ test("MCP metadata does not classify every server as a backend tool", () => {
 test("suggestions reuse unambiguous subcollections and require a choice for duplicate names", () => {
   const c = catalog();
   const s = skill("react-hooks");
-  assert.equal(propose([s], c)[0].group, "Web/Frontend");
+  assert.equal(propose([s], c, home)[0].group, "Web/Frontend");
   c.groups.push("Mobile/Frontend");
-  assert.equal(propose([s], c)[0].group, "");
+  assert.equal(propose([s], c, home)[0].group, "");
 });
 
 test("saved filters use tags and readers without touching organized items or settings", () => {
@@ -60,6 +62,7 @@ test("saved filters use tags and readers without touching organized items or set
       { ...skill("playwright"), kind: "Settings" },
     ],
     c,
+    home,
   );
   assert.deepEqual(c, before);
   assert.equal(draft.length, 1);
@@ -78,6 +81,7 @@ test("review can redirect, omit individual matches and apply overlapping suggest
   const draft = propose(
     [skill("react-testing"), skill("vue"), server("playwright")],
     c,
+    home,
   );
   draft.find((d) => d.title === "Frontend").included.delete("vue");
   draft.find((d) => d.title === "Testing").group = "Development/QA";
@@ -110,7 +114,21 @@ test("a reader only matches in the scope where the resource is visible", () => {
     location: "/projects/web",
     reader: "Codex",
   };
-  assert.deepEqual(propose([item], c), []);
+  assert.deepEqual(propose([item], c, home), []);
   c.filters.Tools.reader = "Claude Code";
-  assert.equal(propose([item], c)[0].group, "Tools");
+  assert.equal(propose([item], c, home)[0].group, "Tools");
+});
+
+test("a word from the path to home does not match everything kept there", () => {
+  const item = { ...skill("lint"), path: home + "/.claude/skills/lint" };
+  const found = (query) =>
+    matches(
+      item,
+      { tags: [], groups: [] },
+      { query, kind: "All", reader: "" },
+      home,
+    );
+  assert.equal(found("sam"), false);
+  assert.equal(found("~/.claude lint"), true);
+  assert.equal(found(home + "/.claude/skills"), true);
 });

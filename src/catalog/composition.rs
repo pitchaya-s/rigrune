@@ -5,7 +5,10 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 #[derive(Default, Deserialize, Serialize)]
 pub struct Recipe {
@@ -19,8 +22,17 @@ pub struct Recipe {
 
 pub type Memberships = BTreeMap<String, BTreeMap<String, BTreeSet<String>>>;
 
+/// A path as the app shows it. Without this, a word from the home directory's
+/// own path, such as the user's name, would match every resource in it.
+fn shown(path: &str, home: &str) -> String {
+    match path.strip_prefix(home) {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("~{rest}"),
+        _ => path.to_owned(),
+    }
+}
+
 impl Filter {
-    fn accepts(&self, r: &Resource, meta: &Labels) -> bool {
+    fn accepts(&self, r: &Resource, meta: &Labels, home: &str) -> bool {
         // "All", or kinds separated by commas.
         if self.kind != "All" && !self.kind.split(',').any(|kind| kind == r.kind) {
             return false;
@@ -49,25 +61,26 @@ impl Filter {
         let mut fields = vec![
             r.name.clone(),
             r.description.clone(),
-            r.scope.clone(),
-            r.path.display().to_string(),
+            shown(&r.scope, home),
+            shown(&r.path.display().to_string(), home),
             readers.join(" "),
         ];
+        fields.extend(r.locations.keys().map(|p| shown(p, home)));
+        fields.extend(meta.tags.iter().chain(&meta.groups).cloned());
         fields.extend(
-            r.locations
-                .keys()
-                .chain(&meta.tags)
-                .chain(&meta.groups)
-                .cloned(),
+            r.links
+                .iter()
+                .map(|p| shown(&p.display().to_string(), home)),
         );
-        fields.extend(r.links.iter().map(|p| p.display().to_string()));
         let text = fields.join(" ").to_lowercase();
         self.query
-            .to_lowercase()
             .split_whitespace()
             .all(|word| match word.strip_prefix('#') {
-                Some(tag) => meta.tags.iter().any(|t| t.to_lowercase() == tag),
-                None => text.contains(word),
+                Some(tag) => meta
+                    .tags
+                    .iter()
+                    .any(|t| t.to_lowercase() == tag.to_lowercase()),
+                None => text.contains(&shown(word, home).to_lowercase()),
             })
     }
 }
@@ -104,7 +117,8 @@ impl Catalog {
         }
         Ok(deps)
     }
-    pub fn resolve(&self, inv: &Inventory) -> Result<Memberships> {
+    pub fn resolve(&self, inv: &Inventory, home: &Path) -> Result<Memberships> {
+        let home = home.to_string_lossy();
         let mut deps = self.dependencies()?;
         let mut result = Memberships::new();
         let empty = Labels::default();
@@ -140,9 +154,8 @@ impl Catalog {
                 if let Some(recipe) = self.recipes.get(&g) {
                     for key in &recipe.filters {
                         for item in &inv.items {
-                            if self.filters[key]
-                                .accepts(item, self.labels.get(&item.id).unwrap_or(&empty))
-                            {
+                            let labels = self.labels.get(&item.id).unwrap_or(&empty);
+                            if self.filters[key].accepts(item, labels, &home) {
                                 members
                                     .entry(item.id.clone())
                                     .or_default()

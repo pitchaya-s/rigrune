@@ -124,7 +124,7 @@ impl Catalog {
 
     pub fn validate(&self, home: &Path, state: &State) -> Result<()> {
         self.validate_roots(home, state)?;
-        self.resolve(&crate::inventory::Inventory::default())?;
+        self.resolve(&crate::inventory::Inventory::default(), home)?;
         for group in &self.groups {
             ensure!(
                 group.len() <= 180

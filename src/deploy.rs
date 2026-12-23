@@ -372,7 +372,7 @@ pub(crate) fn plan_among(
     if action != Action::Disable {
         after.push(assignment.clone());
     }
-    let resolved = state.catalog.resolve(inv)?;
+    let resolved = state.catalog.resolve(inv, home)?;
     let notes = coverage::effects(
         &state.catalog,
         home,

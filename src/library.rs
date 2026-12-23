@@ -496,7 +496,7 @@ impl Session<'_> {
                 let inv = self.scan();
                 let ids = state
                     .catalog
-                    .resolve(&inv)?
+                    .resolve(&inv, &self.library.home)?
                     .remove(&group)
                     .context("Unknown collection")?
                     .into_keys()

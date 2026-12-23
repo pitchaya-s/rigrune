@@ -72,6 +72,47 @@ fn a_saved_filter_can_match_several_kinds() -> Result<()> {
 }
 
 #[test]
+fn a_filter_rule_ignores_the_path_to_the_home_directory() -> Result<()> {
+    let f = Fixture::new()?;
+    let skill = f.lib.home.join(".claude/skills/lint");
+    fs::create_dir_all(&skill)?;
+    fs::write(
+        skill.join("SKILL.md"),
+        "---\ndescription: Lint a patch\n---",
+    )?;
+    // A word from the path to home, like a user's name, must not deploy
+    // everything kept there.
+    let parent = f.lib.home.parent().unwrap().file_name().unwrap();
+    let queries = [
+        ("Parent", parent.to_str().unwrap().to_owned(), 0),
+        ("Full path", skill.display().to_string(), 1),
+        ("Shown path", "~/.claude/skills".into(), 1),
+    ];
+    f.change_catalog(|c| {
+        for (name, query, _) in &queries {
+            c.groups.insert((*name).into());
+            c.filters.insert(
+                (*name).into(),
+                serde_json::from_value(
+                    json!({"kind":"Skill","query":query,"reader":"","location":"Home"}),
+                )
+                .unwrap(),
+            );
+            c.recipes.insert(
+                (*name).into(),
+                serde_json::from_value(json!({"filters":[name]})).unwrap(),
+            );
+        }
+    })?;
+    let s = f.lib.execute(Request::Scan)?;
+    for (name, _, expected) in queries {
+        let members = s["memberships"][name].as_object().unwrap();
+        assert_eq!(members.len(), expected, "{name}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_saved_filter_can_match_several_readers_and_scopes() -> Result<()> {
     let f = Fixture::new()?;
     let filters = [

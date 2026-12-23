@@ -11,12 +11,13 @@ const proposalLabel =
 type Props = {
   catalog: Catalog;
   items: Resource[];
+  home: string;
   busy: boolean;
   apply: (draft: Proposal[], count: number) => void;
 };
 
-export function InboxReview({ catalog, items, busy, apply }: Props) {
-  const [draft, setDraft] = useState(() => propose(items, catalog));
+export function InboxReview({ catalog, items, home, busy, apply }: Props) {
+  const [draft, setDraft] = useState(() => propose(items, catalog, home));
   function update(index: number, changes: Partial<Proposal>) {
     setDraft((rows) =>
       rows.map((section, i) =>

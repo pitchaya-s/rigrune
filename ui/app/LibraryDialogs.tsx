@@ -90,6 +90,7 @@ export function LibraryDialogs({
         <InboxReview
           catalog={c}
           items={inboxItems}
+          home={snapshot.home}
           busy={busy}
           apply={(draft, count) =>
             save(

@@ -15,6 +15,7 @@ import {
   line,
   outline,
 } from "../components/ui";
+import { short } from "../app/navigation";
 import { call } from "../lib/hosts";
 import { Inspector } from "./Inspector";
 import { ServerTable } from "./ServerTable";
@@ -85,11 +86,13 @@ export function McpServers(props: DashboardProps & { discover: () => void }) {
       window.clearTimeout(timer);
     };
   }, [machine, revision]);
-  const query = filter.trim().toLowerCase();
+  const query = short(filter.trim(), props.snapshot.home).toLowerCase();
   const visible = rows?.filter((row) => {
     if (matchesOnly && !row.matches?.length) return false;
     return [row, ...Object.values(row.members ?? {})].some(({ name, path }) =>
-      (name + " " + path).toLowerCase().includes(query),
+      (name + " " + short(path, props.snapshot.home))
+        .toLowerCase()
+        .includes(query),
     );
   });
   const matching = rows?.filter((row) => row.matches?.length).length ?? 0;

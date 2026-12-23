@@ -121,12 +121,17 @@ export function useLibraryWorkspace(
       ? locationList(c.filters[view.slice(6)]?.location)
       : [];
   const visible = subset.filter((r) =>
-    matches(r, labels(r.id), {
-      query,
-      kind: kindField(kinds),
-      reader: readerField(readers),
-      location: locationField(displayedLocations),
-    }),
+    matches(
+      r,
+      labels(r.id),
+      {
+        query,
+        kind: kindField(kinds),
+        reader: readerField(readers),
+        location: locationField(displayedLocations),
+      },
+      snapshot.home,
+    ),
   );
   // Suggestions cover the Inbox as shown, or all of it from another view.
   const inboxItems = (

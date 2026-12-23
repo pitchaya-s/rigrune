@@ -1,6 +1,8 @@
 import type { Catalog, Labels, Resource } from "../lib/types";
 import topicWords from "../../src/catalog/topics.json" with { type: "json" };
 import { kindLabels, kindOrder } from "../lib/kinds.ts";
+import { short } from "../app/navigation.ts";
+
 const rules: [string, RegExp][] = Object.entries(topicWords).map(
   ([topic, words]) => [
     topic,
@@ -78,7 +80,16 @@ export function readersAt(item: Resource, scopes: string[] = []) {
   );
   return harnesses.length ? harnesses : names;
 }
-export function matches(item: Resource, labels: Labels, filter: Filter) {
+/** Paths are searched as they're shown, with ~ for home. Otherwise a word from
+ *  the home directory's own path, such as the user's name, matches everything.
+ *  Rust applies the same rule to filters in src/catalog/composition.rs. */
+export function matches(
+  item: Resource,
+  labels: Labels,
+  filter: Filter,
+  home: string,
+) {
+  const shown = (path: string) => short(path, home);
   const kinds = kindList(filter.kind);
   if (kinds.length && !kinds.includes(item.kind)) return false;
   const readers = readersAt(item, locationList(filter.location));
@@ -91,12 +102,12 @@ export function matches(item: Resource, labels: Labels, filter: Filter) {
   if (!filter.query.trim()) return true;
   const text = [
     item.name,
-    item.path,
+    shown(item.path),
     item.description,
-    item.scope,
+    shown(item.scope),
     ...readers,
-    ...Object.keys(item.locations ?? {}),
-    ...(item.links ?? []),
+    ...Object.keys(item.locations ?? {}).map(shown),
+    ...(item.links ?? []).map(shown),
     ...labels.tags,
     ...labels.groups,
   ]
@@ -104,8 +115,8 @@ export function matches(item: Resource, labels: Labels, filter: Filter) {
     .toLowerCase();
   return filter.query
     .trim()
-    .toLowerCase()
     .split(/\s+/)
+    .map((word) => shown(word).toLowerCase())
     .every((q) =>
       q.startsWith("#")
         ? labels.tags.some((tag) => tag.toLowerCase() === q.slice(1))
@@ -136,7 +147,11 @@ export type Proposal = {
 };
 
 // Suggestions are a draft. Only explicitly reviewed memberships enter the catalog.
-export function propose(items: Resource[], catalog: Catalog): Proposal[] {
+export function propose(
+  items: Resource[],
+  catalog: Catalog,
+  home: string,
+): Proposal[] {
   const sections = new Map<string, Proposal>();
   const add = (
     title: string,
@@ -169,9 +184,9 @@ export function propose(items: Resource[], catalog: Catalog): Proposal[] {
     };
     if (meta.groups.length || !["Skill", "MCP"].includes(item.kind)) continue;
     for (const [key, filter] of Object.entries(catalog.filters)) {
-      if (matches(item, meta, filter))
+      if (matches(item, meta, filter, home))
         add(
-          "Saved filter · " + key,
+          "Filter “" + key + "”",
           key,
           item,
           [
@@ -181,7 +196,7 @@ export function propose(items: Resource[], catalog: Catalog): Proposal[] {
             filter.query,
           ]
             .filter(Boolean)
-            .join(" · "),
+            .join(", "),
         );
     }
     for (const { topic, term } of topics(item, meta.tags)) {

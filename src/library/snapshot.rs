@@ -36,7 +36,7 @@ impl Session<'_> {
         // Copy status belongs to the current scan, not the persisted assignment.
         let mut assignments = serde_json::to_value(&state.assignments)?;
         let mut digests = std::collections::BTreeMap::new();
-        let memberships = state.catalog.resolve(&inventory)?;
+        let memberships = state.catalog.resolve(&inventory, &self.library.home)?;
         for (i, assignment) in state.assignments.iter().enumerate() {
             // Skills this harness reads from another harness's folder now.
             let provided = deploy::coverage::provided(

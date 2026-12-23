@@ -15,7 +15,9 @@ export type Modal =
   | "issues"
   | "remove";
 export const short = (path: string, home: string) =>
-  path.startsWith(home + "/") ? "~" + path.slice(home.length) : path;
+  path === home || path.startsWith(home + "/")
+    ? "~" + path.slice(home.length)
+    : path;
 
 export const all = "All resources";
 export type Open = (v: Modal | "settings" | "add") => void;

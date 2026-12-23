@@ -4,7 +4,13 @@ import { all } from "../app/navigation";
 import type { Activity } from "./activity";
 
 export function libraryIndex(
-  { catalog: c, memberships, inventory: { items }, assignments }: Snapshot,
+  {
+    catalog: c,
+    memberships,
+    inventory: { items },
+    assignments,
+    home,
+  }: Snapshot,
   activity?: Activity,
 ) {
   const effective = new Map<string, string[]>();
@@ -37,7 +43,7 @@ export function libraryIndex(
     if (v === "Unused") return !!activity?.items[r.id]?.unused;
     if (v.startsWith("saved:")) {
       const saved = c.filters[v.slice(6)];
-      return !!saved && matches(r, getLabels(c, r.id), saved);
+      return !!saved && matches(r, getLabels(c, r.id), saved, home);
     }
     if (v.startsWith("group:")) return !!memberships[v.slice(6)]?.[r.id];
     return (
