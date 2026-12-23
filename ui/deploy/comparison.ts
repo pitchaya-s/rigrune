@@ -9,7 +9,8 @@ type Kind = Resource["kind"];
 export type Side = {
   station: Station;
   digests: Record<string, string | null>;
-  problems: Record<string, string>;
+  /** Missing from versions that only compare skills and MCP servers. */
+  problems?: Record<string, string>;
 };
 /** A resource on either machine. Several IDs on a side hold the same content. */
 export type Row = {
@@ -43,8 +44,8 @@ async function read(machine: Machine): Promise<Side> {
   const station = await readStation(machine);
   return {
     station,
-    problems: {},
-    ...(await call<Pick<Side, "digests">>(machine, {
+
+    ...(await call<Omit<Side, "station">>(machine, {
       action: "digests",
       version: station.data.version,
     })),
@@ -64,9 +65,10 @@ export async function compareMachines(
   const base: Record<string, string> = JSON.parse(
     localStorage.getItem(key) ?? "{}",
   );
-  const side = ({ station, digests }: Side) => ({
+  const side = ({ station, digests, problems }: Side) => ({
     home: station.data.home,
     digests,
+    problems,
     items: station.data.inventory.items
       .filter((r) => r.readers.some(enabled))
       .map(({ id, kind, name, path }) => ({ id, kind, name, path })),

@@ -46,6 +46,8 @@ pub(crate) struct Side {
     pub home: PathBuf,
     pub items: Vec<Entry>,
     pub digests: BTreeMap<String, Option<String>>,
+    /// Missing from versions that only knew skills and MCP servers.
+    pub problems: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -91,7 +93,13 @@ impl Side {
 /// Match resources by name. Several with one name are matched by place first,
 /// then by content. `base` holds what both sides had when they last matched.
 pub(crate) fn differences(left: &Side, right: &Side, base: &BTreeMap<String, String>) -> Vec<Row> {
-    let (a, b) = (left.by_name(), right.by_name());
+    let (mut a, mut b) = (left.by_name(), right.by_name());
+    if left.problems.is_none() || right.problems.is_none() {
+        for side in [&mut a, &mut b] {
+            side.retain(|(kind, _), _| matches!(*kind, "Skill" | "MCP"));
+        }
+    }
+
     let names = a.keys().chain(b.keys()).collect::<BTreeSet<_>>();
     let mut rows = vec![];
     for name in names {
@@ -203,6 +211,7 @@ mod tests {
         let copies = copies.iter().map(|c| c.split_once('=').unwrap());
         Side {
             home: home.into(),
+            problems: Some(BTreeMap::new()),
             items: copies
                 .clone()
                 .map(|(place, _)| Entry {

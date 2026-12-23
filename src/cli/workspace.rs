@@ -681,12 +681,25 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
 fn compare(c: &Client, peer: &str, only_changes: bool) -> Result<()> {
     let other = Client::new((peer != "local").then(|| peer.into()), None, c.json)?;
     ensure!(c.host != other.host, "Choose two different machines");
+    for machine in [c, &other] {
+        ensure!(
+            machine.host.is_none() || machine.identity.is_some(),
+            "{0} isn't a saved machine. Add it with rigrune machine add {0}",
+            machine.name()
+        );
+    }
     let mut keys = Vec::new();
     let mut sides = Vec::new();
     for machine in [c, &other] {
         let mut data = machine.call(Request::Scan)?;
         let version = data["version"].as_u64().context("Invalid version")?;
         let mut hashes = machine.call(Request::Digests { version })?;
+        if hashes["problems"].is_null() {
+            eprintln!(
+                "{} runs an older RigRune, so only skills and MCP servers are compared.",
+                machine.name()
+            );
+        }
         keys.push(
             json!([
                 machine.host.as_deref().unwrap_or(""),
@@ -699,6 +712,7 @@ fn compare(c: &Client, peer: &str, only_changes: bool) -> Result<()> {
             "home": data["home"].take(),
             "items": data["inventory"]["items"].take(),
             "digests": digests,
+            "problems": hashes["problems"].take(),
         }))?);
     }
     keys.sort();

@@ -67,6 +67,20 @@ pub(super) fn explain(stderr: &str, host: &str, paired: bool) -> Option<String> 
     )
 }
 
+/// Versions before 0.1.0-alpha.6 exit with this error instead of replying.
+fn unknown_request(error: &str) -> bool {
+    error.contains("unknown variant `")
+}
+
+fn outdated(host: &str) -> String {
+    let fix = if super::machines::kind(host) == "address" {
+        format!("Run `rigrune machine update {host}`")
+    } else {
+        format!("Update RigRune on {host}")
+    };
+    format!("{host} runs an older RigRune that can't do this. {fix}, then try again.")
+}
+
 /// OpenSSH set up to reach `alias`, ready for the remote command. Options in
 /// `first` take precedence, because OpenSSH keeps the first value it reads.
 pub(super) fn ssh(alias: &str, first: &[String]) -> Result<Command> {
@@ -136,6 +150,10 @@ fn exchange(
     };
     if !status.success() {
         let stderr = errors.join().unwrap_or_default();
+        if unknown_request(&stderr) {
+            bail!("{}", outdated(host))
+        }
+
         if let Some(reason) = explain(&stderr, label, super::machines::kind(host) == "paired") {
             bail!("{reason}")
         }
@@ -202,10 +220,10 @@ pub(super) fn handshake(
         "Remote protocol version mismatch"
     );
     if let Some(err) = reply["error"].as_str() {
-        bail!(
-            "Remote operation failed. {}",
-            err.chars().take(800).collect::<String>()
-        )
+        if unknown_request(err) {
+            bail!("{}", outdated(host))
+        }
+        bail!("{}", err.chars().take(800).collect::<String>())
     }
     let id = reply["identity"]
         .as_str()
@@ -271,8 +289,9 @@ fn installation(library: &Library) -> Result<String> {
 /// Answer one request on stdin. `paired` names the pairing whose key the
 /// connection used, when OpenSSH started this as a forced command.
 pub fn serve(paired: Option<String>) -> Result<()> {
-    let frame: Frame = serde_json::from_reader(std::io::stdin().take(MAX as u64))?;
     let response = (|| {
+        let frame: Frame = serde_json::from_reader(std::io::stdin().take(MAX as u64))?;
+
         let library = Library::local()?;
         if let Some(id) = &paired
             && pairing::admit(&library, id, frame.pairing.as_ref())? == Admission::Forgotten

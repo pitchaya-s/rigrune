@@ -32,7 +32,7 @@ import {
   type Row,
   type Side,
 } from "./comparison";
-import type { Station } from "./stations";
+import { label, type Station } from "./stations";
 import {
   dataCell,
   firstHeadCell,
@@ -345,8 +345,8 @@ export function Compare({ machines, enabled, add, setBusy, changed }: Props) {
     Unavailable: "Can't compare",
   };
   const problem = (row: Row) =>
-    [...row.left.map((id) => left.problems[id])].find(Boolean) ??
-    row.right.map((id) => right.problems[id]).find(Boolean);
+    [...row.left.map((id) => left.problems?.[id])].find(Boolean) ??
+    row.right.map((id) => right.problems?.[id]).find(Boolean);
   const copyable = (row: Row) => alone(row) && !problem(row);
   const chosen = rows.filter((r) => copyable(r) && picked.includes(r.key));
   // On a list of missing resources, one button copies everything it shows.
@@ -373,6 +373,14 @@ export function Compare({ machines, enabled, add, setBusy, changed }: Props) {
     <>
       {controls}
       {message}
+      {[left, right]
+        .filter((side) => !side.problems)
+        .map(({ station: { machine } }) => (
+          <p key={machine.alias} className={cn(change, "text-sm")}>
+            {label(machine)} runs an older RigRune, so only skills and MCP
+            servers are compared. Update it there to compare the rest.
+          </p>
+        ))}
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
         <div
           className={cn(seg, "max-w-full flex-wrap")}

@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Scripts inside a skill stay runnable when you install the skill, copy it to another machine or add it to your library. RigRune only did this for hooks, so a skill that ran its own script could fail with **Permission denied**.
+- When another machine runs an older RigRune that can't do something, the error says so and names the command that updates it. It used to blame the connection.
+- **Compare** works with a machine on an older RigRune. It compares skills and MCP servers, and says what it leaves out.
 
 ## 0.1.0-alpha.5
 
