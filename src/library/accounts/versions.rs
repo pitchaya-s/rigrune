@@ -81,6 +81,11 @@ fn latest(home: &Path, bin: &Path, tool: &str, current: &Version) -> Option<Vers
                 "aarch64" => "arm64",
                 _ => return None,
             };
+            let system = if crate::system::MACOS {
+                "darwin"
+            } else {
+                "linux"
+            };
             let suffix = if cfg!(target_env = "musl") {
                 "_musl"
             } else {
@@ -88,7 +93,7 @@ fn latest(home: &Path, bin: &Path, tool: &str, current: &Version) -> Option<Vers
             };
             registry(
                 &format!(
-                    "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_{arch}{suffix}.json"
+                    "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{system}_{arch}{suffix}.json"
                 ),
                 "version",
             )
@@ -173,9 +178,7 @@ pub(in crate::library) fn upgrade(
         next.to_string() == target && next.cmp_precedence(&current).is_gt(),
         "Release changed. Check for updates again."
     );
-    let ok = Command::new(crate::system::tool("timeout"))
-        .args(["-k", "10", "220"])
-        .arg(&bin)
+    let ok = crate::system::limited(&bin, 10, 220)
         .arg(action)
         .current_dir(home)
         .stdin(Stdio::null())

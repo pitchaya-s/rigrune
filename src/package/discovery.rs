@@ -26,9 +26,7 @@ fn github_token() -> Option<String> {
             }
             let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
             let gh = crate::library::accounts::binary(&home, "gh")?;
-            let out = Command::new(crate::system::tool("timeout"))
-                .args(["-k", "1", "4"])
-                .arg(gh)
+            let out = crate::system::limited(&gh, 1, 4)
                 .args(["auth", "token", "--hostname", "github.com"])
                 .stdin(Stdio::null())
                 .stderr(Stdio::null())

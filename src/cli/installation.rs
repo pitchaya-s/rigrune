@@ -86,7 +86,7 @@ pub(super) fn update(apply: Option<Version>) -> Result<serde_json::Value> {
     }))
 }
 
-#[cfg(feature = "desktop")]
+#[cfg(all(feature = "desktop", not(target_os = "macos")))]
 pub(super) mod launcher {
     use super::*;
     use std::{fs, io::Write};

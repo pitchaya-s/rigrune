@@ -65,10 +65,27 @@ impl Index {
     }
 }
 pub(super) fn supported(tool: &str) -> bool {
-    matches!(tool, "codex" | "claude" | "agy")
+    match tool {
+        "codex" => true,
+        // On macOS these keep their sign-in in the Keychain, which RigRune
+        // doesn't change.
+        "claude" | "agy" => !crate::system::MACOS,
+        _ => false,
+    }
+}
+pub(super) fn check_supported(tool: &str) -> Result<()> {
+    ensure!(
+        supported(tool),
+        if matches!(tool, "claude" | "agy") {
+            "On macOS this harness stores its login in the Keychain, so RigRune can't save or switch it"
+        } else {
+            "RigRune can't save or switch this harness's sign-in"
+        }
+    );
+    Ok(())
 }
 fn directory(root: &Path, tool: &str) -> Result<PathBuf> {
-    ensure!(supported(tool), "Unsupported harness");
+    check_supported(tool)?;
     let dir = root.join("sign-ins").join(tool);
     if dir.try_exists()? {
         let meta = dir.symlink_metadata()?;
@@ -429,6 +446,7 @@ pub(super) fn perform(
     op: &str,
     email: Option<&str>,
 ) -> Result<Value> {
+    check_supported(tool)?;
     let mut session = Session::open(root, tool, Storage::new(home, tool)?)?;
     let result = run(&mut session, home, tool, bin, op, email);
     session.seal();

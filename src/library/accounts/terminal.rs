@@ -112,19 +112,42 @@ fn screen(bin: &Path, is_kiro: bool, folder: Option<&Path>) -> Result<String> {
     } else {
         None
     };
-    let mut cmd = Command::new(crate::system::tool("script"));
-    if let Some(dir) = temp.as_ref().map(|t| t.path()).or(folder) {
-        cmd.current_dir(dir);
-    }
+    let timeout = if is_kiro { 22 } else { 12 };
     let args = if is_kiro {
         "chat --v3 --trust-workspace"
     } else {
         "--safe-mode --strict-mcp-config /usage"
     };
-    let timeout = if is_kiro { 22 } else { 12 };
-    let mut child=cmd.env("RR_CLI",bin).env("RR_TIMEOUT",crate::system::tool("timeout")).env("SHELL","/bin/sh").env("TERM","xterm-256color").env("DISABLE_AUTOUPDATER","1")
- .args(["-qefc",&format!(r#"stty rows 50 cols 132; exec "$RR_TIMEOUT" --foreground -k 1 {timeout} "$RR_CLI" {args}"#),"/dev/null"])
- .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+    let size = "stty rows 50 cols 132";
+    let script = crate::system::tool("script");
+    // The two systems have a different `script`.
+    let mut cmd = if crate::system::MACOS {
+        let mut cmd = crate::system::limited(&script, 1, timeout);
+        cmd.args(["-q", "/dev/null", "/bin/sh", "-c"])
+            .arg(format!(r#"{size}; exec "$RR_CLI" {args}"#));
+        cmd
+    } else {
+        let mut cmd = Command::new(script);
+        cmd.arg("-qefc")
+            .arg(format!(
+                r#"{size}; exec "$RR_TIMEOUT" --foreground -k 1 {timeout} "$RR_CLI" {args}"#
+            ))
+            .arg("/dev/null")
+            .env("RR_TIMEOUT", crate::system::tool("timeout"));
+        cmd
+    };
+    if let Some(dir) = temp.as_ref().map(|t| t.path()).or(folder) {
+        cmd.current_dir(dir);
+    }
+    let mut child = cmd
+        .env("RR_CLI", bin)
+        .env("SHELL", "/bin/sh")
+        .env("TERM", "xterm-256color")
+        .env("DISABLE_AUTOUPDATER", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
     let mut input = child.stdin.take().unwrap();
     let mut stream = child.stdout.take().unwrap().take(2_000_000);
     let mut terminal = vt100::Parser::new(50, 132, 0);
@@ -207,6 +230,30 @@ mod tests {
         assert_eq!(credits["limits"][0]["percent"], 2.5);
         assert!(kiro("Loading usage").is_none());
         assert!(claude("Accessing workspace").is_empty());
+    }
+
+    #[test]
+    fn panel_is_read_from_a_terminal_of_the_right_size() -> Result<()> {
+        if !crate::system::has("script") {
+            return Ok(());
+        }
+        let dir = tempfile::tempdir()?;
+        let (source, bin) = (dir.path().join("source"), dir.path().join("claude"));
+        fs::write(
+            &source,
+            "#!/bin/sh\nstty size\necho \"$*\"\nprintf 'Current session\\n42%% used\\ncontributing'\nread -r x\n",
+        )?;
+        // Another test may fork while this process has the file open to write.
+        let installed = Command::new("install")
+            .args(["-m", "700"])
+            .args([&source, &bin])
+            .status()?;
+        assert!(installed.success());
+        let text = screen(&bin, false, Some(dir.path()))?;
+        assert!(text.contains("50 132"), "{text}");
+        assert!(text.contains("--safe-mode --strict-mcp-config /usage"));
+        assert_eq!(claude(&text)[0]["percent"], 42.0);
+        Ok(())
     }
 
     #[test]

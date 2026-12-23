@@ -49,9 +49,12 @@ pub fn locate(inv: &Inventory, id: &str, private: bool) -> Result<PathBuf> {
 }
 
 pub fn external(file: PathBuf) -> Result<Value> {
-    let editor = std::env::var_os("RIGRUNE_EDITOR")
-        .unwrap_or_else(|| crate::system::tool("xdg-open").into());
+    let chosen = std::env::var_os("RIGRUNE_EDITOR");
+    // Without -t, macOS has no app for some of these files.
+    let as_text = crate::system::MACOS && chosen.is_none();
+    let editor = chosen.unwrap_or_else(|| crate::system::opener().into());
     let mut child = std::process::Command::new(editor)
+        .args(as_text.then_some("-t"))
         .arg(file)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())

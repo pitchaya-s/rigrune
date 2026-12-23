@@ -2,10 +2,23 @@
 //! fixed list of system directories, and only when the resolved executable is
 //! root-owned and not writable by group or others. This keeps PATH hijacking
 //! out while supporting layouts such as NixOS, where nothing lives in /usr/bin.
+//!
+//! macOS comes without coreutils, D-Bus and /proc. What replaces them is here
+//! or beside its Linux counterpart.
+use anyhow::{Context, Result};
 use std::{
-    os::unix::fs::MetadataExt,
+    ffi::OsString,
+    os::unix::{fs::MetadataExt, process::ExitStatusExt},
     path::{Path, PathBuf},
+    process::Command,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
 };
+
+pub(crate) const MACOS: bool = cfg!(target_os = "macos");
 
 const DIRECTORIES: [&str; 5] = [
     "/usr/bin",
@@ -34,6 +47,68 @@ pub(crate) fn tool(name: &str) -> PathBuf {
 /// Whether a trusted copy of `name` is installed.
 pub(crate) fn has(name: &str) -> bool {
     find(name, &DIRECTORIES).is_some()
+}
+
+/// The command that opens a file or address in its usual app.
+pub(crate) fn opener() -> PathBuf {
+    tool(if MACOS { "open" } else { "xdg-open" })
+}
+
+/// Run `program` for at most `seconds`. It then has `grace` seconds to stop
+/// before it is killed, together with anything it started.
+pub(crate) fn limited(program: &Path, grace: u64, seconds: u64) -> Command {
+    let (grace, seconds) = (grace.to_string(), seconds.to_string());
+    if !MACOS {
+        let mut command = Command::new(tool("timeout"));
+        command.args(["-k", &grace, &seconds]).arg(program);
+        return command;
+    }
+    // Unit tests aren't the CLI, so there is nothing to run `limit` with.
+    let Some(rigrune) = std::env::current_exe().ok().filter(|_| !cfg!(test)) else {
+        return Command::new(program);
+    };
+    let mut command = Command::new(rigrune);
+    command.args(["limit", &grace, &seconds, "--"]).arg(program);
+    command
+}
+
+/// What `timeout -k GRACE SECONDS COMMAND` does.
+pub(crate) fn limit(grace: u64, seconds: u64, command: &[OsString]) -> Result<i32> {
+    use rustix::process::{Signal, getpid, kill_process_group, setpgid};
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+    use wait_timeout::ChildExt;
+
+    let (program, args) = command.split_first().context("Missing command")?;
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [SIGHUP, SIGINT, SIGTERM] {
+        signal_hook::flag::register(signal, stop.clone())?;
+    }
+    // A group of its own holds everything the command starts.
+    setpgid(None, None)?;
+    let mut child = Command::new(program).args(args).spawn()?;
+    let mut wait = |time: Duration, stop: &AtomicBool| -> Result<Option<i32>> {
+        let until = Instant::now() + time;
+        while !stop.load(Ordering::Relaxed) {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            if let Some(status) = child.wait_timeout(left.min(Duration::from_millis(100)))? {
+                let signal = 128 + status.signal().unwrap_or_default();
+                return Ok(Some(status.code().unwrap_or(signal)));
+            }
+        }
+        Ok(None)
+    };
+    if let Some(code) = wait(Duration::from_secs(seconds), &stop)? {
+        return Ok(code);
+    }
+    // This process has a handler for the signal and lives on.
+    kill_process_group(getpid(), Signal::TERM)?;
+    if wait(Duration::from_secs(grace), &AtomicBool::new(false))?.is_none() {
+        kill_process_group(getpid(), Signal::KILL)?;
+    }
+    Ok(124)
 }
 
 fn find(name: &str, directories: &[&str]) -> Option<PathBuf> {

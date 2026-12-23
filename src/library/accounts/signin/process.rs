@@ -55,7 +55,7 @@ pub(super) fn run(
         Command::new(bin)
             .args(args)
             .current_dir(home)
-            .env("BROWSER", "/bin/true")
+            .env("BROWSER", crate::system::tool("true"))
             .env("NO_COLOR", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

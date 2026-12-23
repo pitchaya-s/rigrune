@@ -87,6 +87,7 @@ fn interrupted_switch_recovers_after_reopening() -> Result<()> {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "Claude Code uses the Keychain")]
 fn claude_profile_tracks_selection_and_keeps_project_settings() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let root = tmp.path();

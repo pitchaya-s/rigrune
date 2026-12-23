@@ -4,7 +4,7 @@ use super::{
     Shared, hash,
     router::{Router, Send},
 };
-use crate::Library;
+use crate::{Library, system::MACOS};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -41,7 +41,14 @@ const ENV: &[&str] = &[
     "SSL_CERT_DIR",
 ];
 
-struct Directory(fs::File);
+/// How much of a worker's name its socket has. macOS has no short path to an
+/// open folder, and allows only 104 bytes for a socket's path.
+const SOCKET_NAME: usize = if MACOS { 16 } else { 64 };
+
+struct Directory {
+    file: fs::File,
+    path: PathBuf,
+}
 impl Directory {
     fn open(root: &Path) -> Result<Self> {
         let dir = root.join("mcp");
@@ -50,17 +57,23 @@ impl Directory {
             .recursive(true)
             .create(&dir)?;
         ensure!(dir.canonicalize()? == dir, "Linked runtime directory");
-        let file = fs::File::open(dir)?;
+        let file = fs::File::open(&dir)?;
         let meta = file.metadata()?;
         ensure!(
             meta.uid() == rustix::process::geteuid().as_raw() && meta.mode() & 0o077 == 0,
             "Expected private MCP directory"
         );
-        Ok(Self(file))
+        Ok(Self { file, path: dir })
     }
     fn path(&self) -> PathBuf {
+        if MACOS {
+            return self.path.clone();
+        }
         // Keep sockaddr_un short even under a long XDG_DATA_HOME.
-        PathBuf::from(format!("/proc/self/fd/{}", self.0.as_raw_fd()))
+        PathBuf::from(format!("/proc/self/fd/{}", self.file.as_raw_fd()))
+    }
+    fn socket(&self, name: &str) -> PathBuf {
+        self.path().join(format!("{}.sock", &name[..SOCKET_NAME]))
     }
 }
 
@@ -110,7 +123,7 @@ pub fn connect(key: &str, client: &str) -> Result<()> {
     let (_, s, cwd) = library.shared_server(key)?;
     let (name, vars) = identity(&cwd, &s)?;
     let dir = Directory::open(&library.root)?;
-    let path = dir.path().join(format!("{name}.sock"));
+    let path = dir.socket(&name);
     let mut stream = if let Ok(stream) = UnixStream::connect(&path) {
         stream
     } else {
@@ -170,9 +183,8 @@ fn valid_name(name: &str) -> bool {
     name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn control(dir: &Directory, name: &str, action: &str) -> Result<Value> {
-    ensure!(valid_name(name), "Invalid worker ID");
-    let stream = UnixStream::connect(dir.path().join(format!("{name}.sock")))?;
+fn control(socket: &Path, action: &str) -> Result<Value> {
+    let stream = UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(SECOND))?;
     stream.set_write_timeout(Some(SECOND))?;
     send(&stream, &json!({"action":action}))?;
@@ -185,8 +197,8 @@ pub fn instances(root: &Path) -> Result<Value> {
     for f in fs::read_dir(dir.path())? {
         let file = f?.file_name();
         let file = file.to_string_lossy();
-        if let Some(name) = file.strip_suffix(".sock")
-            && let Ok(row) = control(&dir, name, "status")
+        if file.ends_with(".sock")
+            && let Ok(row) = control(&dir.path().join(file.as_ref()), "status")
         {
             rows.push(row);
         } else if let Some(name) = file.strip_suffix(".error")
@@ -201,7 +213,8 @@ pub fn instances(root: &Path) -> Result<Value> {
 }
 
 pub fn restart(root: &Path, name: &str) -> Result<Value> {
-    let reply = control(&Directory::open(root)?, name, "restart")?;
+    ensure!(valid_name(name), "Invalid worker ID");
+    let reply = control(&Directory::open(root)?.socket(name), "restart")?;
     if let Some(msg) = reply["error"].as_str() {
         bail!("{msg}")
     }
@@ -346,6 +359,13 @@ impl Drop for Clients {
 }
 
 fn rss(pid: u32) -> Option<u64> {
+    if MACOS {
+        let out = Command::new(crate::system::tool("ps"))
+            .args(["-o", "rss=", "-p", &pid.to_string()])
+            .output()
+            .ok()?;
+        return String::from_utf8(out.stdout).ok()?.trim().parse().ok();
+    }
     fs::read_to_string(format!("/proc/{pid}/status"))
         .ok()?
         .lines()
@@ -470,7 +490,7 @@ pub fn worker(key: &str) -> Result<()> {
         "Use mcp connect to launch workers"
     );
     let dir = Directory::open(&library.root)?;
-    let path = dir.path().join(format!("{name}.sock"));
+    let path = dir.socket(&name);
     let error = dir.path().join(format!("{name}.error"));
     let lock = fs::File::options()
         .create(true)

@@ -374,6 +374,7 @@ pub(super) fn report(home: &Path, harnesses: Option<&[String]>, days: u16) -> Re
         (".local/share/opencode/opencode.db", "OpenCode"),
         (".local/share/kilo/kilo.db", "Kilo Code"),
         (".local/share/kiro-cli/data.sqlite3", "Kiro"),
+        ("Library/Application Support/kiro-cli/data.sqlite3", "Kiro"),
     ] {
         let db = home.join(dir);
         if !enabled(tool) || !db.is_file() || db.is_symlink() {

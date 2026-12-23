@@ -1,8 +1,14 @@
 use super::*;
 
+const SETTINGS: &str = if crate::system::MACOS {
+    "Library/Application Support/Cursor/User/globalStorage"
+} else {
+    ".config/Cursor/User/globalStorage"
+};
+
 // Never forward CLI output, arbitrary config values, labels, or secrets.
 fn cursor(home: &Path) -> Result<Value> {
-    let path = home.join(".config/Cursor/User/globalStorage/state.vscdb");
+    let path = home.join(SETTINGS).join("state.vscdb");
     ensure!(
         path.is_file() && !path.is_symlink(),
         "No local editor state"
@@ -32,7 +38,7 @@ mod tests {
     #[test]
     fn editor_metadata_only_returns_saved_email() -> Result<()> {
         let tmp = tempfile::tempdir()?;
-        let dir = tmp.path().join(".config/Cursor/User/globalStorage");
+        let dir = tmp.path().join(SETTINGS);
         std::fs::create_dir_all(&dir)?;
         let db = rusqlite::Connection::open(dir.join("state.vscdb"))?;
         db.execute_batch("CREATE TABLE ItemTable(key,value)")?;

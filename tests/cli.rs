@@ -220,6 +220,7 @@ fn resources_catalog_and_reviewed_mutations() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "Claude Code uses the Keychain")]
 fn saved_account_switch_is_shared_with_the_gui_dispatcher() {
     let r = Rig::new();
     let dir = r.0.path().join(".claude");
@@ -739,4 +740,23 @@ fn collection_icons_follow_renames_and_reset_independently() {
     r.run(&["collection", "icon", "Team/Docs", "react"]);
     r.run(&["collection", "delete", "Team/Docs"]);
     assert!(r.run(&["catalog"])["catalog"].get("folder_icons").is_none());
+}
+
+#[test]
+fn time_limit_stops_a_command_and_what_it_started() {
+    use std::time::{Duration, Instant};
+    let r = Rig::new();
+    let limit = |script: &str| {
+        let out = r.call(&["limit", "1", "1", "--", "/bin/sh", "-c", script], "hello");
+        (out.status.code(), String::from_utf8(out.stdout).unwrap())
+    };
+    assert_eq!(
+        limit("read -r x; echo $x; exit 3"),
+        (Some(3), "hello\n".into())
+    );
+    // Reading the output ends only when every process that holds it has.
+    let start = Instant::now();
+    assert_eq!(limit("/bin/sleep 30 & /bin/sleep 30").0, Some(124));
+    assert_eq!(limit("trap '' TERM; /bin/sleep 30 & wait").0, None);
+    assert!(start.elapsed() < Duration::from_secs(10));
 }

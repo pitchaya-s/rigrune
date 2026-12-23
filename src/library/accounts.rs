@@ -31,6 +31,12 @@ pub(crate) const TOOLS: [(&str, &str); 10] = [
 ];
 pub(crate) fn binary(home: &Path, name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
+    // An app or an SSH session on macOS doesn't have Homebrew on its PATH.
+    let homebrew: &[&str] = if crate::system::MACOS {
+        &["/opt/homebrew/bin", "/usr/local/bin"]
+    } else {
+        &[]
+    };
     std::env::split_paths(&path)
         .filter(|p| p.is_absolute())
         .chain(
@@ -45,14 +51,13 @@ pub(crate) fn binary(home: &Path, name: &str) -> Option<PathBuf> {
             ]
             .map(|d| home.join(d)),
         )
+        .chain(homebrew.iter().map(PathBuf::from))
         .map(|p| p.join(name))
         .find(|p| p.is_file())
 }
 fn command(bin: &Path, home: &Path) -> Command {
-    let mut c = Command::new(crate::system::tool("timeout"));
-    c.args(["-k", "1", "12"])
-        .arg(bin)
-        .current_dir(home)
+    let mut c = crate::system::limited(bin, 1, 12);
+    c.current_dir(home)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .env("NO_COLOR", "1");
@@ -335,7 +340,8 @@ pub(super) fn manage(
     if matches!(operation, "park-login" | "activate" | "recover") {
         return switching::perform(root, home, name, &bin, operation, email);
     }
-    if operation == "identity" && switching::supported(name) {
+    if operation == "identity" {
+        switching::check_supported(name)?;
         return status(&bin, home, name, false);
     }
     let args = action_args(name, operation, email, service)?;

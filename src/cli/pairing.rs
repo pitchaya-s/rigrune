@@ -390,11 +390,13 @@ fn expire(library: &Library, entries: &mut BTreeMap<String, Entry>) -> Result<()
 }
 
 fn host_name() -> String {
-    fs::read_to_string("/proc/sys/kernel/hostname")
-        .map(|s| s.trim().to_owned())
-        .ok()
-        .filter(|s| valid_host(s))
-        .unwrap_or_else(|| "computer".into())
+    let system = rustix::system::uname();
+    let name = system.nodename().to_string_lossy();
+    if valid_host(&name) {
+        name.into()
+    } else {
+        "computer".into()
+    }
 }
 
 /// The address other computers most likely use to reach this one.
@@ -450,9 +452,11 @@ pub(super) fn create(
         None => HOST_KEYS
             .iter()
             .find_map(|path| fs::read_to_string(path).ok())
-            .context(
-                "This computer has no SSH server keys in /etc/ssh. Install and start an SSH server, such as openssh-server, then try again.",
-            )?,
+            .context(if crate::system::MACOS {
+                "This Mac has no SSH server keys in /etc/ssh. Turn on Remote Login in System Settings → General → Sharing, then try again."
+            } else {
+                "This computer has no SSH server keys in /etc/ssh. Install and start an SSH server, such as openssh-server, then try again."
+            })?,
     };
     host_key_blob(&host_key).context("That isn't an SSH public key")?;
     let (found, found_port) = address();

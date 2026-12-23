@@ -40,11 +40,18 @@ pub fn writable(path: &Path) -> Result<()> {
     );
     let mut names = [0u8; 4096];
     let len = rustix::fs::listxattr(path, &mut names[..])?;
-    // SELinux labels every file. Anything else would be lost in the edit.
+    // SELinux and macOS label files by themselves. Anything else would be
+    // lost in the edit.
     ensure!(
-        names[..len]
-            .split(|b| *b == 0)
-            .all(|name| name.is_empty() || name == b"security.selinux"),
+        names[..len].split(|b| *b == 0).all(|name| matches!(
+            name,
+            b"" | b"security.selinux"
+                | b"com.apple.provenance"
+                | b"com.apple.quarantine"
+                | b"com.apple.macl"
+                | b"com.apple.lastuseddate#PS"
+                | b"com.apple.TextEncoding"
+        )),
         "This file has extended attributes, which an edit would lose"
     );
     Ok(())

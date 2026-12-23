@@ -457,9 +457,9 @@ pub fn apply(
             }
         };
         let parent = live.parent().context("Invalid destination")?;
-        let parent_dir = directory(parent)?;
+        let parent_dir = fs::File::from(directory(parent)?);
         ensure!(
-            rustix::fs::fstat(&parent_dir)?.st_dev == fs::metadata(&backups)?.dev(),
+            parent_dir.metadata()?.dev() == fs::metadata(&backups)?.dev(),
             "Target and library must share a filesystem for atomic recovery"
         );
         let before = replaced

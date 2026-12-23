@@ -86,8 +86,16 @@ enum Command {
     },
     #[command(hide = true)]
     LoginWorker,
+    /// Stop a command after a time limit, for systems without `timeout`
+    #[command(hide = true)]
+    Limit {
+        grace: u64,
+        seconds: u64,
+        #[arg(last = true, required = true)]
+        command: Vec<std::ffi::OsString>,
+    },
     /// Register the desktop app in this user's application menu
-    #[cfg(feature = "desktop")]
+    #[cfg(all(feature = "desktop", not(target_os = "macos")))]
     InstallLauncher,
     /// Check for a newer RigRune release. Cargo installs can apply the reported version
     SelfUpdate {
@@ -256,7 +264,7 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::Discover(cmd)) => return discover::run(&client()?, cmd),
         Some(Command::Workspace(cmd)) => return workspace::run(&client()?, cmd),
         Some(Command::Settings(cmd)) => return settings::run(&client()?, cmd),
-        #[cfg(feature = "desktop")]
+        #[cfg(all(feature = "desktop", not(target_os = "macos")))]
         Some(Command::InstallLauncher) => {
             anyhow::ensure!(args.ssh.is_none(), "Register the launcher locally");
             let path = installation::launcher::install(false)?;
@@ -338,6 +346,11 @@ pub(crate) fn run() -> Result<()> {
         }
         Some(Command::Expire) => Request::Expire,
         Some(Command::LoginWorker) => return crate::library::accounts::signin::worker(),
+        Some(Command::Limit {
+            grace,
+            seconds,
+            command,
+        }) => std::process::exit(crate::system::limit(grace, seconds, &command)?),
         Some(Command::Hook(HookCommand::Run { from, to, command })) => {
             std::process::exit(crate::hooks::run(from, to, &command)?)
         }
@@ -400,7 +413,7 @@ pub(crate) fn run() -> Result<()> {
         }
         None if args.ssh.is_some() => Request::Scan,
         None => {
-            #[cfg(feature = "desktop")]
+            #[cfg(all(feature = "desktop", not(target_os = "macos")))]
             if let Err(e) = installation::launcher::install(true) {
                 eprintln!("Could not register RigRune in the application menu: {e}");
             }
