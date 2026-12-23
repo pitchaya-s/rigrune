@@ -124,7 +124,7 @@ export function Settings({
       className={cn(workspaceColumns, "grid h-full overflow-hidden")}
     >
       <aside className={cn(sidebar, "overflow-auto")}>
-        <div className="grid h-15 shrink-0 grid-cols-[37px_minmax(0,1fr)] items-center text-md font-[650] text-ink">
+        <div className="grid h-15 shrink-0 grid-cols-[37px_minmax(0,1fr)] items-center text-md font-semibold text-ink">
           <RuneMark className="size-6 justify-self-center text-(--rail-accent)" />{" "}
           Settings
         </div>
@@ -135,7 +135,7 @@ export function Settings({
             disabled={busy}
             className={cn(
               sidebarItem,
-              "text-base font-[570] hover:text-ink focus-visible:-outline-offset-2",
+              "text-base font-medium hover:text-ink focus-visible:-outline-offset-2",
             )}
           >
             <ArrowLeft /> Back{" "}
@@ -180,7 +180,7 @@ export function Settings({
       >
         <div className="mx-auto max-w-[1580px]">
           <header className={cn(tabs, "mb-4 justify-between")}>
-            <h1>{panels[panel][0]}</h1>
+            <h1 className="text-base tracking-normal">{panels[panel][0]}</h1>
             {panel === "machines" && (
               <button
                 className={primary}
@@ -224,7 +224,10 @@ export function Settings({
                     "RigRune reads each project's own configuration and can deploy to it.",
                   sources:
                     "RigRune reads the usual harness folders on its own. Add any other folder that holds skills or a .mcp.json file.",
-                  roots: "Where each harness keeps its files on " + destination,
+                  roots:
+                    "Set this if a harness keeps its files somewhere unusual on " +
+                    destination +
+                    ". It changes where RigRune looks and deploys, and moves nothing.",
                   about: "",
                 }[panel]
               }

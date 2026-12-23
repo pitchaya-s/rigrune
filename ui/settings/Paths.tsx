@@ -89,9 +89,7 @@ export function Paths({
               <div key={p} className={cn(line, "border-b border-line py-2")}>
                 <Folder className="text-purple" />
                 <div className="min-w-0 flex-1">
-                  <code className="bg-transparent p-0 text-ink" title={p}>
-                    {short(p, home)}
-                  </code>
+                  <code title={p}>{short(p, home)}</code>
                   {active && (
                     <small>
                       Remove its deployments before removing this project.
@@ -126,10 +124,7 @@ export function Paths({
           {found.map((p) => (
             <div key={p} className={cn(line, "border-b border-line py-2")}>
               <Folder className="text-muted" />
-              <code
-                className="min-w-0 flex-1 bg-transparent p-0 text-ink"
-                title={p}
-              >
+              <code className="min-w-0 flex-1" title={p}>
                 {short(p, home)}
               </code>
               <button

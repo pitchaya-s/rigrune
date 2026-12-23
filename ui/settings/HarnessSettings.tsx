@@ -11,6 +11,10 @@ import { cn, line, outline } from "../components/ui";
 import { toggle, type Snapshot } from "../lib/types";
 import { useHarnesses, usePreferences } from "./preferences";
 
+// Ten rows of the same three buttons would drown out the names.
+const onHover =
+  "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100";
+
 export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
   const {
     hiddenHarnesses: [, setHidden],
@@ -30,9 +34,9 @@ export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
   return (
     <>
       <div className={cn(line, "mb-3")}>
-        <b className="mr-auto tabular-nums">
+        <span className="mr-auto text-sm text-muted tabular-nums">
           {visible.length} of {ordered.length} shown
-        </b>
+        </span>
         <button
           className={outline}
           onClick={() => setOrder(names.sort((a, b) => a.localeCompare(b)))}
@@ -45,7 +49,7 @@ export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
           </button>
         )}
       </div>
-      <ol className="m-0 list-none divide-y divide-line rounded-xl border border-line p-0">
+      <ol className="m-0 list-none divide-y divide-hairline rounded-xl border border-line p-0">
         {names.map((name, i) => {
           const on = enabled(name);
           const last = on && visible.length === 1;
@@ -53,7 +57,7 @@ export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
             <li
               key={name}
               className={cn(
-                "flex items-center gap-3 px-4 py-2 first:rounded-t-xl last:rounded-b-xl hover:bg-bg",
+                "group flex items-center gap-3 px-4 py-2 first:rounded-t-xl last:rounded-b-xl hover:bg-bg",
                 !on && "text-muted",
                 drag === i && "opacity-50",
                 over === i &&
@@ -79,7 +83,7 @@ export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
             >
               <div
                 draggable
-                className="flex flex-1 cursor-grab items-center gap-3 py-1 font-[550] active:cursor-grabbing"
+                className="flex flex-1 cursor-grab items-center gap-3 py-1 font-medium active:cursor-grabbing"
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = "move";
                   e.dataTransfer.setData("text/plain", name);
@@ -97,7 +101,7 @@ export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
                 />
                 {name}
               </div>
-              <div className="flex gap-0.5 text-muted">
+              <div className={cn(onHover, "flex gap-0.5 text-muted")}>
                 <button
                   aria-label={"Move " + name + " up"}
                   disabled={!i}
@@ -114,7 +118,7 @@ export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
                 </button>
               </div>
               <button
-                className="text-sm text-muted hover:text-ink"
+                className={cn(onHover, "text-sm text-muted hover:text-ink")}
                 aria-label={"Show only " + name}
                 disabled={last}
                 onClick={() => setHidden(names.filter((n) => n !== name))}

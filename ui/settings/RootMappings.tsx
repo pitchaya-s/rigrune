@@ -23,11 +23,6 @@ export function RootMappings({ snapshot, save, busy }: CatalogSettings) {
   const path = expandPath(custom, home);
   return (
     <>
-      <p>
-        Match folders already used by your harnesses. This changes where RigRune
-        scans and deploys on this machine. It leaves files, harness settings and
-        project paths in place.
-      </p>
       <label>
         Default directory
         <SelectField

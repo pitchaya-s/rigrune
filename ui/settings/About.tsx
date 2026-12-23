@@ -33,7 +33,7 @@ export function About() {
     <>
       <div className={cn(line, "gap-4 border-b border-line py-3.5")}>
         <div>
-          <div className="font-[570]">RigRune {release?.current}</div>
+          <div className="font-medium">RigRune {release?.current}</div>
           <p className="mt-1 mb-0" role="status">
             {busy
               ? "Checking crates.io…"
@@ -63,9 +63,7 @@ export function About() {
           <div className="mt-4">
             <p className="mt-0">Close RigRune, then run this in a terminal.</p>
             <div className={cn(line, "rounded-lg bg-bg py-1.5 pr-1.5 pl-3")}>
-              <code className="min-w-0 bg-transparent p-0 wrap-anywhere text-ink select-all">
-                {release.command}
-              </code>
+              <code className="min-w-0 select-all">{release.command}</code>
               <button
                 className={cn(outline, "min-h-8")}
                 onClick={() =>

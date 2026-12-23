@@ -32,7 +32,7 @@ function Row({
       )}
     >
       <div className="flex-1">
-        <div className="font-[570]">{title}</div>
+        <div className="font-medium">{title}</div>
         {description && <p className="mt-1 mb-0">{description}</p>}
       </div>
       {children}
@@ -268,7 +268,7 @@ export function EditorSettings() {
       <h3>Preview</h3>
       <code
         className={cn(
-          "overflow-auto p-4 leading-relaxed",
+          "overflow-auto rounded-lg bg-bg p-4 leading-relaxed",
           wrap ? "whitespace-pre-wrap" : "whitespace-pre",
         )}
         style={{ fontSize: size }}

@@ -39,7 +39,7 @@ export function IconColorSettings() {
             className="flex min-h-13 flex-wrap items-center gap-3 border-b border-line py-2 last:border-0"
           >
             <ResourceIcon kind={kind} icon={resolveIcon({ kind, name: "" })} />
-            <span className="mr-auto font-[570]">{name}</span>
+            <span className="mr-auto font-medium">{name}</span>
             {open === kind ? (
               <ColorChoices
                 label={name + " color"}

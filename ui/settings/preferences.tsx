@@ -60,7 +60,7 @@ function useDevicePreferences() {
   const wrap = useFlag("editor:wrap", true);
   const showPrivate = useFlag("editor:private", false);
   const fontSize = useStored("editor:fontSize", 14, oneOf(fontSizes));
-  const discoverView = useView("discover:view");
+  const discoverView = useView("discover:view", "list");
   const deployView = useView("deploy:view");
   const hiddenHarnesses = useStored("deploy:hidden-harnesses", [], isStrings);
   const hiddenCollections = useStored(

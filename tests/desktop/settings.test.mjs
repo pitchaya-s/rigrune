@@ -584,7 +584,7 @@ test("icon color defaults and independent resource overrides persist and reset",
   await click("Review · This computer · Home · Codex · Off");
   await click("Options");
   await page
-    .getByText(/^Resources · /)
+    .getByText(/^(All \d+ resources|1 resource)$/)
     .first()
     .click();
   await page
