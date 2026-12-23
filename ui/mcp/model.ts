@@ -21,6 +21,8 @@ export type ServerRow = {
   program?: string;
   /** Where a remote server lives, without its query. */
   address?: string | null;
+  /** Read from the environment its harness runs in. */
+  variables?: string[] | null;
   changed: boolean;
   targets: Target[];
 };

@@ -56,7 +56,7 @@ Choose **New**, then **MCP server**, in the library or on the **MCP servers** pa
 
 RigRune reads the text without running it, then shows each server's name and the variables it needs. Fill in the ones you use. Values such as API keys stay in a private file on this machine, and [harness settings only get a connection to the server](shared-mcp.md#edit-the-shared-config). They never reach collections you share or other machines.
 
-RigRune names anything it leaves out, such as request headers or a timeout. It refuses a key passed as an argument, because other programs can read arguments. Most servers also take the key as a variable, as in `API_KEY=… npx -y example-mcp`.
+RigRune names anything it leaves out, such as a timeout. It keeps a request header that [refers to an environment variable](deploy.md#servers-that-need-an-api-key), as in `Authorization: Bearer ${GITHUB_TOKEN}`, but not one with the key itself. It refuses a key passed as an argument, because other programs can read arguments. Most servers also take the key as a variable, as in `API_KEY=… npx -y example-mcp`.
 
 ```bash
 rigrune mcp add -- npx -y @upstash/context7-mcp
@@ -98,7 +98,7 @@ rigrune collections
 rigrune organize
 ```
 
-To send resources to someone else, select them, or open **Collection actions** (**…**) for a whole collection, and choose **Share**. Read the text through for passwords and private addresses, then choose **Copy**. They paste it in **Discover → Import JSON**. If you manage other machines, you can send it straight to one of them from the same dialog. Servers that set environment variables or headers can't be shared.
+To send resources to someone else, select them, or open **Collection actions** (**…**) for a whole collection, and choose **Share**. Read the text through for passwords and private addresses, then choose **Copy**. They paste it in **Discover → Import JSON**. If you manage other machines, you can send it straight to one of them from the same dialog. An MCP server with a key in its settings can't be shared. One that [refers to an environment variable](deploy.md#servers-that-need-an-api-key) can, and each person sets their own value.
 
 `organize` suggests groupings without changing the catalog. A collection recipe can include other collections and saved filters or omit particular resources. Check memberships before [updating a deployment](deploy.md#update-a-deployment).
 

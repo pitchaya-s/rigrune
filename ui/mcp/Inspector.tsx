@@ -242,14 +242,22 @@ export function Inspector({
                 </span>
               </>
             )}
-            {remote ? (
+            {remote && (
               <>
                 <h3>Address</h3>
                 <code>{row.address}</code>
-                {row.targets.length > 0 && (
-                  <h3 className="mt-5 mb-2">Deployments</h3>
-                )}
               </>
+            )}
+            {!!row.variables?.length && (
+              <>
+                <h3>Environment variables</h3>
+                <code>{row.variables.join(", ")}</code>
+              </>
+            )}
+            {remote ? (
+              row.targets.length > 0 && (
+                <h3 className="mt-5 mb-2">Deployments</h3>
+              )
             ) : (
               <>
                 <h3 className="mt-5 mb-2">Deployments</h3>

@@ -4,6 +4,7 @@ export type ServerDraft = {
   name: string;
   config: {
     url?: string;
+    headers?: Record<string, string>;
     command?: string;
     args?: string[];
     env?: Record<string, string>;

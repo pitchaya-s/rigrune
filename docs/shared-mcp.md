@@ -88,7 +88,7 @@ Select **Dedicated** and review again to turn off sharing. A server you added wi
 
 Select a server and look under **Diagnostics** to check its command and see why agents might be running separate processes. Opening this view never starts the command. For a project-specific test, choose a registered project as the working directory. A global server always runs from home.
 
-Review the source file before choosing **Test connection**. The test runs a temporary copy with your account's access and the shared worker's environment. A launcher such as `npx` may download software. RigRune initializes the session, lists the tools and stops the temporary process. It never invokes a tool or disconnects live clients.
+Review the source file before choosing **Test connection**. The test runs a temporary copy with your account's access and the shared worker's environment. For a dedicated server, RigRune also fills in the [environment variables it refers to](deploy.md#servers-that-need-an-api-key), and tells you when one isn't set where RigRune started. A launcher such as `npx` may download software. RigRune initializes the session, lists the tools and stops the temporary process. It never invokes a tool or disconnects live clients.
 
 ![A successful connection test showing the MCP version, elapsed time and three tool names](assets/shared-mcp-diagnostics-light.png#only-light){ .preview loading=lazy }
 ![A successful connection test showing the MCP version, elapsed time and three tool names](assets/shared-mcp-diagnostics-dark.png#only-dark){ .preview loading=lazy }

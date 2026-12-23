@@ -153,6 +153,13 @@ export function AddServers({
               {!setup && (
                 <p className="my-2 font-mono text-xs wrap-anywhere text-muted">
                   {line(config)}
+                  {Object.entries(config.headers ?? {}).map(
+                    ([header, value]) => (
+                      <span key={header} className="block">
+                        {header}: {value}
+                      </span>
+                    ),
+                  )}
                 </p>
               )}
               {!skip &&

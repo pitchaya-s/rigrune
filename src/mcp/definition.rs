@@ -1,8 +1,12 @@
-use crate::{deploy::portable, inventory::Resource};
+use crate::inventory::Resource;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
+use std::collections::BTreeSet;
 
 use super::variables;
+
+/// Where harnesses keep the address of a remote server.
+pub(super) const URLS: [&str; 3] = ["httpUrl", "serverUrl", "url"];
 
 /// Translate only definitions that can be represented without dropping fields.
 /// References to environment variables get one form for every harness.
@@ -59,7 +63,7 @@ pub fn canonical(item: &Resource) -> Result<Value> {
             matches!(kind, "" | "http" | "remote" | "streamable-http"),
             "Unsupported remote transport"
         );
-        let url = ["httpUrl", "serverUrl", "url"]
+        let url = URLS
             .iter()
             .find_map(|key| map.remove(*key))
             .context("No portable endpoint")?;
@@ -83,25 +87,42 @@ pub fn canonical(item: &Resource) -> Result<Value> {
             "Add this server to the other tool by hand, or make a version without them"
         }
     );
-    let remote = definition.get("url").is_some();
     let args = definition.get_mut("args").and_then(Value::as_array_mut);
     for arg in args.into_iter().flatten() {
         if let Some(text) = arg.as_str() {
             *arg = json!(variables::read(h, text)?);
         }
     }
-    deployable(&definition)?;
     if definition["args"].as_array().is_some_and(Vec::is_empty) {
         definition.as_object_mut().unwrap().remove("args");
     }
-    for (key, values, used) in [("env", env, !remote), ("headers", headers, remote)] {
-        if values.is_empty() {
-            continue;
+    for (key, values) in [("env", env), ("headers", headers)] {
+        if !values.is_empty() {
+            definition[key] = Value::Object(values);
         }
+    }
+    deployable(&definition)?;
+    Ok(definition)
+}
+
+/// A definition without its environment and headers. Those only refer to
+/// variables or hold something plainly harmless. Anything else is an error.
+fn plain(definition: &Value) -> Result<Value> {
+    let mut rest = definition.clone();
+    let map = rest.as_object_mut().context("Expected a server")?;
+    let remote = map.contains_key("url");
+    for (key, used) in [("env", !remote), ("headers", remote)] {
+        let Some(values) = map.remove(key) else {
+            continue;
+        };
         ensure!(used, "`{key}` does nothing for this kind of server");
-        for (name, value) in &values {
+        for (name, value) in values.as_object().context("Expected names and values")? {
             ensure!(
-                variables::safe(name, value.as_str().unwrap_or_default()),
+                variables::named(name, remote),
+                "`{key}` has a name that can't be used"
+            );
+            ensure!(
+                value.as_str().is_some_and(|v| variables::safe(name, v)),
                 "{name} in `{key}` could hold a secret, so RigRune doesn't copy it. {}",
                 if remote {
                     "Use an environment variable instead, such as ${API_KEY}".into()
@@ -110,9 +131,17 @@ pub fn canonical(item: &Resource) -> Result<Value> {
                 }
             );
         }
-        definition[key] = Value::Object(values);
     }
-    Ok(definition)
+    Ok(rest)
+}
+
+/// Check that a definition works on any computer and holds no secret.
+pub fn portable(definition: &Value) -> Result<()> {
+    ensure!(
+        crate::deploy::portable(&plain(definition)?),
+        "It needs a command name, or an HTTPS URL without credentials or query parameters"
+    );
+    Ok(())
 }
 
 /// The settings a harness needs for a server from another one.
@@ -122,11 +151,39 @@ pub fn translate(h: &str, item: &Resource) -> Result<Value> {
     variables::translate(h, canonical(item)?, literal)
 }
 
-/// The variables a server reads from the environment it runs in.
-pub fn environment(item: &Resource) -> Vec<String> {
-    canonical(item)
-        .map(|server| variables::names(&server).into_iter().collect())
-        .unwrap_or_default()
+/// The variables a server gets from the environment of its harness.
+pub fn reads(item: &Resource) -> BTreeSet<String> {
+    item.server.as_ref().map_or_else(BTreeSet::new, |server| {
+        variables::used(crate::native::owner(item), server)
+    })
+}
+
+/// Fill in those variables from RigRune's own environment, to test a server.
+pub fn fill(item: &Resource, config: &mut Value) -> Result<()> {
+    let server = item.server.as_ref().context("No MCP definition")?;
+    let value = |name: &str| std::env::var(name).ok();
+    variables::fill(crate::native::owner(item), server, config, value)
+}
+
+/// Which variables a server gets from the environment, for a review.
+pub fn environment(h: &str, item: &Resource) -> Option<String> {
+    let server = item.server.as_ref()?;
+    let names = reads(item);
+    if names.is_empty() {
+        return None;
+    }
+    let allow = match (h, names.len()) {
+        ("Kiro", 1) => ", after you allow it in Kiro",
+        ("Kiro", _) => ", after you allow them in Kiro",
+        _ => "",
+    };
+    let list = names.into_iter().collect::<Vec<_>>().join(", ");
+    let url = URLS.iter().find_map(|key| server[key].as_str());
+    let site = url.and_then(|url| url.split('/').nth(2));
+    Some(match site {
+        Some(site) => format!("Sends {list} to {site}{allow}"),
+        None => format!("Reads {list} from the environment{allow}"),
+    })
 }
 
 /// A command on the PATH, or a full path. Harnesses start servers from
@@ -139,7 +196,7 @@ pub fn runnable(program: &str) -> bool {
 /// Whether other harnesses on this computer could run or reach the server.
 /// Another computer may not have the same path, so packages are stricter.
 pub fn deployable(definition: &Value) -> Result<()> {
-    let mut checked = definition.clone();
+    let mut checked = plain(definition)?;
     if let Some(program) = definition["command"].as_str() {
         ensure!(
             runnable(program),
@@ -148,7 +205,7 @@ pub fn deployable(definition: &Value) -> Result<()> {
         checked["command"] = json!("program");
     }
     ensure!(
-        portable(&checked),
+        crate::deploy::portable(&checked),
         "Use a command name or an HTTPS URL without credentials or query parameters"
     );
     ensure!(

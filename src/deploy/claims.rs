@@ -231,18 +231,14 @@ impl Planner<'_> {
                 return Ok(self.leave_out(item, &error.to_string(), exclusions));
             }
             self.fingerprint.push(hash(server.to_string()));
-            let variables = crate::mcp::environment(item).join(", ");
             // Arguments can hold private values, so a review names the file.
             self.plan.changes.push(format!(
                 "MCP · {} from {}{}",
                 item.name,
                 item.path.display(),
                 match shared {
-                    None if variables.is_empty() => String::new(),
-                    None if self.harness == "Kiro" => {
-                        format!(". Allow Kiro to read {variables} when it asks")
-                    }
-                    None => format!(". Reads {variables} from the environment"),
+                    None => crate::mcp::environment(self.harness, item)
+                        .map_or_else(String::new, |variables| format!(". {variables}")),
                     Some(crate::mcp::shared::Mode::Global) =>
                         ". Harnesses share one process".into(),
                     Some(_) => ". Harnesses in a project share one process".into(),

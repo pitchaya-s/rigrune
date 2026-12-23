@@ -25,6 +25,16 @@ fn valid(name: &str) -> bool {
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
+/// Whether an environment variable or a header can have this name.
+pub(super) fn named(name: &str, header: bool) -> bool {
+    valid(name)
+        || header
+            && !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+}
+
 /// Split text at its references. Other `${…}` forms belong to one harness.
 fn parts(mut text: &str) -> Result<Vec<Part<'_>>> {
     let mut found = vec![];
@@ -105,14 +115,13 @@ pub(super) fn safe(name: &str, value: &str) -> bool {
         return false;
     };
     let word = |text: &str| {
-        let text = text.trim_end();
         !text.is_empty() && text.len() <= 10 && text.bytes().all(|b| b.is_ascii_alphabetic())
     };
     let default = |default: &Option<&str>| default.is_none_or(|d| harmless(name, d));
     match &found[..] {
         [Part::Variable(_, d)] => default(d),
         [Part::Text(scheme), Part::Variable(_, d)] => {
-            scheme.ends_with(' ') && word(scheme) && default(d)
+            scheme.strip_suffix(' ').is_some_and(word) && default(d)
         }
         [Part::Text(text)] => harmless(name, text),
         [] => true,
@@ -181,22 +190,99 @@ fn harmless(name: &str, value: &str) -> bool {
     digits || words || site
 }
 
-/// The variables a definition in the common form reads.
-pub fn names(definition: &Value) -> BTreeSet<String> {
-    let mut found = BTreeSet::new();
-    let args = definition["args"].as_array().into_iter().flatten();
-    let maps = ["env", "headers"]
+/// The variables a harness fills in for one of its servers.
+pub fn used(h: &str, server: &Value) -> BTreeSet<String> {
+    let mut map = server.as_object().cloned().unwrap_or_default();
+    let env = take_env(h, &mut map).unwrap_or_default();
+    let headers = take_headers(h, &mut map).unwrap_or_default();
+    let args = ["command", "args"]
         .iter()
-        .filter_map(|key| definition[key].as_object())
-        .flat_map(Map::values);
-    for text in args.chain(maps).filter_map(Value::as_str) {
-        for part in parts(text).unwrap_or_default() {
-            if let Part::Variable(name, None) = part {
-                found.insert(name.to_owned());
+        .filter_map(|key| server[key].as_array())
+        .flatten()
+        .filter_map(|arg| filled(h, arg.as_str()?));
+    env.values()
+        .chain(headers.values())
+        .filter_map(|value| value.as_str().map(str::to_owned))
+        .chain(args)
+        .flat_map(|text| {
+            parts(&text)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|part| match part {
+                    Part::Variable(name, _) => Some(name.to_owned()),
+                    Part::Text(_) => None,
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// A value in the common form, when `h` fills in references there.
+fn filled(h: &str, text: &str) -> Option<String> {
+    let braces = matches!(h, "OpenCode" | "Kilo Code");
+    if literal(h) || braces && !text.contains("{env:") {
+        return None;
+    }
+    read(h, text).ok()
+}
+
+/// Fill in a server's references the way its harness does, to test it.
+/// `config` is what [`super::launch`] gives for it.
+pub(super) fn fill(
+    h: &str,
+    server: &Value,
+    config: &mut Value,
+    value: impl Fn(&str) -> Option<String>,
+) -> Result<()> {
+    let mut missing = BTreeSet::new();
+    if let Some(passed) = server.get("env_vars") {
+        let mut only = Map::from_iter([("env_vars".to_owned(), passed.clone())]);
+        for (name, _) in take_env(h, &mut only)? {
+            match value(&name) {
+                Some(found) => config["env"][name] = json!(found),
+                None => _ = missing.insert(name),
             }
         }
     }
-    found
+    let map = config.as_object_mut().context("Expected a server")?;
+    let (mut args, mut env) = (map.remove("args"), map.remove("env"));
+    let values = args.iter_mut().filter_map(Value::as_array_mut).flatten();
+    let values = values.chain(
+        env.iter_mut()
+            .filter_map(Value::as_object_mut)
+            .flat_map(Map::values_mut),
+    );
+    for entry in values {
+        let Some(text) = entry.as_str().and_then(|text| filled(h, text)) else {
+            continue;
+        };
+        let mut out = String::new();
+        for part in parts(&text)? {
+            match part {
+                Part::Text(text) => out.push_str(text),
+                Part::Variable(name, default) => {
+                    match value(name).or_else(|| default.map(str::to_owned)) {
+                        Some(found) => out.push_str(&found),
+                        None => {
+                            missing.insert(name.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+        *entry = json!(out);
+    }
+    for (key, values) in [("args", args), ("env", env)] {
+        if let Some(values) = values {
+            map.insert(key.into(), values);
+        }
+    }
+    let list = missing.into_iter().collect::<Vec<_>>().join(", ");
+    ensure!(
+        list.is_empty(),
+        "{list} isn't set where RigRune started, so this server can't be tested here. Your harness may still have it."
+    );
+    Ok(())
 }
 
 /// Write a value in the way `h` reads it. `place` is the setting it is in.
@@ -373,4 +459,82 @@ pub(super) fn take_headers(h: &str, map: &mut Map<String, Value>) -> Result<Map<
 pub(super) fn literal_args(h: &str, server: &Value) -> bool {
     literal(h)
         || matches!(h, "OpenCode" | "Kilo Code") && !server["command"].to_string().contains("{env:")
+}
+
+/// Take the request headers out of a config someone pasted, and name those
+/// that could hold a secret. A setup page doesn't say which harness it is for,
+/// so every way to refer to a variable counts.
+pub(super) fn pasted_headers(map: &mut Map<String, Value>) -> (Map<String, Value>, Vec<String>) {
+    // Codex names variables beside the headers instead of in them.
+    let mut found = Map::new();
+    if let Some(from) = map.remove("bearer_token_env_var") {
+        let from = from.as_str().unwrap_or_default();
+        found.insert("Authorization".into(), json!(format!("Bearer ${{{from}}}")));
+    }
+    if let Some(Value::Object(named)) = map.remove("env_http_headers") {
+        found.extend(named.into_iter().map(|(name, from)| {
+            let from = from.as_str().unwrap_or_default();
+            (name, json!(format!("${{{from}}}")))
+        }));
+    }
+    for key in ["headers", "http_headers"] {
+        if let Some(Value::Object(values)) = map.remove(key) {
+            found.extend(values);
+        }
+    }
+    let mut secret = vec![];
+    found.retain(|name, value| {
+        let mut text = value.as_str().unwrap_or_default().to_owned();
+        text = text.replace("${env:", "${").replace("{env:", "${");
+        // Shells read $NAME. Only capitals, so part of a password isn't a name.
+        if let Some((before, from)) = text.split_once('$')
+            && valid(from)
+            && !from.bytes().any(|b| b.is_ascii_lowercase())
+        {
+            text = format!("{before}${{{from}}}");
+        }
+        let keep = named(name, true) && !text.is_empty() && safe(name, &text);
+        if !keep {
+            secret.push(name.clone());
+        }
+        *value = json!(text);
+        keep
+    });
+    (found, secret)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_test_fills_in_what_the_harness_would() {
+        let value = |name: &str| (name == "TOKEN").then(|| "abc".to_owned());
+        let start = |h: &str, server: Value| {
+            let (mut config, _) = super::super::launch(&server).unwrap();
+            fill(h, &server, &mut config, value).map(|()| config)
+        };
+        let filled = json!({"command":"docs","args":["--port","1","abc"],"env":{"A":"abc"}});
+        for (h, args, env) in [
+            ("Claude Code", ["${PORT:-1}", "${TOKEN}"], "${TOKEN}"),
+            ("Gemini CLI", ["${PORT:-1}", "$TOKEN"], "$TOKEN"),
+            ("Cursor", ["1", "${env:TOKEN}"], "${env:TOKEN}"),
+            ("OpenCode", ["1", "{env:TOKEN}"], "{env:TOKEN}"),
+        ] {
+            let server =
+                json!({"command":"docs","args":["--port",args[0],args[1]],"env":{"A":env}});
+            assert_eq!(start(h, server).unwrap(), filled, "{h}");
+        }
+        // Codex passes text on as it is and names variables beside it.
+        assert_eq!(
+            start(
+                "Codex",
+                json!({"command":"docs","args":["${TOKEN}"],"env_vars":["TOKEN"]})
+            )
+            .unwrap(),
+            json!({"command":"docs","args":["${TOKEN}"],"env":{"TOKEN":"abc"}})
+        );
+        let missing = start("Grok", json!({"command":"docs","args":["${OTHER}"]}));
+        assert!(missing.unwrap_err().to_string().contains("OTHER isn't set"));
+    }
 }

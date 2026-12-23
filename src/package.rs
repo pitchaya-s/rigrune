@@ -175,12 +175,13 @@ impl Package {
             }
         }
         for (name, server) in &self.servers {
-            ensure!(
-                deploy::valid_name(name)
-                    && (deploy::portable(server)
-                        || self.local && crate::mcp::deployable(server).is_ok()),
-                "Unsupported or sensitive MCP server definition"
-            );
+            ensure!(deploy::valid_name(name), "Invalid MCP server name");
+            if self.local {
+                crate::mcp::deployable(server)
+            } else {
+                crate::mcp::portable(server)
+            }
+            .with_context(|| format!("Can't add the MCP server {name}"))?;
         }
         for (kind, documents) in self.documents() {
             for (name, text) in documents {
@@ -267,17 +268,8 @@ impl Package {
             if item.server.is_some() {
                 let server = crate::mcp::canonical(item)
                     .with_context(|| format!("Cannot share {}", item.name))?;
-                let settings = ["env", "headers"]
-                    .iter()
-                    .find(|key| server.get(key).is_some());
-                if let Some(key) = settings {
-                    anyhow::bail!(
-                        "Cannot share {}. Its `{key}` settings stay on this computer",
-                        item.name
-                    );
-                }
                 ensure!(
-                    deploy::portable(&server),
+                    crate::mcp::portable(&server).is_ok(),
                     "Cannot share {}. It starts from {}, a path other machines may not have",
                     item.name,
                     server["command"].as_str().unwrap_or_default()

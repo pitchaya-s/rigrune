@@ -69,7 +69,7 @@ Open **Deploy & sync → Compare** and choose **Compare now**. RigRune reads bot
 - **Changed on** one machine, or **Different**: choose **Review** to see the lines that differ, pick which version to use, and replace the other one. **History** on that machine can undo it.
 - **Changed on both** since the two last matched: replacing either copy loses its changes, so read the differences first.
 
-RigRune doesn't replace MCP servers and hooks inside a settings file, or resources that are part of a deployment. It offers to add the other version to that machine's library instead. MCP servers with environment variables or headers stay where they are, because those often hold secrets.
+RigRune doesn't replace MCP servers and hooks inside a settings file, or resources that are part of a deployment. It offers to add the other version to that machine's library instead. MCP servers with a key in their settings stay where they are. Those that [refer to an environment variable](deploy.md#servers-that-need-an-api-key) can be copied, and need the variable on the other machine too.
 
 ```bash
 rigrune compare lab --differences

@@ -9,7 +9,9 @@ use crate::{
     inventory::read_text,
 };
 use anyhow::{Context, Result, bail, ensure};
-pub use definition::{canonical, command_line, deployable, environment, launch, translate};
+pub use definition::{
+    canonical, command_line, deployable, environment, fill, launch, portable, reads, translate,
+};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},

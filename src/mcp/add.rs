@@ -1,6 +1,7 @@
 //! Read MCP servers from what a server's setup page tells people to paste: a
 //! config file, an `mcp add` command, a command to run or a URL. Nothing here
 //! runs a command or connects to anything.
+use super::{definition::URLS, variables};
 use crate::deploy::valid_name;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -8,7 +9,8 @@ use serde_json::{Map, Value, json};
 use std::path::Path;
 
 /// A server ready to add. `config` holds `command`, `args`, `env` and `cwd`,
-/// or the `url` of a remote one. A value still to fill in is empty.
+/// or the `url` and `headers` of a remote one. A value still to fill in is
+/// empty.
 #[derive(Serialize, Deserialize)]
 pub struct Draft {
     pub name: String,
@@ -26,7 +28,6 @@ const LISTS: [&str; 5] = [
     "servers",
     "mcp",
 ];
-const URLS: [&str; 3] = ["url", "httpUrl", "serverUrl"];
 
 pub fn read(text: &str, home: &Path) -> Result<Vec<Draft>> {
     ensure!(text.len() <= 256 * 1024, "Paste less than 256 KB");
@@ -437,25 +438,23 @@ fn draft(name: String, server: &Value, home: &Path) -> Result<Draft> {
             !matches!(map.get("type").and_then(Value::as_str), Some("sse")),
             "It uses SSE, which some harnesses no longer support. Use the server's HTTP address, often the same URL ending in /mcp"
         );
-        let config = json!({"type":"http","url":url});
+        let mut config = json!({"type":"http","url":url});
         ensure!(
             crate::deploy::portable(&config),
             "Use an HTTPS address without a query, such as https://example.com/mcp. Only this computer can use plain HTTP"
         );
-        let mut headers = vec![];
-        for key in ["headers", "http_headers", "env_http_headers"] {
-            if let Some(Value::Object(values)) = map.remove(key) {
-                headers.extend(values.into_iter().map(|(name, _)| name));
-            }
-        }
-        if map.remove("bearer_token_env_var").is_some() {
-            headers.push("Authorization".into());
-        }
+        let (headers, secret) = variables::pasted_headers(&mut map);
         if !headers.is_empty() {
+            config["headers"] = Value::Object(headers);
+        }
+        if !secret.is_empty() {
+            let one = secret.len() == 1;
             notes.push(format!(
-                "{} {} left out, because RigRune doesn't store headers. Harnesses ask you to sign in when the server supports it.",
-                quoted(&headers),
-                if headers.len() == 1 { "is" } else { "are" },
+                "{} {} left out, because {} could hold a key. To keep {}, put the key in an environment variable and write `${{NAME}}` in its place. Many servers also let you sign in from the harness instead.",
+                quoted(&secret),
+                if one { "is" } else { "are" },
+                if one { "it" } else { "they" },
+                if one { "it" } else { "them" },
             ));
         }
         notes.extend(ignored(&map));
@@ -524,11 +523,7 @@ fn draft(name: String, server: &Value, home: &Path) -> Result<Draft> {
 /// What can be kept in the library and deployed from it.
 fn check(config: &Value) -> Result<()> {
     if config.get("url").is_some() {
-        ensure!(
-            crate::deploy::portable(config),
-            "Use an HTTPS address without a query"
-        );
-        return Ok(());
+        return super::deployable(config);
     }
     super::definition::validate(config)?;
     let program = config["command"].as_str().unwrap_or_default();
@@ -716,6 +711,30 @@ mod tests {
         );
         assert!(draft.notes[0].starts_with("`Authorization` is left out"));
         assert!(!format!("{:?}", draft.notes).contains("abc"));
+        let kept = json!({"Authorization":"Bearer ${KEY}"});
+        for text in [
+            r#"{"a":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${KEY}"}}}"#,
+            r#"{"a":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${env:KEY}"}}}"#,
+            r#"{"a":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer {env:KEY}"}}}"#,
+            "[mcp_servers.a]\nurl = 'https://example.com/mcp'\nbearer_token_env_var = 'KEY'",
+            "claude mcp add --transport http a https://example.com/mcp --header 'Authorization: Bearer $KEY'",
+        ] {
+            let draft = one(text);
+            assert!(draft.notes.is_empty(), "{text}: {:?}", draft.notes);
+            assert_eq!(draft.finish().unwrap().config["headers"], kept, "{text}");
+        }
+        for value in [
+            "Bearer <key>",
+            "$ecret",
+            "Bearer ${input:key}",
+            "Bearer ${KEY:-abc}",
+        ] {
+            let draft = one(
+                &json!({"url":"https://example.com/mcp","headers":{"X-Key":value}}).to_string(),
+            );
+            assert!(draft.config.get("headers").is_none(), "{value}");
+            assert!(!draft.notes[0].contains(value));
+        }
         let draft = one("npx -y @modelcontextprotocol/server-filesystem /path/to/files <other>");
         assert_eq!(
             draft.notes,

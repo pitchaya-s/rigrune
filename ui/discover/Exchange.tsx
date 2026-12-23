@@ -448,9 +448,9 @@ export function Exchange({
         <>
           <p>
             This puts a copy into text that you can send to someone or save on
-            another machine. You read it through first. Skills, agents, commands
-            and MCP servers can be shared, but not servers that set environment
-            variables or headers.
+            another machine. You read it through first. An MCP server with a key
+            in its settings can't be shared. Refer to an environment variable
+            there instead, such as <code>{"${API_KEY}"}</code>.
           </p>
           <DialogActions cancel={close} busy={busy}>
             <button

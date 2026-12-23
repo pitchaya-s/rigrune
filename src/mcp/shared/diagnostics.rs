@@ -21,6 +21,8 @@ use std::{
 
 pub struct Probe {
     definition: Value,
+    /// Without the values of variables.
+    command: String,
     executable: PathBuf,
     cwd: PathBuf,
     vars: BTreeMap<String, String>,
@@ -38,10 +40,14 @@ impl Probe {
         let item = consolidate::source(inv, id)?;
         let setting = consolidate::lookup(&state.sharing, id);
         // A shared server starts from its shared config.
-        let definition = match setting {
+        let mut definition = match setting {
             Some(s) => s.config()?,
             None => eligible(item)?,
         };
+        let command = crate::mcp::command_line(&definition);
+        if setting.is_none() {
+            crate::mcp::fill(item, &mut definition)?;
+        }
         let cwd = project.unwrap_or(home);
         if let Some(project) = project {
             ensure!(
@@ -81,6 +87,7 @@ impl Probe {
         ))?);
         Ok(Self {
             definition,
+            command,
             executable,
             cwd: cwd.to_owned(),
             vars,
@@ -89,7 +96,7 @@ impl Probe {
     }
     pub fn report(&self) -> Value {
         json!({
-            "command": crate::mcp::command_line(&self.definition),
+            "command": self.command,
             "executable": self.executable,
             "cwd": self.cwd,
             "review": self.review,

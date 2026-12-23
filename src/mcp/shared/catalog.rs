@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 
 /// Where a remote server lives. Its query and sign-in can hold credentials.
 fn address(server: &Value) -> Option<String> {
-    let url = ["httpUrl", "serverUrl", "url"]
+    let url = crate::mcp::definition::URLS
         .iter()
         .find_map(|key| server.get(*key)?.as_str())?;
     let (scheme, rest) = url.split(['?', '#']).next()?.split_once("://")?;
@@ -116,6 +116,8 @@ pub fn list(mut inv: Inventory, state: &State) -> Value {
             "mode": setting.map_or(Mode::Dedicated, |s| s.mode),
             "idle": setting.map_or(300, |s| s.idle),
             "program": program,
+            // A shared config holds its values instead.
+            "variables": setting.is_none().then(|| crate::mcp::reads(item)),
             "address": setting.is_none().then(|| item.server.as_ref().and_then(address)),
             "changed": changed,
             "reason": reason,
