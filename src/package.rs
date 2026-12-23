@@ -123,13 +123,18 @@ fn visit_files(
 }
 
 /// A file a shell or interpreter runs.
-pub(crate) fn script(path: &str) -> bool {
+fn script(path: &str) -> bool {
     path.rsplit_once('.').is_some_and(|(_, ext)| {
         matches!(
             ext,
             "sh" | "bash" | "zsh" | "py" | "js" | "mjs" | "cjs" | "ts" | "rb" | "pl"
         )
     })
+}
+
+/// Packages don't record permissions, so tell from the file itself.
+pub(crate) fn executable(path: &str, body: &[u8]) -> bool {
+    script(path) || body.starts_with(b"#!")
 }
 
 /// An agent or command file: a valid name ending in `.md`.
@@ -446,8 +451,8 @@ impl Package {
             fs::create_dir_all(file.parent().unwrap())?;
             let mut handle = fs::File::create_new(&file)?;
             handle.write_all(text)?;
-            // Hooks may run their scripts directly.
-            if path.starts_with("hooks/") && path.matches('/').count() > 1 && script(path) {
+            // Skills and hooks may run their scripts directly.
+            if executable(path, text) {
                 use std::os::unix::fs::PermissionsExt;
                 handle.set_permissions(fs::Permissions::from_mode(0o755))?;
             }

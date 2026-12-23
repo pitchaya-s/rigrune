@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Scripts inside a skill stay runnable when you install the skill, copy it to another machine or add it to your library. RigRune only did this for hooks, so a skill that ran its own script could fail with **Permission denied**.
+
 ## 0.1.0-alpha.5
 
 ### Deployments

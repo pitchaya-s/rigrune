@@ -404,7 +404,7 @@ pub fn apply(
                     if expected.is_some() {
                         crate::mcp::writable(&live)?;
                         file.set_permissions(fs::metadata(&live)?.permissions())?;
-                    } else if crate::package::script(&live.to_string_lossy()) {
+                    } else if crate::package::executable(&live.to_string_lossy(), text.as_bytes()) {
                         // Instructions may run a skill's scripts directly.
                         file.set_permissions(fs::Permissions::from_mode(0o755))?;
                     }
