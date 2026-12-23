@@ -37,9 +37,8 @@ export function InboxReview({ catalog, items, busy, apply }: Props) {
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0" disabled={busy}>
       <p>
-        Review matches from names, skill descriptions, tags and saved filters. A
-        resource can join several collections. Existing assignments stay
-        unchanged.
+        Grouped by names, skill descriptions, tags and saved filters. A resource
+        can join several collections. Nothing is deployed.
       </p>
       {!draft.length && (
         <p className={change}>

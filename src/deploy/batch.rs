@@ -1,7 +1,7 @@
 //! One reviewed journal transaction per host. Different hosts can fail independently.
 use crate::{
     State, Target,
-    deploy::{self, Action, Operation, Owned, Plan},
+    deploy::{self, Action, Choices, Operation, Options, Owned, Plan},
     inventory::{Inventory, harnesses},
 };
 use anyhow::{Context, Result, ensure};
@@ -18,6 +18,8 @@ pub struct Selection {
     #[serde(default)]
     pub adopt: bool,
     pub exclude: Option<BTreeSet<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub existing: Choices,
 }
 
 impl Operation {
@@ -29,6 +31,49 @@ impl Operation {
             | Self::Link(p, _)
             | Self::Remove(p) => p,
             Self::Copy { path, .. } | Self::Write { path, .. } => path,
+            Self::Replace(_, next) => next.destination(),
+        }
+    }
+
+    /// The file or folder this operation reads from, for links and copies.
+    fn source(&self) -> Option<PathBuf> {
+        match self {
+            // Links inside a project are relative to where they sit.
+            Self::Link(path, source) if source.is_relative() => {
+                let mut full = path.parent()?.to_owned();
+                for part in source.components() {
+                    match part {
+                        std::path::Component::ParentDir => {
+                            full.pop();
+                        }
+                        part => full.push(part),
+                    }
+                }
+                Some(full)
+            }
+            Self::Link(_, source) | Self::Copy { source, .. } => Some(source.clone()),
+            Self::Replace(_, next) => next.source(),
+            _ => None,
+        }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Link(_, a), Self::Link(_, b)) => a == b,
+            (
+                Self::Copy {
+                    source: a,
+                    digest: x,
+                    ..
+                },
+                Self::Copy {
+                    source: b,
+                    digest: y,
+                    ..
+                },
+            ) => a == b && x == y,
+            (Self::Replace(_, a), Self::Replace(_, b)) => a.same(b),
+            _ => false,
         }
     }
 }
@@ -45,21 +90,16 @@ pub fn plan(
         "Select 1 to 64 destinations"
     );
     let mut combined = Plan {
-        deleted: Default::default(),
-        changes: vec![],
-        blocked: vec![],
-        operations: vec![],
         next: state.assignments.clone(),
-        sharing: None,
-        review: String::new(),
+        ..Default::default()
     };
     let mut digests = vec![];
     let mut affected = BTreeMap::<PathBuf, Vec<(Action, BTreeSet<String>)>>::new();
-    let mut operations = BTreeMap::new();
+    let mut operations = BTreeMap::<PathBuf, Operation>::new();
     for (i, row) in rows.iter().enumerate() {
         ensure!(
             !rows[..i].iter().any(|s| s.target == row.target),
-            "Duplicate assignment in review"
+            "The same destination was chosen twice"
         );
     }
     // Rows writing folders that other harnesses read go first, so the rest
@@ -85,10 +125,10 @@ pub fn plan(
         if row.action == Action::Refresh {
             ensure!(
                 before
-                    .context("Missing active assignment")?
+                    .context("Nothing is deployed at this destination")?
                     .expires
                     .is_none_or(|t| t > now),
-                "Assignment expired. Refresh the machine"
+                "This deployment expired. Rescan the machine"
             );
         }
         let exclude = row.exclude.clone().unwrap_or_else(|| {
@@ -104,8 +144,11 @@ pub fn plan(
             &reviewed,
             target.clone(),
             row.action,
-            row.adopt,
-            &exclude,
+            &Options {
+                adopt: row.adopt,
+                exclude,
+                existing: row.existing.clone(),
+            },
         )?;
         let label = format!(
             "{} · {} · {}",
@@ -127,6 +170,8 @@ pub fn plan(
                 .into_iter()
                 .map(|msg| format!("{label} · {msg}")),
         );
+        combined.conflicts.extend(plan.conflicts);
+        combined.merged.extend(plan.merged);
         digests.push(plan.review);
         let after = plan.next.into_iter().find(|a| a.target == *target);
         let mut paths = BTreeMap::new();
@@ -143,23 +188,7 @@ pub fn plan(
         for op in plan.operations {
             let dest = op.destination().clone();
             if let Some(prev) = operations.get(&dest) {
-                let identical = match (prev, &op) {
-                    (Operation::Link(_, a), Operation::Link(_, b)) => a == b,
-                    (
-                        Operation::Copy {
-                            source: a,
-                            digest: x,
-                            ..
-                        },
-                        Operation::Copy {
-                            source: b,
-                            digest: y,
-                            ..
-                        },
-                    ) => a == b && x == y,
-                    _ => false,
-                };
-                if !identical {
+                if !op.same(prev) {
                     combined.blocked.push(format!(
                         "Overlapping changes to {}. Review these destinations separately.",
                         dest.display()
@@ -180,7 +209,7 @@ pub fn plan(
             || claims[0].0 == Action::Refresh
         {
             combined.blocked.push(format!(
-                "Review overlapping assignments separately · {}",
+                "Two of these changes share {}. Review them separately.",
                 path.display()
             ));
         } else if claims[0].0 == Action::Disable
@@ -204,8 +233,8 @@ pub fn plan(
         }
     }
     for op in operations.values() {
-        if let Operation::Link(_, src) | Operation::Copy { source: src, .. } = op
-            && operations.contains_key(src)
+        if let Some(src) = op.source()
+            && operations.contains_key(&src)
         {
             combined
                 .blocked
@@ -215,7 +244,7 @@ pub fn plan(
     if skipped == rows.len() {
         combined
             .blocked
-            .push("No resources to install at the selected destinations.".into());
+            .push("Nothing to install at the selected destinations.".into());
     }
     combined.operations = operations.into_values().collect();
     combined.review = deploy::hash(serde_json::to_vec(&(

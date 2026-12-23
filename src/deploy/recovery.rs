@@ -1,5 +1,6 @@
 use crate::{
     State,
+    catalog::Labels,
     deploy::{Assignment, Operation, Owned, Plan, directory, hash, matches_receipt},
     library::persist,
 };
@@ -102,7 +103,10 @@ pub struct Record {
     owned: BTreeMap<PathBuf, Owned>,
     managed: BTreeMap<PathBuf, PathBuf>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    deleted: BTreeMap<String, crate::catalog::Labels>,
+    deleted: BTreeMap<String, Labels>,
+    /// Labels before and after a resource took over a replaced copy's labels.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    relabeled: BTreeMap<String, (Option<Labels>, Labels)>,
     #[serde(default)]
     sharing: Option<crate::mcp::shared::Registry>,
 }
@@ -200,6 +204,15 @@ pub fn restore(path: &Path, state: &mut State, id: &str) -> Result<()> {
         }
         state.catalog.labels.entry(id).or_insert(labels);
     }
+    for (id, (before, after)) in record.relabeled {
+        // Keep edits made since.
+        if state.catalog.labels.get(&id) == Some(&after) {
+            match before {
+                Some(labels) => state.catalog.labels.insert(id, labels),
+                None => state.catalog.labels.remove(&id),
+            };
+        }
+    }
     state.assignments = record.assignments;
     state.owned = record.owned;
     state.managed = record.managed;
@@ -252,13 +265,42 @@ pub fn apply(
                     .map(|l| (id.clone(), l.clone()))
             })
             .collect(),
+        relabeled: BTreeMap::new(),
         sharing: plan.sharing.as_ref().map(|_| state.sharing.clone()),
     };
+    let mut labels = state.catalog.labels.clone();
+    for (old, new) in &plan.merged {
+        let Some(from) = labels.remove(old) else {
+            continue;
+        };
+        record.deleted.insert(old.clone(), from.clone());
+        let into = labels.entry(new.clone()).or_default();
+        into.groups.extend(from.groups);
+        into.tags.extend(from.tags);
+        into.favorite |= from.favorite;
+        into.icon = into.icon.take().or(from.icon);
+        into.icon_color = into.icon_color.take().or(from.icon_color);
+    }
+    for new in plan.merged.values() {
+        let before = state.catalog.labels.get(new).cloned();
+        if let Some(after) = labels.get(new)
+            && before.as_ref() != Some(after)
+        {
+            record
+                .relabeled
+                .insert(new.clone(), (before, after.clone()));
+        }
+    }
     let mut owned = state.owned.clone();
     let mut managed = state.managed.clone();
     for (index, op) in plan.operations.into_iter().enumerate() {
         let mut slot = area.path().join(index.to_string());
+        let (replaced, op) = match op {
+            Operation::Replace(before, next) => (Some(before), *next),
+            op => (None, op),
+        };
         let (live, before, after) = match op {
+            Operation::Replace(..) => anyhow::bail!("Invalid replacement"),
             Operation::Remember(path, value) => {
                 ensure!(matches_receipt(&path, &value), "Native file changed");
                 owned.insert(path, value);
@@ -353,7 +395,10 @@ pub fn apply(
             rustix::fs::fstat(&parent_dir)?.st_dev == fs::metadata(&backups)?.dev(),
             "Target and library must share a filesystem for atomic recovery"
         );
-        let before = before.map(|value| Entry::read(&live, value)).transpose()?;
+        let before = replaced
+            .or(before)
+            .map(|value| Entry::read(&live, value))
+            .transpose()?;
         let after = after.map(|value| Entry::read(&slot, value)).transpose()?;
         let step = Step {
             live,
@@ -374,6 +419,7 @@ pub fn apply(
     }
     state.owned = owned;
     state.managed = managed;
+    state.catalog.labels = labels;
     for id in plan.deleted {
         state.catalog.labels.remove(&id);
     }

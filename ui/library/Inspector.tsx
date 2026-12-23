@@ -1,4 +1,4 @@
-import { FileActions } from "./FileActions";
+import { FileActions, fileMenu } from "./FileActions";
 import { DetailsHeader, ResourceHeading } from "./ResourceHeading";
 import { CollectionFolder } from "../components/CollectionFolder";
 import { Plus, Boxes, X, Tags } from "lucide-react";
@@ -13,6 +13,8 @@ import {
 import { type Machine } from "../lib/hosts";
 import { IconPicker } from "./IconPicker";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
+import { deployable } from "../lib/kinds";
+import { SimilarNames } from "./SimilarNames";
 import { suggested } from "./organization";
 import React from "react";
 import {
@@ -76,20 +78,35 @@ export function Inspector({
       <DetailsHeader close={() => setInspector(false)} />
       {item ? (
         <React.Fragment key={item.id}>
-          <ResourceHeading name={item.name} kind={item.kind} scope={item.scope}>
+          <ResourceHeading
+            name={item.name}
+            kind={item.kind}
+            scope={item.scope}
+            menu={fileMenu({
+              id: item.id,
+              path: item.path,
+              machine,
+              request,
+              setProblem,
+              remove: remove && (() => remove([item.id])),
+            })}
+          >
             <IconPicker item={item} catalog={c} update={update} />
           </ResourceHeading>
           <p className={paragraph}>
             {item.description || "No description in the skill header."}
           </p>
           <FileActions
-            onDelete={remove ? () => remove([item.id]) : undefined}
             kind={item.kind}
-            id={item.id}
-            machine={machine}
             inspect={() => inspect(item.id)}
-            request={request}
-            setProblem={setProblem}
+            deploy={
+              deployable(item.kind)
+                ? () => {
+                    setSelected([]);
+                    open("deploy");
+                  }
+                : undefined
+            }
           />
           <h3>{item.scope} location</h3>
           <Location path={item.path} home={home} />
@@ -159,21 +176,16 @@ export function Inspector({
           {similar.has(item.id) && (
             <>
               <h3>Similar names</h3>
-              {similar
-                .get(item.id)!
-                .filter((r) => r.id !== item.id)
-                .map((r) => (
-                  <button
-                    key={r.id}
-                    className="mb-1.5 block w-full p-0 hover:[&_code]:text-purple"
-                    onClick={() => {
-                      navigate(all);
-                      setFocus(r.id);
-                    }}
-                  >
-                    <Location path={r.path} home={home} />
-                  </button>
-                ))}
+              <SimilarNames
+                item={item}
+                others={similar.get(item.id)!.filter((r) => r.id !== item.id)}
+                snapshot={snapshot}
+                machine={machine}
+                show={(id) => {
+                  navigate(all);
+                  setFocus(id);
+                }}
+              />
             </>
           )}
           <h3>Tags</h3>
@@ -237,8 +249,8 @@ export function Inspector({
               ))}
             </div>
           )}
-          <h3>Assigned through</h3>
-          <AssignedThrough assignments={active(item.id)} snapshot={snapshot} />
+          <h3>Deployed through</h3>
+          <DeployedThrough assignments={active(item.id)} snapshot={snapshot} />
         </React.Fragment>
       ) : (
         <div className={empty}>
@@ -274,7 +286,7 @@ function Readers({ names }: { names: string[] }) {
   );
 }
 
-function AssignedThrough({
+function DeployedThrough({
   assignments,
   snapshot,
 }: {
@@ -297,10 +309,10 @@ function AssignedThrough({
     row.harnesses.add(harness);
     rows.set(key, row);
   }
-  if (!rows.size) return <p className={paragraph}>No RigRune assignments.</p>;
+  if (!rows.size) return <p className={paragraph}>Not deployed by RigRune.</p>;
   return (
     <ul
-      aria-label="Assigned through"
+      aria-label="Deployed through"
       className="mt-2.5 list-none divide-y divide-line p-0"
     >
       {[...rows].map(([key, { group, project, harnesses }]) => (

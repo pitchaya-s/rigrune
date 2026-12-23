@@ -37,6 +37,7 @@ export type Instance = {
 export type Panel = "Details" | "Matches" | "File";
 export type DashboardProps = {
   update: (ids: string[], edit: (labels: Labels) => void) => void;
+  deploy: (id: string) => void;
   busy: boolean;
   machine: Machine;
   snapshot: Snapshot;

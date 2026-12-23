@@ -66,7 +66,7 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
                 path.display()
             );
             anyhow::bail!(
-                "{} contains deployed entries. Disable {} before deleting the file.",
+                "{} contains deployed entries. Remove {} from Deploy & sync before deleting the file.",
                 path.display(),
                 groups.join(", ")
             );
@@ -140,11 +140,10 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
             fingerprints,
         ))?),
         changes,
-        blocked: vec![],
         operations,
         deleted: ids.clone(),
         next: state.assignments.clone(),
-        sharing: None,
+        ..Default::default()
     })
 }
 
@@ -248,7 +247,7 @@ fn targets(item: &Resource, doc: &Value) -> Result<Vec<Vec<Part>>> {
     Ok(paths)
 }
 
-fn remove_entries(text: &str, items: &[&Resource]) -> Result<String> {
+pub(crate) fn remove_entries(text: &str, items: &[&Resource]) -> Result<String> {
     let file = &items[0].path;
     let doc = parse_text(file, text)?;
     let mut paths = BTreeSet::new();

@@ -2,6 +2,7 @@
 pub(crate) mod accounts;
 mod assignments;
 mod preferences;
+mod projects;
 mod request;
 mod snapshot;
 mod storage;
@@ -61,7 +62,7 @@ impl Library {
                     .values()
                     .flatten()
                     .any(|claim| claim == id || setting.members.contains_key(claim))),
-            "No active assignments for this server"
+            "This server isn't deployed"
         );
         // A home deployment can be launched from any directory. Use the
         // closest registered project so nested projects stay separate.
@@ -102,6 +103,7 @@ impl Library {
             } => return accounts::versions::upgrade(&self.home, &tool, &installed, &latest),
             Request::SignIn(request) => return accounts::signin::request(request),
             Request::Machine(_) => bail!("Add and remove machines from this computer"),
+            Request::Release { .. } => bail!("Check for RigRune updates on this computer"),
             Request::AccountAction {
                 provider,
                 operation,
@@ -226,6 +228,7 @@ impl Session<'_> {
             | Request::AccountAction { .. }
             | Request::SignIn(_)
             | Request::Machine(_)
+            | Request::Release { .. }
             | Request::Versions { .. }
             | Request::Upgrade { .. }
             | Request::Install { .. }
@@ -349,8 +352,9 @@ impl Session<'_> {
                 target,
                 adopt,
                 exclude,
+                existing,
                 review,
-            } => return self.refresh(target, adopt, exclude, review),
+            } => return self.refresh(target, adopt, exclude, existing, review),
             Request::Switch {
                 minutes,
                 target,
@@ -358,7 +362,15 @@ impl Session<'_> {
                 review,
                 adopt,
                 exclude,
-            } => return self.switch(target, enable, adopt, &exclude, minutes, review),
+                existing,
+            } => {
+                let options = deploy::Options {
+                    adopt,
+                    exclude,
+                    existing,
+                };
+                return self.switch(target, enable, &options, minutes, review);
+            }
 
             Request::DeleteResources {
                 version,
@@ -447,6 +459,17 @@ impl Session<'_> {
                 return self.review_or_apply(plan, review, title);
             }
 
+            Request::Compare { left, right } => {
+                let inv = self.scan();
+                let find = |id: &str| {
+                    inv.items
+                        .iter()
+                        .find(|i| i.id == id)
+                        .context("Resource unavailable. Rescan before comparing.")
+                };
+                let files = deploy::difference::resources(find(&left)?, find(&right)?)?;
+                return Ok(json!({ "files": files }));
+            }
             Request::Digests { version } => {
                 ensure!(
                     version == state.version,

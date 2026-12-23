@@ -52,7 +52,7 @@ pub fn canonical(item: &Resource) -> Result<Value> {
     };
     ensure!(
         map.is_empty(),
-        "{} {} can't be carried over. Settings such as timeouts, credentials, environment or permissions need a separate reviewed definition",
+        "{} {} can't be copied to another tool. {}",
         map.keys()
             .map(|k| format!("`{k}`"))
             .collect::<Vec<_>>()
@@ -61,6 +61,11 @@ pub fn canonical(item: &Resource) -> Result<Value> {
             "setting"
         } else {
             "settings"
+        },
+        if item.server.as_ref().is_some_and(|s| launch(s).is_ok()) {
+            "Share this server under MCP servers to deploy it with its settings"
+        } else {
+            "Add this server to the other tool by hand, or make a version without them"
         }
     );
     ensure!(

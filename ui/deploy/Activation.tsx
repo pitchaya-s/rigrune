@@ -3,15 +3,14 @@ import { MemberIcon } from "../components/resources/ResourceIcon";
 import { useHarnesses } from "../settings/preferences";
 import { useState } from "react";
 import { CheckCircle2, ChevronRight, RefreshCw } from "lucide-react";
-import { call, type Machine } from "../lib/hosts";
 import {
   assignmentSkills,
   toggle,
   type Assignment,
-  type Plan,
   type Snapshot,
   type Target,
 } from "../lib/types";
+import { short } from "../app/navigation";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import {
   adopt as adoptLabel,
@@ -26,6 +25,17 @@ import {
   outline,
   primary,
 } from "../components/ui";
+import { runsCode } from "./DeploymentReview";
+import { adoptable, destinations } from "./destinations";
+import { ReviewedPlan } from "./PlannedChanges";
+import {
+  ready,
+  startReview,
+  undecided,
+  useAnswers,
+  type Review,
+} from "./reviews";
+import { label, type Station } from "./stations";
 
 function membership(
   memberships: Snapshot["memberships"],
@@ -87,9 +97,9 @@ export function AssignmentRow({
           </span>
         </span>
         <small className="mt-1 block">
-          {target.project || "Home"}, {current.size} active
+          {current.size} {current.size === 1 ? "resource" : "resources"}
           {expires
-            ? ", expires " + new Date(expires * 1000).toLocaleString()
+            ? " · expires " + new Date(expires * 1000).toLocaleString()
             : ""}
         </small>
         {pending && (
@@ -111,29 +121,25 @@ const destination = cn(field, "m-0 min-w-0");
 const actions = "mt-4 flex flex-wrap items-center justify-start gap-2.5";
 
 type Props = {
-  snapshot: Snapshot;
-  machine: Machine;
+  station: Station;
   initial: Target;
   busy: boolean;
   setBusy: (busy: boolean) => void;
-  apply: (payload: object) => void;
+  apply: (payload: object, done: string) => void;
 };
-type Review = { payload: object; plan: Plan; button: string; disable: boolean };
-export function Activation({
-  snapshot,
-  machine,
-  initial,
-  busy,
-  setBusy,
-  apply,
-}: Props) {
-  const { catalog, memberships, home, assignments, inventory } = snapshot;
+type Kind = "deploy" | "update" | "remove";
+export function Activation({ station, initial, busy, setBusy, apply }: Props) {
+  const { machine, data: snapshot } = station;
+  const { catalog, memberships, assignments, inventory, home } = snapshot;
   const { visible: harnesses } = useHarnesses(snapshot.harnesses);
   const [target, setTarget] = useState(initial);
   const [overrides, setOverrides] = useState<string[]>();
   const [minutes, setMinutes] = useState(0);
   const [adopt, setAdopt] = useState(false);
-  const [review, setReview] = useState<Review>();
+  const [review, setReview] = useState<Review & { kind: Kind }>();
+  const { choose, checking } = useAnswers((next) =>
+    setReview((prev) => prev && { ...prev, ...next }),
+  );
   const [problem, setProblem] = useState("");
   const [search, setSearch] = useState("");
   const { harness, project, group } = target;
@@ -165,60 +171,31 @@ export function Activation({
     overrides,
   );
   const resources = new Map(inventory.items.map((r) => [r.id, r]));
-  function resolve(path: string) {
-    if (!project) {
-      for (const [dir, root] of Object.entries(catalog.roots)) {
-        if (path.startsWith(dir + "/")) return root + path.slice(dir.length);
-      }
-    }
-    return (project || home) + "/" + path;
-  }
-  const skillDir = resolve(project ? info.project : info.user);
-  const mcp = project ? info.mcp_project : info.mcp_user;
-  const mcpFile = mcp && resolve(mcp);
-  const canAdopt = members.some((id) => {
-    const r = resources.get(id);
-    if (!r || current.has(id) || !desired.has(id)) return false;
-    if (r.kind === "MCP")
-      return (
-        !!mcpFile &&
-        r.scope !== "Paused" &&
-        r.path.replace(/\.jsonc$/, ".json") ===
-          mcpFile.replace(/\.jsonc$/, ".json")
-      );
-    return (
-      r.kind === "Skill" &&
-      [r.path, ...(r.links ?? [])].includes(skillDir + "/" + r.name)
-    );
-  });
+  const places = destinations(snapshot, target);
+  const canAdopt = adoptable(snapshot, target, excluded);
   const preview = async (disable: boolean) => {
     const common = {
       target,
       adopt: !disable && canAdopt && adopt,
       exclude: excluded,
     };
-    const payload =
-      active && !disable
-        ? { action: "refresh", ...common }
-        : {
-            action: "switch",
-            ...common,
-            enable: !disable,
-            minutes: disable ? null : minutes || null,
-          };
     setBusy(true);
     setProblem("");
     try {
-      const plan = await call<Plan>(machine, payload);
+      const next = await startReview(
+        station,
+        active && !disable
+          ? { action: "refresh", ...common }
+          : {
+              action: "switch",
+              ...common,
+              enable: !disable,
+              minutes: disable ? null : minutes || null,
+            },
+      );
       setReview({
-        payload,
-        plan,
-        button: disable
-          ? "Disable collection"
-          : active
-            ? "Apply update"
-            : "Enable collection",
-        disable,
+        ...next,
+        kind: disable ? "remove" : active ? "update" : "deploy",
       });
     } catch (e) {
       setProblem(String(e));
@@ -226,6 +203,16 @@ export function Activation({
       setBusy(false);
     }
   };
+  const verbs: Record<Kind, [string, string]> = {
+    deploy: ["Deploy to " + harness, "Deployed " + group + " to "],
+    update: ["Update " + harness, "Updated " + group + " in "],
+    remove: ["Remove from " + harness, "Removed " + group + " from "],
+  };
+  const receipt = (kind: Kind) =>
+    verbs[kind][1] +
+    harness +
+    (machine.alias ? " on " + machine.alias : "") +
+    ".";
   const name = (id: string) => resources.get(id)?.name ?? id;
   const filtered = members
     .filter((id) =>
@@ -250,10 +237,15 @@ export function Activation({
     >
       <h2>{group}</h2>
       <p className="mt-1 mb-3.5">
-        {machine.alias || "This computer"}
-        {active ? ", " + current.size + " active" : ""}
+        {label(machine)}
+        {active
+          ? " · " +
+            current.size +
+            (current.size === 1 ? " resource" : " resources") +
+            " deployed"
+          : ""}
         {active?.expires
-          ? ", expires " + new Date(active.expires * 1000).toLocaleString()
+          ? " · expires " + new Date(active.expires * 1000).toLocaleString()
           : ""}
       </p>
       {problem && (
@@ -266,25 +258,19 @@ export function Activation({
           <p className="mt-0 mb-2.5 inline-flex min-w-0 items-center gap-1.75 text-ink">
             <HarnessLogo name={harness} />
             <span>
-              <b>{harness}</b>, {project || "Home"}
+              <b>{harness}</b> · {project ? short(project, home) : "Home"}
             </span>
           </p>
-          {review.plan.changes.map((text, i) => (
-            <p key={i} className={cn(change, "my-2.5")}>
-              {text}
-            </p>
-          ))}
-          {review.plan.blocked.map((text, i) => (
-            <p key={i} className={alert}>
-              {text}
-            </p>
-          ))}
-          {!review.disable && !review.plan.blocked.length && (
-            <p className={alert}>
-              Review the entire source before continuing. MCP commands can run
-              code. Linked skills reflect future edits.
+          {review.kind !== "remove" && runsCode(review) && (
+            <p className="mt-0">
+              Hooks and MCP servers can run code, so read their sources before
+              you apply.
             </p>
           )}
+          <ReviewedPlan
+            review={review}
+            choose={(decisions) => choose(review, decisions)}
+          />
           <div className={actions}>
             <button
               className={cn(outline, "shrink-0")}
@@ -292,15 +278,26 @@ export function Activation({
             >
               Back
             </button>
-            {!review.plan.blocked.length && (
-              <button
-                className={cn(primary, "shrink-0")}
-                onClick={() =>
-                  apply({ ...review.payload, review: review.plan.review })
-                }
-              >
-                {review.button}
-              </button>
+            <button
+              className={cn(primary, "shrink-0")}
+              disabled={!ready(review) || checking}
+              onClick={() =>
+                apply(
+                  { ...review.payload, review: review.plan.review },
+                  receipt(review.kind),
+                )
+              }
+            >
+              {verbs[review.kind][0]}
+            </button>
+            {(checking || undecided(review) > 0) && (
+              <span role="status" className="text-sm text-muted">
+                {checking
+                  ? "Checking your choices…"
+                  : undecided(review) === 1
+                    ? "1 choice left to make"
+                    : undecided(review) + " choices left to make"}
+              </span>
             )}
           </div>
         </>
@@ -332,7 +329,10 @@ export function Activation({
                 }
                 options={[
                   { value: "", label: "Home · all projects" },
-                  ...catalog.projects,
+                  ...catalog.projects.map((value) => ({
+                    value,
+                    label: short(value, home),
+                  })),
                 ]}
               />
             </label>
@@ -347,9 +347,9 @@ export function Activation({
               </>
             )}
             <dt>Skills</dt>
-            <dd>{skillDir}</dd>
+            <dd>{places && short(places.skills, home)}</dd>
             <dt>MCP</dt>
-            <dd>{mcpFile || "Read only"}</dd>
+            <dd>{places?.mcp ? short(places.mcp, home) : "Read only"}</dd>
           </dl>
           {!active && (
             <label>
@@ -363,7 +363,7 @@ export function Activation({
                   setAdopt(false);
                 }}
                 options={[
-                  { value: "0", label: "Persistent" },
+                  { value: "0", label: "Until you remove it" },
                   { value: "15", label: "15 minutes" },
                   { value: "60", label: "1 hour" },
                   { value: "240", label: "4 hours" },
@@ -374,8 +374,8 @@ export function Activation({
           )}
           {minutes > 0 && (
             <p>
-              Expiry runs while this machine is selected and connected with no
-              dialog open, or when you run the CLI expire command.
+              RigRune removes it after this time while the app is open on this
+              machine, or when you run <code>rigrune expire</code>.
             </p>
           )}
           {active && (
@@ -383,11 +383,11 @@ export function Activation({
               {pending
                 ? added.length + " to add, " + removed.length + " to remove"
                 : changedExclusions
-                  ? "Only the saved exclusions will change."
-                  : "Current membership is applied. Change the selection below to customize this assignment."}
+                  ? "Only which resources are left out will change."
+                  : "Everything here is up to date. Change the selection below to leave resources out."}
               {updates.length > 0 && (
                 <small className="mt-1 block">
-                  Update copies: {updates.map(name).join(", ")}
+                  Copies to update: {updates.map(name).join(", ")}
                 </small>
               )}
               {removed.length > 0 && (
@@ -399,8 +399,8 @@ export function Activation({
           )}
           {active && active.excluded == null && (
             <p>
-              Earlier versions only saved active resources. Select any other
-              members to include them.
+              This deployment was made by an earlier version, which didn't
+              record what was left out. Select anything you want to add.
             </p>
           )}
           <details
@@ -446,7 +446,7 @@ export function Activation({
                         : null,
                     ]
                       .filter(Boolean)
-                      .join(", ")}
+                      .join(" · ")}
                   </small>
                 </label>
               );
@@ -460,9 +460,9 @@ export function Activation({
                 checked={adopt}
                 onChange={() => setAdopt(!adopt)}
               />
-              Manage existing entries at this destination. RigRune can move
-              skill folders into the library and link them back, manage existing
-              skill links and pause selected MCP servers in their native file.
+              Also manage what is already here. Skill folders move into the
+              library with a link in their place, and MCP servers can be paused
+              with the collection.
             </label>
           )}
           <div className={actions}>
@@ -471,7 +471,7 @@ export function Activation({
                 className={cn(outline, "shrink-0")}
                 onClick={() => preview(true)}
               >
-                Review deactivation
+                Review removal
               </button>
             )}
             {(!active || pending || changedExclusions) && (
@@ -480,7 +480,7 @@ export function Activation({
                 disabled={!desired.size}
                 onClick={() => preview(false)}
               >
-                Review {active ? "update" : "activation"}
+                Review {active ? "update" : "deployment"}
               </button>
             )}
           </div>

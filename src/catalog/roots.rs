@@ -84,7 +84,7 @@ impl Catalog {
                         .owned
                         .keys()
                         .any(|p| p.starts_with(&prev) || p.starts_with(&current)),
-                    "Disable assignments in this directory before changing its location"
+                    "Remove the deployments in this directory before changing its location"
                 );
             }
         }

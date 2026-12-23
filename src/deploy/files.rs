@@ -114,7 +114,7 @@ fn walk_skill(root: &Path, destination: Option<&Path>) -> Result<String> {
             } else {
                 ensure!(
                     meta.is_file(),
-                    "Review linked or special files before activation"
+                    "Contains links or special files, which RigRune doesn't deploy"
                 );
                 let fd = open(
                     &path,

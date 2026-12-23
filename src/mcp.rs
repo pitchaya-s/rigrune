@@ -7,7 +7,7 @@ use crate::{
     inventory::read_text,
 };
 use anyhow::{Context, Result, bail, ensure};
-pub use definition::canonical;
+pub use definition::{canonical, launch};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -326,6 +326,10 @@ pub fn reconcile(
             hook_claims.is_empty(),
             "Hooks cannot share a file with MCP entries managed where they are"
         );
+        ensure!(
+            render.replacing.is_empty(),
+            "RigRune manages other servers in this file where they are. Keep the existing entry"
+        );
         return native(path, h, receipt, claims, render);
     }
     let digest = current.as_ref().map(hash);
@@ -359,6 +363,14 @@ pub fn reconcile(
             Owned::Document(_) => original = None,
             _ => bail!("Conflicting ownership"),
         }
+    }
+    if let Some(first) = render.replacing.first() {
+        let text = original.as_deref().context("Missing file")?;
+        ensure!(first.path == path, "Entry moved to another file");
+        original = Some(crate::native::delete::remove_entries(
+            text,
+            &render.replacing,
+        )?);
     }
     // Hook entries come out wherever they are now. The harness may have
     // edited the rest of the file.
@@ -448,9 +460,9 @@ pub fn reconcile(
     };
     let action = match (&current, &body) {
         (None, Some(_)) => "Create".to_owned(),
-        (Some(_), None) => "Retire".to_owned(),
-        _ if current == body => "Retain shared".to_owned(),
-        _ => format!("Update {what} in"),
+        (Some(_), None) => "Remove".to_owned(),
+        _ if current == body => "Still in use".to_owned(),
+        _ => format!("Edit {what}"),
     };
     let op = if current == body {
         None

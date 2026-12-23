@@ -85,6 +85,17 @@ pub(crate) enum Request {
     Digests {
         version: u64,
     },
+    /// What `right` changes compared with `left`, file by file.
+    Compare {
+        left: String,
+        right: String,
+    },
+    /// This version of RigRune and, when asked to check, the newest release.
+    /// Runs on this computer only.
+    Release {
+        #[serde(default)]
+        check: bool,
+    },
     Inspect {
         id: String,
         /// Show files that hold private account state, read-only.
@@ -185,6 +196,9 @@ pub(crate) enum Request {
         #[serde(default)]
         adopt: bool,
         exclude: Option<BTreeSet<String>>,
+        /// What to do with different resources already at the destination.
+        #[serde(default)]
+        existing: crate::deploy::Choices,
         review: Option<String>,
     },
     Switch {
@@ -194,6 +208,8 @@ pub(crate) enum Request {
         adopt: bool,
         #[serde(default)]
         exclude: BTreeSet<String>,
+        #[serde(default)]
+        existing: crate::deploy::Choices,
         enable: bool,
         review: Option<String>,
     },

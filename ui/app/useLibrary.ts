@@ -51,6 +51,34 @@ export function useLibrary() {
   useEffect(() => {
     void load();
   }, [load]);
+  const latest = useRef(snapshot);
+  latest.current = snapshot;
+  const refreshed = useRef(0);
+  // Rescan without interrupting. Anything else that runs meanwhile wins, and
+  // a failure only means the next manual rescan reports it.
+  const refresh = useCallback(async () => {
+    const before = latest.current;
+    const waiting = () =>
+      running.current ||
+      working.current ||
+      latest.current !== before ||
+      !!document.querySelector("dialog[open]");
+    if (
+      !before ||
+      machine.current.alias ||
+      Date.now() - refreshed.current < 10_000 ||
+      waiting()
+    )
+      return;
+    refreshed.current = Date.now();
+    try {
+      const data = checkSnapshot(await request<Snapshot>({ action: "scan" }));
+      const text = (s: Snapshot) => JSON.stringify({ ...s, now: 0 });
+      if (!waiting() && text(data) !== text(before)) setSnapshot(data);
+    } catch {
+      // Keep the last result.
+    }
+  }, [request]);
   useEffect(() => {
     if (!snapshot || snapshot.history.pending || stale) return;
     const times = snapshot.assignments.flatMap((a) =>
@@ -113,6 +141,7 @@ export function useLibrary() {
     busy,
     setBusy,
     load,
+    refresh,
     openMachine,
     switchMachine,
   };

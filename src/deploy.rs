@@ -3,6 +3,8 @@
 pub(crate) mod batch;
 mod claims;
 pub(crate) mod coverage;
+pub(crate) mod difference;
+mod existing;
 mod files;
 mod reconcile;
 pub(crate) mod recovery;
@@ -12,6 +14,7 @@ use crate::{
     inventory::{Inventory, harnesses},
 };
 use anyhow::{Context, Result, ensure};
+pub use existing::{Choices, Conflict, Existing, content_key};
 pub use files::{copy_digest, directory, matches_receipt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -84,15 +87,21 @@ pub enum Owned {
     },
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Default)]
 pub struct Plan {
     pub changes: Vec<String>,
     pub blocked: Vec<String>,
+    /// Taken destinations that need a choice. Each is also in `blocked`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub conflicts: Vec<Conflict>,
     pub review: String,
     #[serde(skip)]
     pub operations: Vec<Operation>,
     #[serde(skip)]
     pub deleted: BTreeSet<String>,
+    /// Replaced resources and the ones that take over their labels.
+    #[serde(skip)]
+    pub merged: BTreeMap<String, String>,
     #[serde(skip)]
     pub next: Vec<Assignment>,
     #[serde(skip)]
@@ -116,6 +125,8 @@ pub enum Operation {
         after: Option<Owned>,
     },
     Remove(PathBuf),
+    /// Move what is there now into the journal, then run the operation.
+    Replace(Owned, Box<Operation>),
     ArchiveSkill(PathBuf, String),
 }
 
@@ -158,6 +169,15 @@ pub enum Action {
     Refresh,
 }
 
+/// Reviewed options for one target.
+#[derive(Default)]
+pub struct Options {
+    /// Manage entries already at the destination where they are.
+    pub adopt: bool,
+    pub exclude: BTreeSet<String>,
+    pub existing: Choices,
+}
+
 impl Assignment {
     pub fn exclusions(&self, catalog: &crate::Catalog) -> BTreeSet<String> {
         self.excluded.clone().unwrap_or_else(|| {
@@ -177,8 +197,7 @@ pub fn plan(
     inv: &Inventory,
     target: Target,
     action: Action,
-    adopt: bool,
-    exclude: &BTreeSet<String>,
+    options: &Options,
 ) -> Result<Plan> {
     let mut plan = plan_among(
         home,
@@ -188,8 +207,7 @@ pub fn plan(
         &[],
         target,
         action,
-        adopt,
-        exclude,
+        options,
     )?;
     crate::compat::sync(home, state, inv, &mut plan)?;
     Ok(plan)
@@ -207,9 +225,14 @@ pub(crate) fn plan_among(
     reviewed: &[&Target],
     target: Target,
     action: Action,
-    adopt: bool,
-    exclude: &BTreeSet<String>,
+    options: &Options,
 ) -> Result<Plan> {
+    let Options {
+        adopt,
+        exclude,
+        existing,
+    } = options;
+    let adopt = *adopt;
     let h = harnesses()
         .into_iter()
         .find(|h| h.name == target.harness)
@@ -224,24 +247,19 @@ pub(crate) fn plan_among(
         "Unavailable target"
     );
     let mut plan = Plan {
-        deleted: Default::default(),
-        changes: vec![],
-        blocked: vec![],
-        review: String::new(),
-        operations: vec![],
         next: state.assignments.clone(),
-        sharing: None,
+        ..Default::default()
     };
     let old = plan.next.iter().position(|a| a.target == target);
     ensure!(
         (action == Action::Enable) == old.is_none(),
-        "Assignment changed. Refresh the library."
+        "This deployment changed. Rescan and try again."
     );
     let previous = old.map(|index| plan.next.remove(index));
     let expires = previous.as_ref().and_then(|a| a.expires);
     ensure!(
         !(expires.is_some() && adopt),
-        "Temporary assignments cannot adopt existing entries"
+        "A temporary deployment can't take over existing entries"
     );
     let mut assignment = Assignment {
         expires,
@@ -254,7 +272,17 @@ pub(crate) fn plan_among(
     if isolating_grok {
         shared.retain(|(_, owner)| !matches!(*owner, "Claude Code" | "Cursor"));
     }
+    let active = previous
+        .iter()
+        .flat_map(|a| a.claims.values().flatten().cloned())
+        .collect();
     let mut planner = Planner {
+        home,
+        choices: existing,
+        active,
+        members: BTreeSet::new(),
+        replacing: BTreeMap::new(),
+        replacing_servers: BTreeMap::new(),
         state,
         inventory: inv,
         others,
@@ -272,6 +300,7 @@ pub(crate) fn plan_among(
         sources: BTreeMap::new(),
         fingerprint: Vec::new(),
         translations: BTreeMap::new(),
+        displaced: None,
     };
     if action != Action::Disable {
         if !planner.collect_claims(&mut assignment, exclude)? {
@@ -285,11 +314,10 @@ pub(crate) fn plan_among(
                 return Ok(plan);
             }
             planner.plan.blocked.push(if action == Action::Refresh {
-                "No installable members remain. Disable the assignment to remove its resources."
-                    .into()
+                "Nothing would be left at this destination. Remove the deployment instead.".into()
             } else {
                 format!(
-                    "No resources to install for {} after skipping hooks.",
+                    "Nothing to install for {}. Each resource is already there or was left out.",
                     h.name
                 )
             });
@@ -339,6 +367,16 @@ pub(crate) fn plan_among(
 }
 
 struct Planner<'a> {
+    home: &'a Path,
+    /// Reviewed answers for destinations that are taken.
+    choices: &'a Choices,
+    /// Resources in the collection, without the ones left out by hand.
+    members: BTreeSet<String>,
+    /// Resources this assignment has deployed already.
+    active: BTreeSet<String>,
+    /// What to move aside before installing, and whether it is identical.
+    replacing: BTreeMap<PathBuf, (Owned, bool)>,
+    replacing_servers: BTreeMap<PathBuf, Vec<&'a crate::inventory::Resource>>,
     state: &'a State,
     inventory: &'a Inventory,
     /// Assignments beside this one, for skills read from shared folders.
@@ -361,6 +399,8 @@ struct Planner<'a> {
     /// Destinations written as translations instead of links or copies,
     /// with the file each was translated from.
     translations: BTreeMap<PathBuf, (PathBuf, crate::native::translate::Translation)>,
+    /// The translation the last one took the place of.
+    displaced: Option<(PathBuf, crate::native::translate::Translation)>,
 }
 
 impl Planner<'_> {

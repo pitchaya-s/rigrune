@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { Folder, Plus, X } from "lucide-react";
 import { short } from "../app/navigation";
-import { cn, danger, line, placeholder, primary } from "../components/ui";
+import {
+  cn,
+  danger,
+  line,
+  outline,
+  placeholder,
+  primary,
+} from "../components/ui";
 import type { Catalog, Snapshot } from "../lib/types";
 
 export type CatalogSettings = {
@@ -29,13 +36,11 @@ export function Paths({
   const paths = catalog[kind];
   const path = expandPath(value, home);
   const duplicate = paths.includes(path);
+  const found = projects
+    ? (snapshot.suggestedProjects ?? []).filter((p) => !paths.includes(p))
+    : [];
   return (
     <>
-      <p>
-        {projects
-          ? "Scan a project’s native configuration and make it available as a deployment target."
-          : "Index a skill directory, a folder of skills, or a folder containing .mcp.json. RigRune also scans default harness locations."}
-      </p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -89,14 +94,14 @@ export function Paths({
                   </code>
                   {active && (
                     <small>
-                      Disable active assignments before removing this project.
+                      Remove its deployments before removing this project.
                     </small>
                   )}
                 </div>
                 <button
                   className={danger}
-                  title="Stop indexing"
-                  aria-label={"Stop indexing " + short(p, home)}
+                  title="Remove from the list"
+                  aria-label={"Remove " + short(p, home)}
                   disabled={busy || active}
                   onClick={() =>
                     save((d) => {
@@ -109,7 +114,34 @@ export function Paths({
               </div>
             );
           })}
-          <p>Removing a path stops indexing it. Files stay in place.</p>
+          <p>Removing a folder from this list leaves its files alone.</p>
+        </>
+      )}
+      {found.length > 0 && (
+        <>
+          <h3>
+            Found on this machine<em>{found.length}</em>
+          </h3>
+          <p>Folders where you have used Claude Code or Codex.</p>
+          {found.map((p) => (
+            <div key={p} className={cn(line, "border-b border-line py-2")}>
+              <Folder className="text-muted" />
+              <code
+                className="min-w-0 flex-1 bg-transparent p-0 text-ink"
+                title={p}
+              >
+                {short(p, home)}
+              </code>
+              <button
+                className={cn(outline, "min-h-8")}
+                aria-label={"Add " + short(p, home)}
+                disabled={busy}
+                onClick={() => save((d) => d.projects.push(p))}
+              >
+                Add
+              </button>
+            </div>
+          ))}
         </>
       )}
     </>

@@ -83,6 +83,7 @@ fn expiry_only_releases_the_temporary_claim() -> Result<()> {
         },
         minutes: Some(60),
         adopt: false,
+        existing: Default::default(),
         exclude: Default::default(),
         enable: true,
         review,

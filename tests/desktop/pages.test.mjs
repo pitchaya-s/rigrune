@@ -36,7 +36,7 @@ test("marketplace and deployment keep their work across main pages", async (t) =
   });
   await cell.click();
   await click("Review 1 destination");
-  await page.getByText("Review deployments").waitFor();
+  await page.getByRole("heading", { name: "Review changes" }).waitFor();
   await click("Discover");
   assert.match(await json.inputValue(), /context7/);
   await click("Back");
@@ -48,25 +48,25 @@ test("marketplace and deployment keep their work across main pages", async (t) =
     1,
   );
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
-  await click("Activate");
-  await page.getByRole("button", { name: "Review activation" }).waitFor();
+  await click("Deploy Review");
+  await page.getByRole("button", { name: "Review deployment" }).waitFor();
   assert.equal(await page.locator("dialog").count(), 0);
-  await click("Review activation");
-  await click("Enable collection");
-  await page.getByText("Updated Review on This computer.").waitFor();
+  await click("Review deployment");
+  await click("Deploy to Claude Code");
+  await page.getByText("Deployed Review to Claude Code.").waitFor();
   await page
     .getByRole("button", {
-      name: "Review · This computer · Home · Claude Code · Enabled",
+      name: "Review · This computer · Home · Claude Code · On",
     })
     .waitFor();
   await click("List");
   await page
-    .getByRole("button", { name: /, \d+ active/ })
+    .getByRole("button", { name: /\d+ resources?$/ })
     .first()
     .click();
-  await click("Review deactivation");
-  await click("Disable collection");
-  await page.getByText("No collections are active here.").waitFor();
+  await click("Review removal");
+  await click("Remove from Claude Code");
+  await page.getByText("Nothing is deployed here yet.").waitFor();
   await click("Grid");
 });
 
@@ -368,7 +368,7 @@ test("workspace panels resize, collapse and remember their widths", async (t) =>
   assert.equal(await width("details"), details);
 });
 
-test("a collection row stages visible harnesses and keeps active assignments", async (t) => {
+test("a collection row stages visible harnesses and keeps deployed ones", async (t) => {
   const { page, click, left } = await desktop(t);
   const request = {
     action: "switch",

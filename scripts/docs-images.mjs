@@ -91,7 +91,8 @@ try {
   await page
     .locator('header [data-collection-icon="react"] [style*="mask-image"]')
     .waitFor();
-  await click("Delete resource");
+  await click("More actions");
+  await page.getByRole("menuitem", { name: "Delete resource" }).click();
   const deletion = page.getByRole("dialog", { name: "Delete resource?" });
   await capture("delete-resource", deletion);
   await click("Cancel");
@@ -103,9 +104,9 @@ try {
   };
   left.execute({ ...activate, review: left.execute(activate).review });
   await click("Rescan");
-  await page.getByRole("button", { name: "Activated", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Deployed", exact: true }).waitFor();
   await page.getByText("browser-testing", { exact: true }).first().click();
-  await page.getByRole("list", { name: "Assigned through" }).waitFor();
+  await page.getByRole("list", { name: "Deployed through" }).waitFor();
   await page.setViewportSize({ width: 1160, height: 980 });
   await capture("library");
   await page.setViewportSize({ width: 1160, height: 740 });
@@ -135,7 +136,7 @@ try {
   await capture("deploy", page.locator("main:visible"));
   await page.setViewportSize({ width: 1160, height: 740 });
   await click("Review 1 destination");
-  await page.getByText("Review deployments").waitFor();
+  await page.getByText("Review changes").waitFor();
   await page
     .getByText(/Live link/)
     .first()

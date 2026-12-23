@@ -44,7 +44,7 @@ export function libraryIndex({
       v === all ||
       (v === "Inbox" && !m.groups.length) ||
       (v === "Favorites" && m.favorite) ||
-      (v === "Assigned" && active(r.id).length > 0)
+      (v === "Deployed" && active(r.id).length > 0)
     );
   };
   return { active, labels, similar, inView };

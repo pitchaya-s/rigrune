@@ -54,7 +54,7 @@ pub struct Inventory {
 }
 
 impl Resource {
-    fn add_location(&mut self, location: &str, readers: &[&'static str]) {
+    pub(crate) fn add_location(&mut self, location: &str, readers: &[&'static str]) {
         let names = self.locations.entry(location.to_owned()).or_default();
         for &reader in readers {
             if !names.contains(&reader) {
@@ -254,13 +254,13 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
         }
     }
     inv.resolve_links();
-    add_assignment_readers(&mut inv, state);
+    add_assignment_readers(&mut inv, home, state);
     inv.hide_denied(&state.catalog);
     inv.items.sort_by_key(|i| i.name.to_lowercase());
     inv
 }
 
-fn add_assignment_readers(inv: &mut Inventory, state: &State) {
+fn add_assignment_readers(inv: &mut Inventory, home: &Path, state: &State) {
     // Pair each reader with its scope. A source assigned to two projects
     // can have a different set of consumers in each.
     let mut by_id = inv
@@ -290,6 +290,15 @@ fn add_assignment_readers(inv: &mut Inventory, state: &State) {
                         "Skill" => skill_readers.clone(),
                         "MCP" => config::mcp_readers(h.name, project),
                         "Hook" => crate::hooks::file_readers(h.name, path, project),
+                        crate::native::instructions::KIND => {
+                            let root = a.target.project.as_deref().unwrap_or(home);
+                            crate::native::instructions::readers(
+                                &state.catalog,
+                                root,
+                                project,
+                                path,
+                            )
+                        }
                         kind => crate::native::native_readers(
                             kind,
                             h.name,
@@ -297,7 +306,14 @@ fn add_assignment_readers(inv: &mut Inventory, state: &State) {
                             path.extension().is_some_and(|e| e == "md"),
                         ),
                     };
-                    inv.imports.filter(h.name, item.kind, project, &mut names);
+                    // Several tools share one instructions file. The first owns it.
+                    let owner = match item.kind {
+                        crate::native::instructions::KIND => {
+                            names.first().copied().unwrap_or(h.name)
+                        }
+                        _ => h.name,
+                    };
+                    inv.imports.filter(owner, item.kind, project, &mut names);
                     item.add_location(location, &names);
                 }
             }

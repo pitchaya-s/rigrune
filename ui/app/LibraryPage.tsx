@@ -114,7 +114,7 @@ export function LibraryPage({
               ) : (
                 <h1
                   title={title}
-                  className="max-w-[min(18ch,17cqw)] truncate text-base font-semibold tracking-normal @max-[880px]:max-w-[12cqw] @max-[440px]:max-w-[48cqw]"
+                  className="max-w-[min(26ch,21cqw)] truncate text-base font-semibold tracking-normal @max-[440px]:max-w-[48cqw]"
                 >
                   {group ? (
                     <button
@@ -244,6 +244,7 @@ export function LibraryPage({
           visible={visible}
           labels={labels}
           active={active}
+          similar={similar}
           item={editor.item ?? item}
           inspector={inspector || !!editor.item}
           inspect={editor.inspect}

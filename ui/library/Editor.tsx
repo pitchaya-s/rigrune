@@ -10,7 +10,7 @@ import { isDark } from "../lib/theme";
 import { markdown } from "@codemirror/lang-markdown";
 import { json } from "@codemirror/lang-json";
 import { toml } from "@codemirror/legacy-modes/mode/toml";
-import { diffLines } from "diff";
+import { DiffLines, diffBlocks } from "../components/Diff";
 import type { Snapshot, Plan, Resource } from "../lib/types";
 import { call, type Machine } from "../lib/hosts";
 
@@ -177,9 +177,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
       setBusy(false);
     }
   };
-  const parts = review
-    ? diffLines(doc!.text, draft, { timeout: 250, maxEditLength: 3000 })
-    : undefined;
+  const parts = review ? diffBlocks(doc!.text, draft) : undefined;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {error && (
@@ -248,18 +246,9 @@ export default function Editor({ machine, item, done, lock }: Props) {
             </fieldset>
           ) : review ? (
             <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
-              {parts?.map((part, i) => (
-                <pre
-                  key={i}
-                  className={cn(
-                    "m-0 leading-[1.6] wrap-anywhere whitespace-pre-wrap",
-                    part.added && "bg-added-bg text-added",
-                    part.removed && "bg-removed-bg text-removed",
-                  )}
-                >
-                  {part.value}
-                </pre>
-              )) ?? (
+              {parts ? (
+                <DiffLines blocks={parts} />
+              ) : (
                 <p>Diff too large. Split your edit into smaller changes.</p>
               )}
             </div>

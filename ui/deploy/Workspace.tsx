@@ -14,7 +14,7 @@ import { call, checkSnapshot, local, type Machine } from "../lib/hosts";
 import type { Snapshot, Target } from "../lib/types";
 import { MachineStatus } from "./MachineStatus";
 import { Compare } from "./Compare";
-import { DeploymentGrid } from "./DeploymentGrid";
+import { DeploymentGrid, type Start } from "./DeploymentGrid";
 import { label, hostKey, readStation, type Station } from "./stations";
 import { connect } from "./styles";
 import { alert, change, goBack, tab as tabButton } from "../components/ui";
@@ -27,6 +27,8 @@ const tabs = {
 export type Mode = keyof typeof tabs;
 type Props = {
   manageHarnesses: () => void;
+  addProject: () => void;
+  start: Start;
   mode: Mode;
   setMode: (next: Mode) => void;
   activation?: Target;
@@ -49,6 +51,8 @@ export function Workspace({
   known,
   initial,
   manageHarnesses,
+  addProject,
+  start,
   busy,
   setBusy,
   changed,
@@ -201,12 +205,11 @@ export function Workspace({
               detail.station.data.catalog.copy_deployments,
               detail.target,
             ])}
-            snapshot={detail.station.data}
-            machine={detail.station.machine}
+            station={detail.station}
             initial={detail.target}
             busy={busy}
             setBusy={setBusy}
-            apply={(payload) =>
+            apply={(payload, done) =>
               run(async () => {
                 const { machine } = detail.station;
                 const data = checkSnapshot(
@@ -216,13 +219,7 @@ export function Workspace({
                 setRemote(undefined);
                 selectAssignment();
                 setGeneration((n) => n + 1);
-                setReceipt(
-                  "Updated " +
-                    detail.target.group +
-                    " on " +
-                    label(machine) +
-                    ".",
-                );
+                setReceipt(done);
               })
             }
           />
@@ -235,6 +232,8 @@ export function Workspace({
           all={all}
           initial={initial}
           manageHarnesses={manageHarnesses}
+          addProject={addProject}
+          start={start}
           connect={(m) =>
             run(async () => {
               store(await readStation(m));

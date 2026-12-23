@@ -10,8 +10,9 @@ Press **Ctrl+,** to open Settings. Check the destination shown in the panel befo
 | Editor | Source font size, line wrapping and **Show private files** for read-only access to files like `~/.claude.json` |
 | Workspace | Discover directories, related skills, result sorting, deployment layout and saved account switching |
 | Machines | Machines added by address or pairing code |
+| About | The installed version and a check for newer ones |
 | Deployment | Links or copies for future deployments, and [deployment isolation](deploy.md#deployment-isolation) for each harness |
-| Projects | Project roots on the selected machine |
+| Projects | Project folders on the selected machine, with suggestions from Claude Code and Codex |
 | Resource folders | Extra scan locations |
 
 ## Restore deletion prompts
@@ -45,7 +46,7 @@ Choose **System** to follow your desktop’s color scheme. **Light** and **Dark*
 
 The desktop and CLI use the same default order. Drag rows in **Settings → Harnesses** or use the arrows to choose your own order. **Restore defaults** resets the order and shows all harnesses.
 
-Disabling a harness hides it from the relevant views without uninstalling it or removing existing deployments. Use **Deploy & sync** to disable an assignment.
+Disabling a harness hides it from the relevant views without uninstalling it or removing existing deployments. Use **Deploy & sync** to remove a deployment.
 
 ```bash
 rigrune harnesses

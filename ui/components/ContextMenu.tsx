@@ -1,5 +1,5 @@
 import { uiScale } from "../lib/uiScale";
-import { Check } from "lucide-react";
+import { Check, Ellipsis } from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
@@ -183,5 +183,51 @@ export function ContextMenu({ label, at, items, onClose }: Props) {
       })}
     </div>,
     opener.current?.closest("dialog") ?? document.body,
+  );
+}
+
+/** The "…" button for actions that don't need a button of their own. */
+export function MenuButton({
+  label,
+  menu,
+  items,
+  end,
+  className,
+}: {
+  label: string;
+  menu: string;
+  items: MenuItem[];
+  end?: boolean;
+  className?: string;
+}) {
+  const [at, setAt] = useState<MenuAnchor>();
+  return (
+    <>
+      <button
+        className={cn("shrink-0 text-muted hover:text-ink", className)}
+        title={label}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={!!at}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setAt(
+            at
+              ? undefined
+              : { x: end ? r.right : r.left, y: r.bottom + 4, end },
+          );
+        }}
+      >
+        <Ellipsis />
+      </button>
+      {at && (
+        <ContextMenu
+          label={menu}
+          at={at}
+          items={items}
+          onClose={() => setAt(undefined)}
+        />
+      )}
+    </>
   );
 }

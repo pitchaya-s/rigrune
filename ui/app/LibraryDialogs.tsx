@@ -4,6 +4,7 @@ import { cn, dialogScope, primary } from "../components/ui";
 import { Exchange } from "../discover/Exchange";
 import { checkSnapshot } from "../lib/hosts";
 import { belongs } from "../lib/types";
+import { DeployDialog } from "../library/DeployDialog";
 import { InboxReview } from "../library/InboxReview";
 import { organizeDraft } from "../library/organization";
 import { OrganizeDialogs } from "../library/OrganizeDialogs";
@@ -50,6 +51,7 @@ export function LibraryDialogs({
           organize: "Organize resources",
           suggest: "Suggested collections",
           remove: "Delete collection?",
+          deploy: "Deploy",
           issues: "Scan notices",
         }[modal]
       }
@@ -103,6 +105,7 @@ export function LibraryDialogs({
           }
         />
       )}
+      {modal === "deploy" && <DeployDialog model={model} />}
       <OrganizeDialogs
         key={modal}
         snapshot={snapshot}
@@ -131,8 +134,8 @@ export function LibraryDialogs({
       {modal === "remove" && (
         <>
           <p>
-            Remove {group} and its subcollections from the catalog. Source files
-            stay in place. Disable assignments first.
+            Removes {group} and any collections inside it. Your files stay where
+            they are. Remove its deployments first.
           </p>
           <button
             className={cn(primary, "mt-3.5")}

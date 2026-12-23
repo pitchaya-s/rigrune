@@ -1,7 +1,7 @@
 import { storeDevice } from "../lib/devicePreferences";
 import { SelectField } from "../components/FilterMenu";
 import { useState } from "react";
-import { diffLines } from "diff";
+import { DiffLines, diffBlocks } from "../components/Diff";
 import { call, checkSnapshot } from "../lib/hosts";
 import { differences, type Digests } from "./comparison";
 import { label, hostKey, readStation, type Station } from "./stations";
@@ -147,10 +147,7 @@ export function Compare({ stations, setBusy, changed }: Props) {
       </p>
     );
   const changes = draft?.previous
-    ? diffLines(draft.previous, draft.text, {
-        timeout: 250,
-        maxEditLength: 2500,
-      })
+    ? diffBlocks(draft.previous, draft.text)
     : undefined;
   return (
     <>
@@ -165,29 +162,21 @@ export function Compare({ stations, setBusy, changed }: Props) {
             {label(draft.from.machine)} → {label(draft.to.machine)}
           </h2>
           <p>
-            Review every file, argument and URL for secrets. The complete source
-            revision will be copied. Native files and active assignments stay
-            unchanged.
+            Check every file, argument and URL for secrets, because all of it is
+            copied. Nothing already deployed changes.
           </p>
           {draft.conflict && (
             <p className={alert}>
-              Both versions differ. Keep a separate copy unless you have
-              verified which revision to retain.
+              Both sides changed. Add it as a separate copy unless you know
+              which one to keep.
             </p>
           )}
           <div className="max-h-[42vh] overflow-auto rounded-lg bg-bg p-3">
-            {changes?.map((part, i) => (
-              <pre
-                key={i}
-                className={cn(
-                  pre,
-                  part.added && "bg-added-bg text-added",
-                  part.removed && "bg-removed-bg text-removed",
-                )}
-              >
-                {part.value}
-              </pre>
-            )) ?? <pre className={pre}>{draft.text}</pre>}
+            {changes ? (
+              <DiffLines blocks={changes} />
+            ) : (
+              <pre className={pre}>{draft.text}</pre>
+            )}
           </div>
           {draft.prior && (
             <label>
@@ -196,8 +185,8 @@ export function Compare({ stations, setBusy, changed }: Props) {
                 checked={replace}
                 onChange={(e) => setReplace(e.target.checked)}
               />{" "}
-              Update the existing import. Local edits and active assignments
-              block replacement.
+              Update the existing import. This stops if it has local edits or
+              deployments.
             </label>
           )}
           {!replace && (

@@ -63,6 +63,11 @@ function useDevicePreferences() {
   const discoverView = useView("discover:view");
   const deployView = useView("deploy:view");
   const hiddenHarnesses = useStored("deploy:hidden-harnesses", [], isStrings);
+  const hiddenCollections = useStored(
+    "deploy:hidden-collections",
+    [],
+    isStrings,
+  );
   const harnessOrder = useStored("harness:order", [], isStrings);
   const grouping = useStored(
     "deploy:group",
@@ -121,6 +126,7 @@ function useDevicePreferences() {
     resetPanel,
     iconColors,
     hiddenHarnesses,
+    hiddenCollections,
     harnessOrder,
     theme,
     uiScale,

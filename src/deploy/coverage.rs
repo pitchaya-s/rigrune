@@ -142,7 +142,7 @@ pub(crate) fn effects(
             .filter(|id| !now.contains_key(*id) && !claimed(id))
         {
             notes.push(format!(
-                "Loses skill · {} at {place} no longer reads {}. Update its assignment to give it a copy",
+                "Loses skill · {} at {place} no longer reads {}. Update that deployment to give it a copy",
                 other.target.harness,
                 name(id)
             ));
@@ -152,7 +152,7 @@ pub(crate) fn effects(
             .filter(|(id, _)| !was.contains_key(*id) && claimed(id))
         {
             notes.push(format!(
-                "Duplicate skill · {} at {place} also reads {} from {by}. Update its assignment to remove its copy",
+                "Duplicate skill · {} at {place} also reads {} from {by}. Update that deployment to remove its copy",
                 other.target.harness,
                 name(id)
             ));

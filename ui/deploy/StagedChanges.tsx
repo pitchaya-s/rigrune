@@ -9,14 +9,16 @@ import {
   memberSummary,
   primary,
 } from "../components/ui";
+import { short } from "../app/navigation";
 import { toggle, type Assignment } from "../lib/types";
 import { describe } from "./DeploymentLocations";
-import { rowKey, type Row } from "./stations";
+import { adoptable } from "./destinations";
+import { label, rowKey, type Row } from "./stations";
 import { card } from "./styles";
 
 export const staging = {
-  enable: "Enable",
-  disable: "Disable",
+  enable: "Deploy",
+  disable: "Remove",
   refresh: "Update",
 };
 export function StagedChanges({
@@ -36,11 +38,11 @@ export function StagedChanges({
   setDetails: (v: boolean) => void;
   clear: () => void;
 }) {
+  const several = rows.some((r) => r.station !== rows[0].station);
   return (
     <div
       className={cn(
-        "z-4 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-surface py-2.5 pr-3 pl-4 shadow-[0_8px_28px_color-mix(in_srgb,var(--shade)_12%,transparent)] dark:shadow-[0_8px_28px_#0006]",
-        rows.length > 0 && "sticky bottom-3 z-5",
+        "sticky bottom-3 z-5 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-surface py-2.5 pr-3 pl-4 shadow-[0_8px_28px_color-mix(in_srgb,var(--shade)_12%,transparent)] dark:shadow-[0_8px_28px_#0006]",
       )}
     >
       <h2 className="m-0 flex items-center gap-2 text-md">
@@ -50,41 +52,30 @@ export function StagedChanges({
         </em>
       </h2>
       <span className="min-w-0 flex-[1_1_200px] overflow-hidden text-[12.5px] text-ellipsis whitespace-nowrap text-muted">
-        {rows.length
-          ? rows
-              .map(
-                (r) =>
-                  staging[r.action] +
-                  " " +
-                  r.target.group +
-                  " → " +
-                  r.target.harness +
-                  " · " +
-                  describe({
-                    station: r.station,
-                    project: r.target.project,
-                    key: "",
-                  }),
-              )
-              .join(" · ")
-          : "Select a row label to enable all visible harnesses, or drag across cells. Review before applying."}
+        {rows
+          .map((r) =>
+            [
+              staging[r.action],
+              r.target.group,
+              "→",
+              r.target.harness,
+              ...(r.target.project
+                ? ["in", short(r.target.project, r.station.data.home)]
+                : []),
+              ...(several ? ["on", label(r.station.machine)] : []),
+            ].join(" "),
+          )
+          .join(", ")}
       </span>
-      {rows.length > 0 && (
-        <>
-          <button aria-expanded={details} onClick={() => setDetails(!details)}>
-            {details ? "Hide options" : "Options"}
-          </button>
-          <button onClick={clear}>Clear all</button>
-        </>
-      )}
-      <button className={primary} disabled={!rows.length} onClick={preview}>
-        {rows.length
-          ? "Review " +
-            rows.length +
-            (rows.length === 1 ? " destination" : " destinations")
-          : "Review changes"}
+      <button aria-expanded={details} onClick={() => setDetails(!details)}>
+        {details ? "Hide options" : "Options"}
       </button>
-      {details && rows.length > 0 && (
+      <button onClick={clear}>Clear all</button>
+      <button className={primary} onClick={preview}>
+        Review {rows.length}{" "}
+        {rows.length === 1 ? "destination" : "destinations"}
+      </button>
+      {details && (
         <div className="grid max-h-[min(40vh,360px)] basis-full gap-2.5 overflow-auto">
           {rows.map((row) => {
             const {
@@ -111,7 +102,7 @@ export function StagedChanges({
                   </b>
                   {active ? (
                     <SelectField
-                      label="Assignment action"
+                      label="Change"
                       className="h-8 w-auto max-w-62.5 text-xs"
                       value={row.action}
                       onChange={(next) =>
@@ -122,28 +113,27 @@ export function StagedChanges({
                         })
                       }
                       options={[
-                        { value: "disable", label: "Disable" },
+                        { value: "disable", label: "Remove" },
                         { value: "refresh", label: "Update" },
                       ]}
                     />
                   ) : (
                     <span className="inline-flex h-6 items-center rounded-sm bg-pale px-2 text-xs font-semibold text-purple">
-                      Enable
+                      Deploy
                     </span>
                   )}
                   <button className="shrink-0" onClick={() => update(key)}>
-                    Remove
+                    Unstage
                   </button>
                 </div>
                 {row.action !== "disable" && (
                   <>
                     <details className={cn(memberList, "mt-2.5")}>
                       <summary className={memberSummary}>
-                        Customize members ·{" "}
-                        {omit.length
-                          ? omit.length +
-                            (omit.length === 1 ? " exclusion" : " exclusions")
-                          : "all included"}
+                        {"Resources · " +
+                          (omit.length
+                            ? omit.length + " left out"
+                            : "all included")}
                       </summary>
                       {Object.keys(data.memberships[target.group]).map((id) => (
                         <label
@@ -171,7 +161,7 @@ export function StagedChanges({
                         </label>
                       ))}
                     </details>
-                    {!active?.expires && (
+                    {!active?.expires && adoptable(data, target, omit) && (
                       <label className={cn(adoptLabel, "[&_input]:mr-2")}>
                         <input
                           type="checkbox"
@@ -180,8 +170,8 @@ export function StagedChanges({
                             update(key, { ...row, adopt: !row.adopt })
                           }
                         />
-                        Manage existing entries here. Adopted skill folders move
-                        into the library and use symlinks.
+                        Also manage what is already here. Skill folders move
+                        into the library with a link in their place.
                       </label>
                     )}
                   </>

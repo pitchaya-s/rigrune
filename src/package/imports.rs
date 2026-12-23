@@ -104,7 +104,7 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
                 .iter()
                 .flat_map(|a| a.claims.values())
                 .any(|ids| ids.contains(&r.id)),
-            "Disable assignments using this source before replacing it."
+            "Remove the deployments that use this source before replacing it."
         );
         ensure!(
             match r.kind {

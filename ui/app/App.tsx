@@ -1,13 +1,13 @@
 import { NavigationPanel, ResizablePanel } from "../components/WorkspacePanels";
 import { RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RuneMark } from "../components/RuneMark";
 import { alert, cn, outline, workspacePage } from "../components/ui";
 import { Workspace, type Mode } from "../deploy/Workspace";
 import { Exchange } from "../discover/Exchange";
 import { checkSnapshot, type Machine } from "../lib/hosts";
 import { type Target } from "../lib/types";
-import { useHarnesses } from "../settings/preferences";
+import { useHarnesses, usePreferences } from "../settings/preferences";
 import { Settings } from "../settings/Settings";
 import { McpServers } from "../mcp/McpServers";
 import { Usage } from "../usage/Usage";
@@ -42,6 +42,7 @@ export function App() {
     load,
     openMachine,
     switchMachine,
+    refresh,
   } = library;
   const layout = useHarnesses(source?.harnesses ?? []);
   const navigation = useNavigation({ busy, ready: !!source, load, setProblem });
@@ -57,7 +58,12 @@ export function App() {
   const [addingMachine, setAddingMachine] = useState(false);
   const [mode, setMode] = useState<Mode>("Deploy");
   const [activation, setActivation] = useState<Target>();
-  const showSwitch = (target?: Target) => {
+  const {
+    hiddenCollections: [hiddenCollections, setHiddenCollections],
+  } = usePreferences();
+  const showSwitch = (target?: Target, reveal?: string) => {
+    if (reveal && hiddenCollections.includes(reveal))
+      setHiddenCollections(hiddenCollections.filter((g) => g !== reveal));
     setActivation(target);
     setMode("Deploy");
     changePage("deploy");
@@ -70,6 +76,14 @@ export function App() {
     setActivation,
     showSwitch,
   );
+  // Pick up edits made in another program. Leave the page alone while an
+  // open editor, plan or settings panel depends on the last scan.
+  const settled = page !== "deploy" && !settings && !model?.editor.item;
+  useEffect(() => {
+    if (!settled) return;
+    addEventListener("focus", refresh);
+    return () => removeEventListener("focus", refresh);
+  }, [settled, refresh]);
   if (!model || !source)
     return (
       <div
@@ -101,7 +115,7 @@ export function App() {
     setLastSort,
     index: { inView },
     filters: { view },
-    selection: { selected },
+    selection: { selected, setSelected },
     dialogs: { modal, setModal, open },
     actions: { savePaths, navigate, organize, collectionMenu, moveCollection },
   } = model;
@@ -193,6 +207,10 @@ export function App() {
             {error(pageError)}
             <McpServers
               update={model.actions.update}
+              deploy={(id) => {
+                setSelected([id]);
+                open("deploy");
+              }}
               key={machine.alias}
               machine={machine}
               snapshot={source}
@@ -249,6 +267,13 @@ export function App() {
             {!modal && page === "deploy" && error(pageError)}
             <Workspace
               manageHarnesses={() => showSettings("harnesses")}
+              addProject={() => showSettings("projects")}
+              start={{
+                create: () => open("new"),
+                suggest: model.inboxItems.length
+                  ? () => open("suggest")
+                  : undefined,
+              }}
               mode={mode}
               setMode={(next) => {
                 setActivation(undefined);

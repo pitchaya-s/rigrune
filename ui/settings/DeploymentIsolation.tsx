@@ -103,7 +103,8 @@ export function DeploymentIsolation({
         })}
       </ul>
       <p className="mt-3 mb-0 text-sm text-muted">
-        Restore changes in History. Restart each harness after a change.
+        Restart a harness after changing its switch. History can undo the
+        change.
       </p>
     </>
   );

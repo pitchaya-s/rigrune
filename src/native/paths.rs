@@ -9,52 +9,7 @@ use std::{
 type Native = (&'static str, &'static str, &'static str, &'static str);
 // Home path, project path, kind, reader. Empty entries have no shared equivalent.
 const FILES: &[Native] = &[
-    (".grok/AGENTS.md", "AGENTS.md", "Instructions", "Grok"),
     (".grok/config.toml", ".grok/config.toml", "Settings", "Grok"),
-    (".codex/AGENTS.md", "AGENTS.md", "Instructions", "Codex"),
-    (
-        ".codex/AGENTS.override.md",
-        "AGENTS.override.md",
-        "Instructions",
-        "Codex",
-    ),
-    (
-        ".claude/CLAUDE.md",
-        "CLAUDE.md",
-        "Instructions",
-        "Claude Code",
-    ),
-    ("", ".claude/CLAUDE.md", "Instructions", "Claude Code"),
-    (
-        ".gemini/GEMINI.md",
-        "GEMINI.md",
-        "Instructions",
-        "Gemini CLI",
-    ),
-    (
-        ".gemini/config/AGENTS.md",
-        "AGENTS.md",
-        "Instructions",
-        "Antigravity",
-    ),
-    (
-        ".config/kilo/AGENTS.md",
-        "AGENTS.md",
-        "Instructions",
-        "Kilo Code",
-    ),
-    (
-        ".config/opencode/AGENTS.md",
-        "AGENTS.md",
-        "Instructions",
-        "OpenCode",
-    ),
-    (
-        ".copilot/copilot-instructions.md",
-        ".github/copilot-instructions.md",
-        "Instructions",
-        "GitHub Copilot",
-    ),
     (
         ".claude/settings.json",
         ".claude/settings.json",
@@ -194,29 +149,50 @@ pub(crate) fn native_readers(
 ) -> Vec<&'static str> {
     let mut readers = vec![owner];
     if (kind == "Rule" && matches!(owner, "Claude Code" | "Cursor") && markdown)
-        || (matches!(kind, "Agent" | "Command" | "Instructions") && owner == "Claude Code")
+        || (matches!(kind, "Agent" | "Command") && owner == "Claude Code")
     {
         readers.push("Grok");
-    }
-    if kind == "Instructions" && owner == "Claude Code" {
-        readers.extend(["OpenCode", "Kilo Code"]);
     }
     if kind == "Agent" && owner == "Claude Code" {
         readers.push("Cursor");
     }
     if project
         && owner == "Claude Code"
-        && matches!(
-            kind,
-            "Agent" | "Rule" | "Command" | "Instructions" | "Settings"
-        )
+        && matches!(kind, "Agent" | "Rule" | "Command" | "Settings")
     {
         readers.push("GitHub Copilot");
     }
     readers
 }
 
+/// A native file as the library lists it.
+pub(super) fn native(
+    path: PathBuf,
+    kind: &'static str,
+    readers: Vec<&'static str>,
+    project: bool,
+) -> Resource {
+    Resource {
+        links: vec![],
+        locations: BTreeMap::new(),
+        id: format!("native:{}", path.display()),
+        name: path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string(),
+        kind,
+        path,
+        readers,
+        scope: if project { "Project" } else { "Home" }.into(),
+        description: "Native file. Open to inspect the contents and review changes.".into(),
+        server: None,
+        hook: None,
+    }
+}
+
 pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, project: bool) {
+    super::instructions::discover(inv, catalog, root, project);
     let mut files: BTreeMap<PathBuf, (&'static str, Vec<&'static str>)> = BTreeMap::new();
     for (home, workspace, kind, h) in FILES.iter().chain(FOLDERS) {
         let location = if project { *workspace } else { *home };
@@ -259,23 +235,11 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
         }
     }
     for (path, (kind, readers)) in files {
-        inv.items.push(Resource {
-            links: vec![],
-            locations: BTreeMap::new(),
-            id: format!("native:{}", path.display()),
-            name: path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string(),
-            kind,
-            path,
-            readers,
-            scope: if project { "Project" } else { "Home" }.into(),
-            description: "Native file. Open to inspect the contents and review changes.".into(),
-            server: None,
-            hook: None,
-        });
+        // Kiro keeps its instructions among its steering rules.
+        let item = native(path, kind, readers, project);
+        if !inv.items.iter().any(|i| i.id == item.id) {
+            inv.items.push(item);
+        }
     }
 }
 
@@ -348,7 +312,7 @@ pub fn destination(
     project: bool,
     name: &str,
 ) -> Option<PathBuf> {
-    if !matches!(kind, "Agent" | "Command" | "Rule" | "Instructions") {
+    if !matches!(kind, "Agent" | "Command" | "Rule") {
         return None;
     }
     let spec = FILES
@@ -359,9 +323,5 @@ pub fn destination(
     if rel.is_empty() {
         return None;
     }
-    let mut path = catalog.resolve_path(base, project, rel);
-    if kind != "Instructions" {
-        path.push(name)
-    }
-    Some(path)
+    Some(catalog.resolve_path(base, project, rel).join(name))
 }

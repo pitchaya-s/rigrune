@@ -39,6 +39,7 @@ fn switch(
         enable,
         review,
         adopt: false,
+        existing: Default::default(),
         minutes: None,
         exclude: Default::default(),
     })
@@ -162,16 +163,15 @@ fn a_claude_code_hook_reaches_each_harness_in_its_format() -> Result<()> {
     }
     let plan = switch(&f, "Hooks", "OpenCode", true, None)?;
     assert!(
-        changes(&plan)
-            .iter()
-            .any(|s| s
-                .contains("Skip hook · guard · OpenCode runs hooks only as JavaScript plugins"))
+        changes(&plan).iter().any(
+            |s| s.contains("Left out · guard · OpenCode runs hooks only as JavaScript plugins")
+        )
     );
     assert!(
         plan["blocked"][0]
             .as_str()
             .unwrap()
-            .contains("No resources to install")
+            .contains("Nothing to install")
     );
     Ok(())
 }
@@ -234,11 +234,12 @@ fn hook_entries_survive_harness_edits_and_follow_their_source() -> Result<()> {
             exclude: None,
             review,
             adopt: false,
+            existing: Default::default(),
         })
     };
     let plan = refresh(None)?;
     assert!(
-        changes(&plan).contains(&format!("Update hooks in · {}", path.display())),
+        changes(&plan).contains(&format!("Edit hooks · {}", path.display())),
         "{plan}"
     );
     refresh(Some(plan["review"].as_str().unwrap().into()))?;
@@ -398,6 +399,7 @@ fn opencode_skips_unsupported_hooks_and_deploys_other_members() -> Result<()> {
             target: target.clone(),
             enable: true,
             adopt: false,
+            existing: Default::default(),
             minutes: None,
             review,
             exclude: Default::default(),
@@ -408,7 +410,7 @@ fn opencode_skips_unsupported_hooks_and_deploys_other_members() -> Result<()> {
     assert!(
         changes(&plan)
             .iter()
-            .any(|c| c.contains("Skip hook · guard · OpenCode"))
+            .any(|c| c.contains("Left out · guard · OpenCode"))
     );
     let snap = review(Some(plan["review"].as_str().unwrap().into()))?;
     assert_eq!(snap["assignments"][0]["excluded"], json!([id]));
@@ -425,6 +427,7 @@ fn opencode_skips_unsupported_hooks_and_deploys_other_members() -> Result<()> {
     let refresh = f.lib.execute(Request::Refresh {
         target,
         adopt: false,
+        existing: Default::default(),
         exclude: None,
         review: None,
     })?;
@@ -474,6 +477,7 @@ fn opencode_mixed_collection_keeps_deployment_isolation() -> Result<()> {
             enable,
             review,
             adopt: false,
+            existing: Default::default(),
             exclude: Default::default(),
             minutes: None,
         })

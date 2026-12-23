@@ -52,6 +52,7 @@ fn refresh_preserves_deadline_exclusions_and_unchanged_links() -> Result<()> {
         enable: true,
         minutes: Some(60),
         adopt: false,
+        existing: Default::default(),
         exclude: BTreeSet::from([server.clone()]),
         review,
     };

@@ -68,6 +68,7 @@ impl Fixture {
         self.lib.execute(Request::Switch {
             minutes: None,
             adopt: false,
+            existing: Default::default(),
             exclude: Default::default(),
             target: Target {
                 group: group.into(),
@@ -101,6 +102,7 @@ impl Fixture {
             exclude,
             review,
             adopt: false,
+            existing: Default::default(),
         })
     }
 
@@ -121,6 +123,7 @@ mod batch;
 mod compat;
 mod composition;
 mod copies;
+mod existing;
 mod harnesses;
 mod hooks;
 mod inventory;

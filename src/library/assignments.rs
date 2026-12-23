@@ -2,11 +2,35 @@
 use super::Session;
 use crate::{
     Target,
-    deploy::{self, Action, batch, recovery},
+    deploy::{self, Action, Choices, Options, batch, recovery},
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, path::Path};
+
+fn verb(action: Action) -> &'static str {
+    match action {
+        Action::Enable => "Deploy",
+        Action::Disable => "Remove",
+        Action::Refresh => "Update",
+    }
+}
+
+fn title(action: Action, target: &Target, home: &Path) -> String {
+    let place = match &target.project {
+        Some(project) => project.strip_prefix(home).map_or_else(
+            |_| project.display().to_string(),
+            |p| format!("~/{}", p.display()),
+        ),
+        None => "Home".into(),
+    };
+    format!(
+        "{} {} · {} · {place}",
+        verb(action),
+        target.group,
+        target.harness
+    )
+}
 
 impl Session<'_> {
     pub(super) fn batch(
@@ -26,14 +50,26 @@ impl Session<'_> {
             rows,
             self.now,
         )?;
-        let title = format!(
-            "Deploy {} assignments · {}",
-            rows.len(),
-            rows.iter()
-                .map(|s| s.target.harness.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
+        let title = match rows {
+            [row] => title(row.action, &row.target, &self.library.home),
+            _ => {
+                let mixed = rows.iter().any(|row| row.action != rows[0].action);
+                let harnesses = rows
+                    .iter()
+                    .map(|row| row.target.harness.as_str())
+                    .collect::<BTreeSet<_>>();
+                format!(
+                    "{} {} destinations · {}",
+                    if mixed {
+                        "Change"
+                    } else {
+                        verb(rows[0].action)
+                    },
+                    rows.len(),
+                    harnesses.into_iter().collect::<Vec<_>>().join(", ")
+                )
+            }
+        };
         self.review_or_apply(plan, review, title)
     }
 
@@ -55,8 +91,7 @@ impl Session<'_> {
                 &self.scan(),
                 target,
                 Action::Disable,
-                false,
-                &BTreeSet::new(),
+                &Options::default(),
             )?;
             let review = plan.review.clone();
             recovery::apply(
@@ -75,6 +110,7 @@ impl Session<'_> {
         target: Target,
         adopt: bool,
         exclude: Option<BTreeSet<String>>,
+        existing: Choices,
         review: Option<String>,
     ) -> Result<Value> {
         let state = &self.store.state;
@@ -82,21 +118,25 @@ impl Session<'_> {
             .assignments
             .iter()
             .find(|a| a.target == target)
-            .context("Assignment no longer active")?;
+            .context("This deployment was already removed")?;
         ensure!(
             active.expires.is_none_or(|deadline| deadline > self.now),
-            "Assignment expired. Run expire first."
+            "This deployment expired. Run expire first."
         );
         let exclude = exclude.unwrap_or_else(|| active.exclusions(&state.catalog));
-        self.change(target, Action::Refresh, adopt, &exclude, None, review)
+        let options = Options {
+            adopt,
+            exclude,
+            existing,
+        };
+        self.change(target, Action::Refresh, &options, None, review)
     }
 
     pub(super) fn switch(
         &mut self,
         target: Target,
         enable: bool,
-        adopt: bool,
-        exclude: &BTreeSet<String>,
+        options: &Options,
         minutes: Option<u32>,
         review: Option<String>,
     ) -> Result<Value> {
@@ -105,42 +145,30 @@ impl Session<'_> {
         } else {
             Action::Disable
         };
-        self.change(target, action, adopt, exclude, minutes, review)
+        self.change(target, action, options, minutes, review)
     }
 
     fn change(
         &mut self,
         target: Target,
         action: Action,
-        adopt: bool,
-        exclude: &BTreeSet<String>,
+        options: &Options,
         minutes: Option<u32>,
         review: Option<String>,
     ) -> Result<Value> {
         let home = &self.library.home;
-        let verb = match action {
-            Action::Enable => "Enable",
-            Action::Disable => "Disable",
-            Action::Refresh => "Update",
-        };
-        let title = format!(
-            "{verb} {} · {} · {}",
-            target.group,
-            target.harness,
-            target.project.as_deref().unwrap_or(home).display()
-        );
+        let title = title(action, &target, home);
         let mut plan = deploy::plan(
             home,
             &self.store.state,
             &self.scan(),
             target,
             action,
-            adopt,
-            exclude,
+            options,
         )?;
         if let Some(duration) = minutes {
             ensure!(
-                action == Action::Enable && !adopt && (1..=10080).contains(&duration),
+                action == Action::Enable && !options.adopt && (1..=10080).contains(&duration),
                 "Choose 1 to 10080 minutes without adopting existing resources"
             );
             plan.changes.push(format!(

@@ -1,5 +1,6 @@
 export type Page = "library" | "discover" | "deploy" | "usage" | "mcp";
 export type Modal =
+  | "deploy"
   | "share"
   | "tags"
   | "filter"

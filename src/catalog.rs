@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Serialize, Deserialize, Default, Clone)]
+#[derive(Serialize, Deserialize, Default, Clone, PartialEq)]
 pub(crate) struct Labels {
     pub(crate) groups: BTreeSet<String>,
     pub(crate) tags: BTreeSet<String>,
@@ -134,7 +134,7 @@ impl Catalog {
                         .project
                         .as_ref()
                         .is_none_or(|p| self.projects.contains(p)),
-                "Disable active assignments before removing their scope or collection"
+                "Remove its deployments before removing a project or collection"
             );
         }
         Ok(())

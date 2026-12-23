@@ -1,4 +1,4 @@
-import { Check, Columns3, Rows3, Search } from "lucide-react";
+import { Check, Columns3, LayoutGrid, Rows3, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { ScrollTable } from "../components/ScrollTable";
@@ -6,14 +6,15 @@ import {
   alert,
   change,
   cn,
+  empty,
   outline,
   placeholder,
+  primary,
   seg,
   segButton,
 } from "../components/ui";
 import { ViewToggle } from "../components/ViewToggle";
 import { type Machine } from "../lib/hosts";
-import { isStrings, useStored } from "../lib/stored";
 import { type Target } from "../lib/types";
 import { useHarnesses, usePreferences } from "../settings/preferences";
 import { AssignmentRow } from "./Activation";
@@ -34,8 +35,12 @@ const columnsButton = cn(
   "flex-none gap-1.5 text-sm [&_small]:text-[11.5px] [&_small]:text-muted [&_small]:tabular-nums [&_svg]:w-3.75 [&_svg]:text-muted",
 );
 
+/** How to make the first collection. */
+export type Start = { create: () => void; suggest?: () => void };
 type Props = {
   manageHarnesses: () => void;
+  addProject: () => void;
+  start: Start;
   stations: Station[];
   all: Machine[];
   initial: string;
@@ -49,6 +54,8 @@ export function DeploymentGrid({
   all,
   initial,
   manageHarnesses,
+  addProject,
+  start,
   connect,
   open,
   setBusy,
@@ -61,13 +68,9 @@ export function DeploymentGrid({
   const locations = useDeploymentLocations(stations, all);
   const { multi, shown } = locations;
   const { menu, setMenu, openFrom, contextMenu } = useGridMenu();
-  const [hiddenGroups, setHiddenGroups] = useStored(
-    "deploy:hidden-collections",
-    [],
-    isStrings,
-  );
   const {
     hiddenHarnesses: [, setHidden],
+    hiddenCollections: [hiddenGroups, setHiddenGroups],
     grouping: [grouping, setGrouping],
     deployView: [view, setView],
   } = usePreferences();
@@ -90,7 +93,7 @@ export function DeploymentGrid({
   }, []);
   useEffect(() => {
     current.current?.scrollIntoView({ block: "nearest" });
-  }, []);
+  }, [initial]);
   // Location labels sit on one line while the table fits. When it would
   // scroll sideways, the location moves under the machine name to keep the
   // first column narrow, until there is room for one line again.
@@ -130,6 +133,41 @@ export function DeploymentGrid({
           if (plans.some((p) => !stations.includes(p.station))) setDraft({});
         }}
       />
+    );
+
+  const where = (
+    <DeploymentLocations
+      stations={stations}
+      all={all}
+      enabled={enabled}
+      connect={connect}
+      addProject={addProject}
+      locations={locations}
+    />
+  );
+  if (stations.every((s) => !s.data.catalog.groups.length))
+    return (
+      <>
+        {all.length > stations.length && where}
+        <div className={cn(empty, "max-w-[430px]")}>
+          <LayoutGrid />
+          <h2>Nothing to deploy yet</h2>
+          <p>
+            Put skills, MCP servers and other files in a collection. Then choose
+            the harnesses and projects that get it.
+          </p>
+          <div className="mt-1 flex flex-wrap justify-center gap-2">
+            {start.suggest && (
+              <button className={primary} onClick={start.suggest}>
+                Suggest collections
+              </button>
+            )}
+            <button className={outline} onClick={start.create}>
+              New collection
+            </button>
+          </div>
+        </div>
+      </>
     );
 
   const model = buildDeploymentRows({
@@ -179,16 +217,10 @@ export function DeploymentGrid({
   const someHidden = view === "grid" && visibleGroups.length < groups.length;
   return (
     <>
-      <DeploymentLocations
-        stations={stations}
-        all={all}
-        enabled={enabled}
-        connect={connect}
-        locations={locations}
-      />{" "}
+      {where}
       <div className="flex items-start gap-2.5">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-2">
-          <label className="relative m-0 block max-w-65 flex-[1_1_160px] font-normal">
+          <label className="relative m-0 block max-w-65 flex-[1_1_130px] font-normal">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.75 -translate-y-1/2 text-muted" />
             <input
               type="search"
@@ -209,7 +241,7 @@ export function DeploymentGrid({
               onClick={() => setOnlyActive(!onlyActive)}
             >
               {onlyActive && <Check />}
-              Only active
+              Only deployed
             </button>
           )}
           {view === "grid" && multi && (
@@ -296,20 +328,24 @@ export function DeploymentGrid({
                 return (
                   <th
                     key={h.name}
-                    className={cn(headCell, "w-21 min-w-21 text-center")}
-                    data-harness={h.name}
-                    title={h.name + (n ? " · " + n + " active" : "")}
-                  >
-                    <HarnessLogo
-                      name={h.name}
-                      className="size-4.5 align-middle"
-                    />
-                    <span className="sr-only">{h.name}</span>
-                    {n > 0 && (
-                      <span className="ml-1.5 rounded-full bg-surface px-1.5 text-2xs tabular-nums">
-                        {n}
-                      </span>
+                    className={cn(
+                      headCell,
+                      "w-21 min-w-21 px-1 py-2 text-center",
                     )}
+                    data-harness={h.name}
+                    title={h.name + (n ? " · " + n + " deployed" : "")}
+                  >
+                    <span className="flex h-5 items-center justify-center gap-1.5">
+                      <HarnessLogo name={h.name} className="size-4.5" />
+                      {n > 0 && (
+                        <span className="rounded-full bg-surface px-1.5 text-2xs tabular-nums">
+                          {n}
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-1 block text-[11px] leading-3.5 font-medium">
+                      {h.name}
+                    </span>
                   </th>
                 );
               })}
@@ -378,8 +414,8 @@ export function DeploymentGrid({
                 {!items.length && (
                   <p className={cn(change, placeholder)}>
                     {q
-                      ? "No active collections match."
-                      : "No collections are active here."}
+                      ? "No deployed collections match."
+                      : "Nothing is deployed here yet."}
                   </p>
                 )}
               </section>
@@ -387,13 +423,20 @@ export function DeploymentGrid({
           })}
         </div>
       )}
-      {view === "grid" && <GridLegend />}{" "}
+      {view === "grid" && <GridLegend />}
       {error && (
         <p role="alert" className={alert}>
           {error}
         </p>
       )}
-      {(view === "grid" || rows.length > 0) && (
+      {!rows.length && view === "grid" && (
+        <p className="mx-0.5 mt-3 mb-0 text-sm">
+          Select a cell to deploy a collection there, or a row's name to deploy
+          it to every harness. You can review the changes before anything is
+          written.
+        </p>
+      )}
+      {rows.length > 0 && (
         <StagedChanges
           rows={rows}
           index={index}

@@ -1,6 +1,7 @@
 //! Inspect native documents and prepare reviewed edits.
 pub(crate) mod delete;
 mod entry;
+pub(crate) mod instructions;
 mod paths;
 mod settings;
 pub(crate) mod translate;
@@ -163,7 +164,7 @@ pub fn edit_entry(
 fn write(path: PathBuf, state: &State, expected: String, text: String) -> Result<Plan> {
     ensure!(
         !managed(state, &path),
-        "Remove managed assignments before editing this file"
+        "Remove the deployments that use this file before editing it"
     );
     // Keep the receipt for RigRune's hook entries in this file.
     let after = state.owned.get(&path).cloned();
@@ -186,7 +187,6 @@ fn write(path: PathBuf, state: &State, expected: String, text: String) -> Result
         _ => (),
     }
     Ok(Plan {
-        deleted: Default::default(),
         review: hash(serde_json::to_vec(&(
             &path,
             &text,
@@ -194,14 +194,13 @@ fn write(path: PathBuf, state: &State, expected: String, text: String) -> Result
             state.version,
         ))?),
         changes: vec![format!("Edit {}", path.display())],
-        blocked: vec![],
         next: state.assignments.clone(),
-        sharing: None,
         operations: vec![Operation::Write {
             path,
             expected: Some(expected),
             body: Some(text),
             after,
         }],
+        ..Default::default()
     })
 }

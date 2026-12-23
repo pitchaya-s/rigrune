@@ -141,13 +141,13 @@ test("projects, resource folders and home mappings only change the selected mach
   await settings.getByRole("button", { name: "Add folder" }).click();
   await settings.getByText("~/extra", { exact: true }).waitFor();
   assert.deepEqual(catalog(right).sources, [extra]);
-  await click("Stop indexing ~/extra");
+  await click("Remove ~/extra");
   await click("Projects");
   await page.getByLabel("Project path").fill("~/extra");
   await click("Add project");
   await settings.getByText("~/extra", { exact: true }).waitFor();
   assert.ok(catalog(right).projects.includes(extra));
-  await click("Stop indexing ~/extra");
+  await click("Remove ~/extra");
   await click("Home directories");
   await chooseOption(page, "Default directory", "~/.codex");
   await page.getByLabel("Custom directory").fill("~/extra");
@@ -169,7 +169,7 @@ test("removing the filtered project restores the all-scopes library", async (t) 
   await page.getByRole("option", { name: "~/project" }).click();
   await click("Settings");
   await click("Projects");
-  await click("Stop indexing ~/project");
+  await click("Remove ~/project");
   await click("Back");
   assert.equal(await scope.innerText(), "All scopes");
   await page.locator("main [draggable=true]").first().waitFor();
@@ -224,7 +224,7 @@ test("motion levels keep spinners turning and System follows the desktop", async
   assert.equal(await level(), "full");
   const dialog = page.locator("dialog[open]");
   await click("Back");
-  await click("Save filter");
+  await click("New collection");
   assert.equal(
     await dialog.evaluate((d) => getComputedStyle(d).animationName),
     "dialog-rise",
@@ -235,7 +235,7 @@ test("motion levels keep spinners turning and System follows the desktop", async
   await click("Back");
   assert.deepEqual(await motion(), { spin: "infinite", fade: "1e-05s" });
   await page.reload();
-  await page.getByRole("button", { name: "Save filter" }).waitFor();
+  await page.getByRole("button", { name: "Rescan" }).waitFor();
   assert.equal(await level(), "off");
 });
 
@@ -252,7 +252,7 @@ test("harness selection and order persist across Readers, filters and Deploy", a
   await click("Deploy & sync");
   await click("Review · This computer · Home · Codex · Off");
   await click("Review 1 destination");
-  await page.getByText("Review deployments").waitFor();
+  await page.getByRole("heading", { name: "Review changes" }).waitFor();
   await click("Settings");
   await click("Harnesses");
   await click("Show only Kilo Code");
@@ -267,7 +267,10 @@ test("harness selection and order persist across Readers, filters and Deploy", a
       .locator("table:not(.table-fixed) thead th[data-harness]")
       .evaluateAll((els) => els.map((el) => el.dataset.harness));
   assert.deepEqual(await columns(), ["Antigravity", "Grok", "Kilo Code"]);
-  assert.equal(await page.getByText("Review deployments").count(), 0);
+  assert.equal(
+    await page.getByRole("heading", { name: "Review changes" }).count(),
+    0,
+  );
   await page.getByRole("button", { name: /^All resources/ }).click();
   await page.reload();
   await page
@@ -310,7 +313,7 @@ test("harness selection and order persist across Readers, filters and Deploy", a
   ]);
 });
 
-test("hiding an active harness leaves the installation and assignment intact", async (t) => {
+test("hiding a harness leaves its deployments in place", async (t) => {
   const { page, click, left } = await desktop(t);
   await click("Settings");
   await click("Harnesses");
@@ -318,7 +321,7 @@ test("hiding an active harness leaves the installation and assignment intact", a
   await page.getByRole("switch", { name: "Kiro" }).click();
   await click("Back");
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
-  await click("Activate");
+  await click("Deploy Review");
   const harness = page.getByRole("combobox", { name: "Harness" });
   await harness.click();
   assert.deepEqual(await page.getByRole("option").allTextContents(), [
@@ -326,9 +329,9 @@ test("hiding an active harness leaves the installation and assignment intact", a
     "Grok",
   ]);
   await page.getByRole("option", { name: "Grok" }).click();
-  await click("Review activation");
-  await click("Enable collection");
-  await page.getByText("Updated Review on This computer.").waitFor();
+  await click("Review deployment");
+  await click("Deploy to Grok");
+  await page.getByText("Deployed Review to Grok.").waitFor();
   const link = join(left.home, ".grok/skills/alpha");
   const source = readlinkSync(link);
   const assignments = () => left.execute({ action: "scan" }).assignments;
@@ -339,7 +342,7 @@ test("hiding an active harness leaves the installation and assignment intact", a
   await click("Harnesses");
   await click("Show only Kiro");
   await click("Back");
-  await page.getByText("No collections are active here.").waitFor();
+  await page.getByText("Nothing is deployed here yet.").waitFor();
   assert.equal(readlinkSync(link), source);
   assert.deepEqual(assignments(), before);
   await click("Settings");
@@ -371,9 +374,9 @@ test("deployment method is machine-local and copies update only after review", a
     .getByRole("list", { name: "Planned changes" })
     .getByText("Copy", { exact: true })
     .waitFor();
-  await click("Apply to 1 machine");
+  await click("Apply changes");
   await page.getByText("Applied", { exact: true }).waitFor();
-  await click("View results");
+  await click("Done");
   const folder = join(left.home, ".claude/skills/alpha");
   assert.ok(lstatSync(folder).isDirectory());
   left.edit("Changed");
@@ -381,12 +384,15 @@ test("deployment method is machine-local and copies update only after review", a
   assert.equal(installed(), "Example");
   await page.reload();
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
-  await click("Activated");
+  await click("Deployed");
   await click("Review update");
-  await page.getByText(/^Update copy · /).waitFor();
+  await page
+    .getByRole("list", { name: "Planned changes" })
+    .getByText("Update copy", { exact: true })
+    .waitFor();
   assert.equal(installed(), "Example");
-  await click("Apply update");
-  await method(cell + "Enabled").waitFor();
+  await click("Update Claude Code");
+  await method(cell + "On").waitFor();
   assert.equal(installed(), "Changed");
 });
 
@@ -525,6 +531,7 @@ test("icon color defaults and independent resource overrides persist and reset",
     await click("Interface");
   };
   await settings();
+  await click("Change Skills color");
   await page
     .getByRole("group", { name: "Skills color" })
     .getByRole("button", { name: "Blue" })
@@ -577,7 +584,7 @@ test("icon color defaults and independent resource overrides persist and reset",
   await click("Review · This computer · Home · Codex · Off");
   await click("Options");
   await page
-    .getByText(/Customize members/)
+    .getByText(/^Resources · /)
     .first()
     .click();
   await page

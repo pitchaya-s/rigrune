@@ -11,7 +11,7 @@ mod settings;
 mod workspace;
 use client::Client;
 
-use crate::{Library, Request, Target};
+use crate::{Library, Request, Target, deploy::Existing};
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use serde_json::Value;
@@ -24,6 +24,10 @@ fn dispatch(request: Request, host: Option<String>, identity: Option<String>) ->
     match host {
         None => match request {
             Request::Machine(setup) => machines::setup(setup),
+            Request::Release { check: false } => {
+                Ok(serde_json::json!({ "current": env!("CARGO_PKG_VERSION") }))
+            }
+            Request::Release { check: true } => installation::update(None),
             request => Library::local()?.execute(request),
         },
         Some(host) => remote::send(&host, identity, request),
@@ -96,7 +100,7 @@ enum Command {
     /// Run hooks written for one harness in another
     #[command(subcommand)]
     Hook(HookCommand),
-    /// Disable assignments whose time limit has elapsed on this machine
+    /// Remove deployments whose time limit has elapsed on this machine
     Expire,
     /// List resources and private catalog metadata as JSON
     Scan,
@@ -112,7 +116,7 @@ enum Command {
     Request,
     /// Restore the most recent operation by its reviewed history ID
     Restore { id: String },
-    /// Review a collection assignment. Repeat with --apply REVIEW to commit
+    /// Review deploying a collection. Repeat with --apply REVIEW to commit
     Switch {
         group: String,
         #[arg(long)]
@@ -121,7 +125,7 @@ enum Command {
         project: Option<PathBuf>,
         #[arg(long)]
         disable: bool,
-        /// Update an active assignment to match current collection membership
+        /// Update a deployment to match the collection as it is now
         #[arg(long, conflicts_with_all = ["disable", "minutes"])]
         refresh: bool,
         /// Clear saved exclusions when refreshing
@@ -133,9 +137,16 @@ enum Command {
         /// Move existing target skills into the managed library with live links
         #[arg(long)]
         adopt: bool,
-        /// Exclude a resource ID from this assignment
+        /// Leave a resource ID out of this deployment
         #[arg(long)]
         exclude: Vec<String>,
+        /// Replace the version already there. Takes a key from the preview's
+        /// conflicts. The replaced one stays in history
+        #[arg(long, value_name = "KEY")]
+        replace: Vec<String>,
+        /// Keep the version already there. Takes a key from the preview's conflicts
+        #[arg(long, value_name = "KEY")]
+        keep: Vec<String>,
         #[arg(long)]
         apply: Option<String>,
     },
@@ -143,7 +154,7 @@ enum Command {
 
 #[derive(Subcommand)]
 enum McpCommand {
-    /// Show definitions, sharing modes and current assignments
+    /// Show definitions, sharing modes and current deployments
     List,
     /// Check a command without starting it. Repeat with --test REVIEW to list tools
     Doctor {
@@ -317,6 +328,8 @@ pub(crate) fn run() -> Result<()> {
             minutes,
             adopt,
             exclude,
+            replace,
+            keep,
             group,
             harness,
             project,
@@ -333,11 +346,17 @@ pub(crate) fn run() -> Result<()> {
                 project,
             };
             let exclude = exclude.into_iter().collect::<BTreeSet<_>>();
+            let existing = replace
+                .into_iter()
+                .map(|id| (id, Existing::Replace))
+                .chain(keep.into_iter().map(|id| (id, Existing::Keep)))
+                .collect();
             if refresh {
                 Request::Refresh {
                     target,
                     adopt,
                     exclude: (reset_exclusions || !exclude.is_empty()).then_some(exclude),
+                    existing,
                     review: apply,
                 }
             } else {
@@ -345,6 +364,7 @@ pub(crate) fn run() -> Result<()> {
                     minutes,
                     adopt,
                     exclude,
+                    existing,
                     target,
                     enable: !disable,
                     review: apply,

@@ -22,7 +22,7 @@ export const line = "flex items-center justify-between gap-2.25";
 // Segmented control: a tray of buttons where the pressed one is raised.
 export const seg = "flex items-center gap-0.5 rounded-lg bg-bg p-0.75";
 export const segButton =
-  "h-7.25 px-3 py-0 text-xs text-muted hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)] hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_color-mix(in_srgb,var(--shade)_13%,transparent)]";
+  "h-7.25 px-3 py-0 text-xs text-muted hover:bg-[color-mix(in_srgb,var(--surface)_30%,transparent)] hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_color-mix(in_srgb,var(--shade)_13%,transparent)]";
 
 // Small sentence-case heading, as used by <h3> and table heads.
 export const eyebrow = "text-xs font-[640] text-muted";
@@ -63,6 +63,8 @@ export const sidebarItem =
 export const workspacePage = cn(
   pageScope,
   "min-w-0 overflow-auto px-7 pt-0 pb-10 [scrollbar-gutter:stable] max-[1100px]:px-4.5",
+  // Carries the header's rule across the space kept for a scrollbar.
+  "bg-[linear-gradient(var(--line),var(--line))] bg-[length:100%_1px] bg-[position:0_59px] bg-repeat-x",
 );
 
 // A status chip, coloured by what happened.
@@ -92,7 +94,7 @@ export const placeholder =
 
 // A centred message shown in place of an empty list.
 export const empty =
-  "mx-auto my-[10%] flex max-w-[370px] flex-col items-center p-5.5 text-center text-sm leading-[1.6] wrap-anywhere text-muted [&>svg]:m-3 [&>svg]:size-10.5 [&>svg]:text-purple";
+  "mx-auto my-[10%] flex max-w-[370px] flex-col items-center p-5.5 text-center text-sm leading-[1.6] wrap-anywhere text-muted [&_h2]:text-ink [&>svg]:m-3 [&>svg]:size-10.5 [&>svg]:text-purple";
 
 // A full-width row button in a list.
 export const option =

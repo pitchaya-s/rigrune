@@ -3,7 +3,7 @@
 use super::{Assignment, Owned, Planner, files::skill_fingerprint, hash, valid_name};
 use crate::{
     inventory::{Resource, read_text},
-    native::translate,
+    native::{instructions, translate},
 };
 use anyhow::{Result, ensure};
 use std::{collections::BTreeSet, path::PathBuf};
@@ -26,36 +26,78 @@ impl Planner<'_> {
             "Unknown collection"
         );
         let mut exclusions = exclude.clone();
-        let mut skipped_hooks = false;
         let resolved = self.state.catalog.resolve(self.inventory)?;
-        for id in resolved[&assignment.target.group].keys() {
-            if exclude.contains(id) {
-                continue;
-            }
-            let Some(item) = self.inventory.items.iter().find(|i| &i.id == id) else {
-                self.plan.blocked.push(format!("Missing source · {id}"));
+        self.members = resolved[&assignment.target.group]
+            .keys()
+            .filter(|id| !exclude.contains(*id))
+            .cloned()
+            .collect();
+        // Resources that are deployed keep their place over new namesakes.
+        let (active, new): (Vec<String>, Vec<String>) = self
+            .members
+            .iter()
+            .cloned()
+            .partition(|id| self.active.contains(id));
+        let inventory = self.inventory;
+        for id in &[active, new].concat() {
+            let Some(item) = inventory.items.iter().find(|i| &i.id == id) else {
+                if self.active.contains(id) {
+                    self.plan.blocked.push(format!("Missing source · {id}"));
+                } else {
+                    exclusions.insert(id.clone());
+                    self.plan
+                        .changes
+                        .push(format!("Left out · {id} · no longer on this machine"));
+                }
                 continue;
             };
             if !valid_name(&item.name) {
-                self.plan
-                    .blocked
-                    .push(format!("Unsupported name · {}", item.name));
+                self.leave_out(
+                    item,
+                    "other tools can't load a resource with this name",
+                    &mut exclusions,
+                );
                 continue;
             }
             let path = if let Some(server) = &item.server {
-                self.server_destination(item, server)?
+                self.server_destination(item, server, &mut exclusions)?
             } else if item.kind == "Hook" {
-                let path = self.hook_destination(item, &mut exclusions)?;
-                skipped_hooks |= path.is_none() && exclusions.contains(id);
-                path
+                self.hook_destination(item, &mut exclusions)?
             } else if item.kind == "Skill" {
                 self.skill_destination(item, &mut exclusions)?
+            } else if item.kind == instructions::KIND {
+                self.instructions_destination(item, &mut exclusions)?
             } else {
                 self.native_destination(item, &mut exclusions)?
             };
             let Some(path) = path else { continue };
             if !self.project {
                 self.state.catalog.check_destination(&path)?;
+            }
+            let patched = item.kind == "Hook" && crate::hooks::patched(self.harness);
+            // Servers and hooks share a settings file. Everything else needs
+            // the place to itself.
+            let shares = item.server.is_some() || patched;
+            let claimed = assignment.claims.get(&path);
+            let rival = claimed.into_iter().flatten().find_map(|id| {
+                let other = inventory.items.iter().find(|i| &i.id == id)?;
+                let clash = !shares || (other.kind == "MCP" && item.kind == "MCP");
+                (clash && (!shares || other.name == item.name)).then_some(other)
+            });
+            if let Some(rival) = rival {
+                let displaced = self.displaced.take();
+                if !self.settle_rival(item, rival, &path, &mut exclusions) {
+                    if let Some(translation) = displaced {
+                        self.translations.insert(path, translation);
+                    }
+                    continue;
+                }
+                if let Some(ids) = assignment.claims.get_mut(&path) {
+                    ids.remove(&rival.id);
+                }
+            }
+            if !shares && !self.settle(item, &path, &mut exclusions)? {
+                continue;
             }
             assignment
                 .claims
@@ -64,30 +106,22 @@ impl Planner<'_> {
                 .insert(id.clone());
         }
         assignment.excluded = Some(exclusions);
-        // A hook-only destination in a batch may have nothing to install.
-        // Never turn that into an empty assignment.
-        if assignment.claims.is_empty() && self.covered == 0 && self.plan.blocked.is_empty() {
-            if skipped_hooks {
-                return Ok(false);
-            }
-            self.plan.blocked.push(
-                "No installable members. Disable the assignment to remove all resources.".into(),
-            )
-        }
-        Ok(true)
+        // Never turn a destination with nothing to install into an empty
+        // assignment. A batch goes on without it.
+        Ok(!assignment.claims.is_empty() || self.covered > 0 || !self.plan.blocked.is_empty())
     }
 
     fn server_destination(
         &mut self,
         item: &Resource,
         server: &serde_json::Value,
+        exclusions: &mut BTreeSet<String>,
     ) -> Result<Option<PathBuf>> {
         let id = &item.id;
         let Some(file) = self.mcp else {
-            self.plan
-                .blocked
-                .push(format!("{} · no MCP writer for this scope", item.name));
-            return Ok(None);
+            let scope = if self.project { "project" } else { "home" };
+            let reason = format!("{} has no {scope} MCP settings", self.harness);
+            return Ok(self.leave_out(item, &reason, exclusions));
         };
         let mut document = self.resolve(file);
         if matches!(self.harness, "OpenCode" | "Kilo Code") {
@@ -113,15 +147,31 @@ impl Planner<'_> {
                 }
             } else if alternate.try_exists()? {
                 if document.try_exists()? {
-                    self.plan.blocked.push(format!(
-                        "Both {} and {} exist. Resolve overlapping configuration first.",
+                    let reason = format!(
+                        "both {} and {} exist. Merge them into one file first",
                         document.display(),
                         alternate.display()
-                    ));
-                    return Ok(None);
+                    );
+                    return Ok(self.leave_out(item, &reason, exclusions));
                 }
                 document = alternate;
             }
+        }
+        let claimed = matches!(
+            self.state.owned.get(&document),
+            Some(Owned::Native { entries, .. }) if entries.contains_key(id)
+        );
+        if document == item.path && !self.adopt && !claimed {
+            exclusions.insert(id.clone());
+            self.plan.changes.push(format!(
+                "Already there · {} stays in {}",
+                item.name,
+                document.display()
+            ));
+            return Ok(None);
+        }
+        if document != item.path && !self.settle_server(item, server, &document, exclusions) {
+            return Ok(None);
         }
         if let Some(s) = crate::mcp::shared::lookup(&self.state.sharing, id) {
             if document == item.path && s.standalone(id) {
@@ -133,22 +183,10 @@ impl Planner<'_> {
                 item.name, s.mode, s.idle
             ));
             if let Err(e) = s.config() {
-                self.plan.blocked.push(format!("{} · {e}", item.name));
-                return Ok(None);
+                return Ok(self.leave_out(item, &e.to_string(), exclusions));
             }
         }
         if document == item.path {
-            let claimed = matches!(
-                self.state.owned.get(&document),
-                Some(Owned::Native { entries, .. }) if entries.contains_key(id)
-            );
-            if !self.adopt && !claimed {
-                self.plan.blocked.push(format!(
-                    "{} · opt in to manage existing MCP entries",
-                    item.name
-                ));
-                return Ok(None);
-            }
             self.plan.changes.push(format!(
                 "Manage existing MCP · {} · {}",
                 item.name,
@@ -159,8 +197,7 @@ impl Planner<'_> {
             if crate::mcp::shared::lookup(&self.state.sharing, id).is_none()
                 && let Err(error) = crate::mcp::canonical(item)
             {
-                self.plan.blocked.push(format!("{} · {error}", item.name));
-                return Ok(None);
+                return Ok(self.leave_out(item, &error.to_string(), exclusions));
             }
             self.fingerprint.push(hash(server.to_string()));
             self.plan.changes.push(format!(
@@ -207,19 +244,20 @@ impl Planner<'_> {
         if let (Some(from), Some(to)) = (source, target)
             && from != to
         {
-            return self.translated_destination(item, owner, to);
+            return self.translated_destination(item, owner, to, exclusions);
         }
         // Link or copy only into a harness that reads the original as it is.
         let same_format = source.is_some() && source == target;
-        if matches!(item.kind, "Agent" | "Command" | "Rule" | "Instructions")
+        if matches!(item.kind, "Agent" | "Command" | "Rule")
             && !same_format
             && !readers.contains(&self.harness)
         {
-            self.plan.blocked.push(format!(
-                "{} · {} cannot read this format",
-                item.name, self.harness
-            ));
-            return Ok(None);
+            let reason = format!(
+                "{} has no equivalent for {owner} {}s",
+                self.harness,
+                item.kind.to_lowercase()
+            );
+            return Ok(self.leave_out(item, &reason, exclusions));
         }
         let Some(path) = crate::native::destination(
             &self.state.catalog,
@@ -229,22 +267,105 @@ impl Planner<'_> {
             self.project,
             &item.name,
         ) else {
-            self.plan.blocked.push(format!(
-                "{} · edit this resource in its native file",
-                item.name
-            ));
-            return Ok(None);
+            return Ok(self.leave_out(item, &self.no_place(item.kind), exclusions));
         };
         if path == item.path {
             exclusions.insert(item.id.clone());
             self.plan
                 .changes
-                .push(format!("Already external · {}", path.display()));
+                .push(format!("Already there · {} stays in place", path.display()));
             return Ok(None);
         }
         self.sources
             .insert(item.id.clone(), hash(read_text(&item.path)?));
         Ok(Some(path))
+    }
+
+    fn instructions_destination(
+        &mut self,
+        item: &Resource,
+        exclusions: &mut BTreeSet<String>,
+    ) -> Result<Option<PathBuf>> {
+        let catalog = &self.state.catalog;
+        // The original and links someone made to it, not RigRune's own.
+        let places = std::iter::once(&item.path).chain(
+            item.links
+                .iter()
+                .filter(|link| !self.state.owned.contains_key(*link)),
+        );
+        let mut read = None;
+        for place in places {
+            for (root, project) in [(self.home, false), (self.base, true)] {
+                if project && !self.project {
+                    continue;
+                }
+                let readers = instructions::readers(catalog, root, project, place);
+                let Some(&owner) = readers.first() else {
+                    continue;
+                };
+                // A tool's own home file can still be checked into a project.
+                let copy = self.project && !project && owner == self.harness;
+                if readers.contains(&self.harness)
+                    && !copy
+                    && (owner == self.harness || !self.skips_import(owner, item.kind))
+                {
+                    read = Some(place.clone());
+                }
+            }
+        }
+        let Some(path) = instructions::destination(catalog, self.harness, self.base, self.project)
+        else {
+            if let Some(place) = read {
+                return Ok(self.already_read(item, &place, exclusions));
+            }
+            let reason = format!("{} has no home instructions file", self.harness);
+            return Ok(self.leave_out(item, &reason, exclusions));
+        };
+        // Only these two load the files an instructions file imports.
+        let imports = matches!(self.harness, "Claude Code" | "Gemini CLI");
+        if read.is_none()
+            && imports
+            && !self.state.owned.contains_key(&path)
+            && instructions::imports_file(&path, &item.path)
+        {
+            read = Some(path.clone());
+        }
+        if let Some(place) = read {
+            return Ok(self.already_read(item, &place, exclusions));
+        }
+        let text = read_text(&item.path)?;
+        if !imports && let Some(import) = instructions::imports(&text).first() {
+            self.plan.changes.push(format!(
+                "Check imports · {} may show @{import} as plain text instead of loading the file",
+                self.harness
+            ));
+        }
+        let mut readers = instructions::readers(catalog, self.base, self.project, &path);
+        if readers.len() > 1 {
+            readers.sort_unstable();
+            self.plan.changes.push(format!(
+                "Possible readers of {} · {}",
+                path.strip_prefix(self.base).unwrap_or(&path).display(),
+                readers.join(", ")
+            ));
+        }
+        self.sources.insert(item.id.clone(), hash(text));
+        Ok(Some(path))
+    }
+
+    fn already_read(
+        &mut self,
+        item: &Resource,
+        place: &std::path::Path,
+        exclusions: &mut BTreeSet<String>,
+    ) -> Option<PathBuf> {
+        exclusions.insert(item.id.clone());
+        self.plan.changes.push(format!(
+            "Already read · {} uses {} where it is",
+            self.harness,
+            place.display()
+        ));
+        None
     }
 
     fn hook_destination(
@@ -276,28 +397,15 @@ impl Planner<'_> {
             &item.name,
         ) {
             Ok(destination) => destination,
-            Err(reason) => {
-                exclusions.insert(item.id.clone());
-                self.plan
-                    .changes
-                    .push(format!("Skip hook · {} · {reason}", item.name));
-                return Ok(None);
-            }
+            Err(reason) => return Ok(self.leave_out(item, &reason.to_string(), exclusions)),
         };
         if item.hook.is_none() {
-            self.plan.blocked.push(format!(
-                "{} · only {} runs this hook",
-                item.name,
-                crate::native::owner(item)
-            ));
-            return Ok(None);
+            let reason = format!("only {} runs this hook", crate::native::owner(item));
+            return Ok(self.leave_out(item, &reason, exclusions));
         }
         let rendered = match crate::hooks::render_item(item, self.harness) {
             Ok(rendered) => rendered,
-            Err(error) => {
-                self.plan.blocked.push(format!("{} · {error}", item.name));
-                return Ok(None);
-            }
+            Err(error) => return Ok(self.leave_out(item, &error.to_string(), exclusions)),
         };
         let (crate::hooks::Destination::Patch(path) | crate::hooks::Destination::File(path)) =
             &destination;
@@ -306,7 +414,7 @@ impl Planner<'_> {
             exclusions.insert(item.id.clone());
             self.plan
                 .changes
-                .push(format!("Already external · {}", path.display()));
+                .push(format!("Already there · {} stays in place", path.display()));
             return Ok(None);
         }
         self.plan.changes.push(format!(
@@ -359,7 +467,7 @@ impl Planner<'_> {
             crate::hooks::Destination::File(_) => {
                 let body = rendered.file.unwrap_or_default();
                 self.fingerprint.push(hash(&body));
-                self.translations.insert(
+                self.displaced = self.translations.insert(
                     path.clone(),
                     (
                         item.path.clone(),
@@ -382,14 +490,12 @@ impl Planner<'_> {
         item: &Resource,
         owner: &str,
         to: &str,
+        exclusions: &mut BTreeSet<String>,
     ) -> Result<Option<PathBuf>> {
         let text = read_text(&item.path)?;
         let translation = match translate::translate(item.kind, &item.path, &text, owner, to) {
             Ok(translation) => translation,
-            Err(error) => {
-                self.plan.blocked.push(format!("{} · {error}", item.name));
-                return Ok(None);
-            }
+            Err(error) => return Ok(self.leave_out(item, &error.to_string(), exclusions)),
         };
         let Some(path) = crate::native::destination(
             &self.state.catalog,
@@ -399,15 +505,12 @@ impl Planner<'_> {
             self.project,
             &translation.file,
         ) else {
-            self.plan.blocked.push(format!(
-                "{} · {} has no folder for this scope",
-                item.name, self.harness
-            ));
-            return Ok(None);
+            return Ok(self.leave_out(item, &self.no_place(item.kind), exclusions));
         };
         self.sources.insert(item.id.clone(), hash(&text));
         self.fingerprint.push(hash(&translation.body));
-        self.translations
+        self.displaced = self
+            .translations
             .insert(path.clone(), (item.path.clone(), translation));
         Ok(Some(path))
     }
@@ -421,10 +524,9 @@ impl Planner<'_> {
         let external_link = item.links.contains(&path) && !self.state.owned.contains_key(&path);
         if (path == item.path || external_link) && !self.adopt {
             exclusions.insert(item.id.clone());
-            self.plan.changes.push(format!(
-                "Already external · {} stays in place",
-                path.display()
-            ));
+            self.plan
+                .changes
+                .push(format!("Already there · {} stays in place", path.display()));
             return Ok(None);
         }
         // The harness already reads this skill from a shared folder, such as
@@ -456,10 +558,7 @@ impl Planner<'_> {
             Ok(digest) => {
                 self.sources.insert(item.id.clone(), digest);
             }
-            Err(e) => {
-                self.plan.blocked.push(format!("{} · {e}", item.name));
-                return Ok(None);
-            }
+            Err(e) => return Ok(self.leave_out(item, &e.to_string(), exclusions)),
         }
         Ok(Some(path))
     }

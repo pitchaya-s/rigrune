@@ -21,6 +21,7 @@ fn home_and_project_writers_round_trip_every_advertised_target() -> Result<()> {
                     enable,
                     review,
                     adopt: false,
+                    existing: Default::default(),
                     minutes: None,
                     exclude: Default::default(),
                 })

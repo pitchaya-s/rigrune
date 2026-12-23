@@ -115,7 +115,7 @@ test("resource icons persist across reloads, appear in deployment and reset to a
   await click("Review · This computer · Home · Codex · Off");
   await click("Options");
   await page
-    .getByText(/Customize members/)
+    .getByText(/^Resources · /)
     .first()
     .click();
   await page
@@ -231,17 +231,18 @@ test("Inbox keeps search, count and actions together at the minimum window width
     const { y, height } = await el.boundingBox();
     return y + height / 2;
   };
-  for (const name of ["Save filter"]) {
-    const action = bar.getByText(name, { exact: true });
-    await action.waitFor();
-    assert.ok(Math.abs((await center(action)) - (await center(search))) < 2);
-  }
-  assert.ok(await bar.evaluate((el) => el.scrollWidth === el.clientWidth));
-  const initialWidth = (await search.boundingBox()).width;
   const rescan = bar.getByRole("button", { name: "Rescan" });
   const nextAction = () =>
-    rescan.evaluate((el) => el.nextElementSibling.getAttribute("aria-label"));
+    rescan.evaluate((el) => el.nextElementSibling?.getAttribute("aria-label"));
+  // Saving a filter is offered once something is filtered.
+  assert.equal(await nextAction(), undefined);
+  await search.fill("a");
   assert.equal(await nextAction(), "Save filter");
+  const action = bar.getByText("Save filter", { exact: true });
+  assert.ok(Math.abs((await center(action)) - (await center(search))) < 2);
+  assert.ok(await bar.evaluate((el) => el.scrollWidth === el.clientWidth));
+  await search.fill("");
+  const initialWidth = (await search.boundingBox()).width;
   assert.equal(await bar.getByRole("button", { name: /Suggest/ }).count(), 0);
   await page.getByRole("button", { name: "New collection" }).first().click();
   await page.getByRole("button", { name: /^Suggest collections/ }).click();
@@ -263,7 +264,7 @@ test("Inbox keeps search, count and actions together at the minimum window width
   const collectionSearch = await search.boundingBox();
   assert.ok(box.x + box.width <= collectionSearch.x);
   assert.equal(collectionSearch.width, initialWidth);
-  assert.equal(await nextAction(), "Activate");
+  assert.equal(await nextAction(), "Deploy Review");
   await page
     .locator("aside")
     .getByTitle("All resources", { exact: true })
@@ -468,7 +469,8 @@ test("resource deletion remembers confirmation only on delete and supports undo"
   await click("Cancel");
   assert.equal(left.execute({ action: "scan" }).inventory.items.length, 1);
   await row.click();
-  await click("Delete resource");
+  await click("More actions");
+  await page.getByRole("menuitem", { name: "Delete resource" }).click();
   assert.equal(await dialog.getByLabel("Never show again").isChecked(), false);
   await dialog.getByLabel("Never show again").check();
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
@@ -485,7 +487,7 @@ test("resource deletion remembers confirmation only on delete and supports undo"
   await page.getByText("Resource deleted", { exact: true }).waitFor();
   assert.equal(await dialog.count(), 0);
   await click("History");
-  await click("Restore previous state");
+  await click("Restore");
   await row.waitFor();
   assert.equal(left.execute({ action: "scan" }).inventory.items.length, 1);
   await click("Settings");
@@ -515,13 +517,14 @@ test("blocked deletions show the reason without repeated error prefixes", async 
     };
   }, reason);
   await page.locator("main [draggable=true]").first().click();
-  await click("Delete resource");
+  await click("More actions");
+  await page.getByRole("menuitem", { name: "Delete resource" }).click();
   const alert = page.getByRole("alert").filter({ hasText: reason });
   await alert.waitFor();
   assert.equal((await alert.innerText()).trim(), reason);
 });
 
-test("assignment details group harness logos by collection and destination", async (t) => {
+test("deployment details group harness logos by collection and destination", async (t) => {
   const { page, left, click } = await desktop(t);
   const harnesses = ["Codex", "Gemini CLI", "OpenCode", "Claude Code"];
   for (const { harness, project } of [
@@ -538,7 +541,7 @@ test("assignment details group harness logos by collection and destination", asy
   await click("Rescan");
   await page.locator("main [draggable=true]").first().click();
   const rows = page
-    .getByRole("list", { name: "Assigned through" })
+    .getByRole("list", { name: "Deployed through" })
     .getByRole("listitem");
   const home = rows.filter({ has: page.getByText("Home", { exact: true }) });
   await home.waitFor();
@@ -552,19 +555,19 @@ test("assignment details group harness logos by collection and destination", asy
   for (const name of harnesses)
     assert.equal(await home.getByRole("img", { name, exact: true }).count(), 1);
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
-  const active = page.getByRole("button", { name: "Activated", exact: true });
-  await active.locator("svg.lucide-power").waitFor();
-  assert.equal(await active.innerText(), "Activated");
+  const active = page.getByRole("button", { name: "Deployed", exact: true });
+  await active.locator("svg.lucide-layout-grid").waitFor();
+  assert.equal(await active.innerText(), "Deployed");
   assert.equal(
     await page
       .locator("main")
-      .getByRole("button", { name: /, \d+ active/ })
+      .getByRole("button", { name: /\d+ resources?$/ })
       .count(),
     0,
   );
   for (const name of harnesses)
     assert.ok((await active.getAttribute("title")).includes(name));
-  await click("Activated");
+  await active.click();
   const field = page.getByRole("combobox", { name: "Harness" });
   await field.click();
   await page

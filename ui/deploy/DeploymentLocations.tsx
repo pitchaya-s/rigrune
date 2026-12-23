@@ -62,12 +62,14 @@ export function DeploymentLocations({
   locations,
   enabled,
   connect,
+  addProject,
 }: {
   stations: Station[];
   all: Machine[];
   locations: Locations;
   enabled: (name: string) => boolean;
   connect: (machine: Machine) => void;
+  addProject: () => void;
 }) {
   const { tone, places, shown, inView, show, connected } = locations;
   return (
@@ -108,7 +110,7 @@ export function DeploymentLocations({
                         (p.project ?? "Home") +
                         " · " +
                         n +
-                        " active"
+                        " deployed"
                   }
                   onClick={() => show([p.key], !visible)}
                 >
@@ -131,6 +133,10 @@ export function DeploymentLocations({
             Connect {label(m)}
           </button>
         ))}
+      <button className="min-h-8 px-2 text-sm text-muted" onClick={addProject}>
+        <Plus />
+        Add project
+      </button>
     </div>
   );
 }

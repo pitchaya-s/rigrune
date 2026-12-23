@@ -39,18 +39,12 @@ export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
         >
           <ArrowDownAZ /> Sort A–Z
         </button>
-        <button
-          className={outline}
-          disabled={visible.length === ordered.length}
-          onClick={() => setHidden([])}
-        >
-          Show all
-        </button>
+        {visible.length < ordered.length && (
+          <button className={outline} onClick={() => setHidden([])}>
+            Show all
+          </button>
+        )}
       </div>
-      <p className="mb-4 text-sm">
-        Hidden harnesses are excluded from Usage &amp; accounts. Their files and
-        active deployments stay in place.
-      </p>
       <ol className="m-0 list-none divide-y divide-line rounded-xl border border-line p-0">
         {names.map((name, i) => {
           const on = enabled(name);

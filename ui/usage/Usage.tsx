@@ -252,7 +252,7 @@ export function Usage({
               setSplit={setSplit}
             />
           ))}
-        {filters && (
+        {filters && usage.items.length > 0 && (
           <p className="text-xs text-muted">
             Local activity in UTC. Input includes cache reads. Output includes
             reported reasoning. History covers all accounts on the selected

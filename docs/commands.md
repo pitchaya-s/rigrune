@@ -40,7 +40,7 @@ Uppercase names in the guides are placeholders. Quote paths and collection names
 
 ## Two ways to switch
 
-`account switch` changes the default identity for one harness. `switch` previews or applies a collection assignment.
+`account switch` changes the default identity for one harness. `switch` previews or applies a collection's deployment.
 
 ```bash
 rigrune account switch codex "name@example.org"

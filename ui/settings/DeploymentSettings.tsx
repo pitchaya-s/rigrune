@@ -65,7 +65,7 @@ export function DeploymentSettings({ snapshot, busy, save }: CatalogSettings) {
         ))}
       </div>
       <p className="mt-5">
-        Existing deployments keep their method. To switch one, disable it and
+        Existing deployments keep their method. To switch one, remove it and
         deploy again. MCP servers still use the harness configuration file.
       </p>
       <p>RigRune checks for local edits before replacing or removing a copy.</p>

@@ -88,6 +88,7 @@ function Socket({ state }: { state: keyof typeof sockets }) {
     </span>
   );
 }
+const names = { Off: "Off", Enabled: "On", Changed: "Update available" };
 const stagedOn =
   "border-[1.5px] border-dashed border-purple bg-pale text-purple";
 const stagedOff =
@@ -303,7 +304,7 @@ export function buildDeploymentRows({
       adopt: false,
       exclude: excluded,
     });
-    const status = staged ? staging[staged] : state;
+    const status = staged ? staging[staged] : names[state];
     return (
       <td key={harness} className={gridCell} data-harness={harness}>
         <button
@@ -324,17 +325,17 @@ export function buildDeploymentRows({
           ].join(" · ")}
           title={
             staged
-              ? "Staged · select again to unstage"
+              ? "Staged. Select again to undo"
               : active
                 ? pending
-                  ? "Changes available · stage an update"
-                  : "Enabled · stage deactivation"
+                  ? "Update available. Select to update"
+                  : "On. Select to remove"
                 : via
                   ? "Its skills are provided by " +
                     via +
-                    ". Stage activation for the rest." +
+                    ". Select to deploy the rest." +
                     fixed
-                  : "Stage activation"
+                  : "Off. Select to deploy"
           }
         >
           {staged === "enable" && (
@@ -418,14 +419,16 @@ export function buildDeploymentRows({
           toneClass(tone(machine)),
         )}
       >
-        <span className="text-[12.5px] font-semibold text-(--tone)">
-          {machine.alias ? (
-            <Server className="size-3.5" />
-          ) : (
-            <Monitor className="size-3.5" />
-          )}
-          {label(machine)}
-        </span>
+        {stations.length > 1 && (
+          <span className="text-[12.5px] font-semibold text-(--tone)">
+            {machine.alias ? (
+              <Server className="size-3.5" />
+            ) : (
+              <Monitor className="size-3.5" />
+            )}
+            {label(machine)}
+          </span>
+        )}
         <span title={p.project ?? data.home}>
           {p.project ? (
             <FolderCode className="size-3.75 text-muted" />
@@ -441,7 +444,7 @@ export function buildDeploymentRows({
           </span>
         </span>
         {use === "group" && (
-          <small className={labelCount}>{n.length} active</small>
+          <small className={labelCount}>{n.length} deployed</small>
         )}
       </div>
     );
@@ -464,8 +467,8 @@ export function buildDeploymentRows({
     const undo =
       keys.length > 0 && keys.every((key) => draft[key]?.action === "enable");
     const action = undo
-      ? "Unstage activations"
-      : "Enable all visible harnesses";
+      ? "Undo for all harnesses"
+      : "Deploy to all visible harnesses";
     return (
       <tr
         key={byCollection ? p.key : group}
@@ -481,7 +484,9 @@ export function buildDeploymentRows({
           <button
             className="w-full justify-start rounded-none px-3.5 py-2 text-left font-semibold hover:bg-pale hover:text-purple disabled:opacity-100"
             disabled={!keys.length}
-            title={keys.length ? action : "No additional harnesses to enable"}
+            title={
+              keys.length ? action : "Already on for every visible harness"
+            }
             aria-label={[group, describe(p), action].join(" · ")}
             onClick={() => stageRow(keys, undo)}
           >

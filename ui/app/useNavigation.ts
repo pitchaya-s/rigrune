@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Page } from "./navigation";
 
-type SettingsPage = "appearance" | "sources" | "harnesses";
+type SettingsPage = "appearance" | "sources" | "harnesses" | "projects";
 
 // Keep visited workspaces mounted when opening settings or switching pages.
 export function useNavigation({
@@ -39,9 +39,12 @@ export function useNavigation({
   const closeSettings = useCallback(() => {
     setSettings(undefined);
     setProblem("");
-    requestAnimationFrame(() =>
-      previousFocus.current?.focus({ preventScroll: true }),
-    );
+    // Skip it if the user has already moved on to another control.
+    requestAnimationFrame(() => {
+      const now = document.activeElement;
+      if (!now || now === document.body)
+        previousFocus.current?.focus({ preventScroll: true });
+    });
   }, [setProblem]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

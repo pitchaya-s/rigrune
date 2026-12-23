@@ -66,6 +66,7 @@ fn native_mcp_roundtrip_preserves_comments_and_unmanaged_bytes() -> Result<()> {
                 },
                 enable,
                 adopt: false,
+                existing: Default::default(),
                 exclude: Default::default(),
                 review,
             })
@@ -160,6 +161,7 @@ fn pause_and_resume_native_servers_with_overlapping_groups() -> Result<()> {
                 },
                 enable,
                 adopt,
+                existing: Default::default(),
                 exclude: Default::default(),
                 review,
             };
@@ -235,6 +237,7 @@ fn existing_and_imported_servers_compose_in_either_order() -> Result<()> {
                 let request = |review| Request::Switch {
                     minutes: None,
                     adopt: group == "Existing",
+                    existing: Default::default(),
                     exclude: Default::default(),
                     enable,
                     review,
@@ -354,6 +357,7 @@ fn reuse_discovered_codex_collection_in_two_harnesses() -> Result<()> {
             },
             minutes: None,
             adopt: false,
+            existing: Default::default(),
             exclude: Default::default(),
             enable,
             review,
@@ -518,6 +522,7 @@ fn shared_mode_is_reviewed_and_reversible_across_native_and_imported_files() -> 
                 minutes: None,
                 enable,
                 adopt: true,
+                existing: Default::default(),
                 exclude: Default::default(),
                 review,
             })
@@ -858,6 +863,7 @@ fn claude_home_owns_only_deployed_servers_across_profile_changes() -> Result<()>
             review,
             minutes: None,
             adopt: false,
+            existing: Default::default(),
             exclude: Default::default(),
         })
     };
@@ -931,15 +937,11 @@ fn claude_home_conflict_names_the_server_and_leaves_profile_intact() -> Result<(
         enable: true,
         review: None,
         adopt: false,
+        existing: Default::default(),
         exclude: Default::default(),
         minutes: None,
     })?;
-    assert!(
-        plan["blocked"]
-            .to_string()
-            .contains("'docs' already exists"),
-        "{plan}"
-    );
+    assert_eq!(plan["conflicts"][0]["name"], "docs", "{plan}");
     assert_eq!(fs::read_to_string(&path)?, text);
     Ok(())
 }

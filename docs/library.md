@@ -7,9 +7,9 @@ Open **All resources** to see what RigRune found on the selected machine. A reso
 
 The example skill lives in a shared folder. **Potential readers** lists tools that can discover it there. It does not prove that a running session loaded it.
 
-**Assigned through** shows each collection and destination that deployed the selected resource. The logos underneath identify the assigned harnesses. **Home** applies across projects. A project path limits that assignment to the selected project.
+**Deployed through** shows each collection and destination that deployed the selected resource. The logos underneath identify the harnesses. **Home** applies across projects. A project path limits that deployment to the selected project.
 
-Choose **Activate** to deploy a collection. Once the collection has an assignment, choose **Activated** to review, update or disable it. Hover over the button to see the harnesses and locations.
+Open a collection and choose **Deploy** to use it somewhere. Once it's deployed, the button reads **Deployed**. Choose it to review, update or remove the deployment. Hover over the button to see the harnesses and locations.
 
 The name before search shows the current view or collection. Hover over a shortened name to see it in full. Use the button at the top of each panel to hide it. Its button moves to the toolbar so you can reopen it. Drag either divider or focus it and use the left and right arrow keys. RigRune remembers the widths on this device. Double-click a divider or press **Home** to reset it.
 
@@ -21,7 +21,7 @@ The name before search shows the current view or collection. Hover over a shorte
 | Project | A repository with project-specific agent files | Settings → Projects |
 | Source | A separate folder of reusable skills | Settings → Resource folders |
 
-Register the project directory itself. For a source like `~/skills/review/SKILL.md`, add `~/skills`. Rescan with **F5** after changing files outside RigRune. If RigRune skips any paths, **Scan notices** appears at the bottom of the sidebar.
+Register the project directory itself. For a source like `~/skills/review/SKILL.md`, add `~/skills`. RigRune rescans this computer when you return to its window. Press **F5** to rescan at any time, or after changes on another machine. If RigRune skips any paths, **Scan notices** appears at the bottom of the sidebar.
 
 ```bash
 rigrune path project "$HOME/work/shop"
@@ -34,9 +34,9 @@ rigrune list --kind Agent,Command
 
 ## Delete resources
 
-Right-click a row and choose **Delete resource**, or use the trash icon in the details pane. To delete several resources together, select their checkboxes and choose **Delete** in the toolbar.
+Right-click a row and choose **Delete resource**, or open **More actions** (**…**) in the details pane. To delete several resources together, select their checkboxes and choose **Delete** in the toolbar.
 
-Check the machine and paths in the dialog. Deleting a skill moves its entire folder into recovery storage. If the folder itself is a registered source, only `SKILL.md` moves. Deleting an MCP server or hook from a shared config removes only its entry. For example, you can delete a local hook from Gemini’s `settings.json` while a deployed MCP server keeps using that file. To delete the entire file, first disable the deployments listed in the message. Remove deployments or links to the resource itself before deleting it.
+Check the machine and paths in the dialog. Deleting a skill moves its entire folder into recovery storage. If the folder itself is a registered source, only `SKILL.md` moves. Deleting an MCP server or hook from a shared config removes only its entry. For example, you can delete a local hook from Gemini’s `settings.json` while a deployed MCP server keeps using that file. To delete the entire file, first remove the deployments listed in the message. Remove deployments or links to the resource itself before deleting it.
 
 ![Delete resource dialog showing the entire browser-testing skill folder and the Never show again option](assets/delete-resource-light.png#only-light){ .preview loading=lazy }
 ![Delete resource dialog showing the entire browser-testing skill folder and the Never show again option](assets/delete-resource-dark.png#only-dark){ .preview loading=lazy }
@@ -47,13 +47,13 @@ Choose **Undo** after deletion or open **History → Restore previous state**. A
 
 ## Organize resources
 
-Use **Inbox** to find resources awaiting organization. The gray pill beside the view name shows the total resource count. To review suggested groupings for Inbox skills and MCP servers, choose **New collection** (**+** beside **Collections**) and then **Suggest collections**. The count below the list reflects your current search and filters. Press **Ctrl+K** to search, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. The scope and reader menus also take several choices: a resource shows when it matches any of them. **Similar names** appears in the sidebar when resources share a name, to help locate possible duplicates. **Assigned** appears once a collection is active. Compare the actual paths and contents before removing anything.
+Use **Inbox** to find resources awaiting organization. The gray pill beside the view name shows the total resource count. To review suggested groupings for Inbox resources, choose **New collection** (**+** beside **Collections**) and then **Suggest collections**. The count below the list reflects your current search and filters. Press **Ctrl+K** to search, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. The scope and reader menus also take several choices: a resource shows when it matches any of them. **Similar names** appears in the sidebar when resources share a name. The details pane says whether each one is **Identical** or **Different**, and shows the differences when you compare them. **Deployed** appears once you deploy a collection.
 
 Create a collection with the **+** next to **Collections**, then drag a resource onto its name. A resource can belong to multiple collections. Removing a membership leaves the original file intact.
 
 Click the collection name in the toolbar once or double-click it in the sidebar to rename it. Press **Enter** or click away to save. Press **Esc** to cancel.
 
-Drag a collection onto another collection in the sidebar to make it a child. To move it back to the top level, drag it onto the **Collections** heading. Its children, icons, colors and resource memberships move with it. Disable active assignments on the collection and its children before moving or renaming them.
+Drag a collection onto another collection in the sidebar to make it a child. To move it back to the top level, drag it onto the **Collections** heading. Its children, icons, colors and resource memberships move with it. Remove deployments of the collection and its children before moving or renaming them.
 
 ```bash
 rigrune collection create Frontend
@@ -62,7 +62,7 @@ rigrune collections
 rigrune organize
 ```
 
-`organize` suggests groupings without changing the catalog. A collection recipe can include other collections and saved filters or omit particular resources. Check memberships before [refreshing an assignment](deploy.md#refresh-an-assignment).
+`organize` suggests groupings without changing the catalog. A collection recipe can include other collections and saved filters or omit particular resources. Check memberships before [updating a deployment](deploy.md#update-a-deployment).
 
 ## Choose a collection icon
 

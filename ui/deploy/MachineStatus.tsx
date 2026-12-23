@@ -72,10 +72,10 @@ export function MachineStatus({
         </button>
       </div>
       <p className={lead}>
-        Recheck a change after losing the connection. If the result is unknown,
-        inspect History and rescan before retrying. Saved offline lists contain
-        resource names and assignment paths on this computer. They are read
-        only.
+        If a connection drops during a change, check its outcome here before you
+        try again. An offline list keeps the names of a machine's resources and
+        deployments on this computer, so you can look them up while it's
+        unreachable.
       </p>
       {all.map((m) => {
         const station = stations.find((s) => s.machine.alias === m.alias);
@@ -115,11 +115,11 @@ export function MachineStatus({
                         station.data.assignments.filter((a) =>
                           enabled(a.target.harness),
                         ).length,
-                        "assignment",
+                        "deployment",
                       ),
                       "scanned " +
                         new Date(station.data.now * 1000).toLocaleString(),
-                    ].join(", ")
+                    ].join(" · ")
                   : "Not connected in this view"}
               </p>
             </div>

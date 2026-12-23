@@ -63,6 +63,7 @@ fn custom_home_paths_are_shared_by_discovery_and_deployment_only_at_home() -> Re
             enable: true,
             review,
             adopt: false,
+            existing: Default::default(),
             minutes: None,
             exclude: Default::default(),
         })

@@ -55,6 +55,10 @@ export type Assignment = {
 export type Snapshot = {
   now: number;
   identity?: string;
+  /** Folders other agent apps have opened that aren't registered here. */
+  suggestedProjects?: string[];
+  /** One value per distinct content, for resources that share a name. */
+  variants?: Record<string, string>;
   imports: { path: string; origin?: string; paths: string[]; group: string }[];
   history: {
     pending: boolean;
@@ -97,7 +101,35 @@ export type IsolationSwitch = {
   folders: string[];
   denied?: string[];
 };
-export type Plan = { changes: string[]; blocked: string[]; review: string };
+export type Difference = {
+  path: string;
+  before?: string;
+  after?: string;
+  /** Why there is no text to compare. */
+  note?: string;
+};
+export type Decision = "keep" | "replace";
+/** Something different is already where a resource would go. */
+export type Conflict = {
+  target: Target;
+  key: string;
+  id: string;
+  name: string;
+  kind: Resource["kind"];
+  path: string;
+  existing: string | null;
+  /** Two members of the collection would go to the same place. */
+  both: boolean;
+  locked: string | null;
+  message: string;
+  files: Difference[];
+};
+export type Plan = {
+  changes: string[];
+  blocked: string[];
+  review: string;
+  conflicts?: Conflict[];
+};
 export function getLabels(catalog: Catalog, id: string): Labels {
   return catalog.labels[id] ?? { groups: [], tags: [], favorite: false };
 }

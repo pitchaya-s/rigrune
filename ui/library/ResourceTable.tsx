@@ -2,6 +2,7 @@ import { inspectLabel } from "./inspection";
 import { usePreferences } from "../settings/preferences";
 import { useMemo, useState } from "react";
 import {
+  LayoutGrid,
   Share2,
   Star,
   FolderPlus,
@@ -14,7 +15,15 @@ import {
   Trash2,
   Copy,
 } from "lucide-react";
-import { type Open, type Navigate, type Modal, all } from "../app/navigation";
+import {
+  type Open,
+  type Navigate,
+  type Modal,
+  all,
+  short,
+} from "../app/navigation";
+import { deployable } from "../lib/kinds";
+import { likeness } from "./SimilarNames";
 import {
   anchorOf,
   ContextMenu,
@@ -62,6 +71,7 @@ export function ResourceTable({
   visible,
   labels,
   active,
+  similar,
   item,
   inspector,
   setFocus,
@@ -87,6 +97,7 @@ export function ResourceTable({
   visible: Resource[];
   labels: (id: string) => Labels;
   active: (id: string) => Assignment[];
+  similar: Map<string, Resource[]>;
   item: Resource | undefined;
   inspector: boolean;
   setFocus: (id: string) => void;
@@ -159,6 +170,14 @@ export function ResourceTable({
         icon: <Star />,
         onSelect: () => update(ids, (l) => (l.favorite = !favorite)),
       },
+      {
+        label: "Deploy…",
+        icon: <LayoutGrid />,
+        disabled: !snapshot.inventory.items.some(
+          (i) => ids.includes(i.id) && deployable(i.kind),
+        ),
+        onSelect: act("deploy"),
+      },
       { label: "Organize…", icon: <FolderPlus />, onSelect: act("organize") },
       { label: "Tags…", icon: <Tags />, onSelect: act("tags") },
       { label: "Share…", icon: <Share2 />, onSelect: act("share") },
@@ -183,6 +202,19 @@ export function ResourceTable({
       },
     ];
   }
+  // Where a resource is kept. A skill is a folder, so name its parent.
+  const folder = (r: Resource) =>
+    short(
+      r.kind === "MCP" ? r.path : r.path.slice(0, r.path.lastIndexOf("/")),
+      snapshot.home,
+    );
+  function alike(r: Resource) {
+    const found = (similar.get(r.id) ?? []).flatMap((other) =>
+      other.id === r.id ? [] : (likeness(snapshot, r.id, other.id) ?? []),
+    );
+    if (!found.length) return;
+    return found.includes("Different") ? "Different" : "Identical";
+  }
   const selectedIds = new Set(selected);
   const isVisibleSelection =
     visible.length > 0 && visible.every((r) => selectedIds.has(r.id));
@@ -190,11 +222,17 @@ export function ResourceTable({
   return (
     <>
       {selected.length > 0 && (
-        <div className="flex min-h-10.25 flex-wrap items-center gap-2.25 bg-pale py-0.75 pr-4.75 pl-6.5 text-xs text-purple [&_button]:hover:bg-[color-mix(in_srgb,var(--surface)_60%,transparent)]">
-          <b className="mr-auto">
-            {selected.length} {selected.length === 1 ? "resource" : "resources"}{" "}
-            selected
-          </b>
+        <div className="flex min-h-10.25 flex-wrap items-center gap-x-0.5 bg-pale py-0.75 pr-4 pl-6.5 text-xs text-purple [&_button]:hover:bg-[color-mix(in_srgb,var(--surface)_60%,transparent)]">
+          <b className="mr-auto">{selected.length} selected</b>
+          <button
+            disabled={
+              !items.some((r) => selectedIds.has(r.id) && deployable(r.kind))
+            }
+            onClick={() => open("deploy")}
+          >
+            <LayoutGrid />
+            Deploy
+          </button>
           <button onClick={() => open("tags")}>
             <Tags />
             Tags
@@ -301,11 +339,18 @@ export function ResourceTable({
                   <span className="block truncate" title={r.name}>
                     {r.name}
                   </span>
-                  <small className="mt-0.5 block truncate text-[11.5px]">
-                    {r.kind === "MCP" ? "MCP server" : r.kind}
-                    {active(r.id).length > 0 && (
-                      <span className="ml-2">Assigned</span>
-                    )}
+                  <small
+                    className="mt-0.5 block truncate text-[11.5px]"
+                    title={r.path}
+                  >
+                    {[
+                      (view === "Similar names" && alike(r)) ||
+                        (r.kind === "MCP" ? "MCP server" : r.kind),
+                      active(r.id).length > 0 && "Deployed",
+                      folder(r),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </small>
                 </span>
               </button>
@@ -394,7 +439,7 @@ export function ResourceTable({
                     ? "Try a different search or filter."
                     : view.startsWith("group:")
                       ? "Drag resources from another view onto this collection in the sidebar, or use Organize."
-                      : "Resources appear here as you favorite, assign or organize them."}
+                      : "Resources appear here as you favorite, deploy or organize them."}
               </p>
               <button
                 className={outline}

@@ -1,4 +1,4 @@
-import { FileActions } from "../library/FileActions";
+import { FileActions, fileMenu } from "../library/FileActions";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { DetailPane } from "../library/DetailPane";
@@ -17,6 +17,7 @@ import { Diagnostics } from "./Diagnostics";
 export function Inspector({
   machine,
   update,
+  deploy,
   snapshot,
   row,
   panel,
@@ -188,6 +189,17 @@ export function Inspector({
               name={row.name}
               kind="MCP"
               scope={sharedConfig ? "Shared" : item?.scope}
+              menu={
+                sharedConfig
+                  ? undefined
+                  : fileMenu({
+                      id: row.id,
+                      path: row.path,
+                      machine,
+                      request: (payload) => call(machine, payload),
+                      setProblem: problem,
+                    })
+              }
             >
               {item && (
                 <IconPicker
@@ -207,13 +219,9 @@ export function Inspector({
             <div className="mt-3.5">
               <FileActions
                 kind="MCP"
-                id={row.id}
-                machine={machine}
                 busy={busy}
                 inspect={() => setPanel("File")}
-                request={(payload) => call(machine, payload)}
-                setProblem={problem}
-                sharedConfig={sharedConfig}
+                deploy={item && (() => deploy(item.id))}
               />
             </div>
             <h3 className="mt-5 mb-2">Deployments</h3>

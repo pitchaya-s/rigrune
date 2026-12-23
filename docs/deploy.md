@@ -1,6 +1,8 @@
 # Deploy and recover
 
-An **assignment** connects a collection to a harness at one destination. The destination can be the user's home or a registered project on a particular machine.
+A **deployment** puts a collection where one harness reads it. The destination can be the user's home or a registered project on a particular machine.
+
+To deploy a few resources straight from the library, select them in **All resources** and choose **Deploy**. Pick or name the collection that keeps them together, then the harness and place. The review is the same as the one below.
 
 ## Choose links or copies
 
@@ -9,22 +11,22 @@ Open **Settings → Deployment** on the destination machine. The choice affects 
 | Method | Behavior | Choose it when |
 | --- | --- | --- |
 | Live link | The target points at the source. Source edits are visible immediately. | You maintain one skill for several tools. |
-| Copy | The target gets an independent snapshot. Refresh to distribute edits. | You want to review changes before a project receives them. |
+| Copy | The target gets an independent snapshot. Update the deployment to distribute edits. | You want to review changes before a project receives them. |
 
 The CLI equivalents are `rigrune deployment link` and `rigrune deployment copy`.
 
 ## Review a project deployment
 
-1. Register the repository in **Settings → Projects**.
-2. Open **Deploy & sync → Deploy**. Select the machine and project.
-3. Select a cell for one harness, or select the row label to enable all visible harnesses at that location. Select the label again to clear staged activations for that row. Active assignments stay enabled.
-4. Choose **Review**. Check paths, possible readers, exclusions and blocked changes for each machine.
-5. Apply the reviewed changes and check each machine’s result. A failure on one machine leaves successful changes on the others in place.
+1. Open **Deploy & sync → Deploy** and choose **Add project**. RigRune suggests folders where you have used Claude Code or Codex, or you can type a path.
+2. Select the machine and project beside **Where**.
+3. Select a cell for one harness, or select the row label to deploy to all visible harnesses at that location. Select the label again to clear the row's staged changes. Existing deployments stay as they are.
+4. Choose **Review**. Check paths, possible readers and anything left out on each machine, and [choose a version](#choose-between-versions) where a different one is already there.
+5. Choose **Apply changes** and check each machine’s result. A failure on one machine leaves successful changes on the others in place.
 
 ![Deployment grid with Review demo staged for Codex at Home](assets/deploy-light.png#only-light){ .preview loading=lazy }
 ![Deployment grid with Review demo staged for Codex at Home](assets/deploy-dark.png#only-dark){ .preview loading=lazy }
 
-The purple cell is a staged change. **Clear all** discards the selection before review. To target a repository instead of Home, select its project destination first.
+The dashed cell is a staged change. **Clear all** discards the selection before review. To target a repository instead of Home, select its project destination first.
 
 For example, preview giving Claude Code the **Frontend** collection in the **shop** project for an hour.
 
@@ -32,10 +34,51 @@ For example, preview giving Claude Code the **Frontend** collection in the **sho
 rigrune switch Frontend --harness claude --project "$HOME/work/shop" --minutes 60
 ```
 
-Repeat with `--apply REVIEW_TOKEN` using the returned `review` value. The desktop app or `rigrune expire` must process expired assignments. A time limit alone cannot remove files while neither is running.
+Repeat with `--apply REVIEW_TOKEN` using the returned `review` value. The desktop app or `rigrune expire` must process expired deployments. A time limit alone cannot remove files while neither is running.
 
-!!! warning "An existing file blocks the change"
-    Inspect both versions before proceeding. The `--adopt` option moves existing target skills into managed storage and creates live links. Review the proposed moves before applying.
+## Choose between versions
+
+A destination often holds a copy already. RigRune compares it with the one you're deploying before it changes anything.
+
+| What is there | What happens |
+| --- | --- |
+| An identical copy | RigRune replaces it with the deployed one. MCP servers that match stay as they are, listed as **Already there**. |
+| A different version | The review shows what would change. Choose **Keep existing** or **Replace**. |
+| A different version that another deployment uses as its source | You can only keep it. |
+| Another member of the same collection | It stays, and the review lists the other version as **Left out**. |
+
+When a collection holds two different versions that would go to the same place, the review asks which one to use. Everything you don't have to choose about deploys as usual.
+
+A replaced version moves to **History**, where **Restore** puts it back. RigRune asks again each time a different version turns up. It doesn't apply an earlier answer to new changes.
+
+From the command line, run the preview and read `conflicts`. Pass each `key` back with `--keep` or `--replace`, then apply the new review.
+
+```bash
+rigrune switch Frontend --harness claude --replace RESOURCE_KEY --keep OTHER_KEY
+```
+
+`--adopt`, or **Also manage what is already here** under **Options**, is for skills that only exist at the destination. It moves those folders into RigRune's library and leaves a live link in their place.
+
+## Share instructions between harnesses
+
+`CLAUDE.md`, `AGENTS.md` and other instruction files deploy like any other resource, under the name each harness reads.
+
+| Harness | In a project | At Home |
+| --- | --- | --- |
+| Claude Code | `CLAUDE.md` | `~/.claude/CLAUDE.md` |
+| Gemini CLI | `GEMINI.md` | `~/.gemini/GEMINI.md` |
+| Codex | `AGENTS.md` | `~/.codex/AGENTS.md` |
+| OpenCode | `AGENTS.md` | `~/.config/opencode/AGENTS.md` |
+| Kilo Code | `AGENTS.md` | `~/.config/kilo/AGENTS.md` |
+| Kiro | `AGENTS.md` | `~/.kiro/steering/AGENTS.md` |
+| Grok | `AGENTS.md` | `~/.grok/AGENTS.md` |
+| Antigravity | `AGENTS.md` | `~/.gemini/config/AGENTS.md` |
+| GitHub Copilot | `AGENTS.md` | `~/.copilot/copilot-instructions.md` |
+| Cursor | `AGENTS.md` | Not supported |
+
+Several harnesses read the same project file, so one `AGENTS.md` serves all of them and the review lists its other readers. A harness that already reads the original shows **Already read**. So does a `CLAUDE.md` or `GEMINI.md` that imports the original, for example with `@AGENTS.md`. Other harnesses may show an import as plain text, and the review warns **Check imports** when a file has one.
+
+A harness reads one instruction file per place, so choose one when a collection holds several.
 
 ## Skills in shared folders
 
@@ -48,11 +91,11 @@ Each harness gets its own skill folder, but some harnesses also read other tools
 | `.codex/skills` | Codex | Cursor at home |
 | `.agents/skills` | No harness. RigRune writes nothing here | Codex, GitHub Copilot, Kiro, Gemini CLI, OpenCode, Kilo Code, Grok, Antigravity and Cursor |
 
-Codex skills go to `.codex/skills` and Antigravity project skills to `_agents/skills`, so they no longer appear in every harness that reads `.agents/skills`. Deployments made to `.agents/skills` by earlier versions show **Changed**. Update them to move the skills.
+Codex skills go to `.codex/skills` and Antigravity project skills to `_agents/skills`, so they no longer appear in every harness that reads `.agents/skills`. Deployments made to `.agents/skills` by earlier versions show **Update available**. Update them to move the skills.
 
 RigRune gives a harness no second copy of a skill it already reads, so the skill loads once. The review lists each one as **Already read**. In the grid, a collection of skills that a harness gets this way shows an arrow and the logo of the harness that provides it. Change it on that harness's column. When the collection also holds other resources, the cell shows a half-filled socket with the arrow and logo: it's off, but the harness already has the collection's skills. Turning the cell on adds the rest.
 
-Turning off the assignment that writes the shared folder takes the skill from the other harnesses too. The review warns **Loses skill**, and their cells show an update. Apply it to give them their own copy. When a harness has its own copy and the shared folder gains the same skill, the review warns **Duplicate skill**, and updating that harness removes its copy.
+Removing the deployment that writes the shared folder takes the skill from the other harnesses too. The review warns **Loses skill**, and their cells show an update. Apply it to give them their own copy. When a harness has its own copy and the shared folder gains the same skill, the review warns **Duplicate skill**, and updating that harness removes its copy.
 
 ### Deployment isolation
 
@@ -81,9 +124,9 @@ From the command line, use `rigrune compat HARNESS` to turn a switch on and `rig
 
 ## Deploy Claude Code MCP servers
 
-Choose **Home** to add servers to the top-level `mcpServers` in `~/.claude.json`. Choose a project for its `.mcp.json`. A name already used by another server at that destination blocks the review. Rename one of the entries before deploying.
+Choose **Home** to add servers to the top-level `mcpServers` in `~/.claude.json`. Choose a project for its `.mcp.json`. When another server there has the same name, [choose which one to keep](#choose-between-versions).
 
-RigRune checks the deployed definitions again when you disable the assignment. If Claude Code updated its account or project settings, RigRune keeps those changes. Editing a deployed server outside RigRune blocks its removal.
+RigRune checks the deployed definitions again when you remove the deployment. If Claude Code updated its account or project settings, RigRune keeps those changes. Editing a deployed server outside RigRune blocks its removal.
 
 ## Share agents and commands between harnesses
 
@@ -113,7 +156,7 @@ Commands translate between Claude Code, Gemini CLI, OpenCode and Kilo Code. `$AR
 
 Translate those by hand, or clear the item in the member list to deploy the rest.
 
-Each translation starts with a comment that points back to the original. Edit the original rather than the translation. A refresh then shows **Update translation**. If someone edits the translation directly, RigRune blocks the change instead of overwriting it. Disabling the assignment removes the translation.
+Each translation starts with a comment that points back to the original. Edit the original rather than the translation. Updating the deployment then shows **Update translation**. If someone edits the translation directly, RigRune blocks the change instead of overwriting it. Removing the deployment removes the translation.
 
 ## Share hooks between harnesses
 
@@ -131,7 +174,7 @@ A hook is a command a harness runs on an event, such as before a tool call or wh
 
 RigRune also reads the hooks in Copilot's `settings.json`, at `.github/copilot/settings.json` in a project and `~/.copilot/settings.json` at home.
 
-Where a harness keeps hooks in its settings file, RigRune adds its entries to that file and keeps the rest as it is, comments included. RigRune owns only the entries it added, so the harness can go on changing its other settings. Disabling the assignment takes those entries out again.
+Where a harness keeps hooks in its settings file, RigRune adds its entries to that file and keeps the rest as it is, comments included. RigRune owns only the entries it added, so the harness can go on changing its other settings. Removing the deployment takes those entries out again.
 
 Each harness gets the hook in its own terms. Event and tool names change to the target's, so `PreToolUse` on `Bash` becomes `BeforeTool` on `run_shell_command` for Gemini CLI. The review lists:
 
@@ -140,7 +183,7 @@ Each harness gets the hook in its own terms. Event and tool names change to the 
 
 A matcher written as a pattern can't be translated to Gemini CLI, Antigravity or Kiro, so the review blocks it.
 
-Gemini CLI, Antigravity, Grok and Kiro send hooks different input from Claude Code's, or name their tools and arguments their own way. For them RigRune wraps the command in `rigrune hook run`. It translates the input, sets `CLAUDE_PROJECT_DIR`, and translates the command's answer back. Keep RigRune installed where it was when you deployed. If you move it, refresh the assignment.
+Gemini CLI, Antigravity, Grok and Kiro send hooks different input from Claude Code's, or name their tools and arguments their own way. For them RigRune wraps the command in `rigrune hook run`. It translates the input, sets `CLAUDE_PROJECT_DIR`, and translates the command's answer back. Keep RigRune installed where it was when you deployed. If you move it, update the deployment.
 
 Codex sends Claude Code's input but doesn't set `CLAUDE_PROJECT_DIR`. In a command for Codex, RigRune writes `${CLAUDE_PROJECT_DIR:-$PWD}` instead, which falls back to the folder Codex runs the hook in.
 
@@ -149,20 +192,22 @@ Some hooks need no copy:
 - With imports enabled, Cursor and Grok run the hooks in Claude Code's settings, and Copilot CLI runs a project's. The review shows **Already read** for them.
 - A hook at home already runs in every project, so the same harness shows **Already read** in a project too. A second copy would run twice.
 - Cursor runs Claude Code's hooks, so deploy to Claude Code instead.
-- OpenCode runs hooks only as JavaScript plugins, and Kilo Code has none. The review shows **Skip hook** and deploys the collection’s supported resources. A skipped hook stays excluded on refresh. When other destinations can receive the hooks, a hook-only collection skips unsupported destinations in the batch.
+- OpenCode runs hooks only as JavaScript plugins, and Kilo Code has none. The review lists the hook as **Left out** and deploys the collection’s other resources. It stays left out when you update the deployment. When other destinations can receive the hooks, a hook-only collection skips unsupported destinations in the batch.
 
 Most harnesses run a project's hooks only once you trust the folder. Codex also asks you to trust each new or changed hook in `/hooks` before it runs it.
 
-## Refresh an assignment
+## Update a deployment
 
-After changing collection membership or a copied skill, check current assignments. Use the same project and harness as the original deployment.
+After you change a collection or a copied skill, its deployments show **Update available** in the grid. Select the cell, review the update and apply it.
+
+From the command line, list the deployments and use the same project and harness as the original.
 
 ```bash
 rigrune assignments
 rigrune switch Frontend --harness claude --project "$HOME/work/shop" --refresh
 ```
 
-Use `--exclude RESOURCE_ID` to omit an item. Refresh keeps saved exclusions unless you pass `--reset-exclusions`. To remove an assignment, replace `--refresh` with `--disable`. Review and apply each operation separately.
+Use `--exclude RESOURCE_ID` to leave an item out. It stays out on later updates unless you pass `--reset-exclusions`. To remove a deployment, replace `--refresh` with `--disable`. Review and apply each operation separately.
 
 ## Recover after an interruption
 

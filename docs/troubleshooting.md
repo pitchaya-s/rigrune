@@ -30,7 +30,7 @@ If you're already signed in, check the selected machine. On an SSH machine, the 
 
 ## My deployed skill is out of date
 
-Check whether it is a copy or a live link. For copies or changed collection memberships, [refresh the assignment](deploy.md#refresh-an-assignment). For links, verify the target path and whether the harness has reloaded its skills.
+Check whether it is a copy or a live link. For copies or changed collection memberships, [update the deployment](deploy.md#update-a-deployment). For links, verify the target path and whether the harness has reloaded its skills.
 
 ## Sign-in opens the wrong account
 

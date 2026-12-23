@@ -15,5 +15,9 @@ export const kinds = [
   ["Plugins", "Plugins"],
 ] as const;
 
+/** Settings and plugin files belong to one harness and stay where they are. */
+export const deployable = (kind: string) =>
+  kind !== "Settings" && kind !== "Plugins";
+
 export const kindOrder: string[] = kinds.map(([kind]) => kind);
 export const kindLabels: Record<string, string> = Object.fromEntries(kinds);

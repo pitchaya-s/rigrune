@@ -120,7 +120,7 @@ export function DeploymentMenu({
           ),
       },
       "separator",
-      { heading: "Readers and Deploy" },
+      { heading: "Harnesses" },
       ...harnesses.map(({ name }): MenuItem => ({
         label: name,
         icon: <HarnessLogo name={name} />,
@@ -178,7 +178,7 @@ export function DeploymentMenu({
     if (spot)
       items.push(
         {
-          label: spot.active ? "Assignment details…" : "Enable with options…",
+          label: spot.active ? "Deployment details…" : "Deploy with options…",
           icon: <Settings2 />,
           onSelect: () => open(spot.station, spot.target),
         },

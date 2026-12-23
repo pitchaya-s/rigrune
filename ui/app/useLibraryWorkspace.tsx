@@ -3,7 +3,7 @@ import {
   FolderOpen,
   Palette,
   Pencil,
-  Power,
+  LayoutGrid,
   Share2,
   Trash2,
 } from "lucide-react";
@@ -36,7 +36,7 @@ export function useLibraryWorkspace(
   layout: ReturnType<typeof useHarnesses>,
   activation: Target | undefined,
   setActivation: (target: Target | undefined) => void,
-  showSwitch: (target?: Target) => void,
+  showSwitch: (target?: Target, reveal?: string) => void,
 ) {
   const { machine, snapshot: source, setProblem, busy, load } = library;
   const { changePage, showSettings } = navigation;
@@ -187,6 +187,8 @@ export function useLibraryWorkspace(
     if (!busy) {
       setModal(undefined);
       setProblem("");
+      // Another page picked these for one action, so don't keep them chosen.
+      if (navigation.page !== "library") setSelected([]);
     }
   };
   const organize = (ids: string[], g: string) =>
@@ -216,7 +218,7 @@ export function useLibraryWorkspace(
     }
     if (assignments.some((a) => belongs([a.target.group], fromPath))) {
       setProblem(
-        "Disable assignments for this collection and its children before renaming or moving it.",
+        "Remove the deployments of this collection and its children before renaming or moving it.",
       );
       return;
     }
@@ -280,8 +282,8 @@ export function useLibraryWorkspace(
       { label: "Compose…", icon: <Combine />, onSelect: go("composition") },
       { label: "Share…", icon: <Share2 />, onSelect: go("share") },
       {
-        label: "Activate",
-        icon: <Power />,
+        label: "Deploy…",
+        icon: <LayoutGrid />,
         onSelect: () =>
           showSwitch(
             assignments.find((a) => a.target.group === g)?.target ?? {

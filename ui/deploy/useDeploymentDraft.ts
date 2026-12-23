@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-import { call } from "../lib/hosts";
-import { type Plan } from "../lib/types";
-import { type Review } from "./DeploymentReview";
+import { startReview, type Review } from "./reviews";
 import { machineChoices, type Row, type Station } from "./stations";
 
 export function useDeploymentDraft(
@@ -53,17 +51,14 @@ export function useDeploymentDraft(
             rows: choices,
           };
           try {
-            const plan = await call<Plan>(station.machine, payload);
-            return { station, payload, plan };
+            return await startReview(station, payload);
           } catch (e) {
             return {
               station,
               payload,
-              plan: {
-                review: "failed:" + station.machine.alias,
-                changes: [],
-                blocked: [String(e)],
-              },
+              plan: { review: "", changes: [], blocked: [String(e)] },
+              asked: [],
+              decisions: {},
             };
           }
         }),

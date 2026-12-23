@@ -9,7 +9,7 @@ RigRune has no account, no telemetry and no crash reporting. It reads and writes
 | Searching in **Discover** | `skills.sh`, `skillsmp.com`, `www.agentskills.in` | Your search text |
 | Searching MCP servers | `registry.modelcontextprotocol.io` | Your search text |
 | Opening or installing a skill from GitHub | `api.github.com`, `codeload.github.com`, `raw.githubusercontent.com` | The repository, path and revision. A GitHub token if one is available, see below. |
-| Running `rigrune self-update` | `index.crates.io` | A request for the RigRune version index. Applying an upgrade also runs Cargo to download and build the selected release. |
+| Choosing **Check for updates** in **Settings → About**, or running `rigrune self-update` | `index.crates.io` | A request for the RigRune version index. Applying an upgrade from the command line also runs Cargo to download and build the selected release. |
 | Checking harness versions | `registry.npmjs.org` | The npm package name of each harness |
 | Checking the Antigravity version | Google's Antigravity update manifest on `run.app` | Your CPU architecture |
 

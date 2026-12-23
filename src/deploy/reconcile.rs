@@ -3,6 +3,7 @@
 use super::{
     Action, Assignment, Operation, Owned, Planner, files::folder_hash, hash, matches_receipt,
 };
+use crate::native::instructions;
 use anyhow::{Context, Result, ensure};
 use std::{collections::BTreeSet, fs, path::Path};
 
@@ -59,7 +60,7 @@ impl Planner<'_> {
                 {
                     self.plan
                         .changes
-                        .push(format!("Remove from assignment · {id}"));
+                        .push(format!("Remove from deployment · {id}"));
                 }
             }
             let parent = path.parent().context("Invalid destination")?;
@@ -171,6 +172,11 @@ impl Planner<'_> {
                 registry: &self.state.sharing,
                 change: None,
                 restore: None,
+                replacing: self
+                    .replacing_servers
+                    .get(path)
+                    .cloned()
+                    .unwrap_or_default(),
             },
         ) {
             Ok(change) => {
@@ -205,17 +211,18 @@ impl Planner<'_> {
                 }
             )),
             _ if enable => self.plan.blocked.push(format!(
-                "Different content already assigned · {}",
+                "Another deployment put different content in {}",
                 path.display()
             )),
             OtherClaims::Conflicting => self.plan.blocked.push(format!(
-                "Different MCP subsets share {}. Disable the smaller assignment first.",
+                "Deployments with different MCP servers share {}. Remove the smaller one first.",
                 path.display()
             )),
             OtherClaims::None => {
-                self.plan
-                    .changes
-                    .push(format!("Retire · {} (keep a backup)", path.display()));
+                self.plan.changes.push(format!(
+                    "Remove · {}. A backup stays in History",
+                    path.display()
+                ));
                 self.plan
                     .operations
                     .push(Operation::Remove(path.to_owned()));
@@ -245,7 +252,7 @@ impl Planner<'_> {
             self.fingerprint
                 .push(hash(source.as_os_str().as_encoded_bytes()));
             self.plan.changes.push(format!(
-                "Manage existing link · {} → {}. Disabling removes only this link.",
+                "Manage existing link · {} → {}. Removing the deployment removes only this link.",
                 path.display(),
                 item.path.display()
             ));
@@ -264,7 +271,7 @@ impl Planner<'_> {
                     .owned
                     .values()
                     .any(|o| matches!(o, Owned::Link(src) if src == path)),
-                "Disable other links to this source before adopting it"
+                "Remove other links to this source before adopting it"
             );
             let digest = folder_hash(path)?;
             self.fingerprint.push(digest.clone());
@@ -275,18 +282,20 @@ impl Planner<'_> {
             self.plan
                 .operations
                 .push(Operation::Adopt(path.to_owned(), digest));
-        } else if !enable || fs::symlink_metadata(path).is_ok() || shared {
+        } else if !enable
+            || shared
+            || (fs::symlink_metadata(path).is_ok() && !self.replacing.contains_key(path))
+        {
             self.plan.blocked.push(format!(
-                "Unmanaged or missing ownership · {}",
+                "RigRune has no record of deploying {}. Move or delete it, then try again.",
+                path.display()
+            ));
+        } else if ids.len() != 1 {
+            self.plan.blocked.push(format!(
+                "Several resources would go to {}. Leave out all but one.",
                 path.display()
             ));
         } else {
-            if ids.len() != 1 {
-                self.plan
-                    .blocked
-                    .push(format!("Name collision · {}", path.display()));
-                return Ok(());
-            }
             self.install(path, ids, false)?;
         }
         Ok(())
@@ -318,13 +327,60 @@ impl Planner<'_> {
             ));
         }
         let body = t.body.clone();
+        let after = Owned::Document(hash(&body));
+        if self.remember(path, &after) {
+            return;
+        }
         self.plan.changes.extend(changes);
-        self.plan.operations.push(Operation::Write {
-            path: path.to_owned(),
-            expected,
-            after: Some(Owned::Document(hash(&body))),
-            body: Some(body),
-        });
+        self.push(
+            path,
+            Operation::Write {
+                path: path.to_owned(),
+                expected,
+                after: Some(after),
+                body: Some(body),
+            },
+        );
+    }
+
+    /// Start managing a copy that is already exactly what RigRune would write.
+    fn remember(&mut self, path: &Path, after: &Owned) -> bool {
+        let same = match (self.replacing.get(path), after) {
+            (Some((Owned::Document(a), _)), Owned::Document(b))
+            | (Some((Owned::Document(a), _)), Owned::Copy { digest: b, .. })
+            | (Some((Owned::Copy { digest: a, .. }, _)), Owned::Copy { digest: b, .. }) => a == b,
+            _ => false,
+        };
+        if same {
+            self.plan
+                .changes
+                .push(format!("Manage identical copy · {}", path.display()));
+            self.plan
+                .operations
+                .push(Operation::Remember(path.to_owned(), after.clone()));
+        }
+        same
+    }
+
+    /// Queue an install, moving what is there now into the journal first.
+    fn push(&mut self, path: &Path, operation: Operation) {
+        let operation = match self.replacing.get(path) {
+            Some((before, same)) => {
+                let what = match before {
+                    Owned::Link(_) if *same => "Replace link to an identical copy",
+                    Owned::Link(_) => "Replace link",
+                    _ if *same => "Replace identical copy",
+                    _ => "Replace",
+                };
+                self.plan.changes.push(format!(
+                    "{what} · {}. The current one stays in History",
+                    path.display()
+                ));
+                Operation::Replace(before.clone(), Box::new(operation))
+            }
+            None => operation,
+        };
+        self.plan.operations.push(operation);
     }
 
     fn install(&mut self, path: &Path, ids: &BTreeSet<String>, refresh_copy: bool) -> Result<()> {
@@ -340,7 +396,9 @@ impl Planner<'_> {
             .find(|i| &i.id == id)
             .context("Source unavailable")?;
         let source = &item.path;
-        if refresh_copy || self.state.catalog.copy_deployments {
+        // Kiro doesn't load a linked file from its steering folder.
+        let physical = item.kind == instructions::KIND && self.harness == "Kiro" && !self.project;
+        if refresh_copy || physical || self.state.catalog.copy_deployments {
             ensure!(!path.starts_with(source), "Cannot copy inside the source");
             let verb = if refresh_copy { "Update copy" } else { "Copy" };
             if refresh_copy
@@ -353,34 +411,49 @@ impl Planner<'_> {
                     > 1
             {
                 self.plan.changes.push(format!(
-                    "This update affects all assignments sharing {}",
+                    "Also updates every deployment that uses {}",
                     path.display()
                 ));
+            }
+            let skill = item.kind == "Skill";
+            let digest = self
+                .sources
+                .get(id)
+                .context("Missing source digest")?
+                .clone();
+            let after = Owned::Copy {
+                digest: digest.clone(),
+                skill,
+            };
+            if self.remember(path, &after) {
+                return Ok(());
             }
             self.plan.changes.push(format!(
                 "{verb} · {} → {}",
                 source.display(),
                 path.display()
             ));
-            self.plan.operations.push(Operation::Copy {
+            let operation = Operation::Copy {
                 path: path.to_owned(),
                 source: source.clone(),
-                skill: item.kind == "Skill",
-                digest: self
-                    .sources
-                    .get(id)
-                    .context("Missing source digest")?
-                    .clone(),
-            });
+                skill,
+                digest,
+            };
+            self.push(path, operation);
         } else {
             self.plan.changes.push(format!(
                 "Live link · {} → {}",
                 path.display(),
                 source.display()
             ));
-            self.plan
-                .operations
-                .push(Operation::Link(path.to_owned(), source.clone()));
+            let target =
+                if item.kind == instructions::KIND && self.project && source.starts_with(self.base)
+                {
+                    instructions::relative(path, source).context("Invalid destination")?
+                } else {
+                    source.clone()
+                };
+            self.push(path, Operation::Link(path.to_owned(), target));
         }
         Ok(())
     }

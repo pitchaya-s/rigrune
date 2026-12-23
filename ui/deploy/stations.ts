@@ -6,7 +6,7 @@ import {
   local,
   type Machine,
 } from "../lib/hosts";
-import type { Snapshot, Target } from "../lib/types";
+import type { Decision, Snapshot, Target } from "../lib/types";
 export type Station = { machine: Machine; data: Snapshot };
 export function label(m: Machine) {
   return m.alias || "This computer";
@@ -17,6 +17,8 @@ export type Choice = {
   action: "enable" | "disable" | "refresh";
   adopt: boolean;
   exclude?: string[];
+  /** Answers about files already at the destination, by conflict key. */
+  existing?: Record<string, Decision>;
 };
 export type Row = Choice & { station: Station };
 export const rowKey = (machine: Machine, t: Target) =>

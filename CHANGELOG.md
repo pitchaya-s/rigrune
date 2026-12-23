@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Deployments
+
+- Deploy over copies that are already there. Identical ones are replaced for you, with a backup. When a version differs, the review shows the differences and you choose **Keep existing** or **Replace**. The rest of the collection deploys either way. MCP servers with the same name work the same way. The CLI takes `--keep` and `--replace`.
+- Deploy `CLAUDE.md`, `AGENTS.md` and other instruction files. Each harness gets the file under the name it reads, and harnesses that already read the original get no second copy.
+- Deploy straight from the library. Select resources, choose **Deploy**, then pick a collection, harness and place.
+- Add projects from a list of folders where you have used Claude Code or Codex.
+- Resources that a harness can't take are listed as **Left out** instead of blocking the rest of the collection.
+
+### Interface
+
+- **Similar names** says whether copies are **Identical** or **Different** and shows the lines that differ.
+- The library rescans this computer when you return to the window.
+- **Settings → About** shows the installed version and checks for a newer one when you ask.
+- Harness names appear above the deployment grid. The staged changes bar appears only when something is staged.
+- **Esc** closes the usage calendar after paging to the oldest month, and leaving Settings no longer takes focus from a field you have already clicked.
+- Clearer wording throughout. Collections are deployed, updated and removed, where earlier versions also said activated, assigned, disabled and retired.
+
 ## 0.1.0-alpha.4
 
 ### Deployments

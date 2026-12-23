@@ -128,6 +128,8 @@ pub struct Render<'a> {
     /// The shared config of a server switching back to dedicated.
     pub restore: Option<Value>,
     pub change: Option<&'a BTreeSet<String>>,
+    /// Entries to take out of the file before adding the deployed ones.
+    pub replacing: Vec<&'a Resource>,
 }
 impl Render<'_> {
     pub fn direct<'a>(
@@ -277,6 +279,7 @@ pub fn plan(
         registry: &registry,
         change: Some(&ids),
         restore: state.sharing.get(id).and_then(|s| s.config().ok()),
+        replacing: vec![],
     };
     let mut operations = vec![];
     let mut blocked = vec![];
@@ -331,13 +334,13 @@ pub fn plan(
         fingerprints,
     ))?);
     Ok(Plan {
-        deleted: Default::default(),
         changes,
         blocked,
         operations,
         review,
         next: state.assignments.clone(),
         sharing: Some(registry),
+        ..Default::default()
     })
 }
 

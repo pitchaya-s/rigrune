@@ -26,6 +26,7 @@ fn switch(f: &Fixture, harness: &str, enable: bool, review: Option<String>) -> R
         enable,
         review,
         adopt: false,
+        existing: Default::default(),
         minutes: None,
         exclude: Default::default(),
     })
@@ -136,6 +137,7 @@ fn translations_follow_the_original_and_never_overwrite_edits() -> Result<()> {
             exclude: None,
             review,
             adopt: false,
+            existing: Default::default(),
         })
     };
     let plan = refresh(None)?;
@@ -183,17 +185,15 @@ fn commands_translate_placeholders_and_refuse_shell_blocks() -> Result<()> {
     write(&status, "Summarise !`git status`.\n")?;
     collect(&f, &[&status])?;
     let plan = switch(&f, "OpenCode", true, None)?;
+    assert!(changes(&plan).contains(
+        &"Left out · status.md · The command runs shell commands with !`…`. Translate it by hand."
+            .into()
+    ));
+    // Codex has no command format, so nothing is left to install there.
+    let plan = switch(&f, "Codex", true, None)?;
     assert_eq!(
         plan["blocked"],
-        json!(["status.md · The command runs shell commands with !`…`. Translate it by hand."])
-    );
-    // Harnesses without a known command format keep the old rule.
-    let plan = switch(&f, "Codex", true, None)?;
-    assert!(
-        plan["blocked"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("fix.md · Codex cannot read this format"))
+        json!(["Nothing to install for Codex. Each resource is already there or was left out."])
     );
     Ok(())
 }

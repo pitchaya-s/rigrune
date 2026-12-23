@@ -301,8 +301,8 @@ export function OrganizeDialogs({
           }}
         >
           <p>
-            Use a slash to move this collection under a parent. Disable existing
-            assignments first.
+            Use a slash to move this collection under a parent. Remove its
+            deployments first.
           </p>
           <input
             required

@@ -1,4 +1,4 @@
-import { type Modal } from "./navigation";
+import { type Modal, short } from "./navigation";
 import { type Snapshot } from "../lib/types";
 import { change, cn, outline, placeholder, state } from "../components/ui";
 
@@ -31,15 +31,17 @@ export function Activity({
               <h3>
                 {snapshot.history.pending
                   ? "Interrupted operation"
-                  : "Latest reversible change"}
+                  : "Last change"}
               </h3>
               <p>{undo.title}</p>
               {undo.paths.map((path) => (
-                <code key={path}>{path}</code>
+                <code key={path} title={path}>
+                  {short(path, snapshot.home)}
+                </code>
               ))}
               <p>
-                Restore the previous assignment and files. A conflicting edit
-                blocks this operation.
+                Restoring puts back what was here before. It stops if any of
+                these files has changed since.
               </p>
               <button
                 className={cn(outline, "mt-3.5")}
@@ -50,7 +52,7 @@ export function Activity({
                   )
                 }
               >
-                Restore previous state
+                Restore
               </button>
             </>
           ) : (

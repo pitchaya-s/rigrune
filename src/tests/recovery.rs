@@ -60,6 +60,7 @@ fn adoption_and_undo_keep_original_skill_bytes() -> Result<()> {
         },
         enable: true,
         adopt: true,
+        existing: Default::default(),
         exclude: Default::default(),
         review,
     };
@@ -192,6 +193,7 @@ fn existing_relative_link_needs_consent_and_can_be_restored() -> Result<()> {
         },
         enable: true,
         adopt: true,
+        existing: Default::default(),
         minutes: None,
         exclude: Default::default(),
         review,

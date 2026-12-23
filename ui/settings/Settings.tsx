@@ -14,6 +14,7 @@ import {
   PanelsTopLeft,
   Server,
   Files,
+  Info,
   Plus,
 } from "lucide-react";
 import { usePreferences } from "./preferences";
@@ -41,6 +42,7 @@ import { HarnessSettings } from "./HarnessSettings";
 import { DeploymentSettings } from "./DeploymentSettings";
 import { DeploymentIsolation } from "./DeploymentIsolation";
 import type { Snapshot } from "../lib/types";
+import { About } from "./About";
 import { RootMappings } from "./RootMappings";
 
 const panels = {
@@ -54,6 +56,7 @@ const panels = {
   sources: ["Resource folders", FolderOpen],
   roots: ["Home directories", House],
   deployment: ["Deployment", Files],
+  about: ["About", Info],
 } as const;
 type Panel = keyof typeof panels;
 type Props = CatalogSettings &
@@ -152,6 +155,7 @@ export function Settings({
           {link("editor")}
           {link("workspace")}
           {link("machines")}
+          {link("about")}
           <h3
             className="mx-2.5 mt-4 mb-1.5 flex items-center gap-1.5"
             title={host}
@@ -199,13 +203,13 @@ export function Settings({
             )}
           </header>
           <div className="max-w-[840px]">
-            <p className="mt-0 mb-4">
+            <p className="mt-0 mb-4 empty:hidden">
               {
                 {
                   appearance:
                     "Choose the theme, UI size and accent color for this device.",
                   harnesses:
-                    "Choose which harnesses appear in Readers and Deploy on this device. Drag rows or use the arrows to change their order.",
+                    "Choose which harnesses RigRune shows on this device, and in what order. Hiding one keeps its files and deployments.",
                   interface: "Customize the sidebar and library layout.",
                   workspace:
                     "Choose online search sources and customize views for Discover and Deploy & sync.",
@@ -216,9 +220,12 @@ export function Settings({
                     "Choose how RigRune installs skills and other files at new destinations on " +
                     destination +
                     ".",
-                  projects: "Project scopes on " + destination,
-                  sources: "Additional scan locations on " + destination,
-                  roots: "Harness locations on " + destination,
+                  projects:
+                    "RigRune reads each project's own configuration and can deploy to it.",
+                  sources:
+                    "RigRune reads the usual harness folders on its own. Add any other folder that holds skills or a .mcp.json file.",
+                  roots: "Where each harness keeps its files on " + destination,
+                  about: "",
                 }[panel]
               }
             </p>
@@ -233,9 +240,9 @@ export function Settings({
                 <DeploymentSettings {...catalog} />
                 <h3>Deployment isolation</h3>
                 <p className="mt-0 mb-3">
-                  These switches start on and apply with deployments. Each
-                  harness controls which resources it can skip. Resources shows
-                  potential readers based on the settings on this machine.
+                  Some harnesses also read other harnesses' folders. With a
+                  switch on, they skip what you deployed only to another one, as
+                  far as their own settings allow.
                 </p>
                 <DeploymentIsolation
                   machine={machine}
@@ -278,6 +285,7 @@ export function Settings({
             {(panel === "projects" || panel === "sources") && (
               <Paths kind={panel} {...catalog} />
             )}
+            {panel === "about" && <About />}
             {panel === "roots" && <RootMappings {...catalog} />}
           </div>
         </div>

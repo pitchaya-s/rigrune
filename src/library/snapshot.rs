@@ -1,8 +1,9 @@
 //! Build the shared scan response, including warnings about owned files.
-use super::Session;
+use super::{Session, projects};
 use crate::{catalog::roots, deploy, inventory};
 use anyhow::Result;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 impl Session<'_> {
     pub(super) fn snapshot(&self) -> Result<Value> {
@@ -17,7 +18,7 @@ impl Session<'_> {
         for (path, receipt) in &state.owned {
             if !deploy::matches_receipt(path, receipt) || !path.exists() {
                 inventory.warnings.push(format!(
-                    "{} · missing or changed since assignment",
+                    "{} · missing or changed since it was deployed",
                     path.display()
                 ));
             }
@@ -104,8 +105,33 @@ impl Session<'_> {
             "skillSources": skill_sources(&inventory),
             "compat": crate::compat::switches(&self.library.home, state, &inventory),
             "home": self.library.home,
+            "variants": variants(&inventory),
+            "suggestedProjects": projects::suggested(&self.library.home, &state.catalog),
         }))
     }
+}
+
+/// Content keys for resources that share a name, so the library can tell
+/// identical copies from different versions.
+fn variants(inv: &inventory::Inventory) -> Value {
+    let mut names = BTreeMap::<_, Vec<&inventory::Resource>>::new();
+    for item in &inv.items {
+        if matches!(
+            item.kind,
+            "Skill" | "MCP" | "Agent" | "Rule" | "Command" | "Hook"
+        ) {
+            let name = item.name.to_lowercase().replace(['-', '_', '.', ' '], "");
+            names.entry((item.kind, name)).or_default().push(item);
+        }
+    }
+    names
+        .into_values()
+        .filter(|items| items.len() > 1)
+        .flatten()
+        .filter(|item| item.hook.is_none())
+        .filter_map(|item| Some((item.id.clone(), json!(deploy::content_key(item).ok()?))))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
 }
 
 fn moved_skills(

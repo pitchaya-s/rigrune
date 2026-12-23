@@ -34,8 +34,8 @@ import {
   type MenuItem,
 } from "../components/ContextMenu";
 
-const views = [all, "Inbox", "Favorites", "Assigned", "Similar names"];
-const optional = ["Assigned", "Similar names"];
+const views = [all, "Inbox", "Favorites", "Deployed", "Similar names"];
+const optional = ["Deployed", "Similar names"];
 const icons = [List, Inbox, Star, Link2, Copy];
 
 const item = "my-px w-full justify-start gap-2.5 px-2.5";
@@ -49,14 +49,11 @@ const chosen =
 const count = "ml-auto shrink-0 tabular-nums";
 const footerItem = cn(
   item,
-  "relative w-auto flex-1 justify-center gap-1 px-1 py-1.75 text-[12.5px] text-(--rail-footer) hover:text-ink",
+  "relative w-auto flex-1 justify-center gap-1.75 px-1 py-1.75 text-[12.5px] text-(--rail-footer) hover:text-ink",
 );
 const collectionType = "application/x-rigrune-collection";
 const dropHighlight =
   "bg-(--rail-selected) shadow-[inset_0_0_0_1px_var(--rail-accent)]";
-// Footer buttons are icons. Their names stay available to screen readers
-// and show on hover.
-const footerLabel = "sr-only";
 
 export function Sidebar({
   snapshot,
@@ -169,6 +166,8 @@ export function Sidebar({
       },
     };
   }
+  // Scan notices need the room that the names take in a narrow sidebar.
+  const footerLabel = warnings.length ? "@max-[200px]:sr-only" : "";
   return (
     <aside inert={busy} className={cn(sidebar, "@container h-full")}>
       <div className="grid h-15 shrink-0 grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-1 @max-[186px]:grid-cols-[minmax(0,1fr)_auto]">
@@ -261,25 +260,24 @@ export function Sidebar({
           {...dropTarget("")}
         >
           {sectionHeading("Collections")}
-          <button
-            className="m-0 shrink-0 px-1.25 py-1.75 hover:bg-bg hover:text-ink short:py-1.25"
-            title="New collection"
-            aria-label="New collection"
-            onClick={() => {
-              if (closedSections.includes("Collections"))
-                setClosedSections(toggle(closedSections, "Collections"));
-              open("new");
-            }}
-          >
-            <Plus />
-          </button>
+          {c.groups.length > 0 && (
+            <button
+              className="m-0 shrink-0 px-1.25 py-1.75 hover:bg-bg hover:text-ink short:py-1.25"
+              title="New collection"
+              aria-label="New collection"
+              onClick={() => {
+                if (closedSections.includes("Collections"))
+                  setClosedSections(toggle(closedSections, "Collections"));
+                open("new");
+              }}
+            >
+              <Plus />
+            </button>
+          )}
         </div>
         <div hidden={closedSections.includes("Collections")}>
           {c.groups.length === 0 && (
-            <button
-              className={cn(railItem, "text-xs font-[450] text-muted")}
-              onClick={() => open("new")}
-            >
+            <button className={railItem} onClick={() => open("new")}>
               <FolderPlus />
               <span>New collection</span>
             </button>
@@ -412,7 +410,7 @@ export function Sidebar({
             onClick={() => open("issues")}
           >
             <AlertTriangle className="size-4" />
-            <span className={footerLabel}>Scan notices</span>
+            <span className="sr-only">Scan notices</span>
             <small className={cn(count, "ml-0 text-2xs")}>
               {warnings.length}
             </small>

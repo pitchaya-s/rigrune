@@ -1,23 +1,19 @@
 import { cn, danger, line, outline } from "../components/ui";
 import { FilterMenu } from "../components/FilterMenu";
 import { TypeFilter } from "../components/TypeFilter";
-import { useState } from "react";
 import {
   BookMarked,
   Folder,
-  Power,
+  LayoutGrid,
   ListFilter,
   Trash2,
-  Ellipsis,
 } from "lucide-react";
-import { ContextMenu, type MenuAnchor } from "../components/ContextMenu";
+import { MenuButton } from "../components/ContextMenu";
 import { short, all } from "../app/navigation";
 import type { LibraryWorkspace } from "../app/useLibraryWorkspace";
 import { useHarnesses } from "../settings/preferences";
 import { kindOptions, readersAt, toggleChoice } from "./organization";
 import { HarnessLogo, HarnessLogos } from "../components/harnesses/HarnessLogo";
-
-const iconAction = "text-muted hover:text-ink";
 
 type Props = { model: LibraryWorkspace };
 
@@ -27,37 +23,18 @@ export function CollectionActions({ model }: Props) {
     group,
     actions: { collectionMenu },
   } = model;
-  const [at, setAt] = useState<MenuAnchor>();
   const items = collectionMenu(group).filter(
     (item) =>
       typeof item === "string" ||
       !("label" in item) ||
-      !["Open", "Activate"].includes(item.label),
+      !["Open", "Deploy…"].includes(item.label),
   );
   return (
-    <>
-      <button
-        className={iconAction}
-        title="Collection actions"
-        aria-label="Collection actions"
-        aria-haspopup="menu"
-        aria-expanded={!!at}
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setAt(at ? undefined : { x: r.left, y: r.bottom + 4 });
-        }}
-      >
-        <Ellipsis />
-      </button>
-      {at && (
-        <ContextMenu
-          label={"Collection " + group}
-          at={at}
-          items={items[0] === "separator" ? items.slice(1) : items}
-          onClose={() => setAt(undefined)}
-        />
-      )}
-    </>
+    <MenuButton
+      label="Collection actions"
+      menu={"Collection " + group}
+      items={items[0] === "separator" ? items.slice(1) : items}
+    />
   );
 }
 
@@ -65,14 +42,15 @@ export function LibraryAction({ model }: Props) {
   const {
     snapshot,
     group,
-    filters: { view },
+    filters,
     dialogs: { open },
     actions: { save, navigate, groupAssignments, showSwitch },
   } = model;
+  const { view } = filters;
   const { preferred } = useHarnesses(snapshot.harnesses);
   if (group) {
     const active = groupAssignments.length > 0;
-    const label = active ? "Activated" : "Activate";
+    const label = active ? "Deployed" : "Deploy";
     return (
       <button
         className={cn(
@@ -93,9 +71,9 @@ export function LibraryAction({ model }: Props) {
                       : "Home"),
                 )
                 .join("\n")
-            : label
+            : "Choose where to deploy this collection"
         }
-        aria-label={label}
+        aria-label={active ? label : "Deploy " + group}
         onClick={() =>
           showSwitch(
             groupAssignments[0]?.target ?? {
@@ -106,29 +84,35 @@ export function LibraryAction({ model }: Props) {
           )
         }
       >
-        <Power />
+        <LayoutGrid />
         <span className="@max-[490px]:hidden">{label}</span>
       </button>
     );
   }
-  return view.startsWith("saved:") ? (
-    <button
-      title="Delete saved filter"
-      aria-label="Delete saved filter"
-      className={cn(outline, danger, "@max-[720px]:px-2")}
-      onClick={() =>
-        save(
-          (d) => {
-            delete d.filters[view.slice(6)];
-          },
-          () => navigate(all),
-        )
-      }
-    >
-      <Trash2 />
-      <span className="@max-[720px]:hidden">Delete filter</span>
-    </button>
-  ) : (
+  const { query, kinds, locations, readers } = filters;
+  if (view.startsWith("saved:"))
+    return (
+      <button
+        title="Delete saved filter"
+        aria-label="Delete saved filter"
+        className={cn(outline, danger, "@max-[720px]:px-2")}
+        onClick={() =>
+          save(
+            (d) => {
+              delete d.filters[view.slice(6)];
+            },
+            () => navigate(all),
+          )
+        }
+      >
+        <Trash2 />
+        <span className="@max-[720px]:hidden">Delete filter</span>
+      </button>
+    );
+  // There is nothing to save until something narrows the list.
+  if (!query && !kinds.length && !locations.length && !readers.length)
+    return null;
+  return (
     <button
       title="Save filter"
       aria-label="Save filter"

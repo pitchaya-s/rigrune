@@ -58,7 +58,8 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
       return Promise.resolve();
     };
   });
-  await pane.getByRole("button", { name: "Open in external editor" }).click();
+  await click("More actions");
+  await page.getByRole("menuitem", { name: "Open in external editor" }).click();
   assert.match(await page.evaluate(() => window.externalId), /#private$/);
   await click("Change resource icon");
   await page.getByLabel("Search icons").fill("React");
@@ -288,7 +289,7 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
     await row.getByRole("button", { name: "Inspect config for docs" }).count(),
     0,
   );
-  assert.equal(await pane.getByTitle("Open in external editor").count(), 0);
+  assert.equal(await pane.getByTitle("More actions").count(), 0);
   await click("Inspect config");
   await pane.getByRole("heading", { name: "Shared config · docs" }).waitFor();
   await pane.locator(".cm-content").waitFor();

@@ -46,6 +46,8 @@ pub(super) fn update(apply: Option<Version>) -> Result<serde_json::Value> {
     let bytes =
         crate::package::discovery::fetch("https://index.crates.io/ri/gr/rigrune", 2_000_000)?;
     let next = latest(std::str::from_utf8(&bytes)?, &current)?;
+    let command =
+        (root.is_some() && next != current).then(|| format!("rigrune self-update --apply {next}"));
     let message = if let Some(version) = apply {
         let root = root.context("Use the package manager or archive that installed this binary")?;
         ensure!(
@@ -70,15 +72,18 @@ pub(super) fn update(apply: Option<Version>) -> Result<serde_json::Value> {
     } else if next == current {
         format!("RigRune {current} is up to date.")
     } else if root.is_some() {
-        format!("Upgrade with rigrune self-update --apply {next}")
+        format!("RigRune {next} is available. Upgrade with rigrune self-update --apply {next}")
     } else {
         format!(
             "RigRune {next} is available. Upgrade with your package manager or download the matching release archive."
         )
     };
-    Ok(
-        serde_json::json!({"current":current.to_string(),"latest":next.to_string(),"message":message}),
-    )
+    Ok(serde_json::json!({
+        "current": current.to_string(),
+        "latest": next.to_string(),
+        "message": message,
+        "command": command,
+    }))
 }
 
 #[cfg(feature = "desktop")]
