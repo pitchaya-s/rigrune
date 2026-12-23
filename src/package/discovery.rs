@@ -347,7 +347,7 @@ fn indexed_skill(item: &Value) -> Option<Value> {
     }
     let mut result = json!({"name":name,"repo":repo,"path":path});
     if let Some(text) = item["description"].as_str() {
-        result["description"] = json!(text.chars().take(600).collect::<String>());
+        result["description"] = json!(clip(text));
     }
     Some(result)
 }
@@ -455,6 +455,16 @@ fn index_folder(path: &str) -> &str {
     }
 }
 
+/// Cut a long description after a whole word.
+fn clip(text: &str) -> String {
+    let Some((end, _)) = text.char_indices().nth(600) else {
+        return text.into();
+    };
+    let cut = &text[..end];
+    let cut = cut.rsplit_once(' ').map_or(cut, |(whole, _)| whole);
+    format!("{}…", cut.trim_end_matches([' ', ',', '.', ';', ':']))
+}
+
 /// Keep the first paragraph of a directory's description. Some include long
 /// examples, and some escape their line breaks.
 fn summary(text: Option<&str>) -> Option<String> {
@@ -465,7 +475,7 @@ fn summary(text: Option<&str>) -> Option<String> {
         .min()
         .unwrap_or(text.len());
     let text = text[..end].split_whitespace().collect::<Vec<_>>().join(" ");
-    (!text.is_empty()).then(|| text.chars().take(600).collect())
+    (!text.is_empty()).then(|| clip(&text))
 }
 
 /// A directory entry for an agent or command file on GitHub. As with skill
