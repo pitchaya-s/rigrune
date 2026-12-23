@@ -84,3 +84,46 @@ fn copies_native_documents_but_keeps_the_mcp_writer() -> Result<()> {
     assert!(source.is_file());
     Ok(())
 }
+
+#[test]
+fn projects_can_take_copies_while_links_inside_them_stay_relative() -> Result<()> {
+    let f = Fixture::new()?;
+    let local = f.project.join(".kiro/skills/local");
+    fs::create_dir_all(&local)?;
+    fs::write(local.join("SKILL.md"), "---\ndescription: Local\n---")?;
+    f.change_catalog(|c| {
+        c.copy_into_projects = true;
+        let labels = c.labels.entry(local.display().to_string()).or_default();
+        labels.groups.insert("Shared".into());
+    })?;
+    f.apply("Shared", true)?;
+    let skills = f.project.join(".claude/skills");
+    assert!(!skills.join("review").is_symlink());
+    assert_eq!(
+        fs::read_link(skills.join("local"))?,
+        Path::new("../../.kiro/skills/local")
+    );
+
+    // Moving the original away would break the link that leads to it.
+    let adopt = f.lib.execute(Request::Switch {
+        minutes: None,
+        adopt: true,
+        existing: Default::default(),
+        exclude: Default::default(),
+        target: Target {
+            group: "Shared".into(),
+            project: Some(f.project.clone()),
+            harness: "Kiro".into(),
+        },
+        enable: true,
+        review: None,
+    });
+    let refused = match adopt {
+        Ok(plan) => plan["blocked"].to_string(),
+        Err(error) => error.to_string(),
+    };
+    assert!(refused.contains("links"), "{refused}");
+    f.apply("Shared", false)?;
+    assert!(!skills.join("local").exists() && local.join("SKILL.md").is_file());
+    Ok(())
+}

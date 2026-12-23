@@ -1,11 +1,12 @@
 import { Copy, Link2 } from "lucide-react";
 import type { CatalogSettings } from "./Paths";
-import { cn, outline } from "../components/ui";
+import { SwitchButton } from "../components/SwitchButton";
+import { cn, line, outline } from "../components/ui";
 
 const methods = [
   {
     copy: false,
-    name: "Symlink",
+    name: "Live link",
     icon: Link2,
     description:
       "Link to the original. Source edits appear immediately at every linked destination.",
@@ -64,6 +65,27 @@ export function DeploymentSettings({ snapshot, busy, save }: CatalogSettings) {
           </button>
         ))}
       </div>
+      {!copy && snapshot.catalog.copy_into_projects !== undefined && (
+        <div className={cn(line, "mt-4 gap-4")}>
+          <div className="flex-1">
+            <div className="font-medium">Copy into projects</div>
+            <p className="mt-1 mb-0">
+              Links only work on this machine. Turn this on to commit what you
+              deploy into a repository.
+            </p>
+          </div>
+          <SwitchButton
+            title="Copy into projects"
+            on={snapshot.catalog.copy_into_projects}
+            disabled={busy}
+            set={(on) =>
+              save((c) => {
+                c.copy_into_projects = on;
+              })
+            }
+          />
+        </div>
+      )}
       <p className="mt-5">
         Existing deployments keep their method. To switch one, remove it and
         deploy again. MCP servers still use the harness configuration file.

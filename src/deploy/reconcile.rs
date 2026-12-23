@@ -335,8 +335,9 @@ impl Planner<'_> {
                 !self
                     .state
                     .owned
-                    .values()
-                    .any(|o| matches!(o, Owned::Link(src) if src == path)),
+                    .iter()
+                    .any(|(at, o)| matches!(o, Owned::Link(_))
+                        && at.canonicalize().is_ok_and(|real| real == path)),
                 "Remove other links to this source before adopting it"
             );
             let digest = folder_hash(path)?;
@@ -348,6 +349,7 @@ impl Planner<'_> {
             self.plan
                 .operations
                 .push(Operation::Adopt(path.to_owned(), digest));
+            self.warn_about_commits();
         } else if !enable {
             self.plan.changes.push(left_in_place(path));
         } else if fs::symlink_metadata(path).is_ok() && !self.replacing.contains_key(path) {
@@ -452,6 +454,21 @@ impl Planner<'_> {
         self.plan.operations.push(operation);
     }
 
+    /// Say once that links out of a repository only work on this machine.
+    fn warn_about_commits(&mut self) {
+        let repository = |dir: &Path| dir.join(".git").exists();
+        if !self.project || !self.base.ancestors().any(repository) {
+            return;
+        }
+        let note = format!(
+            "Don't commit · Links out of {} only work on this machine. To share them with a team, turn on Copy into projects in Settings → Deployment first",
+            self.base.display()
+        );
+        if !self.plan.changes.contains(&note) {
+            self.plan.changes.push(note);
+        }
+    }
+
     fn install(&mut self, path: &Path, ids: &BTreeSet<String>, refresh_copy: bool) -> Result<()> {
         if self.translations.contains_key(path) {
             self.write_translation(path, None);
@@ -467,7 +484,12 @@ impl Planner<'_> {
         let source = &item.path;
         // Kiro doesn't load a linked file from its steering folder.
         let physical = item.kind == instructions::KIND && self.harness == "Kiro" && !self.project;
-        if refresh_copy || physical || self.state.catalog.copy_deployments {
+        let catalog = &self.state.catalog;
+        // A link that stays inside the project works wherever it's checked out.
+        let inside = self.project && source.starts_with(self.base);
+        let copies =
+            catalog.copy_deployments || (self.project && !inside && catalog.copy_into_projects);
+        if refresh_copy || physical || copies {
             ensure!(!path.starts_with(source), "Cannot copy inside the source");
             let verb = if refresh_copy { "Update copy" } else { "Copy" };
             if refresh_copy
@@ -519,13 +541,14 @@ impl Planner<'_> {
                 path.display(),
                 source.display()
             ));
-            let target =
-                if item.kind == instructions::KIND && self.project && source.starts_with(self.base)
-                {
-                    instructions::relative(path, source).context("Invalid destination")?
-                } else {
-                    source.clone()
-                };
+            if !inside {
+                self.warn_about_commits();
+            }
+            let target = if inside {
+                instructions::relative(path, source).context("Invalid destination")?
+            } else {
+                source.clone()
+            };
             self.push(path, Operation::Link(path.to_owned(), target));
         }
         Ok(())

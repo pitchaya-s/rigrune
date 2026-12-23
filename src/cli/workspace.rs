@@ -85,6 +85,9 @@ pub(super) enum Workspace {
     Deployment {
         #[arg(value_parser=["copy","link"])]
         method: String,
+        /// Only for deployments into projects, so you can commit copies
+        #[arg(long)]
+        projects: bool,
     },
     /// Read document text, revision and structured fields
     Inspect {
@@ -529,7 +532,18 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
                 catalog.roots.insert(key, path);
             }
         }
-        Workspace::Deployment { method } => catalog.copy_deployments = method == "copy",
+        Workspace::Deployment { method, projects } => {
+            let copy = method == "copy";
+            if projects {
+                ensure!(
+                    copy || !catalog.copy_deployments,
+                    "Every deployment is a copy now. Run rigrune deployment link first"
+                );
+                catalog.copy_into_projects = copy;
+            } else {
+                catalog.copy_deployments = copy;
+            }
+        }
         _ => unreachable!(),
     }
     c.call(Request::Save {

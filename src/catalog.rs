@@ -35,6 +35,9 @@ pub(crate) struct Filter {
 pub(crate) struct Catalog {
     #[serde(default)]
     pub(crate) copy_deployments: bool,
+    /// Links into a project only work on this machine, so teams commit copies.
+    #[serde(default)]
+    pub(crate) copy_into_projects: bool,
     #[serde(default)]
     pub(crate) roots: BTreeMap<String, PathBuf>,
     #[serde(default)]

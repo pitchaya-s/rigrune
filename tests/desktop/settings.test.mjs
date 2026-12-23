@@ -357,7 +357,7 @@ test("deployment method is machine-local and copies update only after review", a
   await click("Settings");
   await click("Deployment");
   const method = (name) => page.getByRole("button", { name, exact: true });
-  assert.equal(await method("Symlink").getAttribute("aria-pressed"), "true");
+  assert.equal(await method("Live link").getAttribute("aria-pressed"), "true");
   await click("Copy");
   await page.getByRole("button", { name: "Copy", pressed: true }).waitFor();
   assert.equal(
