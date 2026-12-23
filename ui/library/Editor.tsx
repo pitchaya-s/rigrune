@@ -5,7 +5,7 @@ import { basicSetup } from "codemirror";
 import { EditorView } from "@codemirror/view";
 import { Compartment, EditorState } from "@codemirror/state";
 import { StreamLanguage } from "@codemirror/language";
-import { oneDark } from "@codemirror/theme-one-dark";
+import { editorTheme } from "./editorTheme";
 import { isDark } from "../lib/theme";
 import { markdown } from "@codemirror/lang-markdown";
 import { json } from "@codemirror/lang-json";
@@ -99,7 +99,8 @@ export default function Editor({ machine, item, done, lock }: Props) {
         ? json()
         : yamlFrontmatter({ content: markdown() });
     const theme = new Compartment();
-    const colors = () => (isDark() ? oneDark : []);
+    // CodeMirror's own panels and buttons need to know the scheme.
+    const colors = () => EditorView.darkTheme.of(isDark());
     const view = new EditorView({
       parent: holder.current,
       doc: draft,
@@ -109,6 +110,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
         wrap ? EditorView.lineWrapping : [],
         EditorState.readOnly.of(!doc.editable),
         EditorView.editable.of(doc.editable),
+        editorTheme,
         theme.of(colors()),
         EditorView.updateListener.of((change) => {
           if (change.docChanged) {

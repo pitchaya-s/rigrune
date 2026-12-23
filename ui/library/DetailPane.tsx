@@ -89,15 +89,15 @@ export function DetailPane({
     >
       {title && (
         <div className="shrink-0 border-b border-line px-5 @max-[350px]/pane:px-3">
-          <div className={cn(line, "min-h-15 pt-4 pb-3")}>
+          <div className={cn(line, "h-15")}>
             <div className="min-w-0">
-              <h2 className="truncate" title={title}>
+              <h2 className="truncate text-md" title={title}>
                 {title}
               </h2>
               {path && (
                 <div
                   dir="rtl"
-                  className="mt-1 truncate text-left text-xs text-muted"
+                  className="truncate text-left text-xs text-muted"
                   title={path}
                 >
                   <bdi>

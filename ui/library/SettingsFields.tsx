@@ -31,7 +31,7 @@ export function SettingsFields({ fields, changes, change }: Props) {
         }
         return (
           <label key={key}>
-            {label} · {key}
+            {label} <code className="ml-1 text-xs text-muted">{key}</code>
             {choices.length ? (
               <SelectField
                 label={`${label} · ${key}`}
