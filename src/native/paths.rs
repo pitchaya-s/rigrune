@@ -195,6 +195,11 @@ pub(super) fn native(
 pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, project: bool) {
     super::instructions::discover(inv, catalog, root, project);
     let mut files: BTreeMap<PathBuf, (&'static str, Vec<&'static str>)> = BTreeMap::new();
+    let place = if project {
+        root.to_string_lossy().into_owned()
+    } else {
+        "Home".into()
+    };
     for (home, workspace, kind, h) in FILES.iter().chain(FOLDERS) {
         let location = if project { *workspace } else { *home };
         if location.is_empty() {
@@ -204,12 +209,18 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
         if !path.exists() {
             continue;
         }
+        let single = FILES.contains(&(*home, *workspace, *kind, *h));
         if path.canonicalize().ok().as_ref() != Some(&path) {
-            inv.warnings
-                .push(format!("{} · {}", path.display(), crate::inventory::LINKED));
+            if single {
+                inv.warnings
+                    .push(format!("{} · {}", path.display(), crate::inventory::LINKED));
+            } else {
+                let readers = native_readers(kind, h, project, true);
+                inv.link(path, kind, &place, project, readers);
+            }
             continue;
         }
-        if FILES.contains(&(*home, *workspace, *kind, *h)) {
+        if single {
             if path.is_file() {
                 files
                     .entry(path)
@@ -220,17 +231,21 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
         } else if let Ok(entries) = fs::read_dir(&path) {
             for entry in entries.take(3000).flatten() {
                 let item = entry.path();
-                if entry.file_type().is_ok_and(|t| t.is_file())
-                    && matches!(
-                        item.extension().and_then(|s| s.to_str()),
-                        Some("md" | "mdc" | "toml" | "json" | "jsonc" | "rules")
-                    )
+                let markdown = item.extension().is_some_and(|s| s == "md");
+                if !matches!(
+                    item.extension().and_then(|s| s.to_str()),
+                    Some("md" | "mdc" | "toml" | "json" | "jsonc" | "rules")
+                ) || (*h == "Grok" && *kind == "Rule" && !markdown)
                 {
-                    let markdown = item.extension().is_some_and(|s| s == "md");
-                    if *h == "Grok" && *kind == "Rule" && !markdown {
-                        continue;
+                    continue;
+                }
+                let readers = native_readers(kind, h, project, markdown);
+                match entry.file_type() {
+                    Ok(t) if t.is_file() => {
+                        files.insert(item, (*kind, readers));
                     }
-                    files.insert(item, (*kind, native_readers(kind, h, project, markdown)));
+                    Ok(t) if t.is_symlink() => inv.link(item, kind, &place, project, readers),
+                    _ => {}
                 }
             }
         }

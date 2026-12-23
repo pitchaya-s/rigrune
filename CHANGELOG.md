@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Scripts inside a skill stay runnable when you install the skill, copy it to another machine or add it to your library. RigRune only did this for hooks, so a skill that ran its own script could fail with **Permission denied**.
+- Dotfiles work without retyping paths. When a harness folder, or a skill, agent or command in it, links to a folder RigRune doesn't read yet, **Scan notices** offers **Add folder** for the folder that holds them. Linked agents and commands used to be left out without a notice, and never showed which harnesses read them.
+- A resource folder can keep its skills in `skills/`, next to `agents/` and `commands/`. Adding a Claude Code plugin or a dotfiles folder used to find only its agents and commands.
+- `rigrune list` ends with what the scan skipped and why.
 - When another machine runs an older RigRune that can't do something, the error says so and names the command that updates it. It used to blame the connection.
 - **Compare** works with a machine on an older RigRune. It compares skills and MCP servers, and says what it leaves out.
 

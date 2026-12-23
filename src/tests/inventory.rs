@@ -34,6 +34,52 @@ fn linked_installations_reuse_known_skills_and_require_trust_for_new_roots() -> 
 }
 
 #[test]
+fn linked_agents_name_the_folder_to_add_and_resolve_once_it_is_added() -> Result<()> {
+    let f = Fixture::new()?;
+    let home = &f.lib.home;
+    let write = |path: &str| -> Result<PathBuf> {
+        let path = home.join(path);
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(&path, "---\ndescription: unseen-private-text\n---\n")?;
+        Ok(path)
+    };
+    let agent = write("dotfiles/claude/agents/helper.md")?;
+    let stray = write("agents/stray.md")?;
+    let link = home.join(".claude/agents/helper.md");
+    fs::create_dir_all(link.parent().unwrap())?;
+    symlink(&agent, &link)?;
+    symlink(&stray, home.join(".claude/agents/stray.md"))?;
+    let warnings = |scan: &Value| {
+        let list = scan["inventory"]["warnings"].as_array().unwrap().clone();
+        list.iter()
+            .map(|w| w.as_str().unwrap().split_once(" · ").unwrap().1.to_owned())
+            .collect::<Vec<_>>()
+    };
+
+    // Reading a linked file, or offering all of home, needs someone's consent.
+    let mut scan = f.lib.execute(Request::Scan)?;
+    let folder = home.join("dotfiles/claude");
+    let found = warnings(&scan);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found[0].ends_with(&format!("index {} if you trust it.", folder.display())));
+    assert_eq!(found[1], crate::inventory::LINKED);
+    assert!(!scan.to_string().contains("unseen-private-text"));
+
+    let mut catalog: Catalog = serde_json::from_value(scan["catalog"].take())?;
+    catalog.sources.insert(folder);
+    let scan = f.lib.execute(Request::Save {
+        version: scan["version"].as_u64().unwrap(),
+        catalog,
+    })?;
+    assert_eq!(warnings(&scan), [crate::inventory::LINKED]);
+    let items = scan["inventory"]["items"].as_array().unwrap();
+    let item = items.iter().find(|i| i["name"] == "helper.md").unwrap();
+    assert_eq!(item["links"], json!([link]));
+    assert_eq!(item["locations"]["Home"][0], "Claude Code");
+    Ok(())
+}
+
+#[test]
 fn custom_home_paths_are_shared_by_discovery_and_deployment_only_at_home() -> Result<()> {
     let f = Fixture::new()?;
     let root = f.lib.home.join("custom");

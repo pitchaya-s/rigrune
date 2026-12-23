@@ -32,7 +32,9 @@ If you're already signed in, check the selected machine. On an SSH machine, the 
 
 Check whether it is a copy or a live link. For copies or changed collection memberships, [update the deployment](deploy.md#update-a-deployment). For links, verify the target path and whether the harness has reloaded its skills.
 
-## My settings file is a link
+## My harness folders are links to my dotfiles
+
+Skills, agents and commands behind a link appear once you [add the folder they come from](library.md#choose-what-to-scan). They keep the readers of the place that links to them, and you can deploy them to other harnesses.
 
 RigRune doesn't edit linked settings files or deploy into linked folders, because the target may be shared with other machines or tracked in a dotfiles repository. The review names the path. Replace the link with a real file or folder, for example by letting your dotfiles manager copy the file, then review again. Resources with other destinations still deploy when you leave this one out under **Options**.
 

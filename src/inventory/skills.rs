@@ -2,7 +2,7 @@
 use super::{Inventory, Resource, read_text};
 use anyhow::{Context, Result, ensure};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -48,7 +48,7 @@ impl Inventory {
         }
         if root.canonicalize()? != root {
             self.pending_links
-                .insert(root.to_owned(), (location.to_owned(), readers));
+                .insert(root.to_owned(), Link::skills(location, readers));
             return Ok(());
         }
         let mut paths = vec![];
@@ -64,7 +64,7 @@ impl Inventory {
                 let kind = entry.file_type()?;
                 if kind.is_symlink() {
                     self.pending_links
-                        .insert(entry.path(), (location.to_owned(), readers.clone()));
+                        .insert(entry.path(), Link::skills(location, readers.clone()));
                 } else if kind.is_dir() {
                     paths.push(entry.path());
                 }
@@ -107,45 +107,115 @@ impl Inventory {
         }
         Ok(())
     }
-    // A link provides visibility into an already indexed skill. It never grants
-    // permission to scan a new directory or manage someone else's symlink.
-    pub(super) fn resolve_links(&mut self) {
+    /// Remember a linked agent, command or rule, or a linked folder of them.
+    pub(crate) fn link(
+        &mut self,
+        path: PathBuf,
+        kind: &'static str,
+        location: &str,
+        project: bool,
+        mut readers: Vec<&'static str>,
+    ) {
+        let owner = readers[0];
+        self.imports.filter(owner, kind, project, &mut readers);
+        self.pending_links.insert(
+            path,
+            Link {
+                location: location.to_owned(),
+                readers,
+                kind,
+            },
+        );
+    }
+
+    // A link provides visibility into an already indexed resource. It never
+    // grants permission to scan a new directory or manage someone else's symlink.
+    pub(super) fn resolve_links(&mut self, home: &Path, sources: &BTreeSet<PathBuf>) {
         let mut known = BTreeMap::<PathBuf, Vec<usize>>::new();
         for (i, item) in self
             .items
             .iter()
             .enumerate()
-            .filter(|(_, item)| item.kind == "Skill")
+            .filter(|(_, item)| matches!(item.kind, "Skill" | "Agent" | "Command" | "Rule"))
         {
             known.entry(item.path.clone()).or_default().push(i);
             if let Some(parent) = item.path.parent() {
                 known.entry(parent.to_owned()).or_default().push(i);
             }
         }
-        for (link, (location, readers)) in std::mem::take(&mut self.pending_links) {
-            let Ok(target) = link.canonicalize() else {
+        for (path, link) in std::mem::take(&mut self.pending_links) {
+            let Ok(target) = path.canonicalize() else {
                 self.warnings
-                    .push(format!("{} · linked target unavailable", link.display()));
+                    .push(format!("{} · linked target unavailable", path.display()));
                 continue;
             };
             let Some(indices) = known.get(&target) else {
-                self.warnings.push(format!(
-                    "{} · linked to {}. Use Add folder to index this location if you trust it.",
-                    link.display(),
-                    target.display()
-                ));
+                let folder = link.folder(&target).filter(|f| !home.starts_with(f));
+                let notice = match folder {
+                    // Added already, with nothing in it yet.
+                    Some(folder) if target.is_dir() && sources.contains(folder) => continue,
+                    Some(folder) if !sources.contains(folder) => format!(
+                        "linked to {}. Use Add folder to index {} if you trust it.",
+                        target.display(),
+                        if folder == target {
+                            "this location".into()
+                        } else {
+                            folder.display().to_string()
+                        }
+                    ),
+                    _ => super::LINKED.into(),
+                };
+                self.warnings.push(format!("{} · {notice}", path.display()));
                 continue;
             };
             for &index in indices {
                 let item = &mut self.items[index];
                 let alias = if item.path == target {
-                    link.clone()
+                    path.clone()
                 } else {
-                    link.join(&item.name)
+                    path.join(&item.name)
                 };
                 item.links.push(alias);
-                item.add_location(&location, &readers);
+                item.add_location(&link.location, &link.readers);
             }
         }
+    }
+}
+
+/// A link found where a harness looks for skills, agents, commands or rules.
+pub(super) struct Link {
+    location: String,
+    readers: Vec<&'static str>,
+    kind: &'static str,
+}
+
+impl Link {
+    fn skills(location: &str, readers: Vec<&'static str>) -> Self {
+        Self {
+            location: location.to_owned(),
+            readers,
+            kind: "Skill",
+        }
+    }
+
+    /// The folder to add so that the library lists what the link leads to.
+    fn folder<'a>(&self, target: &'a Path) -> Option<&'a Path> {
+        if self.kind == "Skill" {
+            return Some(target);
+        }
+        // An added folder holds agents and commands in Claude Code's format.
+        if self.readers.first() != Some(&"Claude Code") {
+            return None;
+        }
+        let (name, _) = crate::native::LIBRARY
+            .iter()
+            .find(|(_, kind)| *kind == self.kind)?;
+        let documents = if target.is_dir() {
+            target
+        } else {
+            target.extension().filter(|e| *e == "md")?;
+            target.parent()?
+        };
+        documents.parent().filter(|_| documents.ends_with(name))
     }
 }

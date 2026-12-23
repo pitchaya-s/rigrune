@@ -38,6 +38,7 @@ import { CollectionChips } from "./CollectionChips";
 import { useResourceColumns } from "./useResourceColumns";
 import { ResourceIcon } from "../components/resources/ResourceIcon";
 import { resolveIcon } from "../components/resources/icons";
+import { notices } from "../app/scanNotices";
 import { readersAt } from "./organization";
 import { FittedLogos } from "../components/harnesses/HarnessLogo";
 import { cn, empty, option, outline, primary } from "../components/ui";
@@ -244,6 +245,9 @@ export function ResourceTable({
   const isVisibleSelection =
     visible.length > 0 && visible.every((r) => selectedIds.has(r.id));
   const items = snapshot.inventory.items;
+  const linked =
+    !items.length &&
+    notices(snapshot.inventory.warnings, snapshot.home).some((n) => n.folder);
   return (
     <>
       {selected.length > 0 && (
@@ -464,13 +468,15 @@ export function ResourceTable({
                       : "Nothing here yet"}
               </h2>
               <p>
-                {!items.length
-                  ? "Add a folder that holds skills or a .mcp.json file, which RigRune reads in place. Or find something to install in Discover."
-                  : filtered
-                    ? "Try a different search or filter."
-                    : view.startsWith("group:")
-                      ? "Drag resources from another view onto this collection in the sidebar, or choose New to write one."
-                      : "Resources appear here as you favorite, deploy or organize them."}
+                {linked
+                  ? "Your harnesses use links to folders that RigRune doesn't read until you add them."
+                  : !items.length
+                    ? "Add a folder that holds skills or a .mcp.json file, which RigRune reads in place. Or find something to install in Discover."
+                    : filtered
+                      ? "Try a different search or filter."
+                      : view.startsWith("group:")
+                        ? "Drag resources from another view onto this collection in the sidebar, or choose New to write one."
+                        : "Resources appear here as you favorite, deploy or organize them."}
               </p>
               {items.length ? (
                 <button
@@ -481,8 +487,11 @@ export function ResourceTable({
                 </button>
               ) : (
                 <div className="mt-1 flex flex-wrap justify-center gap-2">
-                  <button className={primary} onClick={() => open("add")}>
-                    Add folder
+                  <button
+                    className={primary}
+                    onClick={() => open(linked ? "issues" : "add")}
+                  >
+                    {linked ? "See linked folders" : "Add folder"}
                   </button>
                   <button className={outline} onClick={discover}>
                     Browse Discover

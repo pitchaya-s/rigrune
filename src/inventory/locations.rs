@@ -22,6 +22,8 @@ impl Locations {
         let mut configs = vec![];
         if matches!(scope, Scope::Source) {
             roots.insert("", vec!["Local folder"]);
+            // Plugins and dotfiles keep skills next to agents and commands.
+            roots.insert("skills", vec!["Local folder"]);
             configs.push((".mcp.json", "Local folder", "mcpServers"));
         } else {
             let project = matches!(scope, Scope::Project);
@@ -146,7 +148,14 @@ impl Inventory {
             Scope::Source => ("Source", "Source"),
             Scope::Project => ("Project", base.to_str().context("Non UTF-8 project path")?),
         };
+        // Folders inside a skill belong to that skill.
+        let whole = ["SKILL.md", "skills/SKILL.md"]
+            .iter()
+            .any(|file| base.join(file).exists());
         for (dir, mut readers) in roots {
+            if whole && scope == "Source" && dir == "skills" {
+                continue;
+            }
             readers.retain(|h| !self.imports.ignores(h, dir));
             let root = resolve(dir);
             if let Err(e) = self.skills(&root, scope, location, readers) {

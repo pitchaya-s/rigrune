@@ -11,6 +11,7 @@ import { InboxReview } from "../library/InboxReview";
 import { organizeDraft } from "../library/organization";
 import { OrganizeDialogs } from "../library/OrganizeDialogs";
 import { Activity } from "./Activity";
+import { Notices } from "./Notices";
 import { all, type Modal } from "./navigation";
 import type { LibraryWorkspace } from "./useLibraryWorkspace";
 
@@ -203,14 +204,18 @@ export function LibraryDialogs({
           </DialogActions>
         </>
       )}
-      <Activity
-        snapshot={source}
-        modal={modal}
-        host={host}
-        busy={busy}
-        load={load}
-        setModal={setModal}
-      />
+      {modal === "issues" && (
+        <Notices snapshot={source} busy={busy} save={save} />
+      )}
+      {modal === "history" && (
+        <Activity
+          snapshot={source}
+          host={host}
+          busy={busy}
+          load={load}
+          setModal={setModal}
+        />
+      )}
     </Dialog>
   );
 }

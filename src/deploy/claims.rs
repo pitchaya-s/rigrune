@@ -306,7 +306,8 @@ impl Planner<'_> {
         ) else {
             return Ok(self.leave_out(item, &self.no_place(item.kind), exclusions));
         };
-        if path == item.path {
+        let external_link = item.links.contains(&path) && !self.state.owned.contains_key(&path);
+        if path == item.path || (external_link && !self.adopt) {
             exclusions.insert(item.id.clone());
             self.plan
                 .changes

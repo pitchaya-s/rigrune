@@ -26,6 +26,7 @@ import {
   Settings,
 } from "lucide-react";
 import { type Open, type Navigate, type Page, all } from "./navigation";
+import { notices } from "./scanNotices";
 import { type Snapshot, type Resource, toggle } from "../lib/types";
 import { cn, line, sidebar, sidebarItem as railItem } from "../components/ui";
 
@@ -114,8 +115,9 @@ export function Sidebar({
   const [menu, setMenu] = useState<MenuAnchor & { group: string }>();
   const {
     catalog: c,
-    inventory: { items, warnings },
+    inventory: { items },
   } = snapshot;
+  const warnings = notices(snapshot.inventory.warnings, snapshot.home);
   function sectionHeading(name: "Library" | "Collections") {
     const expanded = !closedSections.includes(name);
     return (

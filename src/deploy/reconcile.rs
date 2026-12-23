@@ -313,7 +313,7 @@ impl Planner<'_> {
                 .iter()
                 .find(|i| ids.contains(&i.id) && i.links.iter().any(|link| link == path))
         {
-            ensure!(path.canonicalize()? == item.path, "Skill link changed");
+            ensure!(path.canonicalize()? == item.path, "This link has changed");
             let source = fs::read_link(path)?;
             self.fingerprint
                 .push(hash(source.as_os_str().as_encoded_bytes()));

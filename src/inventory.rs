@@ -53,7 +53,7 @@ pub struct Inventory {
     #[serde(skip)]
     pub skill_rules: Vec<(&'static str, crate::compat::Rules)>,
     #[serde(skip)]
-    pending_links: BTreeMap<PathBuf, (String, Vec<&'static str>)>,
+    pending_links: BTreeMap<PathBuf, skills::Link>,
 }
 
 impl Resource {
@@ -158,7 +158,7 @@ fn collect(home: &Path, catalog: &Catalog) -> Inventory {
 #[cfg(test)]
 pub fn scan(home: &Path, catalog: &Catalog) -> Inventory {
     let mut inv = collect(home, catalog);
-    inv.resolve_links();
+    inv.resolve_links(home, &catalog.sources);
     inv.hide_denied(catalog);
     inv
 }
@@ -284,7 +284,7 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
                 .insert(item.scope.clone(), item.readers.clone());
         }
     }
-    inv.resolve_links();
+    inv.resolve_links(home, &state.catalog.sources);
     add_assignment_readers(&mut inv, home, state);
     inv.hide_denied(&state.catalog);
     inv.items.sort_by_key(alphabetical);
@@ -360,7 +360,7 @@ fn add_assignment_readers(inv: &mut Inventory, home: &Path, state: &State) {
 pub fn scan_source(path: &Path) -> Result<Inventory> {
     let mut inv = Inventory::default();
     inv.inspect(&Catalog::default(), path, Scope::Source)?;
-    inv.resolve_links();
+    inv.resolve_links(path, &Default::default());
     ensure!(inv.warnings.is_empty(), "Source has scan warnings");
     Ok(inv)
 }
