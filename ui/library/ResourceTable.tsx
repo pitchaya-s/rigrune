@@ -38,6 +38,7 @@ import {
   toggle,
 } from "../lib/types";
 
+import { ago, listNames, type Activity } from "./activity";
 import { CollectionChips } from "./CollectionChips";
 import { useResourceColumns } from "./useResourceColumns";
 import { ResourceIcon } from "../components/resources/ResourceIcon";
@@ -53,11 +54,12 @@ import {
   useTableSort,
 } from "../components/ResourceGrid";
 
-type SortKey = "name" | "readers" | "collections";
+type SortKey = "name" | "readers" | "collections" | "used";
 const columns: { key: SortKey; label: string }[] = [
   { key: "name", label: "Resource" },
   { key: "readers", label: "Readers" },
   { key: "collections", label: "Collections" },
+  { key: "used", label: "Last used" },
 ];
 
 export function ResourceTable({
@@ -83,7 +85,9 @@ export function ResourceTable({
   filtered,
   manageHarnesses,
   hiddenResources,
+  activity,
 }: {
+  activity?: Activity;
   discover: () => void;
   remove?: (ids: string[]) => void;
   snapshot: Snapshot;
@@ -122,8 +126,21 @@ export function ResourceTable({
       ),
     [visible, displayedLocations],
   );
-  const { header, grid, divider, readerLimit, collectionWidth, resetButton } =
-    useResourceColumns(maxReaders);
+  const showUse =
+    !!activity &&
+    visible.some((r) => {
+      const use = activity.items[r.id];
+      return use?.last || use?.unused;
+    });
+  const {
+    header,
+    grid,
+    divider,
+    readerLimit,
+    collectionWidth,
+    resetButton,
+    usedShown,
+  } = useResourceColumns(maxReaders, showUse);
   const [limit, setLimit] = useState(150);
   const [menu, setMenu] = useState<MenuAnchor & { id: string }>();
   const { sort, heading } = useTableSort<SortKey>();
@@ -133,6 +150,11 @@ export function ResourceTable({
     readers: (r: Resource) => -readersAt(r, displayedLocations).length,
     collections: (r: Resource) =>
       labels(r.id).groups[0]?.toLowerCase() ?? "\uffff",
+    // Latest first, then unused, then those no harness records.
+    used: (r: Resource) => {
+      const use = activity?.items[r.id];
+      return use?.last ? -Date.parse(use.last) : use?.unused ? 1 : 2;
+    },
   };
   const rows = sortRows(visible, sort, sortValue);
   // Like a file manager: a right-click inside the selection acts on all of
@@ -287,7 +309,7 @@ export function ResourceTable({
               setSelected(isVisibleSelection ? [] : visible.map((r) => r.id))
             }
           />
-          {columns.map(({ key, label }, index) => (
+          {columns.slice(0, usedShown ? 4 : 3).map(({ key, label }, index) => (
             <div key={key} className="relative flex items-center self-stretch">
               {heading(key, label, key === "readers")}
               {(index === 0 || index === 1) && divider(index, label)}
@@ -373,6 +395,7 @@ export function ResourceTable({
                 <span className="sr-only">{readers.join(", ")}</span>
               </div>
               <CollectionChips groups={l.groups} width={collectionWidth} />
+              {usedShown && <LastUsed id={r.id} activity={activity!} />}
               <button
                 className={cn(
                   "text-muted hover:bg-transparent hover:text-purple",
@@ -466,5 +489,26 @@ export function ResourceTable({
         )}
       </div>
     </>
+  );
+}
+
+function LastUsed({ id, activity }: { id: string; activity: Activity }) {
+  const use = activity.items[id];
+  const unused = use?.unused;
+  return (
+    <span
+      className="truncate text-xs text-muted"
+      title={
+        use?.last
+          ? Object.entries(use.uses ?? {})
+              .map(([name, n]) => `${name}: ${n} in ${activity.days} days`)
+              .join("\n")
+          : unused
+            ? `No recorded use by ${listNames(unused)} in the last ${activity.days} days`
+            : undefined
+      }
+    >
+      {use?.last ? ago(use.last) : unused ? "Unused" : "–"}
+    </span>
   );
 }

@@ -4,6 +4,7 @@ import { AccountActions, AddAccount } from "./AccountActions";
 import { useAccountHistory } from "./useAccountHistory";
 import {
   ChartNoAxesCombined,
+  Layers,
   Monitor,
   RefreshCw,
   Users,
@@ -16,7 +17,10 @@ import { alert, change, cn, line, placeholder, tab } from "../components/ui";
 import { local, type Machine } from "../lib/hosts";
 import { useStored } from "../lib/stored";
 import { AccountList } from "./Accounts";
+import type { useActivity } from "../library/activity";
+import type { Snapshot } from "../lib/types";
 import { Budgets } from "./Budgets";
+import { Context } from "./Context";
 import { HarnessBox } from "./HarnessBox";
 import { HarnessFilter, panel } from "./UsageComponents";
 import { useUsageRange } from "./UsageRange";
@@ -24,18 +28,26 @@ import { UsageSummary } from "./UsageSummary";
 import { type Account, days, group, type Prices, type Row } from "./data";
 import { scope, useReport } from "./useReport";
 
-const sections = ["Usage", "Accounts", "Budgets"];
-const icons = [ChartNoAxesCombined, Users, Wallet];
+const sections = ["Usage", "Context", "Accounts", "Budgets"];
+const icons = [ChartNoAxesCombined, Layers, Users, Wallet];
 const valid = (x: unknown): x is number =>
   typeof x === "number" && Number.isFinite(x) && x >= 0;
 export function Usage({
   machine,
   known,
   harnesses,
+  snapshot,
+  activity,
+  show,
+  showUnused,
 }: {
   machine: Machine;
   known: Machine[];
   harnesses: string[];
+  snapshot: Snapshot;
+  activity: ReturnType<typeof useActivity>;
+  show: (id: string) => void;
+  showUnused: () => void;
 }) {
   const [section, select] = useState("Usage");
   const [refresh, reload] = useState(0);
@@ -136,184 +148,195 @@ export function Usage({
           );
         })}
       </WorkspaceBar>
-      <AccountActions
-        machine={signInMachine}
-        tools={section === "Accounts" ? tools : []}
-        refresh={refreshAll}
-        forget={forget}
-        key={JSON.stringify([section, signInMachine.alias, expanded, all])}
-      >
-        <div
-          className={cn(
-            line,
-            "mb-5 flex-wrap",
-            filters && "justify-start gap-2",
-          )}
+      {section === "Context" ? (
+        <Context
+          snapshot={snapshot}
+          activity={activity}
+          show={show}
+          showUnused={showUnused}
+        />
+      ) : (
+        <AccountActions
+          machine={signInMachine}
+          tools={section === "Accounts" ? tools : []}
+          refresh={refreshAll}
+          forget={forget}
+          key={JSON.stringify([section, signInMachine.alias, expanded, all])}
         >
-          {known.length > 0 && (
-            <SelectField
-              label={expanded ? "Switch machine" : "Machine scope"}
-              className="w-44"
-              value={all && !expanded ? "*" : signInMachine.alias}
-              options={[
-                ...available.map((m) => ({
-                  value: m.alias,
-                  label: scope(m),
-                  icon:
-                    filters && !m.alias ? <Monitor aria-hidden /> : undefined,
-                })),
-                ...(expanded ? [] : [{ value: "*", label: "All machines" }]),
-              ]}
-              onChange={(value) => {
-                toggle(value === "*");
-                if (value !== "*") setSignInAlias(value);
-                setSelectedTools([]);
-              }}
-            />
-          )}
-          {section === "Accounts" && (
-            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-              <SwitchButton
-                title="Show harness details"
-                on={details}
-                set={setDetails}
-              />
-              Show harness details
-            </label>
-          )}
-          {filters && (
-            <HarnessFilter
-              label="Harness filter"
-              harnesses={harnesses}
-              value={filteredTools}
-              onChange={setSelectedTools}
-            />
-          )}
           <div
             className={cn(
-              "ml-auto flex flex-wrap gap-2",
-              filters && "grow items-center justify-between",
+              line,
+              "mb-5 flex-wrap",
+              filters && "justify-start gap-2",
             )}
           >
-            {filters && period.controls}
-            {expanded && versions.control}
-            {section === "Accounts" && <AddAccount />}
-            <button
-              className="text-muted hover:text-ink"
-              title="Refresh"
-              aria-label="Refresh"
-              disabled={loading}
-              onClick={refreshAll}
+            {known.length > 0 && (
+              <SelectField
+                label={expanded ? "Switch machine" : "Machine scope"}
+                className="w-44"
+                value={all && !expanded ? "*" : signInMachine.alias}
+                options={[
+                  ...available.map((m) => ({
+                    value: m.alias,
+                    label: scope(m),
+                    icon:
+                      filters && !m.alias ? <Monitor aria-hidden /> : undefined,
+                  })),
+                  ...(expanded ? [] : [{ value: "*", label: "All machines" }]),
+                ]}
+                onChange={(value) => {
+                  toggle(value === "*");
+                  if (value !== "*") setSignInAlias(value);
+                  setSelectedTools([]);
+                }}
+              />
+            )}
+            {section === "Accounts" && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                <SwitchButton
+                  title="Show harness details"
+                  on={details}
+                  set={setDetails}
+                />
+                Show harness details
+              </label>
+            )}
+            {filters && (
+              <HarnessFilter
+                label="Harness filter"
+                harnesses={harnesses}
+                value={filteredTools}
+                onChange={setSelectedTools}
+              />
+            )}
+            <div
+              className={cn(
+                "ml-auto flex flex-wrap gap-2",
+                filters && "grow items-center justify-between",
+              )}
             >
-              <RefreshCw className={loading ? "animate-spin" : ""} />
-            </button>
+              {filters && period.controls}
+              {expanded && versions.control}
+              {section === "Accounts" && <AddAccount />}
+              <button
+                className="text-muted hover:text-ink"
+                title="Refresh"
+                aria-label="Refresh"
+                disabled={loading}
+                onClick={refreshAll}
+              >
+                <RefreshCw className={loading ? "animate-spin" : ""} />
+              </button>
+            </div>
           </div>
-        </div>
-        {[...usage.errors, ...accounts.errors].map((e, i) => (
-          <p key={i} role="alert" className={alert}>
-            {e}
-          </p>
-        ))}
-        {warnings.length > 0 && (
-          <p className={alert} role="status">
-            {warnings
-              .map(
-                (a) =>
-                  a.tool +
-                  " on " +
-                  a.hosts.map((host) => host || "this computer").join(" and "),
-              )
-              .join(", ")}{" "}
-            · At least {threshold}% of a quota window used.
-          </p>
-        )}
-        {budget >= threshold && (
-          <p className={alert} role="status">
-            {Math.floor(budget)}% of the monthly cost budget used for priced
-            activity.
-          </p>
-        )}
-        {filters &&
-          (period.error ? (
-            <p role="alert" className={alert}>
-              {period.error}
+          {[...usage.errors, ...accounts.errors].map((e, i) => (
+            <p key={i} role="alert" className={alert}>
+              {e}
             </p>
-          ) : usage.pending ? (
-            <p role="status" className={change}>
-              Reading usage records…
-            </p>
-          ) : (
-            <UsageSummary
-              items={usage.items}
-              dates={period.dates}
-              harnesses={filteredTools}
-              prices={prices}
-              split={split}
-              setSplit={setSplit}
-            />
           ))}
-        {filters && usage.items.length > 0 && (
-          <p className="text-xs text-muted">
-            Local activity in UTC. Input includes cache reads. Output includes
-            reported reasoning. History covers all accounts on the selected
-            machines. Missing records are excluded from totals.
-          </p>
-        )}
-        {section === "Accounts" && (
-          <>
-            {expanded &&
-              signInMachine.alias &&
-              !accounts.pending &&
-              accounts.items.length > 0 &&
-              !tools.length && (
-                <p className="text-sm text-muted">
-                  Manage sign-ins directly on {signInMachine.alias}.
+          {warnings.length > 0 && (
+            <p className={alert} role="status">
+              {warnings
+                .map(
+                  (a) =>
+                    a.tool +
+                    " on " +
+                    a.hosts
+                      .map((host) => host || "this computer")
+                      .join(" and "),
+                )
+                .join(", ")}{" "}
+              · At least {threshold}% of a quota window used.
+            </p>
+          )}
+          {budget >= threshold && (
+            <p className={alert} role="status">
+              {Math.floor(budget)}% of the monthly cost budget used for priced
+              activity.
+            </p>
+          )}
+          {filters &&
+            (period.error ? (
+              <p role="alert" className={alert}>
+                {period.error}
+              </p>
+            ) : usage.pending ? (
+              <p role="status" className={change}>
+                Reading usage records…
+              </p>
+            ) : (
+              <UsageSummary
+                items={usage.items}
+                dates={period.dates}
+                harnesses={filteredTools}
+                prices={prices}
+                split={split}
+                setSplit={setSplit}
+              />
+            ))}
+          {filters && usage.items.length > 0 && (
+            <p className="text-xs text-muted">
+              Local activity in UTC. Input includes cache reads. Output includes
+              reported reasoning. History covers all accounts on the selected
+              machines. Missing records are excluded from totals.
+            </p>
+          )}
+          {section === "Accounts" && (
+            <>
+              {expanded &&
+                signInMachine.alias &&
+                !accounts.pending &&
+                accounts.items.length > 0 &&
+                !tools.length && (
+                  <p className="text-sm text-muted">
+                    Manage sign-ins directly on {signInMachine.alias}.
+                  </p>
+                )}
+              {expanded && versions.error && (
+                <p role="alert" className={alert}>
+                  {versions.error}
                 </p>
               )}
-            {expanded && versions.error && (
-              <p role="alert" className={alert}>
-                {versions.error}
-              </p>
-            )}
-            {accounts.pending && <p role="status">Checking accounts…</p>}
-            {accounts.pending &&
-            !(details ? accounts.items : identities)
-              .length ? null : !details ? (
-              <AccountList
-                items={identities}
-                threshold={threshold}
-                now={now}
-                harnesses={harnesses}
-              />
-            ) : accounts.items.length ? (
-              <ul
-                aria-label="Harness details"
-                className="m-0 grid list-none gap-3 p-0"
-              >
-                {accounts.items.map((a) => (
-                  <li
-                    key={JSON.stringify([a.host, a.tool, a.name, a.plan])}
-                    className={cn(panel, "@container")}
-                  >
-                    <HarnessBox
-                      a={a}
-                      version={versions.badge(a.tool)}
-                      identities={identities}
-                      threshold={threshold}
-                      now={now}
-                    />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={placeholder}>
-                No supported CLIs detected for the harnesses enabled in
-                Settings.
-              </p>
-            )}
-          </>
-        )}
-      </AccountActions>
+              {accounts.pending && <p role="status">Checking accounts…</p>}
+              {accounts.pending &&
+              !(details ? accounts.items : identities)
+                .length ? null : !details ? (
+                <AccountList
+                  items={identities}
+                  threshold={threshold}
+                  now={now}
+                  harnesses={harnesses}
+                />
+              ) : accounts.items.length ? (
+                <ul
+                  aria-label="Harness details"
+                  className="m-0 grid list-none gap-3 p-0"
+                >
+                  {accounts.items.map((a) => (
+                    <li
+                      key={JSON.stringify([a.host, a.tool, a.name, a.plan])}
+                      className={cn(panel, "@container")}
+                    >
+                      <HarnessBox
+                        a={a}
+                        version={versions.badge(a.tool)}
+                        identities={identities}
+                        threshold={threshold}
+                        now={now}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className={placeholder}>
+                  No supported CLIs detected for the harnesses enabled in
+                  Settings.
+                </p>
+              )}
+            </>
+          )}
+        </AccountActions>
+      )}
       {section === "Budgets" && (
         <Budgets
           items={usage.items}

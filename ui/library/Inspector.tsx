@@ -14,7 +14,9 @@ import { type Machine } from "../lib/hosts";
 import { IconPicker } from "./IconPicker";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { deployable } from "../lib/kinds";
+import type { Activity } from "./activity";
 import { SimilarNames } from "./SimilarNames";
+import { UseSummary } from "./UseSummary";
 import { suggested } from "./organization";
 import React from "react";
 import {
@@ -47,7 +49,9 @@ export function Inspector({
   setFocus,
   update,
   active,
+  activity,
 }: {
+  activity?: Activity;
   remove?: (ids: string[]) => void;
   snapshot: Snapshot;
   item: Resource | undefined;
@@ -143,6 +147,7 @@ export function Inspector({
           ) : (
             <p className={paragraph}>No harness reads this location.</p>
           )}
+          <UseSummary item={item} activity={activity} />
           <div className={cn(line, "mt-5.5 mb-2")}>
             <h3 className="m-0">Collections</h3>
             <button

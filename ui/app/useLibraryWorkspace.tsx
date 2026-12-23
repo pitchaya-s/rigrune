@@ -17,6 +17,7 @@ import {
   type Labels,
   type Target,
 } from "../lib/types";
+import type { Activity } from "../library/activity";
 import { libraryIndex } from "../library/libraryIndex";
 import {
   kindField,
@@ -37,6 +38,7 @@ export function useLibraryWorkspace(
   activation: Target | undefined,
   setActivation: (target: Target | undefined) => void,
   showSwitch: (target?: Target, reveal?: string) => void,
+  activity: Activity | undefined,
 ) {
   const { machine, snapshot: source, setProblem, busy, load } = library;
   const { changePage, showSettings } = navigation;
@@ -85,8 +87,8 @@ export function useLibraryWorkspace(
   const [readers, setReaders] = useState<string[]>([]);
 
   const index = React.useMemo(
-    () => snapshot && libraryIndex(snapshot),
-    [snapshot],
+    () => snapshot && libraryIndex(snapshot, activity),
+    [snapshot, activity],
   );
   React.useEffect(() => {
     if (readers.some((r) => !layout.enabled(r)))

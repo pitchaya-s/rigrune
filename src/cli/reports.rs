@@ -1,5 +1,5 @@
 use super::{client::*, *};
-use anyhow::Context;
+use anyhow::{Context, ensure};
 use serde_json::json;
 use std::collections::BTreeMap;
 use time::OffsetDateTime;
@@ -30,6 +30,18 @@ pub(super) enum Reports {
         /// Include individual events grouped by day, session and model
         #[arg(long)]
         rows: bool,
+    },
+    /// Estimate what each harness loads at the start of a session, and find
+    /// what no session used in the last 30 days
+    Context {
+        #[arg(value_delimiter = ',')]
+        harnesses: Vec<String>,
+        /// Include what loads in this project
+        #[arg(long)]
+        project: Option<PathBuf>,
+        /// List resources that load in every session without a recorded use
+        #[arg(long, conflicts_with = "project")]
+        unused: bool,
     },
     /// Show installed CLI versions. --check queries release sources
     Versions {
@@ -376,6 +388,105 @@ fn usage(
     Ok(())
 }
 
+fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: bool) -> Result<()> {
+    let tools = enabled(harnesses, &preferences()?)?;
+    let scan = c.call(Request::Scan)?;
+    let project = project
+        .map(|p| -> Result<String> {
+            // A remote path can't be resolved here.
+            let path = match c.host {
+                None => p.canonicalize()?,
+                Some(_) => p,
+            };
+            let path = path.to_string_lossy().into_owned();
+            ensure!(
+                scan["catalog"]["projects"]
+                    .as_array()
+                    .is_some_and(|list| list.iter().any(|v| *v == path)),
+                "{path} isn't a registered project. Run rigrune path project {path}"
+            );
+            Ok(path)
+        })
+        .transpose()?;
+    let mut report = c.call(Request::Activity {
+        harnesses: Some(tools.clone()),
+    })?;
+    let days = report["days"].as_u64().unwrap_or(30);
+    let mut rows = vec![];
+    for item in scan["inventory"]["items"].as_array().into_iter().flatten() {
+        let found = &report["items"][text(&item["id"])];
+        if unused {
+            if found["unused"].is_array() {
+                rows.push(json!({
+                    "id": item["id"], "name": item["name"], "kind": item["kind"],
+                    "path": item["path"], "unused": found["unused"],
+                }));
+            }
+            continue;
+        }
+        let read = |harness: &str| {
+            ["Home"].into_iter().chain(project.as_deref()).any(|place| {
+                item["locations"][place]
+                    .as_array()
+                    .is_some_and(|r| r.iter().any(|v| v == harness))
+            })
+        };
+        for harness in tools.iter().filter(|h| read(h)) {
+            let tokens = &found["tokens"][harness.as_str()];
+            if tokens.is_u64() || item["kind"] == "MCP" {
+                rows.push(json!({
+                    "harness": harness, "id": item["id"], "name": item["name"],
+                    "kind": item["kind"], "path": item["path"],
+                    "tokens": tokens, "last": found["last"],
+                }));
+            }
+        }
+    }
+    if c.json {
+        report["items"] = json!(rows);
+        return c.print(&report);
+    }
+    if unused {
+        if rows.is_empty() {
+            return write_line(format!("Nothing went unused in the last {days} days."));
+        }
+        for r in &rows {
+            write_line(format!(
+                "{:8} {:28} {}",
+                text(&r["kind"]),
+                safe(text(&r["name"])),
+                safe(text(&r["path"]))
+            ))?
+        }
+        return Ok(());
+    }
+    for harness in &tools {
+        let mut own = rows
+            .iter()
+            .filter(|r| r["harness"] == **harness)
+            .collect::<Vec<_>>();
+        if own.is_empty() {
+            continue;
+        }
+        let tokens = |r: &Value| r["tokens"].as_u64().unwrap_or(0);
+        own.sort_by_key(|r| std::cmp::Reverse(tokens(r)));
+        let total = own.iter().map(|r| tokens(r)).sum::<u64>();
+        write_line(format!("{harness}: about {total} tokens"))?;
+        for r in own {
+            let count = r["tokens"]
+                .as_u64()
+                .map_or("not counted".into(), |n| n.to_string());
+            write_line(format!(
+                "  {count:>11}  {:12} {:28} {}",
+                text(&r["kind"]),
+                safe(text(&r["name"])),
+                r["last"].as_str().unwrap_or("–")
+            ))?
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn run(c: &Client, cmd: Reports) -> Result<()> {
     match cmd {
         Reports::Accounts {
@@ -391,6 +502,11 @@ pub(super) fn run(c: &Client, cmd: Reports) -> Result<()> {
             by,
             rows,
         } => usage(c, harnesses, all_machines, days, month, by, rows),
+        Reports::Context {
+            harnesses,
+            project,
+            unused,
+        } => context(c, &harnesses, project, unused),
         Reports::Versions { harnesses, check } => {
             let report = c.call(Request::Versions {
                 harnesses: enabled(&harnesses, &preferences()?)?,

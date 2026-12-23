@@ -20,6 +20,13 @@
 - Testing an MCP server that quits right away says to check its command instead of showing **Broken pipe**.
 - Merging a package reuses an identical resource even when another one has the same name.
 
+### Library and usage
+
+- See what you use. **Last used** in the library shows when a harness last used a skill, agent, command or MCP server, and **Unused** lists what loads in every session without a recorded use in 30 days.
+- **Usage & accounts → Context** estimates the tokens each harness loads at the start of a session, in Home or in a project, and what they come from. The CLI has `rigrune context`.
+- **Test connection** estimates the size of an MCP server's tool definitions.
+- Descriptions written over several lines, as in `description: >`, are read in full. Agents, commands and rules show their own description.
+
 ### Interface
 
 - **Similar names** says whether copies are **Identical** or **Different** and shows the lines that differ.

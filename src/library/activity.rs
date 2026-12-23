@@ -1,0 +1,200 @@
+//! Which skills, agents, commands and MCP servers were used lately, and what
+//! each one adds to the start of a session. Only names, folders and dates
+//! leave the session logs.
+mod logs;
+mod weight;
+
+use crate::inventory::{Inventory, Resource};
+use anyhow::Result;
+use logs::{Call, Kind};
+use serde::Serialize;
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    time::{Duration, SystemTime},
+};
+use time::OffsetDateTime;
+
+/// Claude Code deletes sessions after 30 days unless told otherwise, so a
+/// longer period would compare harnesses with different histories.
+const DAYS: u64 = 30;
+
+#[derive(Default, Serialize)]
+struct Item {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last: Option<String>,
+    /// Calls per harness.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    uses: BTreeMap<&'static str, u64>,
+    /// Estimated tokens at the start of a session, per harness.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    tokens: BTreeMap<&'static str, u64>,
+    /// Harnesses that load this in every session and never used it. A project
+    /// resource costs nothing elsewhere, so only Home counts.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    unused: Vec<&'static str>,
+}
+
+/// Harnesses whose logs name this kind of resource when it's used.
+fn recorded(kind: Kind) -> &'static [&'static str] {
+    match kind {
+        Kind::Skill => &[
+            "Claude Code",
+            "Codex",
+            "Gemini CLI",
+            "OpenCode",
+            "Kilo Code",
+        ],
+        Kind::Agent => &["Claude Code", "OpenCode", "Kilo Code"],
+        Kind::Command => &["Claude Code"],
+        Kind::Mcp => &["Claude Code", "Codex", "OpenCode", "Kilo Code"],
+    }
+}
+
+fn kind(item: &Resource) -> Option<Kind> {
+    Some(match item.kind {
+        "Skill" => Kind::Skill,
+        "Agent" => Kind::Agent,
+        "Command" => Kind::Command,
+        "MCP" if item.scope != "Paused" => Kind::Mcp,
+        _ => return None,
+    })
+}
+
+/// Harnesses replace characters in server names before building tool names.
+fn plain(kind: Kind, name: &str) -> String {
+    match kind {
+        Kind::Mcp => name
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect::<String>()
+            .to_lowercase(),
+        _ => name.to_owned(),
+    }
+}
+
+/// Whether this harness reads the item in the folder a session ran in.
+fn reads(item: &Resource, harness: &str, cwd: &str) -> bool {
+    item.locations.iter().any(|(place, readers)| {
+        readers.contains(&harness)
+            && (cwd.is_empty() || !place.starts_with('/') || Path::new(cwd).starts_with(place))
+    })
+}
+
+/// Files that changed within the period may simply be too new to have a use.
+fn settled(path: &Path, now: SystemTime) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(path).is_ok_and(|m| {
+        let changed = SystemTime::UNIX_EPOCH + Duration::from_secs(m.ctime().max(0) as u64);
+        now.duration_since(changed)
+            .is_ok_and(|age| age.as_secs() >= DAYS * 86400)
+    })
+}
+
+pub(super) fn report(
+    home: &Path,
+    inv: &Inventory,
+    harnesses: Option<&[String]>,
+    now: SystemTime,
+) -> Result<Value> {
+    let today = OffsetDateTime::from(now).date();
+    let since = (today - time::Duration::days(DAYS as i64 - 1)).to_string();
+    let servers = inv
+        .items
+        .iter()
+        .filter(|i| i.kind == "MCP")
+        .map(|i| plain(Kind::Mcp, &i.name))
+        .collect::<BTreeSet<_>>();
+    let logs = logs::read(home, harnesses, &since, now, &servers);
+
+    let mut named = BTreeMap::<(Kind, String), Vec<usize>>::new();
+    let mut items = Vec::with_capacity(inv.items.len());
+    for (i, item) in inv.items.iter().enumerate() {
+        let text = weight::text(item);
+        let fields = weight::fields(item, &text);
+        items.push(Item {
+            tokens: weight::tokens(home, item, &text, &fields),
+            ..Default::default()
+        });
+        let Some(kind) = kind(item) else { continue };
+        let mut names = BTreeSet::from([plain(kind, &item.name)]);
+        if matches!(kind, Kind::Agent | Kind::Command) {
+            names = BTreeSet::from([item
+                .path
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()]);
+        }
+        if matches!(kind, Kind::Agent | Kind::Skill)
+            && let Some(name) = fields.get("name").and_then(Value::as_str)
+        {
+            names.insert(name.to_owned());
+        }
+        for name in names {
+            named.entry((kind, name)).or_default().push(i);
+        }
+    }
+    for (
+        Call {
+            harness,
+            kind,
+            name,
+            cwd,
+        },
+        (count, day),
+    ) in &logs.calls
+    {
+        // Claude Code runs commands and skills through the same names.
+        let kinds: &[Kind] = match kind {
+            Kind::Skill => &[Kind::Skill, Kind::Command],
+            Kind::Command => &[Kind::Command, Kind::Skill],
+            other => std::slice::from_ref(other),
+        };
+        for kind in kinds {
+            for &i in named
+                .get(&(*kind, plain(*kind, name)))
+                .into_iter()
+                .flatten()
+                .filter(|&&i| reads(&inv.items[i], harness, cwd))
+            {
+                *items[i].uses.entry(harness).or_default() += count;
+                if items[i].last.as_ref().is_none_or(|last| last < day) {
+                    items[i].last = Some(day.clone());
+                }
+            }
+        }
+    }
+    let mut found = BTreeMap::new();
+    for (entry, item) in items.iter_mut().zip(&inv.items) {
+        if let Some(kind) = kind(item)
+            && entry.uses.is_empty()
+            // A settings file changes for reasons unrelated to one server.
+            && (kind == Kind::Mcp || settled(&weight::document(item), now))
+        {
+            entry.unused = recorded(kind)
+                .iter()
+                .copied()
+                .filter(|h| {
+                    logs.sessions.contains(h)
+                        && item.locations.get("Home").is_some_and(|r| r.contains(h))
+                })
+                .collect();
+        }
+    }
+    for (entry, item) in items.into_iter().zip(&inv.items) {
+        if entry.last.is_some() || !entry.tokens.is_empty() || !entry.unused.is_empty() {
+            found.insert(&item.id, entry);
+        }
+    }
+    Ok(json!({
+        "days": DAYS,
+        "since": since,
+        "recorded": logs.sessions,
+        "items": found,
+    }))
+}
+
+#[cfg(test)]
+mod tests;

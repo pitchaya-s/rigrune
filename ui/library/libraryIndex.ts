@@ -1,13 +1,12 @@
 import { getLabels, type Snapshot, type Resource } from "../lib/types";
 import { matches, duplicateNames } from "./organization";
 import { all } from "../app/navigation";
+import type { Activity } from "./activity";
 
-export function libraryIndex({
-  catalog: c,
-  memberships,
-  inventory: { items },
-  assignments,
-}: Snapshot) {
+export function libraryIndex(
+  { catalog: c, memberships, inventory: { items }, assignments }: Snapshot,
+  activity?: Activity,
+) {
   const effective = new Map<string, string[]>();
   for (const [g, rows] of Object.entries(memberships)) {
     for (const [id, reasons] of Object.entries(rows)) {
@@ -35,6 +34,7 @@ export function libraryIndex({
   const inView = (r: Resource, v: string) => {
     const m = labels(r.id);
     if (v === "Similar names") return similar.has(r.id);
+    if (v === "Unused") return !!activity?.items[r.id]?.unused;
     if (v.startsWith("saved:")) {
       const saved = c.filters[v.slice(6)];
       return !!saved && matches(r, getLabels(c, r.id), saved);

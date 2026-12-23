@@ -24,11 +24,15 @@ pub(crate) fn declared_name(text: &str) -> Option<&str> {
 }
 
 pub(super) fn description(text: &str) -> String {
-    field(text, "description:")
-        .unwrap_or_default()
-        .chars()
-        .take(400)
-        .collect()
+    // Long descriptions often span lines, as in `description: >`.
+    let fields = crate::native::translate::fields(Path::new("SKILL.md"), text);
+    let full = fields
+        .get("description")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| field(text, "description:"))
+        .unwrap_or_default();
+    let words = full.split_whitespace().collect::<Vec<_>>();
+    words.join(" ").chars().take(400).collect()
 }
 
 impl Inventory {

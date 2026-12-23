@@ -357,6 +357,16 @@ impl Command {
     }
 }
 
+/// The fields a Markdown, TOML or JSON resource declares. Unreadable files
+/// have none.
+pub(crate) fn fields(path: &Path, text: &str) -> Map<String, Value> {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some("toml") => table(text).unwrap_or_default(),
+        Some("json") => serde_json::from_str(text).unwrap_or_default(),
+        _ => frontmatter(text).map(|(f, _)| f).unwrap_or_default(),
+    }
+}
+
 /// Split Markdown into its YAML frontmatter and body. A file without
 /// frontmatter has no fields.
 fn frontmatter(text: &str) -> Result<(Map<String, Value>, &str)> {

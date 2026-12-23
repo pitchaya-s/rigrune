@@ -6,6 +6,7 @@ import { usePreferences } from "../settings/preferences";
 import { RuneMark } from "../components/RuneMark";
 import {
   BookMarked,
+  CircleDashed,
   Copy,
   History,
   Server,
@@ -34,9 +35,16 @@ import {
   type MenuItem,
 } from "../components/ContextMenu";
 
-const views = [all, "Inbox", "Favorites", "Deployed", "Similar names"];
-const optional = ["Deployed", "Similar names"];
-const icons = [List, Inbox, Star, Link2, Copy];
+const views = [
+  all,
+  "Inbox",
+  "Favorites",
+  "Deployed",
+  "Unused",
+  "Similar names",
+];
+const optional = ["Deployed", "Unused", "Similar names"];
+const icons = [List, Inbox, Star, Link2, CircleDashed, Copy];
 
 const item = "my-px w-full justify-start gap-2.5 px-2.5";
 const navItem = cn(

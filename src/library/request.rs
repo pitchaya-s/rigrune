@@ -51,6 +51,10 @@ pub(crate) enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         days: Option<u16>,
     },
+    /// What was used lately, and what loads at the start of a session.
+    Activity {
+        harnesses: Option<Vec<String>>,
+    },
     Accounts {
         harnesses: Option<Vec<String>>,
     },

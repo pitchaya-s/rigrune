@@ -15,6 +15,7 @@ import {
 } from "../components/ui";
 import { CollectionNameInput } from "../library/CollectionNameInput";
 import { CollectionFolder } from "../components/CollectionFolder";
+import { listNames, type Activity } from "../library/activity";
 import { DetailPane } from "../library/DetailPane";
 import { Inspector } from "../library/Inspector";
 import {
@@ -34,7 +35,9 @@ export function LibraryPage({
   error,
   manageHarnesses,
   discover,
+  activity,
 }: {
+  activity?: Activity;
   model: LibraryWorkspace;
   error: React.ReactNode;
   manageHarnesses: () => void;
@@ -234,6 +237,18 @@ export function LibraryPage({
             Interrupted operation · Review recovery
           </button>
         )}
+        {view === "Unused" && activity && subset.length > 0 && (
+          <p className="mx-6.5 mt-0 mb-3 text-sm text-muted max-[1150px]:mx-3.5">
+            Loaded in every session by{" "}
+            {listNames([
+              ...new Set(
+                subset.flatMap((r) => activity.items[r.id]?.unused ?? []),
+              ),
+            ])}
+            , with no recorded use in the last {activity.days} days. Other
+            harnesses may still use them.
+          </p>
+        )}
         {deletion.notice}
         {deletion.dialog}
         <ResourceTable
@@ -258,6 +273,7 @@ export function LibraryPage({
           }}
           displayedLocations={displayedLocations}
           navigate={navigate}
+          activity={activity}
           view={view}
           hiddenResources={source.inventory.items.length > items.length}
           manageHarnesses={manageHarnesses}
@@ -338,6 +354,7 @@ export function LibraryPage({
               setFocus={setFocus}
               update={update}
               active={active}
+              activity={activity}
             />
           </ResizablePanel>
         )

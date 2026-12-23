@@ -1,0 +1,244 @@
+import { Monitor } from "lucide-react";
+import { useState } from "react";
+import { short } from "../app/navigation";
+import { SelectField } from "../components/FilterMenu";
+import { HarnessLogo } from "../components/harnesses/HarnessLogo";
+import {
+  gridHeader,
+  gridRow,
+  sortRows,
+  useTableSort,
+} from "../components/ResourceGrid";
+import { ResourceIcon } from "../components/resources/ResourceIcon";
+import { resolveIcon } from "../components/resources/icons";
+import { alert, change, cn, outline, placeholder } from "../components/ui";
+import {
+  ago,
+  loadedAt,
+  tokenCount,
+  type useActivity,
+} from "../library/activity";
+import type { Snapshot } from "../lib/types";
+import { Meter } from "./UsageComponents";
+
+type SortKey = "name" | "kind" | "tokens" | "used";
+const columns: [SortKey, string, boolean?][] = [
+  ["name", "Resource"],
+  ["kind", "Type"],
+  ["tokens", "Tokens", true],
+  ["used", "Last used"],
+];
+const grid = {
+  gridTemplateColumns: "minmax(0,1fr) 120px 110px 120px",
+};
+
+/** What each harness loads before the first message of a session. */
+export function Context({
+  snapshot,
+  activity: { data, problem, reload },
+  show,
+  showUnused,
+}: {
+  snapshot: Snapshot;
+  activity: ReturnType<typeof useActivity>;
+  show: (id: string) => void;
+  showUnused: () => void;
+}) {
+  const { catalog, home, harnesses } = snapshot;
+  const [project, setProject] = useState("");
+  const [chosen, choose] = useState("");
+  const { sort, heading } = useTableSort<SortKey>();
+  if (problem)
+    return (
+      <div role="alert" className={cn(alert, "flex items-center gap-3")}>
+        <span className="mr-auto">Couldn’t read session logs. {problem}</span>
+        <button className={outline} onClick={reload}>
+          Retry
+        </button>
+      </div>
+    );
+  if (!data)
+    return (
+      <p role="status" className={change}>
+        Reading session logs…
+      </p>
+    );
+  const place = catalog.projects.includes(project) ? project : "";
+  const rows = harnesses
+    .map(({ name }) => {
+      const loaded = loadedAt(snapshot, data, name, place);
+      return {
+        name,
+        loaded,
+        total: loaded.reduce((sum, r) => sum + (r.tokens ?? 0), 0),
+      };
+    })
+    .filter((r) => r.loaded.length)
+    .sort((a, b) => b.total - a.total);
+  const most = Math.max(1, ...rows.map((r) => r.total));
+  // Open on a harness with recent sessions rather than one that merely
+  // reads another harness's folders.
+  const current =
+    rows.find((r) => r.name === chosen) ??
+    rows.find((r) => data.recorded.includes(r.name)) ??
+    rows[0];
+  const unused = Object.values(data.items).filter((i) => i.unused).length;
+  const list = sortRows(
+    (current?.loaded ?? []).map((r) => ({ ...r, name: r.item.name })),
+    sort,
+    {
+      name: (r) => r.name.toLowerCase(),
+      kind: (r) => r.item.kind,
+      tokens: (r) => -(r.tokens ?? 0),
+      used: (r) =>
+        r.use?.last ? -Date.parse(r.use.last) : r.use?.unused ? 1 : 0,
+    },
+  );
+  const count = (kinds: string[], one: string, many: string) => {
+    const n = (loaded: typeof list) =>
+      loaded.filter((r) => kinds.includes(r.item.kind)).length;
+    return (loaded: typeof list) =>
+      n(loaded) ? n(loaded) + " " + (n(loaded) === 1 ? one : many) : "";
+  };
+  const parts = [
+    count(["Instructions", "Rule"], "instruction file", "instruction files"),
+    count(["Skill"], "skill", "skills"),
+    count(["Agent"], "agent", "agents"),
+    count(["Command"], "command", "commands"),
+    count(["MCP"], "MCP server", "MCP servers"),
+  ];
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        {catalog.projects.length > 0 && (
+          <SelectField
+            label="Session folder"
+            className="w-52"
+            value={place}
+            options={[
+              { value: "", label: "Home", icon: <Monitor aria-hidden /> },
+              ...catalog.projects.map((value) => ({
+                value,
+                label: short(value, home),
+              })),
+            ]}
+            onChange={setProject}
+          />
+        )}
+        <p className="m-0 mr-auto max-w-[62ch] text-sm text-muted">
+          Estimated tokens your own files add to every session
+          {place ? " in this project" : ""}, before the first message.
+        </p>
+        {unused > 0 && (
+          <button className={outline} onClick={showUnused}>
+            Review {unused} unused
+          </button>
+        )}
+      </div>
+      {!current ? (
+        <p className={placeholder}>
+          Nothing in this library loads at the start of a session here.
+        </p>
+      ) : (
+        <>
+          <ul
+            aria-label="Harnesses"
+            className="m-0 mb-5 list-none divide-y divide-line overflow-hidden rounded-lg border border-line p-0"
+          >
+            {rows.map((r) => (
+              <li key={r.name}>
+                <button
+                  aria-pressed={r.name === current.name}
+                  className="grid w-full grid-cols-[150px_minmax(60px,1fr)_72px_minmax(0,1.6fr)] items-center gap-4 rounded-none px-4 py-2.75 text-left hover:bg-bg aria-pressed:bg-pale aria-pressed:shadow-[inset_3px_0_var(--accent)] max-[1000px]:grid-cols-[140px_minmax(60px,1fr)_60px]"
+                  onClick={() => choose(r.name)}
+                >
+                  <span className="flex min-w-0 items-center gap-2 font-[590]">
+                    <HarnessLogo name={r.name} />
+                    <span className="truncate">{r.name}</span>
+                  </span>
+                  <span className="[&>div]:mt-0">
+                    <Meter percent={(r.total / most) * 100} />
+                  </span>
+                  <span className="text-right font-[590] tabular-nums">
+                    {tokenCount(r.total)}
+                  </span>
+                  <span className="truncate text-xs text-muted max-[1000px]:hidden">
+                    {parts
+                      .map((part) =>
+                        part(r.loaded.map((l) => ({ ...l, name: "" }))),
+                      )
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <h2 className="mb-2.5 text-md">Loaded by {current.name}</h2>
+          <div className="overflow-hidden rounded-lg border border-line [&>*:last-child]:border-b-0">
+            <div style={grid} className={cn(gridHeader, "static border-t-0")}>
+              {columns.map(([key, label, high]) => (
+                <div key={key} className="flex items-center self-stretch">
+                  {heading(key, label, high)}
+                </div>
+              ))}
+            </div>
+            {list.map(({ item, tokens, use }) => (
+              <div
+                key={item.id}
+                style={grid}
+                className={gridRow(false, false)}
+                onClick={() => show(item.id)}
+              >
+                <button
+                  title={"Show " + item.name + " in the library"}
+                  className="justify-start p-0 text-left font-[590] text-ink hover:bg-transparent hover:text-purple"
+                >
+                  <ResourceIcon
+                    kind={item.kind}
+                    icon={resolveIcon(item, catalog)}
+                    color={catalog.labels[item.id]?.icon_color}
+                  />
+                  <span className="min-w-0">
+                    <span className="block truncate">{item.name}</span>
+                    <small
+                      className="mt-0.5 block truncate text-[11.5px]"
+                      title={item.path}
+                    >
+                      {short(
+                        item.kind === "MCP"
+                          ? item.path
+                          : item.path.slice(0, item.path.lastIndexOf("/")),
+                        home,
+                      )}
+                    </small>
+                  </span>
+                </button>
+                <span className="text-muted">
+                  {item.kind === "MCP" ? "MCP server" : item.kind}
+                </span>
+                <span className="tabular-nums">
+                  {tokens ? (
+                    tokenCount(tokens)
+                  ) : (
+                    <span className="text-muted">Not counted</span>
+                  )}
+                </span>
+                <span className="text-muted">
+                  {use?.last ? ago(use.last) : use?.unused ? "Unused" : "–"}
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-muted">
+            About four characters make a token. Skills, agents and commands add
+            their name and description, and Codex lists skills by name and
+            location only. Instructions add their full text. Each MCP server
+            decides what its tools add, so test its connection to see. The
+            harness’s own prompt isn’t included.
+          </p>
+        </>
+      )}
+    </>
+  );
+}

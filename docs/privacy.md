@@ -31,7 +31,7 @@ The token is sent only to `api.github.com`, passed to `curl` on standard input s
 
 Sign-in runs the harness's own login command. Approval pages open in your browser, and RigRune checks each link against the provider hosts it expects before opening it. RigRune never sees your password.
 
-Usage and account limits come from files and commands of the harnesses on your machine. RigRune does not send them anywhere. For saved sign-ins and where they are kept, see [Accounts and sign-in](accounts.md#where-saved-sign-ins-are-kept).
+Usage and account limits come from files and commands of the harnesses on your machine. RigRune does not send them anywhere. **Last used** and **Context** read the same session logs for the names of skills, agents, commands and MCP servers, and keep nothing. For saved sign-ins and where they are kept, see [Accounts and sign-in](accounts.md#where-saved-sign-ins-are-kept).
 
 ## Remote machines
 

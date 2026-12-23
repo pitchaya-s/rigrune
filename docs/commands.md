@@ -31,7 +31,7 @@ Uppercase names in the guides are placeholders. Quote paths and collection names
 | Check or reverse a change | `history`, `outcome`, `restore` |
 | Transfer individual resources | `export`, `import`, `update` |
 | [Add machines, compare and transfer collections](machines.md) | `machines`, `machine`, `pair`, `digests`, `compare`, `pack`, `merge` |
-| [Report identities and usage](usage.md) | `accounts`, `usage`, `budget` |
+| [Report identities and usage](usage.md) | `accounts`, `usage`, `context`, `budget` |
 | [Manage sign-ins](accounts.md) | `account` |
 | [Check harness versions](versions.md) | `versions`, `upgrade` |
 | [Set device preferences](settings.md) | `settings`, `harnesses`, `harness` |

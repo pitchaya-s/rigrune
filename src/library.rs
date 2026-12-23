@@ -1,5 +1,6 @@
 //! Shared entry point for the desktop, CLI and SSH worker.
 pub(crate) mod accounts;
+mod activity;
 mod assignments;
 mod preferences;
 mod projects;
@@ -89,6 +90,19 @@ impl Library {
             Request::SetPreferences { changes } => return self.preferences(Some(changes)),
             Request::Usage { harnesses, days } => {
                 return usage::report(&self.home, harnesses.as_deref(), days.unwrap_or(31));
+            }
+            Request::Activity { harnesses } => {
+                // Reading logs can take seconds. Hold the lock for the scan only.
+                let inv = {
+                    let store = LockedLibrary::open(&self.root)?;
+                    inventory::scan_state(&self.home, &store.state)
+                };
+                return activity::report(
+                    &self.home,
+                    &inv,
+                    harnesses.as_deref(),
+                    std::time::SystemTime::now(),
+                );
             }
             Request::Accounts { harnesses } => {
                 return accounts::report(&self.root, &self.home, harnesses.as_deref());
@@ -222,6 +236,7 @@ impl Session<'_> {
             Request::McpStatus
             | Request::McpRestart { .. }
             | Request::Usage { .. }
+            | Request::Activity { .. }
             | Request::Preferences
             | Request::SetPreferences { .. }
             | Request::Accounts { .. }

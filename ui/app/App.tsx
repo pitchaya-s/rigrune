@@ -17,6 +17,7 @@ import { LibraryPage } from "./LibraryPage";
 import { MachineMenu } from "./MachinePicker";
 import { all } from "./navigation";
 import { Sidebar } from "./Sidebar";
+import { useActivity } from "../library/activity";
 import { useLibrary } from "./useLibrary";
 import { useLibraryWorkspace } from "./useLibraryWorkspace";
 import { useNavigation } from "./useNavigation";
@@ -68,6 +69,11 @@ export function App() {
     setMode("Deploy");
     changePage("deploy");
   };
+  const activity = useActivity(
+    machine,
+    layout.visible.map((h) => h.name),
+    source,
+  );
   const model = useLibraryWorkspace(
     library,
     navigation,
@@ -75,6 +81,7 @@ export function App() {
     activation,
     setActivation,
     showSwitch,
+    activity.data,
   );
   // Pick up edits made in another program. Leave the page alone while an
   // open editor, plan or settings panel depends on the last scan.
@@ -195,6 +202,7 @@ export function App() {
         {page === "library" && (
           <LibraryPage
             model={model}
+            activity={activity.data}
             error={!modal && error(pageError)}
             manageHarnesses={() => showSettings("harnesses")}
             discover={() => changePage("discover")}
@@ -230,6 +238,14 @@ export function App() {
               machine={machine}
               known={known}
               harnesses={layout.visible.map((h) => h.name)}
+              snapshot={snapshot}
+              activity={activity}
+              show={(id) => {
+                navigate(all);
+                model.selection.setFocus(id);
+                model.setInspector(true);
+              }}
+              showUnused={() => navigate("Unused")}
             />
           </main>
         )}

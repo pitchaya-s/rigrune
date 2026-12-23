@@ -11,8 +11,13 @@ function fitReaders(width: number, count: number) {
   return shown;
 }
 
-export function useResourceColumns(maxReaders: number) {
+// The last column needs a fixed width, and only fits a wide enough table.
+const usedWidth = 84;
+const usedFits = 640;
+
+export function useResourceColumns(maxReaders: number, showUse: boolean) {
   const {
+    width: tableWidth,
     widths: [resource, readers],
     remaining,
     ...columns
@@ -21,7 +26,8 @@ export function useResourceColumns(maxReaders: number) {
     [145, 100, 112],
     (width, gap) => {
       // Exclude the checkbox, star and the four grid gaps.
-      const space = width - 18 - 28 - 4 * gap;
+      const used = showUse && width >= usedFits ? usedWidth + gap : 0;
+      const space = width - 18 - 28 - 4 * gap - used;
       return {
         space,
         defaults: [
@@ -35,10 +41,12 @@ export function useResourceColumns(maxReaders: number) {
       };
     },
   );
+  const usedShown = showUse && tableWidth >= usedFits;
   return {
     ...columns,
+    usedShown,
     grid: {
-      gridTemplateColumns: `18px ${resource}px ${readers}px minmax(112px,1fr) 28px`,
+      gridTemplateColumns: `18px ${resource}px ${readers}px minmax(112px,1fr) ${usedShown ? usedWidth + "px " : ""}28px`,
     },
     readerLimit: (count: number) => fitReaders(readers, count),
     collectionWidth: remaining,

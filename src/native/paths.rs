@@ -1,5 +1,6 @@
 //! Harness file layout shared by discovery and deployment.
 use crate::inventory::{Inventory, Resource};
+use serde_json::Value;
 use std::{
     collections::BTreeMap,
     fs,
@@ -236,7 +237,16 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
     }
     for (path, (kind, readers)) in files {
         // Kiro keeps its instructions among its steering rules.
-        let item = native(path, kind, readers, project);
+        let mut item = native(path, kind, readers, project);
+        if matches!(kind, "Agent" | "Command" | "Rule")
+            && let Ok(text) = crate::inventory::read_text(&item.path)
+            && let Some(Value::String(text)) =
+                super::translate::fields(&item.path, &text).remove("description")
+            && !text.trim().is_empty()
+        {
+            let words = text.split_whitespace().collect::<Vec<_>>();
+            item.description = words.join(" ").chars().take(400).collect();
+        }
         if !inv.items.iter().any(|i| i.id == item.id) {
             inv.items.push(item);
         }

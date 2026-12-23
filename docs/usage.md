@@ -37,6 +37,41 @@ rigrune accounts --status quota --sort reset
 
 If a harness is missing, check **Settings → Harnesses**. Explicit harness arguments override the default report selection. Look for usage records on the machine where the tool ran.
 
+## See what loads before you type
+
+Every skill, agent and instruction file adds text to the start of each session. Open **Usage & accounts → Context** to see how much, for each harness, in Home or in a project. Select a harness to list what it loads, largest first, and select a row to open it in the library.
+
+The numbers are estimates at about four characters per token.
+
+| Resource | What counts |
+| --- | --- |
+| Skills, agents and Claude Code commands | The name and description. Codex lists skills by name and location only. A skill with `disable-model-invocation: true` adds nothing to Claude Code. |
+| `CLAUDE.md`, `AGENTS.md` and rules that always apply | The full text, with files a `CLAUDE.md` imports |
+| MCP servers | Not counted, because each server decides what its tools add. **Test connection** on the **MCP servers** page shows an estimate. |
+
+The harness's own prompt isn't included.
+
+```bash
+rigrune context claude
+rigrune context --project "$HOME/work/shop"
+rigrune context --unused
+```
+
+## Find what you no longer use
+
+**Last used** in the library shows when a harness last used a skill, agent, command or MCP server. **Unused** appears in the sidebar when something loads in every session and has no recorded use in the last 30 days. From there you can deploy it to fewer places or delete it.
+
+RigRune reads this from the session logs harnesses already keep on that machine.
+
+| Used by | Recorded |
+| --- | --- |
+| Claude Code | Skills, agents, commands and MCP servers |
+| Codex | Skills and MCP servers. Codex opens a skill's `SKILL.md` to use it, so opening the file counts. |
+| OpenCode and Kilo Code | Skills, agents and MCP servers |
+| Gemini CLI | Skills |
+
+Other harnesses don't record what they use, so check with those before you delete something they read. Skills, agents and commands that changed in the last 30 days are never listed as unused.
+
 ## Set a spending alert
 
 This example sets a monthly budget of 50 USD and an 80% threshold. The alert appears at 40 USD of priced usage. It does not stop the harness or enforce a provider spending cap.

@@ -48,7 +48,7 @@ fn kiro(u: &Value) -> Tokens {
 /// document. Current ones append a line per change and write a message again
 /// when its tools or tokens change, so the last copy of each counts. Messages
 /// the user rewound were still paid for and stay in.
-pub(super) fn gemini(path: &Path) -> Result<(String, Vec<Value>)> {
+pub(in crate::library) fn gemini(path: &Path) -> Result<(String, Vec<Value>)> {
     let file = BufReader::new(fs::File::open(path)?);
     if path.extension().is_some_and(|e| e == "json") {
         let mut d: Value = serde_json::from_reader(file)?;

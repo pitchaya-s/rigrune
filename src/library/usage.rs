@@ -1,4 +1,5 @@
 mod formats;
+pub(super) use formats::gemini;
 // Only token counters and grouping metadata leave this module.
 use anyhow::Result;
 use serde::Serialize;
@@ -7,7 +8,8 @@ use std::{
     collections::{BTreeMap, HashSet},
     fs,
     io::{BufRead, BufReader},
-    path::Path,
+    path::{Path, PathBuf},
+    time::SystemTime,
 };
 use time::OffsetDateTime;
 
@@ -56,6 +58,35 @@ fn basename(s: &str) -> &str {
         .and_then(|x| x.to_str())
         .unwrap_or("Unknown")
 }
+/// Session files that changed within `days`. Never follows a link.
+pub(super) fn recent(
+    dir: &Path,
+    depth: u8,
+    days: u64,
+    now: SystemTime,
+    found: &mut impl FnMut(PathBuf),
+) {
+    if depth == 0 || dir.is_symlink() {
+        return;
+    }
+    let Ok(items) = fs::read_dir(dir) else { return };
+    for entry in items.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            recent(&entry.path(), depth - 1, days, now, found);
+        } else if kind.is_file()
+            && !entry.metadata().and_then(|m| m.modified()).is_ok_and(|m| {
+                now.duration_since(m)
+                    .is_ok_and(|age| age.as_secs() > (days + 2) * 86400)
+            })
+        {
+            found(entry.path());
+        }
+    }
+}
+
 impl Report {
     fn add(
         &mut self,
@@ -217,43 +248,24 @@ impl Report {
         Ok(())
     }
     fn walk(&mut self, dir: &Path, tool: &str, depth: u8) {
-        if depth == 0 || dir.is_symlink() {
-            return;
-        }
-        let Ok(items) = fs::read_dir(dir) else { return };
-        for e in items.flatten() {
-            let path = e.path();
-            let Ok(ty) = e.file_type() else { continue };
-            if ty.is_dir() {
-                self.walk(&path, tool, depth - 1);
-                continue;
-            }
-            let gemini = tool == "Gemini CLI";
-            if !ty.is_file()
-                || !(if gemini {
-                    path.extension().is_some_and(|e| e == "json" || e == "jsonl")
-                } else {
-                    formats::accepts(tool, &path)
-                })
+        let mut files = vec![];
+        recent(dir, depth, self.days, SystemTime::now(), &mut |path| {
+            files.push(path)
+        });
+        for path in files {
+            let result = if tool == "Gemini CLI" {
                 // Subagent chats are one folder deeper.
-                || (gemini
-                    && !dir
-                        .ancestors()
-                        .take(2)
-                        .any(|p| p.file_name().is_some_and(|n| n == "chats")))
-            {
-                continue;
-            }
-            if e.metadata()
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|m| m.elapsed().ok())
-                .is_some_and(|d| d.as_secs() > (self.days + 2) * 86400)
-            {
-                continue;
-            }
-            let result = if gemini {
+                let chat = path
+                    .ancestors()
+                    .skip(1)
+                    .take(2)
+                    .any(|p| p.file_name().is_some_and(|n| n == "chats"));
+                if !chat || path.extension().is_none_or(|e| e != "json" && e != "jsonl") {
+                    continue;
+                }
                 self.gemini(&path)
+            } else if !formats::accepts(tool, &path) {
+                continue;
             } else if matches!(tool, "Codex" | "Claude Code") {
                 self.lines(&path, tool == "Codex")
             } else {
