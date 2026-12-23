@@ -17,6 +17,23 @@ rigrune deploy --help
 
 Uppercase names in the guides are placeholders. Quote paths and collection names containing spaces. Use `rigrune harnesses` for the available tool aliases.
 
+## Complete names with Tab
+
+`rigrune completions` prints a script for your shell. Add its line to the shell's startup file:
+
+```bash
+# bash, in ~/.bashrc
+source <(rigrune completions bash)
+
+# zsh, in ~/.zshrc after compinit
+source <(rigrune completions zsh)
+
+# fish, in ~/.config/fish/completions/rigrune.fish
+rigrune completions fish | source
+```
+
+Tab then completes commands, options and the names on this machine: collections, resources, projects, harnesses and added machines. Shells ask RigRune each time, so new names appear at once.
+
 ## Find the right command
 
 | Task | Commands |
@@ -28,7 +45,7 @@ Uppercase names in the guides are placeholders. Quote paths and collection names
 | [Read and change a document](library.md#inspect-and-edit) | `inspect`, `configure`, `edit`, `external` |
 | [Deploy collections](deploy.md) | `deploy`, `deployments`, `deployment`, `batch`, `expire`, `compat` |
 | [Share MCP servers](shared-mcp.md) | `mcp add`, `mcp list`, `mcp mode`, `mcp consolidate`, `mcp doctor`, `mcp status`, `mcp restart` |
-| [Manage a local install](install.md#desktop-launchers-and-upgrades) | `install-launcher` (desktop), `self-update` |
+| [Manage a local install](install.md#desktop-launchers-and-upgrades) | `install-launcher` (desktop), `completions`, `self-update` |
 | Check or reverse a change | `history`, `undo`, `outcome` |
 | Transfer individual resources | `export`, `import`, `update` |
 | [Add machines, compare and transfer collections](machines.md) | `machines`, `machine`, `pair`, `digests`, `compare`, `pack`, `merge` |

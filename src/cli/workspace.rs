@@ -340,9 +340,9 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
         };
         if !reader.is_empty()
             && !reader.split(',').any(|wanted| {
-                readers
-                    .iter()
-                    .any(|r| r.eq_ignore_ascii_case(wanted.trim()))
+                // `claude` is Claude Code, as in every other command.
+                let wanted = tool(wanted).map_or(wanted.trim(), |(name, _)| name);
+                readers.iter().any(|r| r.eq_ignore_ascii_case(wanted))
             })
         {
             continue;

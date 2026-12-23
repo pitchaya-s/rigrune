@@ -1,5 +1,6 @@
 mod accounts;
 mod client;
+mod complete;
 mod deploy;
 mod discover;
 mod identities;
@@ -103,6 +104,14 @@ enum Command {
     /// Register the desktop app in this user's application menu
     #[cfg(all(feature = "desktop", not(target_os = "macos")))]
     InstallLauncher,
+    /// Print a script that completes commands and names when you press Tab
+    #[command(
+        after_help = "Add the line for your shell to its startup file:\n  bash  source <(rigrune completions bash)\n  zsh   source <(rigrune completions zsh)\n  fish  rigrune completions fish | source"
+    )]
+    Completions {
+        #[arg(value_name = "SHELL", value_parser = ["bash", "zsh", "fish", "elvish"])]
+        shell: String,
+    },
     /// Check for a newer RigRune
     SelfUpdate {
         /// Install this version with Cargo
@@ -207,6 +216,7 @@ const TASKS: [(&str, &[&str]); 8] = [
             "harness",
             "versions",
             "upgrade",
+            "completions",
             "self-update",
             "install-launcher",
         ],
@@ -249,6 +259,7 @@ fn command() -> clap::Command {
 
 pub(crate) fn run() -> Result<()> {
     use clap::FromArgMatches;
+    complete::answer();
     let args = Args::from_arg_matches(&command().get_matches()).unwrap_or_else(|e| e.exit());
     let client = || Client::new(args.ssh.clone(), args.identity.clone(), args.json);
     let req = match args.cmd {
@@ -264,6 +275,7 @@ pub(crate) fn run() -> Result<()> {
             let path = installation::launcher::install(false)?;
             return client::write_line(serde_json::json!({"launcher":path}));
         }
+        Some(Command::Completions { shell }) => return complete::script(&shell),
         Some(Command::SelfUpdate { apply }) => {
             anyhow::ensure!(
                 args.ssh.is_none(),

@@ -14,6 +14,7 @@
 - Agents and commands go by name, `reviewer` instead of `reviewer.md`, in the app and in the terminal.
 - When an MCP server fails its test, RigRune says whether it stopped, with its exit code, or wrote logs where its answers belong. Both used to read as a closed connection. A project's server starts in its project instead of your home folder.
 - `rigrune collections Frontend` lists what is in a collection.
+- Press Tab to complete commands and the names of your collections, resources, projects and harnesses. `rigrune completions` prints the script for bash, zsh, fish or elvish.
 - **Remove all** in the **List** view clears a project or Home in one review.
 - MCP servers deploy to OpenCode and Kilo Code when you have both a `.json` and a `.jsonc` settings file. They read both, and RigRune asked you to merge them first.
 - Deploy into a repository your team shares. **Copy into projects** in **Settings → Deployment** puts copies into projects and keeps live links at home. Without it, the review warns that links into a Git repository only work on your machine.
