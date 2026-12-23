@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, Check, RefreshCw, Search, X } from "lucide-react";
+import { ArrowDownWideNarrow, Check, RefreshCw, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toggleChoice } from "../library/organization";
 import { FilterMenu } from "../components/FilterMenu";
@@ -8,6 +8,7 @@ import {
   alert,
   bareInput,
   change,
+  chip,
   cn,
   inputBox,
   line,
@@ -43,6 +44,10 @@ const searchDelayMs = 500;
 // Toggle buttons beside the type filter, sized like the filter menus.
 const pill =
   "h-8.75 rounded-lg border border-line bg-surface px-2.5 py-0 text-xs font-normal text-ink hover:border-[color-mix(in_srgb,var(--line),var(--muted)_35%)] hover:bg-transparent hover:text-ink aria-pressed:border-purple aria-pressed:bg-pale aria-pressed:text-purple";
+const topicChip = cn(
+  chip,
+  "min-h-0 aria-pressed:bg-pale aria-pressed:text-purple",
+);
 const title = (e: Entry) => (e.title ?? e.name).toLowerCase();
 const order: Record<string, (a: Entry, b: Entry) => number> = {
   installs: (a, b) =>
@@ -307,12 +312,18 @@ export function Marketplace({
           .map((key) => sourceNames[key])
           .join(", ")
       : shown
+          .filter(
+            (k) =>
+              shown.length === 1 || visible.some((e) => entryKind(e) === k),
+          )
+          // The heading already counts results that are all of one kind.
+          .filter((k, _, all) => all.length > 1 || k === "MCP")
           .map((k) =>
             k === "MCP"
               ? tally(k, "server") + " from MCP Registry"
               : tally(k, k.toLowerCase()),
           )
-          .join("  /  ");
+          .join(", ");
 
   return (
     <div>
@@ -363,7 +374,7 @@ export function Marketplace({
           <kbd>Enter</kbd>
         )}
       </form>
-      <div className="mt-4 mb-6.5 flex flex-wrap items-center gap-3">
+      <div className="mt-3 mb-5 flex flex-wrap items-center gap-3">
         <TypeFilter
           className="basis-[220px]"
           disabled={loading}
@@ -375,19 +386,6 @@ export function Marketplace({
           selected={kinds}
           onChange={(next) => setKinds(next as EntryKind[])}
         />
-        {!results &&
-          filters.length > 1 &&
-          filters.map((t) => (
-            <button
-              key={t}
-              className={cn(pill, "capitalize")}
-              aria-pressed={selectedTopics.includes(t)}
-              disabled={loading}
-              onClick={() => setTopic(toggleChoice(selectedTopics, t))}
-            >
-              {t}
-            </button>
-          ))}
         <div className="order-2 ml-auto flex items-center gap-2">
           <button
             className={cn(pill, "gap-1.5 whitespace-nowrap [&_svg]:size-3.5")}
@@ -407,21 +405,8 @@ export function Marketplace({
             options={sorts}
             onChange={setSort}
           />
+          <ViewToggle view={view} onChange={setView} />
         </div>
-        {(results || selectedTopics.length > 0 || query) && (
-          <button
-            className="text-xs font-[510] text-muted"
-            onClick={() => {
-              reset();
-              setQuery("");
-              setTopic([]);
-              setKinds([]);
-            }}
-          >
-            <X />
-            Clear
-          </button>
-        )}
       </div>
       {notice && (
         <p className={cn(alert, "whitespace-pre-line")} role="alert">
@@ -433,33 +418,51 @@ export function Marketplace({
           Couldn’t load recommendations from {failed}.
         </p>
       )}
-      <div className={cn(line, "mb-4 flex-wrap")}>
-        <h2 className="text-[17px]">
+      <div className={cn(line, "mb-2 min-h-8.5 flex-wrap")}>
+        <h2 className="text-md">
           {results ? "Search results" : "Recommended for you"}
           {(results || visible.length > 0) && <em>{visible.length}</em>}
         </h2>
-        <small
-          title={
-            "Enabled sources: " +
-            sources.map((key) => sourceNames[key]).join(", ")
-          }
-        >
-          {results ? counts : online ? sourceHint : ""}
-        </small>
-        <div className="ml-auto flex items-center gap-2">
-          {!results && online && (
-            <button
-              aria-label="Refresh recommendations"
-              title="Refresh recommendations"
-              disabled={pending}
-              onClick={() => setRefresh((n) => n + 1)}
-              className="text-muted"
-            >
-              <RefreshCw className={cn("size-4", pending && "animate-spin")} />
-            </button>
-          )}
-          <ViewToggle view={view} onChange={setView} />
-        </div>
+        {!results && filters.length > 1 ? (
+          <div
+            role="group"
+            aria-label="Based on your library"
+            className="flex flex-wrap items-center gap-1.25"
+          >
+            <small className="mr-0.5">Based on</small>
+            {filters.map((t) => (
+              <button
+                key={t}
+                className={topicChip}
+                aria-pressed={selectedTopics.includes(t)}
+                disabled={loading}
+                onClick={() => setTopic(toggleChoice(selectedTopics, t))}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <small
+            title={
+              "Enabled sources: " +
+              sources.map((key) => sourceNames[key]).join(", ")
+            }
+          >
+            {results ? counts : online ? sourceHint : ""}
+          </small>
+        )}
+        {!results && online && (
+          <button
+            aria-label="Refresh recommendations"
+            title="Refresh recommendations"
+            disabled={pending}
+            onClick={() => setRefresh((n) => n + 1)}
+            className="ml-auto text-muted"
+          >
+            <RefreshCw className={cn("size-4", pending && "animate-spin")} />
+          </button>
+        )}
       </div>
       {!visible.length && (
         <p className={cn(change, placeholder)} role="status">

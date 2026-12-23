@@ -1,6 +1,7 @@
 import { WorkspaceBar } from "../components/WorkspacePanels";
 import { SelectField } from "../components/FilterMenu";
 import { CollectionField } from "../components/CollectionChoice";
+import { DialogActions } from "../components/Dialog";
 import { CollectionReview } from "./CollectionReview";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
@@ -59,6 +60,8 @@ type Input = {
   collection?: string;
   sharing: boolean;
   setWorking?: (busy: boolean) => void;
+  /** Closes the dialog this is shown in when sharing. */
+  close?: () => void;
   done: (snapshot: Snapshot, group: string, stay?: boolean) => void;
 };
 const sources = ["Browse", "GitHub", "Import JSON", "Updates"];
@@ -71,6 +74,7 @@ export function Exchange({
   collection = "",
   sharing,
   setWorking,
+  close = () => {},
   done,
 }: Input) {
   const [source, setSource] = useState(sources[0]);
@@ -282,29 +286,30 @@ export function Exchange({
     >
       {!sharing && (
         <WorkspaceBar title="Discover">
-          {!selection &&
-            !tree &&
-            !review &&
-            sources.map((t, i) => {
-              const Icon = icons[i];
-              return (
-                <button
-                  key={t}
-                  className={tab}
-                  aria-pressed={t === source}
-                  onClick={() => {
-                    if (source === t) return;
-                    setSource(t);
-                    setQuery("");
-                    setMessage("");
-                    setSent("");
-                  }}
-                >
-                  <Icon />
-                  {t}
-                </button>
-              );
-            })}
+          {sources.map((t, i) => {
+            const Icon = icons[i];
+            return (
+              <button
+                key={t}
+                className={tab}
+                aria-pressed={t === source}
+                onClick={() => {
+                  // The current tab leads back out of a review.
+                  setSelection(undefined);
+                  setTree(undefined);
+                  setReview("");
+                  setMessage("");
+                  if (source === t) return;
+                  setSource(t);
+                  setQuery("");
+                  setSent("");
+                }}
+              >
+                <Icon />
+                {t}
+              </button>
+            );
+          })}
         </WorkspaceBar>
       )}
       {busy && (
@@ -357,7 +362,7 @@ export function Exchange({
           controls={
             selection.update ? (
               <small>
-                {group && group + " · "}
+                {group && group + " on "}
                 {label(target)}
               </small>
             ) : (
@@ -403,34 +408,36 @@ export function Exchange({
             apply={apply}
             label={label}
             preview={preview}
+            sharing={sharing}
           />
         </>
       ) : sharing ? (
         <>
           <p>
-            Build a portable copy of {ids.length} selected resources from{" "}
-            {label(machine.alias)}. Select only trusted text skills, agents,
-            commands and portable MCP definitions. Review all text, arguments
-            and URLs for secrets. Environment blocks and headers in native MCP
-            settings block conversion.
+            This puts a copy into text that you can send to someone or save on
+            another machine. You read it through first. Skills, agents, commands
+            and MCP servers can be shared, but not servers that set environment
+            variables or headers.
           </p>
-          <button
-            className={cn(primary, "mt-3.5")}
-            onClick={() =>
-              withProgress(async () =>
-                stage(
-                  (
-                    await call<{ package: Pack }>(machine, {
-                      action: "export",
-                      ids,
-                    })
-                  ).package,
-                ),
-              )
-            }
-          >
-            Review and share
-          </button>
+          <DialogActions cancel={close} busy={busy}>
+            <button
+              className={primary}
+              onClick={() =>
+                withProgress(async () =>
+                  stage(
+                    (
+                      await call<{ package: Pack }>(machine, {
+                        action: "export",
+                        ids,
+                      })
+                    ).package,
+                  ),
+                )
+              }
+            >
+              Review and share
+            </button>
+          </DialogActions>
         </>
       ) : tree ? (
         <div>
@@ -459,7 +466,6 @@ export function Exchange({
             >
               Review {paths.length}{" "}
               {paths.length ? pathsNoun(paths, tree.kinds) : "skills"}
-              <ArrowRight />
             </button>
           </div>
           {!tree.paths.length && (
@@ -504,8 +510,10 @@ export function Exchange({
                     onClick={() => check(r)}
                   >
                     <FolderGit2 />
-                    {r.group && r.group + " · "}
                     {r.origin?.slice(0, -32)}
+                    {r.group && (
+                      <span className="text-muted">in {r.group}</span>
+                    )}
                     <ArrowRight className="ml-auto text-muted" />
                   </button>
                 ))}

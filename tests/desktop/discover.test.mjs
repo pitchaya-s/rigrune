@@ -542,7 +542,7 @@ test("agents and commands are found, reviewed and installed as single files", as
   await click("Agents");
   await click("Review ui-reviewer");
   await page.getByText("Instructions for agents/ui-reviewer.md").waitFor();
-  await page.getByText(/Install saves this agent to your library/).waitFor();
+  await page.getByText(/This saves the agent to your library/).waitFor();
   assert.equal(
     await page.getByText("This command runs shell commands").count(),
     0,

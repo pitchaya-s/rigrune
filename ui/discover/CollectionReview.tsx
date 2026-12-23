@@ -1,7 +1,7 @@
 import { SelectField } from "../components/FilterMenu";
 import { CollectionField } from "../components/CollectionChoice";
-import { useState } from "react";
-import { ArrowLeft, Download } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowLeft, Check, Copy, Download } from "lucide-react";
 import type { Machine } from "../lib/hosts";
 import type { Plan, Snapshot } from "../lib/types";
 import {
@@ -27,6 +27,7 @@ export function CollectionReview({
   apply,
   label,
   preview,
+  sharing,
 }: {
   review: string;
   setReview: (s: string) => void;
@@ -41,8 +42,20 @@ export function CollectionReview({
   apply: (reviewId?: string) => void;
   label: (alias: string) => string;
   preview: (save: (plan: Plan) => void) => void;
+  sharing: boolean;
 }) {
   const [plan, setPlan] = useState<Plan>();
+  const [copied, setCopied] = useState("");
+  const box = useRef<HTMLTextAreaElement>(null);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(review);
+      setCopied(review);
+    } catch {
+      // Leave the text ready for Ctrl+C.
+      box.current?.select();
+    }
+  }
   return (
     <>
       <button className={goBack} onClick={() => setReview("")}>
@@ -50,110 +63,138 @@ export function CollectionReview({
         Back
       </button>
       <p>
-        Review every file and server argument. Remove secrets before sharing.
-        Merging reuses matching resources and adds missing ones. It keeps local
-        tags, memberships and assignments.
+        {sharing
+          ? "Read this through and take out any passwords, keys and private addresses. Whoever gets it can paste it into Discover, under Import JSON."
+          : "Read every file and server command before you save them. You can edit the text here."}
       </p>
       <textarea
         spellCheck={false}
+        ref={box}
         aria-label="Collection JSON"
         value={review}
         readOnly={!!plan}
         onChange={(e) => setReview(e.target.value)}
       />
-      <div className={line}>
-        <label className="min-w-0 flex-1">
-          Destination
-          <SelectField
-            label="Destination"
-            className="mt-1.5"
-            value={target}
-            onChange={changeDestination}
-            options={machines.map(({ alias }) => ({
-              value: alias,
-              label: label(alias),
-            }))}
-            disabled={!!plan}
-          />
-        </label>
-        <div className="flex-1 min-w-0 font-[550]">
-          <CollectionField
-            optional
-            catalog={destination.catalog}
-            disabled={!!prior || !!plan}
-            value={group}
-            choose={setGroup}
-          />
-        </div>
-      </div>
-      {destination.imports?.length > 0 && (
-        <label>
-          Existing import
-          <SelectField
-            label="Existing import"
-            className="mt-1.5"
-            disabled={!!plan}
-            value={prior}
-            onChange={setPrior}
-            options={[
-              { value: "", label: "Add a separate revision" },
-              ...destination.imports.map((r) => ({
-                value: r.path,
-                label: `Update ${r.group ? r.group + " · " : ""}${r.origin || r.path.slice(-10)}`,
-              })),
-            ]}
-          />
-        </label>
-      )}
-      {prior && (
-        <p>
-          Preserve collection memberships and tags. Changed local files and
-          active assignments block replacement. The old files stay on disk.
-        </p>
-      )}
-      {plan ? (
-        <>
-          <h3>
-            Merge into {group} on {label(target)}
-          </h3>
-          {plan.blocked.map((msg, i) => (
-            <p key={i} className={alert}>
-              {msg}
-            </p>
-          ))}
-          <div className={members}>
-            {plan.changes.map((msg, i) => (
-              <p key={i} className="mx-2.75 my-1">
-                {msg}
-              </p>
-            ))}
-          </div>
-          <div className={line}>
-            <button onClick={() => setPlan(undefined)}>Edit transfer</button>
-            <button
-              className={primary}
-              disabled={!!plan.blocked.length}
-              onClick={() => apply(plan.review)}
-            >
-              Merge collection
-            </button>
-          </div>
-        </>
-      ) : (
-        <div className={line}>
-          {!prior && (
-            <button
-              className={cn(outline, "m-0")}
-              disabled={!group.trim()}
-              onClick={() => preview(setPlan)}
-            >
-              Review merge on {label(target)}
-            </button>
-          )}
-          <button className={primary} onClick={() => apply()}>
-            <Download /> {prior ? "Update on" : "Save copy to"} {label(target)}
+      {sharing && (
+        <div className="mt-3 flex items-center justify-end">
+          <button className={primary} onClick={() => void copy()}>
+            {copied === review ? <Check /> : <Copy />}
+            {copied === review ? "Copied" : "Copy"}
           </button>
         </div>
+      )}
+      {sharing && machines.length > 1 && (
+        <>
+          <h3>Or send it to one of your machines</h3>
+          <p>
+            Merging reuses resources that are already there and adds the rest.
+            Tags, collections and deployments on that machine stay as they are.
+          </p>
+        </>
+      )}
+      {(!sharing || machines.length > 1) && (
+        <>
+          <div className={line}>
+            <label className="min-w-0 flex-1">
+              Destination
+              <SelectField
+                label="Destination"
+                className="mt-1.5"
+                value={target}
+                onChange={changeDestination}
+                options={machines.map(({ alias }) => ({
+                  value: alias,
+                  label: label(alias),
+                }))}
+                disabled={!!plan}
+              />
+            </label>
+            <div className="flex-1 min-w-0 font-medium">
+              <CollectionField
+                optional
+                catalog={destination.catalog}
+                disabled={!!prior || !!plan}
+                value={group}
+                choose={setGroup}
+              />
+            </div>
+          </div>
+          {destination.imports?.length > 0 && (
+            <label>
+              Existing import
+              <SelectField
+                label="Existing import"
+                className="mt-1.5"
+                disabled={!!plan}
+                value={prior}
+                onChange={setPrior}
+                options={[
+                  { value: "", label: "Add a separate revision" },
+                  ...destination.imports.map((r) => ({
+                    value: r.path,
+                    label: `Update ${r.origin || r.path.slice(-10)}${r.group ? " in " + r.group : ""}`,
+                  })),
+                ]}
+              />
+            </label>
+          )}
+          {prior && (
+            <p>
+              Tags and collections stay as they are. You can't update files that
+              have been edited here or are deployed. The old files stay on disk.
+            </p>
+          )}
+          {plan ? (
+            <>
+              <h3>
+                Merge into {group} on {label(target)}
+              </h3>
+              {plan.blocked.map((msg, i) => (
+                <p key={i} className={alert}>
+                  {msg}
+                </p>
+              ))}
+              <div className={members}>
+                {plan.changes.map((msg, i) => (
+                  <p key={i} className="mx-2.75 my-1">
+                    {msg}
+                  </p>
+                ))}
+              </div>
+              <div className={line}>
+                <button className={outline} onClick={() => setPlan(undefined)}>
+                  Back
+                </button>
+                <button
+                  className={primary}
+                  disabled={!!plan.blocked.length}
+                  onClick={() => apply(plan.review)}
+                >
+                  Merge collection
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className={line}>
+              {!prior && (
+                <button
+                  className={cn(outline, "m-0")}
+                  disabled={!group.trim()}
+                  onClick={() => preview(setPlan)}
+                >
+                  Review merge on {label(target)}
+                </button>
+              )}
+              <button
+                className={cn(sharing ? outline : primary, "ml-auto")}
+                onClick={() => apply()}
+              >
+                <Download /> {prior ? "Update on" : "Save copy to"}{" "}
+                {label(target)}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </>
   );

@@ -130,7 +130,7 @@ export function SkillReview({
       <button className={goBack} onClick={back}>
         <ArrowLeft /> Back to results
       </button>
-      <div className={cn(line, "mt-4 flex-wrap")}>
+      <div className={cn(line, "flex-wrap")}>
         <div className="min-w-0 wrap-anywhere">
           <h2>
             {selected && paths
@@ -193,7 +193,7 @@ export function SkillReview({
         <>
           {!!result.code?.length && (
             <div role="note" className={cn(alert, "mt-5 text-sm")}>
-              <p className="m-0 flex items-center gap-2 font-[550]">
+              <p className="m-0 flex items-center gap-2 font-medium">
                 <TriangleAlert className="shrink-0" />
                 {hook
                   ? "This hook runs commands on its own"
@@ -252,15 +252,15 @@ export function SkillReview({
             {update
               ? "Updates keep local tags and memberships. Local edits or active assignments block replacement."
               : result.kind && !selected
-                ? `Install saves this ${what} to your library. Deploying it to a harness that uses another format translates it.`
-                : `Install saves all files in the selected ${selected || "skills"} to your library. Activation is separate.`}
+                ? `This saves the ${what} to your library. Deploying it to a harness that uses another format translates it.`
+                : `This saves every file of the ${selected || "skill"} to your library. Deploy from there to use ${selected ? "them" : "it"} in a harness.`}
           </p>
         </>
       )}
       {!paths && (siblings.length > 0 || similar.length > 0) && (
         <div className="mt-7">
           <div className={cn(line, "mb-4 flex-wrap")}>
-            <h2 className="text-[17px]">
+            <h2 className="text-lg">
               {siblings.length ? "From the same repo" : `Similar ${what}s`}
               <em>
                 {siblings.length < otherPaths.length
@@ -281,7 +281,7 @@ export function SkillReview({
           </div>
           {siblings.length > 0 && <Cards {...actions} entries={siblings} />}
           {siblings.length > 0 && similar.length > 0 && (
-            <h2 className="mb-4 mt-7 text-[17px]">
+            <h2 className="mb-4 mt-7 text-lg">
               Similar {what}s<em>{similar.length}</em>
             </h2>
           )}

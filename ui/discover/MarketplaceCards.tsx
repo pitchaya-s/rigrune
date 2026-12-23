@@ -1,4 +1,4 @@
-import { Check, Download } from "lucide-react";
+import { Check } from "lucide-react";
 import { CollectionChoice } from "../components/CollectionChoice";
 import { ResourceIcon } from "../components/resources/ResourceIcon";
 import { resolveIcon } from "../components/resources/icons";
@@ -37,7 +37,7 @@ export function Cards({
   } = usePreferences();
   const list = view === "list";
   const info = cn(
-    "flex items-center gap-1.25 text-xs",
+    "flex items-center gap-1.25 text-xs tabular-nums",
     list && "justify-self-end whitespace-nowrap [grid-area:info]",
   );
   return (
@@ -45,7 +45,7 @@ export function Cards({
       className={cn(
         "grid grid-cols-[repeat(auto-fill,minmax(min(100%,282px),1fr))] gap-4",
         list &&
-          "grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden rounded-2xl border border-line",
+          "-mx-2.5 grid-cols-[minmax(0,1fr)] gap-0 border-t border-hairline",
       )}
     >
       {entries.map((entry) => {
@@ -64,7 +64,7 @@ export function Cards({
             className={cn(
               "relative flex min-w-0 flex-col items-stretch gap-0 rounded-xl border border-line bg-surface px-4 pt-3.5 pb-3.5 hover:border-[color-mix(in_srgb,var(--line),var(--muted)_45%)] hover:bg-surface",
               list &&
-                "grid grid-cols-[36px_minmax(0,1fr)_minmax(0,2fr)_125px_90px] items-center gap-x-4 gap-y-0.5 rounded-none border-0 border-b px-4 py-3 shadow-none [grid-template-areas:'art_title_summary_kind_action'_'art_publisher_summary_info_action'] last:border-b-0 hover:bg-bg hover:shadow-none max-[760px]:grid-cols-[36px_minmax(0,1fr)_125px_90px] max-[760px]:[grid-template-areas:'art_title_kind_action'_'art_publisher_info_action'_'art_summary_summary_action']",
+                "group/row grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1.9fr)_76px_96px_90px] items-center gap-x-3.5 gap-y-0 rounded-none border-0 border-b border-hairline px-2.5 py-2.25 [grid-template-areas:'art_title_summary_kind_info_action'_'art_publisher_summary_kind_info_action'] hover:border-hairline hover:bg-bg max-[1050px]:grid-cols-[24px_minmax(0,1fr)_110px_90px] max-[1050px]:[grid-template-areas:'art_title_kind_action'_'art_publisher_info_action'_'art_summary_summary_action']",
             )}
           >
             <span className={list ? "contents" : line}>
@@ -79,13 +79,13 @@ export function Cards({
                   },
                   catalog,
                 )}
-                className={cn("-ml-1 size-7", list && "size-8 [grid-area:art]")}
+                className={cn("-ml-1 size-7", list && "[grid-area:art]")}
               />
               <span
                 title={entry.sources?.join(", ")}
                 className={cn(
-                  "text-xs font-[550] text-muted",
-                  list && "justify-self-end [grid-area:kind]",
+                  "text-xs text-muted",
+                  list && "[grid-area:kind] max-[1050px]:justify-self-end",
                 )}
               >
                 {selection && entry.path ? (
@@ -98,11 +98,6 @@ export function Cards({
                     />{" "}
                     Select
                   </label>
-                ) : kind === "Skill" && entry.sources?.length ? (
-                  entry.sources[0] +
-                  (entry.sources.length > 1
-                    ? " +" + (entry.sources.length - 1)
-                    : "")
                 ) : (
                   kindNames[kind]
                 )}
@@ -118,16 +113,16 @@ export function Cards({
               }
               onClick={() => choose(entry)}
               className={cn(
-                "block p-0 hover:bg-transparent after:absolute after:inset-0 after:rounded-xl mx-0 mt-2 mb-0.5 text-md font-[650] wrap-anywhere",
+                "block p-0 hover:bg-transparent after:absolute after:inset-0 after:rounded-xl mx-0 mt-2 mb-0.5 text-base font-medium wrap-anywhere",
                 list &&
-                  "m-0 overflow-hidden text-ellipsis whitespace-nowrap [grid-area:title]",
+                  "m-0 overflow-hidden text-sm text-ellipsis whitespace-nowrap [grid-area:title]",
               )}
             >
               {entry.title ?? entry.name}
             </button>
             <span
               className={cn(
-                "text-xs font-[480] text-muted",
+                "text-xs font-normal text-muted",
                 list &&
                   "overflow-hidden text-ellipsis whitespace-nowrap [grid-area:publisher]",
               )}
@@ -137,8 +132,8 @@ export function Cards({
             </span>
             <span
               className={cn(
-                "mx-0 mt-2 mb-3.5 line-clamp-3 leading-[1.55] font-[420] wrap-anywhere whitespace-normal text-muted",
-                list && "m-0 line-clamp-2 [grid-area:summary]",
+                "mx-0 mt-2 mb-3.5 line-clamp-3 text-sm leading-[1.5] wrap-anywhere whitespace-normal text-muted",
+                list && "m-0 line-clamp-2 leading-[1.4] [grid-area:summary]",
               )}
             >
               {entry.description ||
@@ -165,17 +160,11 @@ export function Cards({
                   className={info}
                   title={entry.installs.toLocaleString() + " installs"}
                 >
-                  <Download />
                   {compact.format(entry.installs)} installs
                 </small>
               ) : (
                 <small className={info}>
-                  {entry.topic ??
-                    (skill
-                      ? "GitHub"
-                      : entry.url
-                        ? "HTTP"
-                        : "No HTTP endpoint")}
+                  {unsupported && "No HTTP endpoint"}
                 </small>
               )}
               {!unsupported && (
@@ -186,7 +175,7 @@ export function Cards({
                   )}
                 >
                   <button
-                    className="rounded-l-md rounded-r-none border border-r-0 border-line px-2.5 py-1.5 text-xs font-semibold text-ink hover:border-accent hover:bg-accent hover:text-white"
+                    className="rounded-l-md rounded-r-none border border-r-0 border-line bg-surface px-2.5 py-1.5 text-xs text-ink hover:border-accent hover:bg-accent hover:text-white"
                     title={
                       "Install" +
                       (installTarget.group
