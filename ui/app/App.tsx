@@ -1,6 +1,10 @@
 import type { Entry } from "../discover/catalog";
 import { Prose } from "../components/Prose";
-import { NavigationPanel, ResizablePanel } from "../components/WorkspacePanels";
+import {
+  NavigationPanel,
+  PageNotice,
+  ResizablePanel,
+} from "../components/WorkspacePanels";
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RuneMark } from "../components/RuneMark";
@@ -240,92 +244,91 @@ export function App() {
             setBusy={setBusy}
           />
         )}
-        {page === "usage" && (
-          <main data-page="usage" className={pageClass}>
-            {error(pageError)}
-            <Usage
-              key={machine.alias}
-              machine={machine}
-              known={known}
-              harnesses={layout.visible.map((h) => h.name)}
-              snapshot={snapshot}
-              activity={activity}
-              show={model.actions.show}
-              showUnused={() => navigate("Unused")}
-            />
-          </main>
-        )}
-        {visited.has("discover") && (
-          <main
-            data-page="discover"
-            hidden={page !== "discover"}
-            className={pageClass}
-          >
-            {!modal && page === "discover" && error(pageError)}
-            <Exchange
-              machine={machine}
-              known={known}
-              snapshot={source}
-              ids={[]}
-              sharing={false}
-              setWorking={setBusy}
-              deployments={() => showSwitch()}
-              setUp={(entry) => {
-                setSetup(entry);
-                open("create");
-              }}
-              done={(data, g, stay) => {
-                setSnapshot(checkSnapshot(data));
-                if (stay) return;
-                navigate(g ? "group:" + g : all);
-                setVisited((prev) => {
-                  const next = new Set(prev);
-                  next.delete("discover");
-                  return next;
-                });
-              }}
-            />
-          </main>
-        )}
-        {visited.has("deploy") && (
-          <main
-            data-page="deploy"
-            hidden={page !== "deploy"}
-            className={pageClass}
-          >
-            {!modal && page === "deploy" && error(pageError)}
-            <Workspace
-              manageHarnesses={() => showSettings("harnesses")}
-              addProject={() => showSettings("projects")}
-              start={{
-                create: () => open("new"),
-                suggest: model.inboxItems.length
-                  ? () => open("suggest")
-                  : undefined,
-                find: source.inventory.items.length
-                  ? undefined
-                  : {
-                      add: () => showSettings("sources"),
-                      discover: () => changePage("discover"),
-                    },
-              }}
-              mode={mode}
-              setMode={(next) => {
-                setActivation(undefined);
-                setMode(next);
-              }}
-              activation={activation}
-              selectAssignment={setActivation}
-              remember={remember}
-              current={{ machine, data: source }}
-              known={known}
-              initial={group}
-              busy={busy}
-              setBusy={setBusy}
-              changed={setSnapshot}
-            />
-          </main>
-        )}
+        <PageNotice value={!modal && error("mt-0 mb-3")}>
+          {page === "usage" && (
+            <main data-page="usage" className={pageClass}>
+              <Usage
+                key={machine.alias}
+                machine={machine}
+                known={known}
+                harnesses={layout.visible.map((h) => h.name)}
+                snapshot={snapshot}
+                activity={activity}
+                show={model.actions.show}
+                showUnused={() => navigate("Unused")}
+              />
+            </main>
+          )}
+          {visited.has("discover") && (
+            <main
+              data-page="discover"
+              hidden={page !== "discover"}
+              className={pageClass}
+            >
+              <Exchange
+                machine={machine}
+                known={known}
+                snapshot={source}
+                ids={[]}
+                sharing={false}
+                setWorking={setBusy}
+                deployments={() => showSwitch()}
+                setUp={(entry) => {
+                  setSetup(entry);
+                  open("create");
+                }}
+                done={(data, g, stay) => {
+                  setSnapshot(checkSnapshot(data));
+                  if (stay) return;
+                  navigate(g ? "group:" + g : all);
+                  setVisited((prev) => {
+                    const next = new Set(prev);
+                    next.delete("discover");
+                    return next;
+                  });
+                }}
+              />
+            </main>
+          )}
+          {visited.has("deploy") && (
+            <main
+              data-page="deploy"
+              hidden={page !== "deploy"}
+              className={pageClass}
+            >
+              <Workspace
+                manageHarnesses={() => showSettings("harnesses")}
+                addProject={() => showSettings("projects")}
+                start={{
+                  create: () => open("new"),
+                  suggest: model.inboxItems.length
+                    ? () => open("suggest")
+                    : undefined,
+                  find: source.inventory.items.length
+                    ? undefined
+                    : {
+                        add: () => showSettings("sources"),
+                        discover: () => changePage("discover"),
+                      },
+                }}
+                mode={mode}
+                setMode={(next) => {
+                  setActivation(undefined);
+                  setMode(next);
+                }}
+                activation={activation}
+                selectAssignment={setActivation}
+                remember={remember}
+                current={{ machine, data: source }}
+                known={known}
+                initial={group}
+                busy={busy}
+                setBusy={setBusy}
+                changed={setSnapshot}
+              />
+            </main>
+          )}
+        </PageNotice>
         {modal && (
           <LibraryDialogs
             model={model}

@@ -60,6 +60,9 @@ export function DetailsButton({
   );
 }
 
+/** A message for the open page, shown below its bar. */
+export const PageNotice = createContext<ReactNode>(null);
+
 export function WorkspaceBar({
   title,
   children,
@@ -68,16 +71,19 @@ export function WorkspaceBar({
   children: ReactNode;
 }) {
   return (
-    <header
-      className={cn(
-        tabs,
-        "sticky top-0 z-10 -mx-7 mb-4 min-h-15 bg-surface px-7 max-[1100px]:-mx-4.5 max-[1100px]:px-4.5",
-      )}
-    >
-      <NavigationButton />
-      <h1 className="sr-only">{title}</h1>
-      {children}
-    </header>
+    <>
+      <header
+        className={cn(
+          tabs,
+          "sticky top-0 z-10 -mx-7 mb-4 min-h-15 bg-surface px-7 max-[1100px]:-mx-4.5 max-[1100px]:px-4.5",
+        )}
+      >
+        <NavigationButton />
+        <h1 className="sr-only">{title}</h1>
+        {children}
+      </header>
+      {useContext(PageNotice)}
+    </>
   );
 }
 
