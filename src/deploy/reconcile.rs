@@ -1,7 +1,8 @@
 //! Compare the old and desired claims, retaining shared destinations and
 //! preparing operations only for paths whose ownership checks pass.
 use super::{
-    Action, Assignment, Operation, Owned, Planner, files::folder_hash, hash, matches_receipt,
+    Action, Assignment, Operation, Owned, Planner, Settings, files::folder_hash, hash,
+    matches_receipt, outdated,
 };
 use crate::native::instructions;
 use anyhow::{Context, Result, ensure};
@@ -117,7 +118,7 @@ impl Planner<'_> {
                     && prior == desired
                     && !self.replacing_servers.contains_key(path)
                     && receipt.is_some_and(|receipt| matches_receipt(path, receipt));
-                if same && !self.hooks_changed(path, ids) && !self.servers_changed(path, ids) {
+                if same && !self.entries_changed(path, ids) {
                     self.plan.changes.push(format!("Keep · {}", path.display()));
                 } else {
                     self.reconcile_servers(path, desired);
@@ -184,16 +185,31 @@ impl Planner<'_> {
                 .is_some_and(|(_, t)| hash(&t.body) != *digest)
         {
             self.write_translation(path, Some(digest.clone()));
+        } else if matches!(receipt, Owned::Link(_)) && self.link_moved(path, ids) {
+            // An updated import lives in a new folder. The link moves to it.
+            self.replacing
+                .insert(path.to_owned(), (receipt.clone(), false));
+            self.install(path, ids, false)?;
         } else {
             self.plan.changes.push(format!("Keep · {}", path.display()));
         }
         Ok(())
     }
 
-    /// Whether a server's source changed since RigRune wrote its entry.
-    fn servers_changed(&self, path: &Path, ids: &BTreeSet<String>) -> bool {
+    /// Whether a link leads somewhere other than its resource.
+    fn link_moved(&self, path: &Path, ids: &BTreeSet<String>) -> bool {
+        self.inventory
+            .items
+            .iter()
+            .find(|item| ids.contains(&item.id))
+            .is_some_and(|item| path.canonicalize().is_ok_and(|real| real != item.path))
+    }
+
+    /// Whether the source of a server or hook changed since RigRune wrote
+    /// its entry.
+    fn entries_changed(&self, path: &Path, ids: &BTreeSet<String>) -> bool {
         self.state.owned.get(path).is_some_and(|receipt| {
-            crate::mcp::outdated(
+            outdated::entries(
                 path,
                 self.harness,
                 receipt,
@@ -206,49 +222,18 @@ impl Planner<'_> {
         })
     }
 
-    /// Whether a hook's source changed since RigRune wrote its entries.
-    fn hooks_changed(&self, path: &Path, ids: &BTreeSet<String>) -> bool {
-        let (Some(Owned::Hooks { entries, .. }) | Some(Owned::Patch { hooks: entries, .. })) =
-            self.state.owned.get(path)
-        else {
-            return false;
-        };
-        ids.iter().filter(|id| id.starts_with("hook:")).any(|id| {
-            self.inventory
-                .items
-                .iter()
-                .find(|item| &item.id == id)
-                .and_then(|item| crate::hooks::render_item(item, self.harness).ok())
-                .is_some_and(|rendered| entries.get(id) != Some(&rendered.entries))
-        })
-    }
-
     fn reconcile_servers(&mut self, path: &Path, desired: Option<&BTreeSet<String>>) {
-        let claims = self
-            .plan
-            .next
-            .iter()
-            .filter_map(|a| a.claims.get(path))
-            .flatten()
-            .collect();
-        match crate::mcp::reconcile(
-            path,
-            self.harness,
-            self.state.owned.get(path),
-            claims,
-            &crate::mcp::shared::Render {
-                inventory: self.inventory,
-                registry: &self.state.sharing,
-                change: None,
-                restore: None,
-                renewing: desired.cloned().unwrap_or_default(),
-                replacing: self
-                    .replacing_servers
-                    .get(path)
-                    .cloned()
-                    .unwrap_or_default(),
-            },
-        ) {
+        let replacing = self.replacing_servers.get(path);
+        let settings = Settings {
+            harness: self.harness,
+            renewing: desired.cloned().unwrap_or_default(),
+            replacing: replacing
+                .into_iter()
+                .flatten()
+                .map(|item| item.id.clone())
+                .collect(),
+        };
+        match settings.render(path, self.state, self.inventory, &self.plan.next) {
             Ok(change) => {
                 self.fingerprint.extend(change.fingerprints);
                 self.plan.changes.extend(change.message);
@@ -262,6 +247,7 @@ impl Planner<'_> {
                 .blocked
                 .push(format!("{} · {}", path.display(), e)),
         }
+        self.plan.settings.insert(path.to_owned(), settings);
     }
 
     fn reconcile_owned(&mut self, path: &Path, receipt: &Owned, enable: bool, claims: OtherClaims) {
@@ -445,16 +431,20 @@ impl Planner<'_> {
     fn push(&mut self, path: &Path, operation: Operation) {
         let operation = match self.replacing.get(path) {
             Some((before, same)) => {
-                let what = match before {
-                    Owned::Link(_) if *same => "Replace link to an identical copy",
-                    Owned::Link(_) => "Replace link",
-                    _ if *same => "Replace identical copy",
-                    _ => "Replace",
+                let what = match (before, &operation) {
+                    // The new link says it all.
+                    (Owned::Link(_), Operation::Link(..)) if !same => None,
+                    (Owned::Link(_), _) if *same => Some("Replace link to an identical copy"),
+                    (Owned::Link(_), _) => Some("Replace link"),
+                    _ if *same => Some("Replace identical copy"),
+                    _ => Some("Replace"),
                 };
-                self.plan.changes.push(format!(
-                    "{what} · {}. The current one stays in History",
-                    path.display()
-                ));
+                self.plan.changes.extend(what.map(|what| {
+                    format!(
+                        "{what} · {}. The current one stays in History",
+                        path.display()
+                    )
+                }));
                 Operation::Replace(before.clone(), Box::new(operation))
             }
             None => operation,
@@ -520,8 +510,12 @@ impl Planner<'_> {
             };
             self.push(path, operation);
         } else {
+            let verb = match self.replacing.get(path) {
+                Some((Owned::Link(_), false)) => "Change link",
+                _ => "Live link",
+            };
             self.plan.changes.push(format!(
-                "Live link · {} → {}",
+                "{verb} · {} → {}",
                 path.display(),
                 source.display()
             ));

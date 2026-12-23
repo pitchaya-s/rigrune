@@ -35,7 +35,7 @@ impl Session<'_> {
         }
         // Copy status belongs to the current scan, not the persisted assignment.
         let mut assignments = serde_json::to_value(&state.assignments)?;
-        let mut digests = std::collections::BTreeMap::new();
+        let mut sources = deploy::outdated::Sources::new(&inventory, &state.sharing);
         let memberships = state.catalog.resolve(&inventory, &self.library.home)?;
         for (i, assignment) in state.assignments.iter().enumerate() {
             // Skills this harness reads from another harness's folder now.
@@ -51,27 +51,24 @@ impl Session<'_> {
             if !provided.is_empty() {
                 assignments[i]["provided"] = json!(provided);
             }
+            // What this deployment holds copies of, and what changed at its
+            // source since. Live links change along with their source.
             let mut copies = Vec::new();
-            let mut updates = Vec::new();
+            let mut updates = BTreeSet::new();
             for (path, ids) in &assignment.claims {
-                let Some(deploy::Owned::Copy { skill, digest }) = state.owned.get(path) else {
+                let Some(receipt) = state.owned.get(path) else {
                     continue;
                 };
-                for id in ids {
-                    copies.push(id);
-                    let current = digests.entry(id).or_insert_with(|| {
-                        let item = inventory.items.iter().find(|item| &item.id == id)?;
-                        deploy::copy_digest(&item.path, *skill).ok()
-                    });
-                    // A copy whose source is gone has nothing to update from.
-                    if current.as_ref().is_some_and(|current| current != digest) {
-                        updates.push(id);
-                    }
+                if matches!(receipt, deploy::Owned::Copy { .. }) {
+                    copies.extend(ids);
                 }
+                updates.extend(sources.outdated(path, &assignment.target.harness, receipt, ids));
             }
             if !copies.is_empty() {
                 assignments[i]["copies"] = json!(copies);
-                assignments[i]["copyUpdates"] = json!(updates);
+            }
+            if !updates.is_empty() {
+                assignments[i]["updates"] = json!(updates);
             }
             // Files that were edited or deleted here. An update puts them back
             // or asks which version to keep.

@@ -1,7 +1,9 @@
 use crate::{
     State,
     catalog::Labels,
-    deploy::{Assignment, Operation, Owned, Plan, directory, hash, matches_receipt},
+    deploy::{
+        Assignment, Ids, Operation, Owned, Plan, directory, hash, matches_receipt, renamed_keys,
+    },
     library::persist,
 };
 use anyhow::{Context, Result, ensure};
@@ -142,6 +144,22 @@ impl Journal {
             ) {
                 labels.rename(from, to);
             }
+        }
+    }
+    /// Restoring an earlier operation finds resources under their new IDs.
+    pub fn rekey(&mut self, ids: &Ids) {
+        for record in self.pending.iter_mut().chain(&mut self.past) {
+            for assignment in &mut record.assignments {
+                assignment.rekey(ids);
+            }
+            for receipt in record.owned.values_mut() {
+                receipt.rekey(ids);
+            }
+            if let Some(sharing) = &mut record.sharing {
+                crate::mcp::shared::rekey(sharing, ids);
+            }
+            renamed_keys(&mut record.deleted, ids);
+            renamed_keys(&mut record.relabeled, ids);
         }
     }
     pub fn pending(&self) -> bool {

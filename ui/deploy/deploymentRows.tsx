@@ -292,7 +292,7 @@ export function buildDeploymentRows({
     );
     const pending =
       active &&
-      (active.copyUpdates?.length ||
+      (active.updates?.length ||
         active.changed?.length ||
         active.moved?.length ||
         duplicates.length ||

@@ -1,7 +1,9 @@
 //! One reviewed journal transaction per host. Different hosts can fail independently.
 use crate::{
     State, Target,
-    deploy::{self, Action, Choices, Operation, Options, Owned, Plan, reconcile::left_in_place},
+    deploy::{
+        self, Action, Choices, Operation, Options, Owned, Plan, Settings, reconcile::left_in_place,
+    },
     inventory::{Inventory, harnesses},
 };
 use anyhow::{Context, Result, ensure};
@@ -97,6 +99,8 @@ pub fn plan(
     let mut digests = vec![];
     let mut affected = BTreeMap::<PathBuf, Vec<(Action, BTreeSet<String>)>>::new();
     let mut operations = BTreeMap::<PathBuf, Operation>::new();
+    // Settings files, with how many rows write each one.
+    let mut settings = BTreeMap::<PathBuf, (usize, Settings)>::new();
     for (i, row) in rows.iter().enumerate() {
         ensure!(
             !rows[..i].iter().any(|s| s.target == row.target),
@@ -186,8 +190,24 @@ pub fn plan(
         if let Some(a) = after {
             combined.next.push(a);
         }
+        for (path, more) in plan.settings {
+            let (rows, all) = settings.entry(path).or_insert_with(|| {
+                let none = Settings {
+                    harness: more.harness,
+                    renewing: BTreeSet::new(),
+                    replacing: BTreeSet::new(),
+                };
+                (0, none)
+            });
+            *rows += 1;
+            all.renewing.extend(more.renewing);
+            all.replacing.extend(more.replacing);
+        }
         for op in plan.operations {
             let dest = op.destination().clone();
+            if settings.get(&dest).is_some_and(|(rows, _)| *rows > 1) {
+                continue;
+            }
             if let Some(prev) = operations.get(&dest) {
                 if !op.same(prev) {
                     combined.blocked.push(format!(
@@ -200,22 +220,31 @@ pub fn plan(
             }
         }
     }
+    for (path, (rows, settings)) in &settings {
+        if *rows < 2 {
+            continue;
+        }
+        operations.remove(path);
+        match settings.render(path, state, inv, &combined.next) {
+            Ok(change) => {
+                digests.extend(change.fingerprints);
+                operations.extend(change.op.map(|op| (path.clone(), op)));
+            }
+            Err(e) => combined.blocked.push(format!("{} · {e}", path.display())),
+        }
+    }
     for (path, claims) in affected {
-        if claims.len() < 2 {
+        if claims.len() < 2 || settings.contains_key(&path) {
             continue;
         }
         let same = claims.iter().all(|c| c == &claims[0]);
-        if !same
-            || claims[0].1.iter().any(|id| id.starts_with("mcp:"))
-            || claims[0].0 == Action::Refresh
-        {
+        let kept = combined.next.iter().any(|a| a.claims.contains_key(&path));
+        if !same || (claims[0].0 == Action::Refresh && !kept) {
             combined.blocked.push(format!(
                 "Two of these changes share {}. Review them separately.",
                 path.display()
             ));
-        } else if claims[0].0 == Action::Disable
-            && !combined.next.iter().any(|a| a.claims.contains_key(&path))
-        {
+        } else if claims[0].0 == Action::Disable && !kept {
             let receipt = state.owned.get(&path);
             ensure!(
                 matches!(

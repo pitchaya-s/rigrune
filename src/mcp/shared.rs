@@ -57,6 +57,20 @@ pub struct Shared {
 }
 pub type Registry = BTreeMap<String, Shared>;
 
+/// Follow servers whose resource ID changed. Harness entries use `key`, which
+/// stays the same.
+pub fn rekey(registry: &mut Registry, ids: &crate::deploy::Ids) {
+    crate::deploy::renamed_keys(registry, ids);
+    for shared in registry.values_mut() {
+        crate::deploy::renamed_keys(&mut shared.members, ids);
+        for (id, member) in &mut shared.members {
+            if let Some((path, _)) = id.strip_prefix("mcp:").and_then(|id| id.rsplit_once('#')) {
+                member.path = path.into();
+            }
+        }
+    }
+}
+
 /// The config a harness entry starts its server with.
 fn eligible(item: &Resource) -> Result<Value> {
     ensure!(

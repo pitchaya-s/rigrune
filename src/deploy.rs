@@ -6,6 +6,7 @@ pub(crate) mod coverage;
 pub(crate) mod difference;
 mod existing;
 mod files;
+pub(crate) mod outdated;
 mod reconcile;
 pub(crate) mod recovery;
 
@@ -94,6 +95,45 @@ pub enum Owned {
     },
 }
 
+/// New resource IDs by old ones, for resources that moved.
+pub type Ids = BTreeMap<String, String>;
+
+/// Give entries of a map kept by resource ID their new IDs.
+pub fn renamed_keys<T>(map: &mut BTreeMap<String, T>, ids: &Ids) {
+    for (old, new) in ids {
+        if let Some(value) = map.remove(old) {
+            map.insert(new.clone(), value);
+        }
+    }
+}
+
+fn renamed_ids(set: &mut BTreeSet<String>, ids: &Ids) {
+    for (old, new) in ids {
+        if set.remove(old) {
+            set.insert(new.clone());
+        }
+    }
+}
+
+impl Owned {
+    pub fn rekey(&mut self, ids: &Ids) {
+        match self {
+            Self::Patch { entries, hooks, .. } => {
+                renamed_keys(entries, ids);
+                renamed_keys(hooks, ids);
+            }
+            Self::Hooks { entries, .. } => renamed_keys(entries, ids),
+            Self::Native {
+                entries, imports, ..
+            } => {
+                renamed_keys(entries, ids);
+                renamed_keys(imports, ids);
+            }
+            _ => (),
+        }
+    }
+}
+
 #[derive(Serialize, Default)]
 pub struct Plan {
     pub changes: Vec<String>,
@@ -113,6 +153,51 @@ pub struct Plan {
     pub next: Vec<Assignment>,
     #[serde(skip)]
     pub sharing: Option<crate::mcp::shared::Registry>,
+    /// Settings files this plan writes servers or hooks to. A batch renders
+    /// each one once, from everything its rows put there.
+    #[serde(skip)]
+    pub settings: BTreeMap<PathBuf, Settings>,
+}
+
+pub struct Settings {
+    pub harness: &'static str,
+    /// Servers and hooks of the deployments under review.
+    pub renewing: BTreeSet<String>,
+    /// Entries to take out first, by resource ID.
+    pub replacing: BTreeSet<String>,
+}
+
+impl Settings {
+    /// Plan the file for `next`, the deployments it will serve.
+    fn render(
+        &self,
+        path: &Path,
+        state: &State,
+        inventory: &Inventory,
+        next: &[Assignment],
+    ) -> Result<crate::mcp::Change> {
+        crate::mcp::reconcile(
+            path,
+            self.harness,
+            state.owned.get(path),
+            next.iter()
+                .filter_map(|a| a.claims.get(path))
+                .flatten()
+                .collect(),
+            &crate::mcp::shared::Render {
+                inventory,
+                registry: &state.sharing,
+                change: None,
+                restore: None,
+                renewing: self.renewing.clone(),
+                replacing: inventory
+                    .items
+                    .iter()
+                    .filter(|item| self.replacing.contains(&item.id))
+                    .collect(),
+            },
+        )
+    }
 }
 
 pub enum Operation {
@@ -190,6 +275,12 @@ pub struct Options {
 }
 
 impl Assignment {
+    pub fn rekey(&mut self, ids: &Ids) {
+        for claimed in self.claims.values_mut().chain(&mut self.excluded) {
+            renamed_ids(claimed, ids);
+        }
+    }
+
     pub fn exclusions(&self, catalog: &crate::Catalog) -> BTreeSet<String> {
         self.excluded.clone().unwrap_or_else(|| {
             let claimed = self.claims.values().flatten().collect::<BTreeSet<_>>();

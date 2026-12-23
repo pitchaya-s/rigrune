@@ -42,7 +42,7 @@ export type Resource = {
 export type Target = { group: string; project: string | null; harness: string };
 export type Assignment = {
   copies?: string[];
-  copyUpdates?: string[];
+  updates?: string[];
   /** Deployed files that were edited or deleted since. */
   changed?: string[];
   // Skills this harness reads from another harness's folder, by ID.

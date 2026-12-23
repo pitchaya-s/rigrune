@@ -184,3 +184,103 @@ fn a_new_resource_is_deployable_and_never_replaces_another() -> Result<()> {
     f.lib.execute(create(3, "Command", "release-notes", ""))?;
     Ok(())
 }
+
+#[test]
+fn an_import_updates_while_it_is_deployed() -> Result<()> {
+    let f = Fixture::new()?;
+    let pack = |text: &str| -> package::Package {
+        serde_json::from_value(json!({
+            "format": 1,
+            "skills": {"platform": {"SKILL.md": text}},
+            "agents": {"helper.md": format!("---\nname: helper\ndescription: Helps\n---\n\n{text}\n")},
+            "servers": {"kit": {"command": "npx", "args": [text]}},
+        }))
+        .unwrap()
+    };
+    let version = |snap: &Value| snap["version"].as_u64().unwrap();
+    let row = |group: &str, harness: &str, action| deploy::batch::Selection {
+        target: Target {
+            group: group.into(),
+            harness: harness.into(),
+            project: Some(f.project.clone()),
+        },
+        action,
+        adopt: false,
+        exclude: None,
+        existing: Default::default(),
+    };
+    let batch = |rows: &dyn Fn() -> Vec<deploy::batch::Selection>| -> Result<(String, Value)> {
+        let version = version(&f.lib.execute(Request::Scan)?);
+        let plan = f.lib.execute(Request::Batch {
+            version,
+            rows: rows(),
+            review: None,
+        })?;
+        assert_eq!(plan["blocked"], json!([]));
+        let id = plan["review"].as_str().unwrap().to_owned();
+        let snap = f.lib.execute(Request::Batch {
+            version,
+            rows: rows(),
+            review: Some(id.clone()),
+        })?;
+        Ok((id, snap))
+    };
+    let snap = f.lib.execute(Request::Import {
+        package: pack("one"),
+        version: 1,
+        group: "Platforms".into(),
+    })?;
+    let first = PathBuf::from(snap["imports"][0]["path"].as_str().unwrap());
+    // A second collection puts the same skill in the same place.
+    f.change_catalog(|c| {
+        c.groups.insert("Also".into());
+        let id = first.join("platform").to_str().unwrap().to_owned();
+        c.labels.get_mut(&id).unwrap().groups.insert("Also".into());
+    })?;
+    batch(&|| vec![row("Platforms", "Codex", deploy::Action::Enable)])?;
+    batch(&|| vec![row("Also", "Codex", deploy::Action::Enable)])?;
+    let link = f.project.join(".codex/skills/platform");
+    let agent = f.project.join(".codex/agents/helper.toml");
+    let servers = f.project.join(".codex/config.toml");
+    let holds = |text: &str| -> Result<bool> {
+        Ok(fs::read_to_string(link.join("SKILL.md"))? == text
+            && fs::read_to_string(&agent)?.contains(text)
+            && fs::read_to_string(&servers)?.contains(text))
+    };
+    assert!(holds("one")?);
+
+    let snap = f.lib.execute(Request::Scan)?;
+    let snap = f.lib.execute(Request::Update {
+        version: version(&snap),
+        source: first.clone(),
+        package: pack("two"),
+    })?;
+    // Nothing deployed changes until its own review, and every place says so.
+    assert!(holds("one")?);
+    let named = |snap: &Value, name: &str| {
+        let items = snap["inventory"]["items"].as_array().unwrap().clone();
+        items.iter().filter(|i| i["name"] == name).count()
+    };
+    assert_eq!(named(&snap, "platform"), 1);
+    let updates = |snap: &Value| {
+        let count = |a: &Value| a["updates"].as_array().map_or(0, Vec::len);
+        let list = snap["assignments"].as_array().unwrap();
+        list.iter().map(count).collect::<Vec<_>>()
+    };
+    assert_eq!(updates(&snap), [3, 1]);
+
+    let (id, snap) = batch(&|| {
+        vec![
+            row("Platforms", "Codex", deploy::Action::Refresh),
+            row("Also", "Codex", deploy::Action::Refresh),
+        ]
+    })?;
+    assert!(holds("two")?);
+    assert_eq!(updates(&snap), [0, 0]);
+
+    // Undoing the update brings the first revision back and offers it again.
+    let snap = f.lib.execute(Request::Restore { id })?;
+    assert!(holds("one")?);
+    assert_eq!(updates(&snap), [3, 1]);
+    Ok(())
+}

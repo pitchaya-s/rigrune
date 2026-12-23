@@ -1,7 +1,7 @@
 //! The lock spans the entire request, including journal writes and the final scan.
 use crate::{
     Catalog,
-    deploy::{Assignment, Owned, recovery},
+    deploy::{Assignment, Ids, Owned, recovery},
     package,
 };
 use anyhow::{Context, Result, ensure};
@@ -32,6 +32,21 @@ pub(crate) struct State {
     /// switch is on and follows each deployment.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub(crate) skill_sharing_off: std::collections::BTreeSet<String>,
+}
+
+impl State {
+    /// Keep deployments and History with resources whose ID changed. The
+    /// catalog moves its own labels.
+    pub(crate) fn rekey(&mut self, ids: &Ids) {
+        for assignment in &mut self.assignments {
+            assignment.rekey(ids);
+        }
+        for receipt in self.owned.values_mut() {
+            receipt.rekey(ids);
+        }
+        crate::mcp::shared::rekey(&mut self.sharing, ids);
+        self.journal.rekey(ids);
+    }
 }
 
 pub(super) struct LockedLibrary {

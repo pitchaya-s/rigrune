@@ -99,14 +99,6 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
     );
     for r in &entries {
         ensure!(
-            !state
-                .assignments
-                .iter()
-                .flat_map(|a| a.claims.values())
-                .any(|ids| ids.contains(&r.id)),
-            "Remove the deployments that use this source before replacing it."
-        );
-        ensure!(
             match r.kind {
                 "MCP" => pack.servers.contains_key(&r.name),
                 "Agent" => pack.agents.contains_key(&r.name),
@@ -133,6 +125,7 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
     if dest == source {
         return Ok(());
     }
+    let mut moved = deploy::Ids::new();
     for item in entries {
         let id = item.id.replacen(
             source.to_str().context("Invalid name")?,
@@ -145,14 +138,18 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
             }
         }
         if let Some(meta) = state.catalog.labels.remove(&item.id) {
-            let target = state.catalog.labels.entry(id).or_default();
+            let target = state.catalog.labels.entry(id.clone()).or_default();
             target.tags.extend(meta.tags);
             target.groups = meta.groups;
             target.favorite |= meta.favorite;
             target.icon = target.icon.take().or(meta.icon);
             target.icon_color = target.icon_color.take().or(meta.icon_color);
         }
+        moved.insert(item.id.clone(), id);
     }
+    // Deployments stay as they are on disk. The next scan marks them for an
+    // update, which goes through a review like any other.
+    state.rekey(&moved);
     state.catalog.sources.remove(source);
     state.catalog.origins.remove(source);
     Ok(())

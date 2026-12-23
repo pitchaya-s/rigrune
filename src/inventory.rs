@@ -16,7 +16,7 @@ use serde_json::Value;
 pub(crate) use skills::declared_name;
 use skills::description;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 
@@ -184,10 +184,27 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
             .values()
             .any(|name| i.kind == "MCP" && name == &i.name)
     };
+    // An updated import leaves its old folder on disk, where deployed links
+    // lead until their next update. The library lists the new one.
+    let claimed = state
+        .assignments
+        .iter()
+        .flat_map(|a| a.claims.values().flatten())
+        .collect::<BTreeSet<_>>();
+    let superseded = state
+        .owned
+        .values()
+        .filter_map(|receipt| match receipt {
+            Owned::Link(source) => Some(source),
+            _ => None,
+        })
+        .filter(|source| !state.catalog.sources.iter().any(|s| source.starts_with(s)))
+        .collect::<BTreeSet<_>>();
     let empty = |i: &Resource| i.hook.as_ref().is_some_and(|h| h.bindings.is_empty());
     inv.items.retain(|i| {
         !state.managed.contains_key(&i.path)
             && !empty(i)
+            && (claimed.contains(&i.id) || !superseded.contains(&i.path))
             && match state.owned.get(&i.path) {
                 // One that someone edited is theirs again.
                 Some(

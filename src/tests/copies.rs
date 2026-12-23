@@ -18,7 +18,7 @@ fn copies_refresh_and_restore_without_overwriting_local_changes() -> Result<()> 
         fs::metadata(dest.join("tools/run"))?.permissions().mode() & 0o777,
         0o755
     );
-    assert_eq!(scan["assignments"][0]["copyUpdates"], json!([]));
+    assert_eq!(scan["assignments"][0]["updates"], json!(null));
     assert_eq!(
         scan["inventory"]["items"]
             .as_array()
@@ -33,7 +33,7 @@ fn copies_refresh_and_restore_without_overwriting_local_changes() -> Result<()> 
     assert_eq!(fs::read(dest.join("SKILL.md"))?, original);
     f.change_catalog(|c| c.copy_deployments = false)?;
     let scan = f.lib.execute(Request::Scan)?;
-    assert_eq!(scan["assignments"][0]["copyUpdates"], json!([src]));
+    assert_eq!(scan["assignments"][0]["updates"], json!([src]));
     let stale = f.refresh("Shared", None, None)?;
     fs::write(src.join("SKILL.md"), "third")?;
     assert!(

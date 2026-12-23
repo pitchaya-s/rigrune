@@ -81,7 +81,7 @@ export function AssignmentRow({
   const pending = !!(
     added.length ||
     removed.length ||
-    assignment.copyUpdates?.length ||
+    assignment.updates?.length ||
     assignment.changed?.length
   );
   return (
@@ -105,8 +105,8 @@ export function AssignmentRow({
         {pending && (
           <small className="mt-1 block text-purple">
             {added.length} to add, {removed.length} to remove
-            {!!assignment.copyUpdates?.length &&
-              ", " + assignment.copyUpdates.length + " to update"}
+            {!!assignment.updates?.length &&
+              ", " + assignment.updates.length + " to update"}
             {!!assignment.changed?.length &&
               ", " + assignment.changed.length + " edited or deleted"}
           </small>
@@ -224,7 +224,7 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
         .includes(search.toLowerCase()),
     )
     .sort((a, b) => name(a).localeCompare(name(b)));
-  const updates = active?.copyUpdates?.filter((id) => desired.has(id)) ?? [];
+  const updates = active?.updates?.filter((id) => desired.has(id)) ?? [];
   const edited = active?.changed ?? [];
   const pending = !!(
     added.length ||
