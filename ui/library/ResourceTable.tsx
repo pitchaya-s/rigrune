@@ -1,6 +1,6 @@
 import { inspectLabel } from "./inspection";
 import { usePreferences } from "../settings/preferences";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutGrid,
   Share2,
@@ -77,6 +77,7 @@ export function ResourceTable({
   similar,
   item,
   inspector,
+  focus,
   setFocus,
   setInspector,
   displayedLocations,
@@ -106,6 +107,8 @@ export function ResourceTable({
   similar: Map<string, Resource[]>;
   item: Resource | undefined;
   inspector: boolean;
+  /** The resource someone chose, or an empty string. */
+  focus: string;
   setFocus: (id: string) => void;
   setInspector: (v: boolean) => void;
   displayedLocations: string[];
@@ -157,6 +160,12 @@ export function ResourceTable({
     },
   };
   const rows = sortRows(visible, sort, sortValue);
+  // Bring a resource opened from elsewhere into view, however far down it is.
+  const focused = useRef<HTMLDivElement>(null);
+  const shownRows = Math.max(limit, rows.findIndex((r) => r.id === focus) + 1);
+  useEffect(() => {
+    focused.current?.scrollIntoView({ block: "nearest" });
+  }, [focus, view]);
   // Like a file manager: a right-click inside the selection acts on all of
   // it, anywhere else it acts on that row alone.
   function rowMenu(r: Resource): MenuItem[] {
@@ -317,19 +326,23 @@ export function ResourceTable({
           ))}
           {resetButton}
         </div>
-        {rows.slice(0, limit).map((r) => {
+        {rows.slice(0, shownRows).map((r) => {
           const l = labels(r.id);
           const readers = readersAt(r, displayedLocations);
           const current = item?.id === r.id && inspector;
           return (
             <div
               key={r.id}
+              ref={r.id === focus ? focused : undefined}
               style={grid}
               draggable
               onDragStart={(e) =>
                 e.dataTransfer.setData("application/x-rigrune", r.id)
               }
-              className={gridRow(compact, current, selectedIds.has(r.id))}
+              className={cn(
+                gridRow(compact, current, selectedIds.has(r.id)),
+                "scroll-my-11",
+              )}
               onClick={() => {
                 setFocus(r.id);
                 setInspector(true);
@@ -413,10 +426,11 @@ export function ResourceTable({
             onClose={() => setMenu(undefined)}
           />
         )}
-        {visible.length > limit && (
-          <button className={option} onClick={() => setLimit(limit + 150)}>
-            Show {Math.min(150, visible.length - limit)} more of{" "}
-            {visible.length - limit} remaining
+        {visible.length > shownRows && (
+          <button className={option} onClick={() => setLimit(shownRows + 150)}>
+            {visible.length - shownRows > 150
+              ? "Show 150 more of " + (visible.length - shownRows)
+              : "Show " + (visible.length - shownRows) + " more"}
           </button>
         )}
         {!visible.length && hiddenResources && !filtered ? (
@@ -449,7 +463,7 @@ export function ResourceTable({
                   : filtered
                     ? "Try a different search or filter."
                     : view.startsWith("group:")
-                      ? "Drag resources from another view onto this collection in the sidebar, or use Organize."
+                      ? "Drag resources from another view onto this collection in the sidebar, or choose New to write one."
                       : "Resources appear here as you favorite, deploy or organize them."}
               </p>
               {items.length ? (

@@ -188,6 +188,16 @@ pub(crate) enum Request {
         group: String,
         version: u64,
     },
+    /// Start a new skill, agent or command in the library.
+    Create {
+        version: u64,
+        kind: String,
+        name: String,
+        #[serde(default)]
+        description: String,
+        #[serde(default)]
+        group: String,
+    },
     Save {
         version: u64,
         catalog: Catalog,

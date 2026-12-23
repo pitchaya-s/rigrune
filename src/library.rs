@@ -545,6 +545,26 @@ impl Session<'_> {
                 );
                 package::record(root, &package, &group, &mut self.store.state)?;
             }
+            Request::Create {
+                version,
+                kind,
+                name,
+                description,
+                group,
+            } => {
+                ensure!(
+                    state.version == version,
+                    "Library changed. Refresh before creating."
+                );
+                let inv = self.scan();
+                let draft = package::Draft {
+                    kind,
+                    name,
+                    description,
+                    group,
+                };
+                package::create(root, draft, &inv, &mut self.store.state)?;
+            }
             Request::Save { version, catalog } => {
                 ensure!(
                     version == state.version,

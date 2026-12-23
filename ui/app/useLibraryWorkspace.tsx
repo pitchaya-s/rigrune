@@ -73,7 +73,10 @@ export function useLibraryWorkspace(
   const [modal, setModal] = useState<Modal>();
   const [value, setValue] = useState("");
   const [editorId, setEditorId] = useState<string>();
-  React.useEffect(() => setEditorId(undefined), [navigation.page, machine]);
+  React.useEffect(() => setEditorId(undefined), [machine]);
+  React.useEffect(() => {
+    if (navigation.page !== "library") setEditorId(undefined);
+  }, [navigation.page]);
   function inspect(id: string) {
     setFocus(id);
     setEditorId(id);
@@ -310,7 +313,7 @@ export function useLibraryWorkspace(
       setReaders,
       displayedLocations,
     },
-    selection: { item, setFocus, selected, setSelected, ids },
+    selection: { item, focus, setFocus, selected, setSelected, ids },
     dialogs: { modal, setModal, value, setValue, open, close },
     actions: {
       save,

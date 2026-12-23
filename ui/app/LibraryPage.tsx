@@ -3,7 +3,7 @@ import {
   DetailsButton,
   ResizablePanel,
 } from "../components/WorkspacePanels";
-import { AlertTriangle, RefreshCw, Search, X } from "lucide-react";
+import { AlertTriangle, Plus, RefreshCw, Search, X } from "lucide-react";
 import React from "react";
 import {
   alert,
@@ -12,6 +12,7 @@ import {
   inputBox,
   line,
   countPill,
+  outline,
 } from "../components/ui";
 import { CollectionNameInput } from "../library/CollectionNameInput";
 import { CollectionFolder } from "../components/CollectionFolder";
@@ -75,7 +76,7 @@ export function LibraryPage({
       readers,
       displayedLocations,
     },
-    selection: { item, setFocus, selected, setSelected },
+    selection: { item, focus, setFocus, selected, setSelected },
     dialogs: { open },
     actions: { update, navigate },
   } = model;
@@ -176,6 +177,15 @@ export function LibraryPage({
             <DetailsButton onClick={() => setInspector(true)} />
           )}
           <LibraryAction model={model} />
+          <button
+            className={cn(outline, "@max-[560px]:px-2")}
+            title="New skill, agent or command"
+            aria-label="New resource"
+            onClick={() => open("create")}
+          >
+            <Plus />
+            <span className="@max-[560px]:hidden">New</span>
+          </button>
         </div>
       </header>
       <main
@@ -266,6 +276,7 @@ export function LibraryPage({
           item={editor.item ?? item}
           inspector={inspector || !!editor.item}
           inspect={editor.inspect}
+          focus={focus}
           setFocus={setFocus}
           setInspector={(show) => {
             editor.close();

@@ -22,6 +22,7 @@ Uppercase names in the guides are placeholders. Quote paths and collection names
 | Task | Commands |
 | --- | --- |
 | [Search and install](discover.md) | `search`, `recommend`, `browse`, `install`, `install-mcp`, `imports` |
+| [Create a skill, agent or command](library.md#create-a-skill-agent-or-command) | `create` |
 | [Find and group resources](library.md) | `list`, `filter`, `label`, `organize`, `collections`, `collection` |
 | Manage scan paths and catalog | `path`, `root`, `catalog`, `save`, `scan` |
 | [Read and change a document](library.md#inspect-and-edit) | `inspect`, `configure`, `edit`, `external` |

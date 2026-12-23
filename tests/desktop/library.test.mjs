@@ -235,7 +235,7 @@ test("Inbox keeps search, count and actions together at the minimum window width
   const nextAction = () =>
     rescan.evaluate((el) => el.nextElementSibling?.getAttribute("aria-label"));
   // Saving a filter is offered once something is filtered.
-  assert.equal(await nextAction(), undefined);
+  assert.equal(await nextAction(), "New resource");
   await search.fill("a");
   assert.equal(await nextAction(), "Save filter");
   const action = bar.getByText("Save filter", { exact: true });

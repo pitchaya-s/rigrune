@@ -28,7 +28,10 @@ export function useLibrary() {
   const working = useRef(busy);
   working.current = busy;
   const load = useCallback(
-    async (payload: object = { action: "scan" }, after?: () => void) => {
+    async (
+      payload: object = { action: "scan" },
+      after?: (data: Snapshot) => void,
+    ) => {
       if (running.current) return;
       running.current = true;
       setBusy(true);
@@ -37,7 +40,7 @@ export function useLibrary() {
         const data = checkSnapshot(await request<Snapshot>(payload));
         setStale(false);
         setSnapshot(data);
-        after?.();
+        after?.(data);
       } catch (e) {
         setProblem(String(e));
         setStale(true);

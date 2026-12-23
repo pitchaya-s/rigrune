@@ -1,0 +1,127 @@
+import { useState } from "react";
+import type { LibraryWorkspace } from "../app/useLibraryWorkspace";
+import { all } from "../app/navigation";
+import { CollectionField } from "../components/CollectionChoice";
+import { cn, primary, seg, segButton } from "../components/ui";
+
+const types = {
+  Skill:
+    "Instructions a harness opens when a task matches the description. Skills work in every harness.",
+  Agent:
+    "A separate assistant with its own instructions, which a harness hands work to when the description matches.",
+  Command: "A prompt you run by typing its name after a slash.",
+};
+type Kind = keyof typeof types;
+
+/** Starts a resource in the library, then opens it in the editor. */
+export function CreateDialog({ model }: { model: LibraryWorkspace }) {
+  const {
+    snapshot: { catalog, version, inventory },
+    group,
+    library: { busy, load },
+    editor,
+    dialogs: { setModal },
+    actions: { navigate },
+  } = model;
+  const [kind, setKind] = useState<Kind>("Skill");
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [collection, setCollection] = useState(group);
+  const target = collection.trim();
+  // A trailing hyphen is fine while typing the next word.
+  const final = name.replace(/-+$/, "");
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const before = new Set(inventory.items.map((r) => r.id));
+        void load(
+          {
+            action: "create",
+            version,
+            kind,
+            name: final,
+            description,
+            group: target,
+          },
+          (data) => {
+            setModal(undefined);
+            navigate(target ? "group:" + target : all);
+            const created = data.inventory.items.find((r) => !before.has(r.id));
+            if (created) editor.inspect(created.id);
+          },
+        );
+      }}
+    >
+      <div className={cn(seg, "w-fit")} role="group" aria-label="Type">
+        {(Object.keys(types) as Kind[]).map((value) => (
+          <button
+            key={value}
+            type="button"
+            className={segButton}
+            aria-pressed={kind === value}
+            onClick={() => setKind(value)}
+          >
+            {value}
+          </button>
+        ))}
+      </div>
+      <p className="my-3 min-h-10 text-sm text-muted">{types[kind]}</p>
+      <label>
+        Name
+        <input
+          autoFocus
+          required
+          className="mt-1.5"
+          maxLength={64}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={
+            {
+              Skill: "release-notes",
+              Agent: "code-reviewer",
+              Command: "fix-issue",
+            }[kind]
+          }
+          value={name}
+          // Harnesses share one rule for names, so write them that way.
+          onChange={(e) =>
+            setName(
+              e.target.value
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-/, ""),
+            )
+          }
+        />
+      </label>
+      <label>
+        {kind === "Command" ? "What it does (optional)" : "When to use it"}
+        <textarea
+          className="mt-1.5 block h-19 bg-surface p-2.5 text-[13px] [font-family:inherit]"
+          required={kind !== "Command"}
+          maxLength={1024}
+          placeholder={
+            {
+              Skill: "Use when writing release notes or a changelog entry.",
+              Agent: "Use after changing code, to look for bugs and risks.",
+              Command: "Fixes a GitHub issue by number.",
+            }[kind]
+          }
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+      </label>
+      <CollectionField
+        catalog={catalog}
+        value={collection}
+        choose={setCollection}
+        disabled={busy}
+        optional
+      />
+      <button className={cn(primary, "mt-4")} disabled={busy || !final}>
+        Create {kind.toLowerCase()}
+      </button>
+    </form>
+  );
+}

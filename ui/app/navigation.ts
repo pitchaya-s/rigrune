@@ -8,6 +8,7 @@ export type Modal =
   | "rename"
   | "history"
   | "new"
+  | "create"
   | "composition"
   | "organize"
   | "suggest"

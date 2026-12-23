@@ -4,6 +4,7 @@ import { cn, dialogScope, primary } from "../components/ui";
 import { Exchange } from "../discover/Exchange";
 import { checkSnapshot } from "../lib/hosts";
 import { belongs } from "../lib/types";
+import { CreateDialog } from "../library/CreateDialog";
 import { DeployDialog } from "../library/DeployDialog";
 import { InboxReview } from "../library/InboxReview";
 import { organizeDraft } from "../library/organization";
@@ -47,6 +48,7 @@ export function LibraryDialogs({
           rename: "Rename collection",
           history: "History",
           new: "New collection",
+          create: "New resource",
           composition: "Compose collection",
           organize: "Organize resources",
           suggest: "Suggested collections",
@@ -105,6 +107,7 @@ export function LibraryDialogs({
           }
         />
       )}
+      {modal === "create" && <CreateDialog model={model} />}
       {modal === "deploy" && <DeployDialog model={model} />}
       <OrganizeDialogs
         key={modal}

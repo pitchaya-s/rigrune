@@ -125,6 +125,19 @@ pub(super) enum Workspace {
         #[arg(long)]
         apply: Option<String>,
     },
+    /// Start a new skill, agent or command in the library and print where it is
+    Create {
+        #[arg(value_parser=["skill","agent","command"])]
+        kind: String,
+        /// Lowercase letters, digits and hyphens
+        name: String,
+        /// When to use it. Only commands can go without one
+        #[arg(long, default_value = "")]
+        description: String,
+        /// Collection to add it to
+        #[arg(long, default_value = "")]
+        group: String,
+    },
     /// Open a local document in the external editor
     External { id: String },
     /// Export selected resource IDs as a portable package
@@ -562,6 +575,39 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
             review: apply,
             now: false,
         },
+        Create {
+            kind,
+            name,
+            description,
+            group,
+        } => {
+            let ids = |scan: &Value| {
+                scan["inventory"]["items"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|r| text(&r["id"]).to_owned())
+                    .collect::<BTreeSet<_>>()
+            };
+            let before = c.call(Request::Scan)?;
+            let after = c.call(Request::Create {
+                version: before["version"].as_u64().context("Invalid version")?,
+                kind: kind[..1].to_uppercase() + &kind[1..],
+                name,
+                description,
+                group,
+            })?;
+            let before = ids(&before);
+            let created = after["inventory"]["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|r| !before.contains(text(&r["id"])))
+                .context("The new resource is missing from the scan")?;
+            return c.print(&json!({
+                "id": created["id"], "name": created["name"], "path": created["path"],
+            }));
+        }
         External { id } => Request::External { id },
         Batch { version, apply } => Request::Batch {
             version,

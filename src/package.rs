@@ -1,10 +1,12 @@
 //! Portable collection format, validation, export and installation.
 mod comparison;
+mod create;
 pub(crate) mod discovery;
 mod imports;
 mod merge;
 
 pub(crate) use comparison::digests;
+pub(crate) use create::{Draft, create};
 pub(crate) use imports::{Imported, record, update};
 pub(crate) use merge::merge;
 

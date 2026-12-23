@@ -32,6 +32,19 @@ rigrune list '#frontend'
 rigrune list --kind Agent,Command
 ```
 
+## Create a skill, agent or command
+
+Choose **New** at the top of the library and pick a type. Skills and agents need a description, because a harness reads it to decide when to use them. Names use lowercase letters, digits and hyphens, which every harness accepts. A new resource joins the open collection unless you choose another.
+
+RigRune keeps the file in its library folder and opens it in the editor. Replace the placeholder text, then choose **Review changes** to save. No harness reads the file until you choose **Deploy**.
+
+```bash
+rigrune create skill release-notes --description "Use when writing release notes" --group Writing
+rigrune create command fix-issue
+```
+
+The command prints the resource ID and path, so you can open the file in your own editor.
+
 ## Delete resources
 
 Right-click a row and choose **Delete resource**, or open **More actions** (**…**) in the details pane. To delete several resources together, select their checkboxes and choose **Delete** in the toolbar.

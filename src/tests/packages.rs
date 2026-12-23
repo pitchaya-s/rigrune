@@ -139,3 +139,48 @@ fn repeated_import_refuses_unreviewed_files() -> Result<()> {
     assert_eq!(fs::read_to_string(skill)?, "edited locally");
     Ok(())
 }
+
+#[test]
+fn a_new_resource_is_deployable_and_never_replaces_another() -> Result<()> {
+    let f = Fixture::new()?;
+    let create = |version, kind: &str, name: &str, description: &str| Request::Create {
+        version,
+        kind: kind.into(),
+        name: name.into(),
+        description: description.into(),
+        group: "Mine".into(),
+    };
+    let quoted = "Use when: writing \"release\" notes,\n or # a changelog";
+    let snap = f.lib.execute(create(1, "Skill", "release-notes", quoted))?;
+    let item = snap["inventory"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "release-notes")
+        .unwrap();
+    assert_eq!(
+        item["description"],
+        "Use when: writing \"release\" notes, or # a changelog"
+    );
+    assert_eq!(
+        snap["catalog"]["labels"][item["id"].as_str().unwrap()]["groups"],
+        json!(["Mine"])
+    );
+    for (kind, name, description) in [
+        ("Skill", "release-notes", "Another one"),
+        ("Skill", "../escape", "Outside"),
+        ("Skill", "Release", "Uppercase"),
+        ("Skill", "agents", "A library folder"),
+        ("Skill", "silent", ""),
+        ("Hook", "format", "Not supported"),
+    ] {
+        assert!(
+            f.lib.execute(create(2, kind, name, description)).is_err(),
+            "{kind} {name}"
+        );
+    }
+    f.lib
+        .execute(create(2, "Agent", "release-notes", "Writes them"))?;
+    f.lib.execute(create(3, "Command", "release-notes", ""))?;
+    Ok(())
+}
