@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { LibraryWorkspace } from "../app/useLibraryWorkspace";
 import { CollectionField } from "../components/CollectionChoice";
-import { cn, primary } from "../components/ui";
+import { DialogActions } from "../components/Dialog";
+import { primary } from "../components/ui";
 import { deployable } from "../lib/kinds";
 import { getLabels } from "../lib/types";
 
@@ -89,12 +90,11 @@ export function DeployDialog({ model }: { model: LibraryWorkspace }) {
                 ? "Adds " + what + " to the " + count(size) + " already there."
                 : "Already in this collection, along with everything else in it."}
       </p>
-      <button
-        className={cn(primary, "mt-2")}
-        disabled={busy || !valid || !items.length}
-      >
-        Choose destinations
-      </button>
+      <DialogActions cancel={() => setModal(undefined)} busy={busy}>
+        <button className={primary} disabled={busy || !valid || !items.length}>
+          Choose destinations
+        </button>
+      </DialogActions>
     </form>
   );
 }

@@ -226,9 +226,8 @@ test("library dividers resize rows, persist across reloads and reset", async (t)
       .locator("main [draggable=true]")
       .first()
       .evaluate((row) =>
-        [...row.children]
-          .slice(1, 4)
-          .map((c) => c.getBoundingClientRect().width),
+        // Name, readers and collections. The type column between them is fixed.
+        [1, 3, 4].map((i) => row.children[i].getBoundingClientRect().width),
       );
   const initial = await sizes();
   assert.ok(initial[0] <= 280);
@@ -272,6 +271,7 @@ test("reader icons and collection labels fill the space as the divider moves", a
   catalog.labels[skill] = { groups, tags: [], favorite: false };
   left.execute({ action: "save", version, catalog });
   await page.reload();
+  await page.setViewportSize({ width: 1500, height: 800 });
   const row = page
     .locator("main [draggable=true]")
     .filter({ hasText: "shared" });

@@ -1,57 +1,51 @@
 import type { ReactNode } from "react";
 import { DetailsButton } from "../components/WorkspacePanels";
 import { MenuButton, type MenuItem } from "../components/ContextMenu";
-import { line } from "../components/ui";
+import { cn } from "../components/ui";
 
-export function DetailsHeader({
+/** The top of a details pane. It lines up with the page's own top bar. */
+export function ResourceHeading({
+  name = "Details",
+  kind,
+  menu,
   close,
   busy,
+  children,
+  className,
 }: {
+  name?: string;
+  kind?: string;
+  menu?: MenuItem[];
   close: () => void;
   busy?: boolean;
+  children?: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className={line}>
-      <h3 className="m-0">Details</h3>
-      <DetailsButton open disabled={busy} onClick={close} />
-    </div>
-  );
-}
-
-export function ResourceHeading({
-  name,
-  kind,
-  scope,
-  menu,
-  children,
-}: {
-  name: string;
-  kind: string;
-  scope?: string;
-  menu?: MenuItem[];
-  children: ReactNode;
-}) {
-  return (
-    <div className="mt-3.5 mb-1 flex items-center gap-3">
+    <div
+      className={cn(
+        "sticky top-0 z-1 flex h-15 items-center gap-2.5 border-b border-line bg-surface",
+        className,
+      )}
+    >
       {children}
       <div className="min-w-0 flex-1">
-        <h2 className="truncate" title={name}>
+        <h2 className="truncate text-md" title={name}>
           {name}
         </h2>
-        <small className="mt-0.5 block">
-          {kind === "MCP" ? "MCP server" : kind}
-          <span className="ml-2.5 text-muted">{scope}</span>
-        </small>
+        {kind && <small className="block truncate">{kind}</small>}
       </div>
-      {menu && (
-        <MenuButton
-          label="More actions"
-          menu={"Actions for " + name}
-          items={menu}
-          end
-          className="-mr-1.5 self-start"
-        />
-      )}
+      <div className="-mr-2 flex shrink-0">
+        {menu && (
+          <MenuButton
+            label="More actions"
+            menu={"Actions for " + name}
+            items={menu}
+            end
+          />
+        )}
+        <DetailsButton open disabled={busy} onClick={close} />
+      </div>
     </div>
   );
 }

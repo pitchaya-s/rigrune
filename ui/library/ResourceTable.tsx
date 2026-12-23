@@ -6,8 +6,8 @@ import {
   Share2,
   Star,
   FolderPlus,
+  Link2,
   X,
-  ArrowRight,
   Tags,
   PackageOpen,
   PanelRight,
@@ -22,7 +22,7 @@ import {
   all,
   short,
 } from "../app/navigation";
-import { deployable } from "../lib/kinds";
+import { deployable, kindName, kindOrder } from "../lib/kinds";
 import { likeness } from "./SimilarNames";
 import {
   anchorOf,
@@ -54,10 +54,11 @@ import {
   useTableSort,
 } from "../components/ResourceGrid";
 
-type SortKey = "name" | "readers" | "collections" | "used";
-const columns: { key: SortKey; label: string }[] = [
-  { key: "name", label: "Resource" },
-  { key: "readers", label: "Readers" },
+type SortKey = "name" | "type" | "readers" | "collections" | "used";
+const columns: { key: SortKey; label: string; resize?: 0 | 1 }[] = [
+  { key: "name", label: "Resource", resize: 0 },
+  { key: "type", label: "Type" },
+  { key: "readers", label: "Readers", resize: 1 },
   { key: "collections", label: "Collections" },
   { key: "used", label: "Last used" },
 ];
@@ -143,12 +144,14 @@ export function ResourceTable({
     collectionWidth,
     resetButton,
     usedShown,
+    typeShown,
   } = useResourceColumns(maxReaders, showUse);
   const [limit, setLimit] = useState(150);
   const [menu, setMenu] = useState<MenuAnchor & { id: string }>();
   const { sort, heading } = useTableSort<SortKey>();
   const sortValue = {
     name: (r: Resource) => r.name.toLowerCase(),
+    type: (r: Resource) => kindOrder.indexOf(r.kind),
     // Most readers first reads better than fewest, so this one starts high.
     readers: (r: Resource) => -readersAt(r, displayedLocations).length,
     collections: (r: Resource) =>
@@ -255,56 +258,58 @@ export function ResourceTable({
   return (
     <>
       {selected.length > 0 && (
-        <div className="flex min-h-10.25 flex-wrap items-center gap-x-0.5 bg-pale py-0.75 pr-4 pl-6.5 text-xs text-purple [&_button]:hover:bg-[color-mix(in_srgb,var(--surface)_60%,transparent)]">
-          <b className="mr-auto">{selected.length} selected</b>
-          <button
-            disabled={
-              !items.some((r) => selectedIds.has(r.id) && deployable(r.kind))
-            }
-            onClick={() => open("deploy")}
-          >
-            <LayoutGrid />
-            Deploy
-          </button>
-          <button onClick={() => open("tags")}>
-            <Tags />
-            Tags
-          </button>
-          <button onClick={() => open("organize")}>
-            <FolderPlus />
-            Organize
-          </button>
-          <button
-            onClick={() =>
-              update(
-                selected,
-                (l) => (l.favorite = true),
-                () => setSelected([]),
-              )
-            }
-          >
-            <Star />
-            Favorite
-          </button>
-          <button onClick={() => open("share")}>
-            <Share2 />
-            Share
-          </button>
-          <button
-            disabled={!remove}
-            onClick={() => remove?.(selected)}
-            className="hover:text-danger"
-          >
-            <Trash2 />
-            Delete
-          </button>
-          <button
-            aria-label="Deselect"
-            title="Clear selection"
-            onClick={() => setSelected([])}
-          >
-            <X />
-          </button>
+        <div className="@container bg-pale">
+          <div className="flex min-h-10.25 flex-wrap items-center gap-x-0.5 py-0.75 pr-4 pl-6.5 text-xs text-purple max-[1150px]:pl-3.5 @max-[600px]:[&_button]:px-1.5 @max-[600px]:[&_button:not([aria-label])_svg]:hidden [&_button]:hover:bg-[color-mix(in_srgb,var(--surface)_60%,transparent)]">
+            <b className="mr-auto">{selected.length} selected</b>
+            <button
+              disabled={
+                !items.some((r) => selectedIds.has(r.id) && deployable(r.kind))
+              }
+              onClick={() => open("deploy")}
+            >
+              <LayoutGrid />
+              Deploy
+            </button>
+            <button onClick={() => open("tags")}>
+              <Tags />
+              Tags
+            </button>
+            <button onClick={() => open("organize")}>
+              <FolderPlus />
+              Organize
+            </button>
+            <button
+              onClick={() =>
+                update(
+                  selected,
+                  (l) => (l.favorite = true),
+                  () => setSelected([]),
+                )
+              }
+            >
+              <Star />
+              Favorite
+            </button>
+            <button onClick={() => open("share")}>
+              <Share2 />
+              Share
+            </button>
+            <button
+              disabled={!remove}
+              onClick={() => remove?.(selected)}
+              className="hover:text-danger"
+            >
+              <Trash2 />
+              Delete
+            </button>
+            <button
+              aria-label="Deselect"
+              title="Clear selection"
+              onClick={() => setSelected([])}
+            >
+              <X />
+            </button>
+          </div>
         </div>
       )}
       <div className="flex-1 overflow-auto [scrollbar-width:thin]">
@@ -318,18 +323,28 @@ export function ResourceTable({
               setSelected(isVisibleSelection ? [] : visible.map((r) => r.id))
             }
           />
-          {columns.slice(0, usedShown ? 4 : 3).map(({ key, label }, index) => (
-            <div key={key} className="relative flex items-center self-stretch">
-              {heading(key, label, key === "readers")}
-              {(index === 0 || index === 1) && divider(index, label)}
-            </div>
-          ))}
+          {columns
+            .filter(
+              ({ key }) =>
+                (key !== "type" || typeShown) && (key !== "used" || usedShown),
+            )
+            .map(({ key, label, resize }) => (
+              <div
+                key={key}
+                className="relative flex items-center self-stretch"
+              >
+                {heading(key, label, key === "readers")}
+                {resize !== undefined && divider(resize, label)}
+              </div>
+            ))}
           {resetButton}
         </div>
         {rows.slice(0, shownRows).map((r) => {
           const l = labels(r.id);
           const readers = readersAt(r, displayedLocations);
           const current = item?.id === r.id && inspector;
+          const deployed = active(r.id).length > 0;
+          const match = view === "Similar names" && alike(r);
           return (
             <div
               key={r.id}
@@ -360,36 +375,38 @@ export function ResourceTable({
                 onClick={(e) => e.stopPropagation()}
                 onChange={() => setSelected(toggle(selected, r.id))}
               />
-              <button className="justify-start p-0 text-left font-[590] text-ink hover:bg-transparent hover:text-purple">
+              <button className="justify-start gap-2 p-0 text-left font-medium text-ink hover:bg-transparent hover:text-purple">
                 <ResourceIcon
                   kind={r.kind}
                   icon={resolveIcon(r, snapshot.catalog)}
                   color={l.icon_color}
-                  className={
-                    current
-                      ? "shadow-[0_0_0_1px_color-mix(in_srgb,currentColor_22%,transparent)]"
-                      : undefined
-                  }
+                  className="-ml-1"
                 />
                 <span className="min-w-0">
-                  <span className="block truncate" title={r.name}>
-                    {r.name}
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate" title={r.name}>
+                      {r.name}
+                    </span>
+                    {deployed && (
+                      <span title="Deployed" className="flex-none">
+                        <Link2 className="size-3.5 text-green" />
+                        <span className="sr-only">Deployed</span>
+                      </span>
+                    )}
+                    {match && (
+                      <small className="flex-none font-normal">{match}</small>
+                    )}
                   </span>
-                  <small
-                    className="mt-0.5 block truncate text-[11.5px]"
-                    title={r.path}
-                  >
-                    {[
-                      (view === "Similar names" && alike(r)) ||
-                        (r.kind === "MCP" ? "MCP server" : r.kind),
-                      active(r.id).length > 0 && "Deployed",
-                      folder(r),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                  <small className="block truncate" title={r.path}>
+                    {folder(r)}
                   </small>
                 </span>
               </button>
+              {typeShown && (
+                <span className="truncate text-xs text-muted">
+                  {kindName(r.kind)}
+                </span>
+              )}
               <div className="relative min-w-0 overflow-hidden">
                 <FittedLogos names={readers} width={readerWidth} />
               </div>
@@ -441,7 +458,7 @@ export function ResourceTable({
               This view only includes resources for the harnesses you selected.
             </p>
             <button className={outline} onClick={manageHarnesses}>
-              Manage harnesses <ArrowRight />
+              Manage harnesses
             </button>
           </div>
         ) : (
@@ -472,7 +489,6 @@ export function ResourceTable({
                   onClick={() => navigate(filtered ? view : all)}
                 >
                   {filtered ? "Clear filters" : "See all resources"}
-                  <ArrowRight />
                 </button>
               ) : (
                 <div className="mt-1 flex flex-wrap justify-center gap-2">
@@ -508,7 +524,7 @@ function LastUsed({ id, activity }: { id: string; activity: Activity }) {
             : undefined
       }
     >
-      {use?.last ? ago(use.last) : unused ? "Unused" : "–"}
+      {use?.last ? ago(use.last) : unused ? "Unused" : ""}
     </span>
   );
 }

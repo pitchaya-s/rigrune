@@ -1,9 +1,11 @@
 import { countWidth, logosWidth } from "../components/harnesses/HarnessLogo";
 import { useTableColumns } from "../components/useTableColumns";
 
-// The last column needs a fixed width, and only fits a wide enough table.
-const usedWidth = 84;
-const usedFits = 640;
+// These columns need a fixed width, and only fit a wide enough table.
+const usedWidth = 76;
+const usedFits = 600;
+const typeWidth = 80;
+const typeFits = 700;
 
 export function useResourceColumns(maxReaders: number, showUse: boolean) {
   const {
@@ -17,11 +19,12 @@ export function useResourceColumns(maxReaders: number, showUse: boolean) {
     (width, gap) => {
       // Exclude the checkbox, star and the four grid gaps.
       const used = showUse && width >= usedFits ? usedWidth + gap : 0;
-      const space = width - 18 - 28 - 4 * gap - used;
+      const type = width >= typeFits ? typeWidth + gap : 0;
+      const space = width - 18 - 28 - 4 * gap - used - type;
       return {
         space,
         defaults: [
-          Math.min(280, Math.round(space * 0.37)),
+          Math.min(320, Math.round(space * 0.42)),
           Math.min(
             logosWidth(maxReaders) + 4,
             6 * 22 + countWidth(maxReaders - 6),
@@ -32,11 +35,13 @@ export function useResourceColumns(maxReaders: number, showUse: boolean) {
     },
   );
   const usedShown = showUse && tableWidth >= usedFits;
+  const typeShown = tableWidth >= typeFits;
   return {
     ...columns,
     usedShown,
+    typeShown,
     grid: {
-      gridTemplateColumns: `18px ${resource}px ${readers}px minmax(112px,1fr) ${usedShown ? usedWidth + "px " : ""}28px`,
+      gridTemplateColumns: `18px ${resource}px ${typeShown ? typeWidth + "px " : ""}${readers}px minmax(112px,1fr) ${usedShown ? usedWidth + "px " : ""}28px`,
     },
     readerWidth: readers,
     collectionWidth: remaining,

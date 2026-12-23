@@ -19,9 +19,9 @@ export function UseSummary({
   const most = Math.max(...tokens);
   const lines = [
     uses.length
-      ? `Used ${list.format(uses.map(([name, n]) => `${n === 1 ? "once" : n + " times"} by ${name}`))}, last ${ago(entry.last!).toLowerCase()}.`
+      ? `In the last ${activity.days} days, used ${list.format(uses.map(([name, n]) => `${n === 1 ? "once" : n + " times"} by ${name}`))}, most recently ${ago(entry.last!).toLowerCase()}.`
       : entry.unused
-        ? `No recorded use by ${listNames(entry.unused)}.`
+        ? `No recorded use by ${listNames(entry.unused)} in the last ${activity.days} days.`
         : "",
     tokens.length
       ? `Adds about ${least === most ? tokenCount(most) : tokenCount(least) + " to " + tokenCount(most)} tokens to every session.`
@@ -29,9 +29,9 @@ export function UseSummary({
   ].filter(Boolean);
   return (
     <>
-      <h3>Last {activity.days} days</h3>
+      <h3>Use</h3>
       {lines.map((line) => (
-        <p key={line} className="mt-2 mb-0 last-of-type:mb-3.5">
+        <p key={line} className="mt-0 mb-1 text-ink">
           {line}
         </p>
       ))}

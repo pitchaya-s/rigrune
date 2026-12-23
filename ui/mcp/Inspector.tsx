@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { DetailPane } from "../library/DetailPane";
 import { IconPicker } from "../library/IconPicker";
-import { DetailsHeader, ResourceHeading } from "../library/ResourceHeading";
+import { ResourceHeading } from "../library/ResourceHeading";
 import { short } from "../app/navigation";
 import { alert, change, cn, line, primary } from "../components/ui";
 import { call, checkSnapshot } from "../lib/hosts";
@@ -151,7 +151,10 @@ export function Inspector({
     >
       <div
         key={plan ? "review" : "details"}
-        className="min-h-0 flex-1 overflow-y-auto px-5.5 pt-4 pb-8 max-[1150px]:p-3.75 @max-[350px]/pane:px-3 wrap-anywhere [scrollbar-width:thin]"
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto px-5.5 pb-8 max-[1150px]:px-3.75 @max-[350px]/pane:px-3 wrap-anywhere [scrollbar-width:thin]",
+          plan && "pt-4",
+        )}
       >
         {plan ? (
           <div className="space-y-2">
@@ -184,11 +187,12 @@ export function Inspector({
           </div>
         ) : (
           <>
-            <DetailsHeader close={close} busy={busy} />
             <ResourceHeading
+              close={close}
+              busy={busy}
+              className="-mx-5.5 mb-4 px-5.5 max-[1150px]:-mx-3.75 max-[1150px]:px-3.75 @max-[350px]/pane:-mx-3 @max-[350px]/pane:px-3"
               name={row.name}
-              kind="MCP"
-              scope={sharedConfig ? "Shared" : item?.scope}
+              kind={sharedConfig ? "Shared MCP server" : "MCP server"}
               menu={
                 sharedConfig
                   ? undefined
@@ -210,20 +214,21 @@ export function Inspector({
                 />
               )}
             </ResourceHeading>
+            <FileActions
+              kind="MCP"
+              busy={busy}
+              inspect={() => setPanel("File")}
+              deploy={item && (() => deploy(item.id))}
+            />
             {!sharedConfig && (
-              <p className="mt-2.5 text-muted" title={row.path}>
-                {short(row.path, snapshot.home)}
-                {machine.alias && " on " + machine.alias}
-              </p>
+              <>
+                <h3>Location</h3>
+                <span title={row.path}>
+                  {short(row.path, snapshot.home)}
+                  {machine.alias && " on " + machine.alias}
+                </span>
+              </>
             )}
-            <div className="mt-3.5">
-              <FileActions
-                kind="MCP"
-                busy={busy}
-                inspect={() => setPanel("File")}
-                deploy={item && (() => deploy(item.id))}
-              />
-            </div>
             <h3 className="mt-5 mb-2">Deployments</h3>
             <Sharing
               row={row}

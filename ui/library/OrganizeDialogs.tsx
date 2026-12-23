@@ -1,4 +1,4 @@
-import { Dialog } from "../components/Dialog";
+import { Dialog, DialogActions } from "../components/Dialog";
 import { IconChoices } from "./IconPicker";
 import {
   CollectionFolder,
@@ -27,6 +27,8 @@ import {
 
 import { Composition } from "./Composition";
 import { cn, option, outline, primary } from "../components/ui";
+
+const count = (n: number) => n + (n === 1 ? " resource" : " resources");
 
 export function OrganizeDialogs({
   snapshot,
@@ -165,73 +167,104 @@ export function OrganizeDialogs({
     );
   };
 
+  const close = () => setModal(undefined);
+  const typed = value
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  const retag = (edit: (tags: string[]) => string[]) =>
+    update(selected, (l) => (l.tags = edit(l.tags)), close);
+  // Suggestions leave out tags that a resource already has.
+  const ideas =
+    modal === "tags"
+      ? items.flatMap((item) => {
+          if (!selected.includes(item.id)) return [];
+          const { tags: current } = getLabels(c, item.id);
+          const tags = suggested(item).filter((t) => !current.includes(t));
+          return tags.length ? [{ item, tags }] : [];
+        })
+      : [];
+  // Only what narrows the list is worth reading back.
+  const narrowed = [
+    kinds.map((k) => kindLabels[k] ?? k).join(", ") || "everything",
+    locations.length &&
+      "in " + locations.map((l) => short(l, snapshot.home)).join(", "),
+    readers.length && "read by " + readers.join(", "),
+    query && "matching “" + query + "”",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <>
       {modal === "tags" && (
-        <>
-          <p>
-            Enter comma-separated tags for {selected.length}{" "}
-            {selected.length === 1 ? "resource" : "resources"}, or apply keyword
-            suggestions to each one.
-          </p>
-          <input
-            value={value}
-            placeholder="design, frontend"
-            onChange={(e) => setValue(e.target.value)}
-          />
-          <div className="flex flex-wrap items-center gap-2.25">
-            {["Add", "Remove"].map((action) => (
-              <button
-                className={cn(outline, "mt-3.5")}
-                key={action}
-                onClick={() =>
-                  update(
-                    selected,
-                    (l) => {
-                      const tags = value
-                        .split(",")
-                        .map((v) => v.trim())
-                        .filter(Boolean);
-                      l.tags =
-                        action === "Add"
-                          ? [...new Set([...l.tags, ...tags])]
-                          : l.tags.filter((t) => !tags.includes(t));
-                    },
-                    () => setModal(undefined),
-                  )
-                }
-              >
-                {action}
-              </button>
-            ))}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            retag((tags) => [...new Set([...tags, ...typed])]);
+          }}
+        >
+          <label>
+            Tags, separated by commas
+            <input
+              className="mt-1.5"
+              value={value}
+              placeholder="design, frontend"
+              onChange={(e) => setValue(e.target.value)}
+            />
+          </label>
+          {ideas.length > 0 && (
+            <>
+              <h3>Suggested from names and descriptions</h3>
+              <ul className="m-0 max-h-47.5 list-none overflow-auto p-0">
+                {ideas.map(({ item, tags }) => (
+                  <li key={item.id} className="flex gap-3 py-1">
+                    <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                    <span className="text-muted">{tags.join(", ")}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <DialogActions
+            cancel={close}
+            busy={busy}
+            note={
+              ideas.length > 0 && (
+                <button
+                  type="button"
+                  className="-ml-2 text-purple"
+                  disabled={busy}
+                  onClick={() =>
+                    save((d) => {
+                      for (const { item, tags } of ideas) {
+                        const labels = getLabels(d, item.id);
+                        labels.tags = [...labels.tags, ...tags];
+                        d.labels[item.id] = labels;
+                      }
+                    }, close)
+                  }
+                >
+                  Add suggested
+                </button>
+              )
+            }
+          >
             <button
-              className={cn(primary, "mt-3.5")}
+              type="button"
+              className={outline}
+              disabled={busy || !typed.length}
               onClick={() =>
-                save(
-                  (d) => {
-                    for (const r of items.filter((i) =>
-                      selected.includes(i.id),
-                    )) {
-                      const m = getLabels(d, r.id);
-                      m.tags = [...new Set([...m.tags, ...suggested(r)])];
-                      d.labels[r.id] = m;
-                    }
-                  },
-                  () => setModal(undefined),
-                )
+                retag((tags) => tags.filter((t) => !typed.includes(t)))
               }
             >
-              Apply suggestions
+              Remove
             </button>
-          </div>
-          {items
-            .filter((i) => selected.includes(i.id) && suggested(i).length)
-            .map((i) => (
-              <p key={i.id}>
-                {i.name} · {suggested(i).join(", ")}
-              </p>
-            ))}
-        </>
+            <button className={primary} disabled={busy || !typed.length}>
+              Add
+            </button>
+          </DialogActions>
+        </form>
       )}
       {modal === "filter" && (
         <form
@@ -259,24 +292,24 @@ export function OrganizeDialogs({
           }}
         >
           <p>
-            Saves the current view:{" "}
-            {[
-              locations.map((l) => short(l, snapshot.home)).join(", ") ||
-                "All scopes",
-              kinds.length
-                ? kinds.map((k) => kindLabels[k] ?? k).join(", ")
-                : "All types",
-              readers.join(", ") || "All readers",
-              query ? "“" + query + "”" : "Any text",
-            ].join(" · ")}
+            Adds a view to the sidebar with {narrowed}. It keeps up as your
+            library changes.
           </p>
-          <input
-            required
-            value={value}
-            placeholder="Filter name"
-            onChange={(e) => setValue(e.target.value)}
-          />
-          <button className={cn(primary, "mt-3")}>Save filter</button>
+          <label>
+            Name
+            <input
+              required
+              autoFocus
+              className="mt-1.5"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+            />
+          </label>
+          <DialogActions cancel={close} busy={busy}>
+            <button className={primary} disabled={busy}>
+              Save filter
+            </button>
+          </DialogActions>
         </form>
       )}
       {modal === "collectionIcon" && (
@@ -300,16 +333,25 @@ export function OrganizeDialogs({
             moveCollection(group, value.trim());
           }}
         >
-          <p>
-            Use a slash to move this collection under a parent. Its deployments
+          <label>
+            Name
+            <input
+              required
+              autoFocus
+              className="mt-1.5"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+            />
+          </label>
+          <p className="text-muted">
+            Use a slash to move it inside another collection. Its deployments
             keep working under the new name.
           </p>
-          <input
-            required
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-          <button className={cn(primary, "mt-3")}>Rename</button>
+          <DialogActions cancel={close} busy={busy}>
+            <button className={primary} disabled={busy}>
+              Rename
+            </button>
+          </DialogActions>
         </form>
       )}
       {modal === "new" && (
@@ -319,19 +361,24 @@ export function OrganizeDialogs({
             addGroup();
           }}
         >
-          <p>
-            Use a slash for nested collections.
-            {selected.length
-              ? " Include " + selected.length + " selected resources."
-              : ""}
+          <label>
+            Name
+            <input
+              aria-label="Collection name"
+              autoFocus
+              className="mt-1.5"
+              value={value}
+              placeholder="Frontend"
+              onChange={(e) => setValue(e.target.value)}
+              required
+            />
+          </label>
+          <p className="text-muted">
+            {selected.length > 0 && (
+              <>Starts with the {count(selected.length)} you selected. </>
+            )}
+            Use a slash to put it inside another, like Work/Frontend.
           </p>
-          <input
-            aria-label="Collection name"
-            value={value}
-            placeholder="Development/Frontend"
-            onChange={(e) => setValue(e.target.value)}
-            required
-          />
           <div className="my-3 grid gap-2.5">
             <button
               type="button"
@@ -353,18 +400,15 @@ export function OrganizeDialogs({
               onChange={setColor}
             />
           </div>
-          <button className={cn(primary, "mt-3")} disabled={busy}>
-            Create collection
-          </button>
           {suggestions > 0 && !selected.length && (
             <button
               type="button"
-              className="mt-5 -mb-1 w-full justify-start gap-3 rounded-lg border border-line px-3 py-2.5 text-left font-normal hover:bg-bg"
+              className="mt-5 w-full justify-start gap-3 rounded-lg border border-line px-3 py-2.5 text-left font-normal hover:bg-bg"
               onClick={() => open("suggest")}
             >
               <ListChecks className="text-purple" />
               <span className="min-w-0 flex-1">
-                <span className="block font-[590] text-ink">
+                <span className="block font-medium text-ink">
                   Suggest collections
                 </span>
                 <small className="block text-xs text-muted">
@@ -374,6 +418,11 @@ export function OrganizeDialogs({
               <ChevronRight className="text-muted" />
             </button>
           )}
+          <DialogActions cancel={close} busy={busy}>
+            <button className={primary} disabled={busy}>
+              Create collection
+            </button>
+          </DialogActions>
         </form>
       )}
       {modal === "composition" && (
@@ -381,6 +430,7 @@ export function OrganizeDialogs({
           snapshot={snapshot}
           group={group}
           busy={busy}
+          close={close}
           save={(recipe) =>
             save(
               (d) => {
@@ -397,10 +447,13 @@ export function OrganizeDialogs({
       {modal === "organize" && (
         <>
           <p>
-            {ids.length === 1
-              ? (items.find((i) => i.id === ids[0])?.name ?? "1 resource")
-              : ids.length + " resources"}
-            . Choose a collection to add or remove membership.
+            {c.groups.length
+              ? "Choose a collection to add " +
+                (ids.length === 1 ? "it" : "them") +
+                " to. Choose a ticked one to take " +
+                (ids.length === 1 ? "it" : "them") +
+                " out."
+              : "You have no collections yet. A collection keeps resources together so you can deploy them as one."}
           </p>
           {c.groups.map((g) => {
             const checked = ids.every((id) =>

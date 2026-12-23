@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { LibraryWorkspace } from "../app/useLibraryWorkspace";
 import { all } from "../app/navigation";
 import { CollectionField } from "../components/CollectionChoice";
+import { DialogActions } from "../components/Dialog";
 import { cn, primary, seg, segButton } from "../components/ui";
 
 const types = {
@@ -98,7 +99,7 @@ export function CreateDialog({ model }: { model: LibraryWorkspace }) {
       <label>
         {kind === "Command" ? "What it does (optional)" : "When to use it"}
         <textarea
-          className="mt-1.5 block h-19 bg-surface p-2.5 text-[13px] [font-family:inherit]"
+          className="mt-1.5 block h-19 bg-surface p-2.5 text-sm [font-family:inherit]"
           required={kind !== "Command"}
           maxLength={1024}
           placeholder={
@@ -119,9 +120,11 @@ export function CreateDialog({ model }: { model: LibraryWorkspace }) {
         disabled={busy}
         optional
       />
-      <button className={cn(primary, "mt-4")} disabled={busy || !final}>
-        Create {kind.toLowerCase()}
-      </button>
+      <DialogActions cancel={() => setModal(undefined)} busy={busy}>
+        <button className={primary} disabled={busy || !final}>
+          Create {kind.toLowerCase()}
+        </button>
+      </DialogActions>
     </form>
   );
 }

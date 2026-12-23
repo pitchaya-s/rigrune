@@ -12,7 +12,7 @@ import {
 import { useTableColumns } from "../components/useTableColumns";
 import { cn, state } from "../components/ui";
 import { short } from "../app/navigation";
-import { usePreferences } from "../settings/preferences";
+import { useHarnesses, usePreferences } from "../settings/preferences";
 import type { Snapshot } from "../lib/types";
 import {
   memory,
@@ -50,6 +50,7 @@ export function ServerTable({
   const {
     compact: [compact],
   } = usePreferences();
+  const { compare } = useHarnesses(snapshot.harnesses);
   const sharing = rows.some((row) => row.mode !== "dedicated");
   const { header, width, widths, divider, resetButton } = useTableColumns(
     "mcp:column-widths",
@@ -105,7 +106,7 @@ export function ServerTable({
           return entry ? readersAt(entry) : [];
         }),
       ),
-    ];
+    ].sort(compare);
     return { name: row.name, row, instances, status, clients, kib, readers };
   });
   const { sort, heading } = useTableSort<SortKey>();
@@ -164,14 +165,14 @@ export function ServerTable({
                   catalog={snapshot.catalog}
                 />
                 <span className="min-w-0">
-                  <button className="block max-w-full justify-start truncate p-0 text-left font-[590] text-ink hover:bg-transparent hover:text-purple">
+                  <button className="block max-w-full justify-start truncate p-0 text-left font-medium text-ink hover:bg-transparent hover:text-purple">
                     {row.name}
                   </button>
                   {row.mode === "dedicated" && (
                     <button
-                      title={inspectLabel("MCP") + " · " + row.path}
+                      title={row.path}
                       aria-label={inspectLabel("MCP") + " for " + row.name}
-                      className="mt-0.5 block w-full truncate p-0 text-left text-[11.5px] font-normal text-muted hover:bg-transparent hover:text-purple hover:underline"
+                      className="mt-0.5 block w-full truncate p-0 text-left text-xs font-normal text-muted hover:bg-transparent hover:text-purple hover:underline"
                       dir="rtl"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -187,15 +188,18 @@ export function ServerTable({
                 <FittedLogos names={names} width={readers} />
               </div>
               <div role="cell" className="min-w-0">
-                <span className="block truncate" title={modes[row.mode]}>
+                <span
+                  className="block truncate text-xs text-muted"
+                  title={modes[row.mode]}
+                >
                   {modes[row.mode]}
                 </span>
                 {(members > 1 || !!row.matches?.length) && (
-                  <span className="mt-0.5 flex min-w-0 gap-2 text-[11.5px] whitespace-nowrap text-muted">
+                  <span className="mt-0.5 flex min-w-0 gap-2 text-xs whitespace-nowrap text-muted">
                     {members > 1 && <span>{members} entries</span>}
                     {!!row.matches?.length && (
                       <button
-                        className="p-0 text-[11.5px] text-purple hover:bg-transparent hover:underline"
+                        className="p-0 text-xs text-purple hover:bg-transparent hover:underline"
                         onClick={(e) => {
                           e.stopPropagation();
                           open(row.id, "Matches");
@@ -210,12 +214,12 @@ export function ServerTable({
               </div>
               {wide && (
                 <div role="cell" className="text-muted tabular-nums">
-                  {clients ?? "—"}
+                  {clients}
                 </div>
               )}
               {wide && (
                 <div role="cell" className="truncate text-muted tabular-nums">
-                  {kib ? memory(instances) : "—"}
+                  {kib ? memory(instances) : ""}
                 </div>
               )}
               {sharing && (

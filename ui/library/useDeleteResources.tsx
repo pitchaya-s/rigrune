@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Undo2, X } from "lucide-react";
 import type { LibraryWorkspace } from "../app/useLibraryWorkspace";
 import { short } from "../app/navigation";
-import { Dialog } from "../components/Dialog";
-import { cn, line, primary } from "../components/ui";
+import { Dialog, DialogActions } from "../components/Dialog";
+import { cn, dangerous, line } from "../components/ui";
 import type { Plan } from "../lib/types";
 import { usePreferences } from "../settings/preferences";
 
@@ -107,14 +107,17 @@ export function useDeleteResources(model: LibraryWorkspace) {
       <Dialog
         title={
           items.length === 1
-            ? "Delete resource?"
+            ? "Delete " + items[0].name + "?"
             : `Delete ${items.length} resources?`
         }
         close={() => setPending(undefined)}
         busy={busy}
         className="w-[460px]"
       >
-        <p className="mb-3 text-sm">{host} · You can undo this in History.</p>
+        <p className="mb-3 text-sm">
+          This deletes from {host === "This computer" ? "this computer" : host}.
+          You can undo it in History.
+        </p>
         <ul className="max-h-[40vh] list-none divide-y divide-line overflow-auto rounded-lg border border-line p-0">
           {items.map((r) => {
             const root =
@@ -126,15 +129,16 @@ export function useDeleteResources(model: LibraryWorkspace) {
                 !r.id.startsWith("native:"));
             return (
               <li key={r.id} className="px-3 py-2.5 text-sm wrap-anywhere">
-                <strong>{r.name}</strong>{" "}
-                <span className="text-muted">
-                  ·{" "}
-                  {entry
-                    ? "Config entry"
-                    : r.kind === "Skill" && !root
-                      ? "Entire skill folder"
-                      : "File"}
-                </span>
+                <div className="flex justify-between gap-3">
+                  <span className="font-medium">{r.name}</span>
+                  <small className="flex-none">
+                    {entry
+                      ? "Config entry"
+                      : r.kind === "Skill" && !root
+                        ? "Entire skill folder"
+                        : "File"}
+                  </small>
+                </div>
                 <div className="mt-0.5 text-xs text-muted">
                   {short(r.path, snapshot.home)}
                   {root ? "/SKILL.md" : ""}
@@ -151,18 +155,15 @@ export function useDeleteResources(model: LibraryWorkspace) {
           />
           Never show again
         </label>
-        <div className="mt-5 flex justify-end gap-2">
-          <button disabled={busy} onClick={() => setPending(undefined)}>
-            Cancel
-          </button>
+        <DialogActions cancel={() => setPending(undefined)} busy={busy}>
           <button
-            className={cn(primary, "bg-danger hover:bg-danger/90")}
+            className={dangerous}
             disabled={busy}
             onClick={() => apply(pending, skip)}
           >
             Delete
           </button>
-        </div>
+        </DialogActions>
       </Dialog>
     ),
   };

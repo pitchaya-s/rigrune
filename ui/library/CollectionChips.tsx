@@ -33,9 +33,9 @@ export function CollectionChips({
     return () => document.fonts.removeEventListener("loadingdone", fit);
   }, [groups, width]);
 
-  if (!groups.length) return <small>—</small>;
+  if (!groups.length) return <span />;
   const chip =
-    "rounded-sm border border-line bg-bg px-1.75 py-1 text-[11.5px] font-[510] whitespace-nowrap text-muted";
+    "rounded-sm bg-bg px-1.5 py-0.75 text-xs whitespace-nowrap text-muted group-hover:bg-surface";
   return (
     <div
       className="relative flex min-w-0 items-center gap-1.25 overflow-hidden"

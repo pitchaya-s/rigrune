@@ -183,7 +183,7 @@ test("MCP dashboard reports live shared clients and confirms a restart", async (
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("button", { name: "MCP servers" })
     .click();
-  await page.getByText(/1 shared process · 2 clients/).waitFor();
+  await page.getByText(/1 shared process, 2 clients/).waitFor();
   await page.getByRole("row").filter({ hasText: "Running" }).click();
   const pane = page.getByRole("complementary", { name: "MCP server details" });
   await pane
@@ -235,7 +235,7 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
     .click();
   const pane = page.getByRole("complementary", { name: "MCP server details" });
   const row = page.getByRole("row").filter({ hasText: "docs" });
-  await page.getByRole("button", { name: /With matches/ }).click();
+  await page.getByRole("button", { name: /with matches/ }).click();
   await row.getByText("1 match").click();
   const divider = page.getByRole("separator", { name: "Resize MCP details" });
   const { x, y } = await divider.boundingBox();
@@ -250,7 +250,7 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
   );
   await pane.getByRole("button", { name: "Inspect config" }).waitFor();
   await pane.getByRole("heading", { name: "Diagnostics" }).waitFor();
-  await pane.getByRole("heading", { name: "Details", exact: true }).waitFor();
+  await pane.getByRole("heading", { name: "docs", exact: true }).waitFor();
   await pane.getByRole("heading", { name: "Deployments" }).waitFor();
   await pane
     .getByRole("group", { name: "Deployment entries" })

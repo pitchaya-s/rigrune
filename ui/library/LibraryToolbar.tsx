@@ -152,14 +152,16 @@ export function LibraryToolbar({ model }: Props) {
     { value: "Paused", label: "Paused" },
     ...c.projects.map((value) => ({ value, label: short(value, home) })),
   ];
+  // The captions say enough once space is short.
+  const compact = "@max-[460px]:[&>svg:first-child]:hidden";
   const scopeLabel = (value: string) =>
     scopes.find((s) => s.value === value)?.label ?? short(value, home);
   return (
-    <>
+    <div className="@container">
       <div
         className={cn(
           line,
-          "flex-wrap gap-2.5 px-6.5 py-4 max-[1150px]:px-3.5",
+          "flex-wrap gap-2.5 px-6.5 py-3 max-[1150px]:px-3.5",
         )}
       >
         <TypeFilter
@@ -173,6 +175,7 @@ export function LibraryToolbar({ model }: Props) {
         <div className="flex max-w-[330px] min-w-0 gap-2">
           <FilterMenu
             icon={Folder}
+            className={compact}
             label="Filter by scope"
             value=""
             selected={displayedLocations.length ? displayedLocations : [""]}
@@ -198,6 +201,7 @@ export function LibraryToolbar({ model }: Props) {
           />
           <FilterMenu
             icon={ListFilter}
+            className={compact}
             label="Filter by reader"
             value=""
             selected={readers.length ? readers : [""]}
@@ -237,6 +241,6 @@ export function LibraryToolbar({ model }: Props) {
           />
         </div>
       </div>
-    </>
+    </div>
   );
 }

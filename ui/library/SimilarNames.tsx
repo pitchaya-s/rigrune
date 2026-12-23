@@ -1,3 +1,4 @@
+import { kindName } from "../lib/kinds";
 import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { short } from "../app/navigation";
@@ -49,28 +50,23 @@ export function SimilarNames({
   const { home } = snapshot;
   return (
     <>
-      <ul
-        aria-label="Similar names"
-        className="mt-2 list-none divide-y divide-line p-0"
-      >
+      <ul aria-label="Similar names" className="m-0 list-none space-y-2 p-0">
         {others.map((r) => {
           const like = likeness(snapshot, item.id, r.id);
           return (
-            <li key={r.id} className="py-2 first:pt-0">
+            <li key={r.id}>
               <button
-                className="block w-full min-w-0 p-0 hover:bg-transparent hover:[&_code]:text-purple"
+                className="block w-full p-0 text-sm font-normal wrap-anywhere hover:bg-transparent hover:text-purple"
                 title={"Show " + r.path}
                 onClick={() => show(r.id)}
               >
-                <code className="truncate text-left" dir="rtl">
-                  <bdi>{short(r.path, home)}</bdi>
-                </code>
+                {short(r.path, home)}
               </button>
-              <div className="mt-1 flex min-h-6 items-center gap-2">
+              <div className="flex min-h-6 items-center gap-2">
                 {like ? (
                   <Likeness value={like} />
                 ) : (
-                  <small>{r.kind === "MCP" ? "MCP server" : r.kind}</small>
+                  <small>{kindName(r.kind)}</small>
                 )}
                 {like === "Different" && (
                   <button
@@ -133,11 +129,11 @@ function Versions({
   return (
     <>
       <div className="mt-1 mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm">
-        <code className="bg-removed-bg text-removed">
+        <code className="rounded-md bg-removed-bg px-2 py-1 text-removed">
           {short(left.path, home)}
         </code>
         <ArrowRight className="size-3.75 text-muted" aria-label="to" />
-        <code className="bg-added-bg text-added">
+        <code className="rounded-md bg-added-bg px-2 py-1 text-added">
           {short(right.path, home)}
         </code>
       </div>

@@ -115,7 +115,7 @@ test("resource icons persist across reloads, appear in deployment and reset to a
   await click("Review · This computer · Home · Codex · Off");
   await click("Options");
   await page
-    .getByText(/^Resources · /)
+    .getByText(/^(All \d+ resources|1 resource)$/)
     .first()
     .click();
   await page
@@ -249,7 +249,7 @@ test("Inbox keeps search, count and actions together at the minimum window width
   await page.getByRole("dialog", { name: "Suggested collections" }).waitFor();
   await page.keyboard.press("Escape");
   await search.fill("unmatched");
-  await page.getByText("0 shown", { exact: true }).waitFor();
+  await page.getByText("0 of 1 resource").waitFor();
   assert.equal((await search.boundingBox()).width, initialWidth);
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
   const actions = bar.getByRole("button", { name: "Collection actions" });
@@ -463,7 +463,7 @@ test("resource deletion remembers confirmation only on delete and supports undo"
   const row = page.locator("main [draggable=true]").first();
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete resource" }).click();
-  const dialog = page.getByRole("dialog", { name: "Delete resource?" });
+  const dialog = page.getByRole("dialog", { name: /^Delete / });
   await dialog.getByText("Entire skill folder", { exact: false }).waitFor();
   await dialog.getByLabel("Never show again").check();
   await click("Cancel");

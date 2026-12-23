@@ -1,3 +1,4 @@
+import { Count } from "../components/Count";
 import {
   NavigationButton,
   DetailsButton,
@@ -11,7 +12,6 @@ import {
   cn,
   inputBox,
   line,
-  countPill,
   outline,
 } from "../components/ui";
 import { CollectionNameInput } from "../library/CollectionNameInput";
@@ -52,20 +52,10 @@ export function LibraryPage({
     setInspector,
     lastSort,
     setLastSort,
-    host,
     group,
     subset,
     visible,
-    library: {
-      machine,
-      request,
-      stale,
-      setProblem,
-      busy,
-      setBusy,
-      setSnapshot,
-      load,
-    },
+    library: { machine, request, setProblem, busy, setBusy, setSnapshot, load },
     index: { active, labels, similar },
     filters: {
       view,
@@ -92,8 +82,8 @@ export function LibraryPage({
         data-page="library"
         className="@container col-start-2 row-start-1 min-w-0 border-b border-line px-6.5 max-[1150px]:px-3.5"
       >
-        <div className="flex h-full items-center gap-2.25 @max-[880px]:gap-1.5 @max-[680px]:gap-1 @max-[440px]:flex-wrap @max-[440px]:content-center @max-[440px]:gap-y-0 @max-[440px]:py-1.5 [&>button]:shrink-0">
-          <div className="flex min-w-0 items-center gap-[inherit] @max-[440px]:w-full">
+        <div className="flex h-full items-center gap-2.25 @max-[880px]:gap-1.5 @max-[680px]:gap-1 [&>button]:shrink-0">
+          <div className="flex min-w-0 items-center gap-[inherit]">
             <NavigationButton />
             <div className="flex min-w-0 items-center gap-2 pr-1">
               {group && (
@@ -120,7 +110,7 @@ export function LibraryPage({
               ) : (
                 <h1
                   title={title}
-                  className="max-w-[min(26ch,21cqw)] truncate text-base font-semibold tracking-normal @max-[440px]:max-w-[48cqw]"
+                  className="max-w-[min(26ch,21cqw)] truncate text-base font-semibold tracking-normal @max-[440px]:max-w-[30cqw]"
                 >
                   {group ? (
                     <button
@@ -134,19 +124,18 @@ export function LibraryPage({
                   )}
                 </h1>
               )}
-              <span className={countPill}>
-                {subset.length}
-                <span className="sr-only">
-                  {subset.length === 1 ? " resource" : " resources"}
-                </span>
-              </span>
+              <Count
+                total={subset.length}
+                shown={visible.length}
+                noun="resource"
+              />
             </div>
             {group && <CollectionActions model={model} />}
           </div>
           <label
             className={cn(
               inputBox,
-              "mr-auto w-[clamp(150px,calc(50cqw-175px),360px)] min-w-0 shrink-0 @max-[720px]:shrink @max-[440px]:w-[calc(100cqw-140px)]",
+              "mr-auto w-[clamp(150px,calc(50cqw-175px),360px)] min-w-0 shrink-0 @max-[720px]:shrink @max-[440px]:w-auto @max-[440px]:flex-1 @max-[440px]:basis-20",
             )}
           >
             <Search className="@max-[610px]:hidden" />
@@ -244,7 +233,7 @@ export function LibraryPage({
             onClick={() => open("history")}
           >
             <AlertTriangle />
-            Interrupted operation · Review recovery
+            An operation was interrupted. Review recovery
           </button>
         )}
         {view === "Unused" && activity && subset.length > 0 && (
@@ -292,19 +281,6 @@ export function LibraryPage({
             !!(query || readers.length || locations.length || kinds.length)
           }
         />
-        <div className="flex items-center justify-between gap-2.25 border-t border-line px-6.5 py-2.5 text-xs text-muted tabular-nums">
-          <span>
-            {visible.length} shown
-            {selected.length ? " · " + selected.length + " selected" : ""}
-          </span>
-          <span>
-            {busy && !editor.item
-              ? "Reading library…"
-              : stale
-                ? "Last result · refresh to verify"
-                : host}
-          </span>
-        </div>
       </main>
       {editor.item ? (
         <ResizablePanel

@@ -1,9 +1,10 @@
 import { CollectionField } from "../components/CollectionChoice";
 import { useState } from "react";
-import { ArrowRight } from "lucide-react";
 import { propose, type Proposal } from "./organization";
 import type { Catalog, Resource } from "../lib/types";
-import { alert, change, cn, line, primary } from "../components/ui";
+import { DialogActions } from "../components/Dialog";
+import { short } from "../app/navigation";
+import { alert, cn, primary } from "../components/ui";
 
 const proposalLabel =
   "m-0 flex cursor-pointer items-center gap-2.5 wrap-anywhere";
@@ -14,9 +15,20 @@ type Props = {
   home: string;
   busy: boolean;
   apply: (draft: Proposal[], count: number) => void;
+  close: () => void;
 };
 
-export function InboxReview({ catalog, items, home, busy, apply }: Props) {
+const count = (n: number, noun: string) =>
+  n + " " + noun + (n === 1 ? "" : "s");
+
+export function InboxReview({
+  catalog,
+  items,
+  home,
+  busy,
+  apply,
+  close,
+}: Props) {
   const [draft, setDraft] = useState(() => propose(items, catalog, home));
   function update(index: number, changes: Partial<Proposal>) {
     setDraft((rows) =>
@@ -38,24 +50,16 @@ export function InboxReview({ catalog, items, home, busy, apply }: Props) {
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0" disabled={busy}>
       <p>
-        Grouped by names, skill descriptions, tags and saved filters. A resource
-        can join several collections. Nothing is deployed.
+        {draft.length
+          ? "Grouped by names, skill descriptions, tags and saved filters. A resource can go in several collections, and nothing is deployed yet."
+          : "Nothing in the Inbox fits a group. Select resources there and choose Organize to group them yourself."}
       </p>
-      {!draft.length && (
-        <p className={change}>
-          No matches yet. Save a filter for these resources or select them in
-          the Inbox and choose Organize.
-        </p>
-      )}
-      <div className="max-h-[52vh] overflow-y-auto">
+      <div className="max-h-[calc(56vh/var(--ui-scale))] overflow-y-auto border-line [&:not(:empty)]:border-y">
         {draft.map(({ title, group, rows, included }, i) => {
           const existing = catalog.groups.includes(group.trim());
           return (
-            <div
-              key={title}
-              className="mx-0 mt-0 mb-2.5 rounded-xl border border-line"
-            >
-              <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.25fr)] items-center gap-3.5 rounded-t-xl bg-bg px-3.5 py-2">
+            <div key={title} className="border-line not-first:border-t">
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3.5 pt-3">
                 <label className={proposalLabel}>
                   <input
                     type="checkbox"
@@ -76,7 +80,6 @@ export function InboxReview({ catalog, items, home, busy, apply }: Props) {
                   />
                   {title}
                 </label>
-                <ArrowRight className="text-muted" />
                 <CollectionField
                   inlineLabel={"Collection for " + title}
                   catalog={catalog}
@@ -85,14 +88,16 @@ export function InboxReview({ catalog, items, home, busy, apply }: Props) {
                   disabled={busy}
                 />
               </div>
-              <details open={i === 0} className="px-3.5">
-                <summary className="cursor-pointer px-0 py-3 text-xs text-muted">
-                  {included.size} of {rows.length} selected ·{" "}
+              <details open={i === 0} className="pb-2">
+                <summary className="cursor-pointer px-0 py-2 text-xs text-muted">
+                  {included.size === rows.length
+                    ? count(rows.length, "resource")
+                    : included.size + " of " + count(rows.length, "resource")}
                   {existing
-                    ? "Existing collection"
+                    ? ", added to what's there"
                     : group.trim()
-                      ? "New collection"
-                      : "Multiple destinations"}
+                      ? ", in a new collection"
+                      : ". Choose where they go."}
                 </summary>
                 {rows.map(({ item, reason }) => (
                   <label
@@ -100,7 +105,7 @@ export function InboxReview({ catalog, items, home, busy, apply }: Props) {
                     title={item.path}
                     className={cn(
                       proposalLabel,
-                      "border-t border-line px-0 py-2.5 text-sm",
+                      "py-1.5 pl-6 text-sm font-normal",
                     )}
                   >
                     <input
@@ -116,15 +121,13 @@ export function InboxReview({ catalog, items, home, busy, apply }: Props) {
                     />
                     <span>
                       {item.name}{" "}
-                      <small className="ml-1.5">
-                        {item.kind} · {item.readers[0]}
-                      </small>
+                      <small className="ml-1.5">{short(item.path, home)}</small>
                     </span>
                     <small
-                      className="ml-auto max-w-[40%] overflow-hidden rounded-[5px] bg-pale px-1.75 py-0.75 text-ellipsis whitespace-nowrap text-purple"
+                      className="ml-auto max-w-[45%] truncate"
                       title={reason}
                     >
-                      {reason}
+                      Matches {reason}
                     </small>
                   </label>
                 ))}
@@ -133,30 +136,36 @@ export function InboxReview({ catalog, items, home, busy, apply }: Props) {
           );
         })}
       </div>
-      {!!draft.length && (
-        <>
-          {invalid && (
-            <p className={alert}>
-              Enter a valid destination for each selection. Use a slash for
-              nested collections.
-            </p>
-          )}
-          <div className={line}>
-            <small>
-              {destinations.size}{" "}
-              {destinations.size === 1 ? "collection" : "collections"} ·{" "}
-              {remaining} left in this selection
-            </small>
-            <button
-              className={cn(primary, "mt-3.5")}
-              disabled={invalid || !ids.size}
-              onClick={() => apply(draft, ids.size)}
-            >
-              Organize {ids.size} {ids.size === 1 ? "resource" : "resources"}
-            </button>
-          </div>
-        </>
+      {invalid && (
+        <p className={cn(alert, "mt-3")}>
+          Choose a collection for each group you've ticked. Use a slash to put
+          one inside another.
+        </p>
       )}
+      <DialogActions
+        cancel={close}
+        label={draft.length ? "Cancel" : "Close"}
+        busy={busy}
+        note={
+          draft.length > 0 &&
+          remaining > 0 && (
+            <small>
+              {count(remaining, "resource")}{" "}
+              {remaining === 1 ? "stays" : "stay"} in the Inbox
+            </small>
+          )
+        }
+      >
+        {draft.length > 0 && (
+          <button
+            className={primary}
+            disabled={invalid || !ids.size}
+            onClick={() => apply(draft, ids.size)}
+          >
+            Organize {count(ids.size, "resource")}
+          </button>
+        )}
+      </DialogActions>
     </fieldset>
   );
 }

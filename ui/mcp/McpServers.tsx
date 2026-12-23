@@ -1,3 +1,4 @@
+import { Count } from "../components/Count";
 import {
   NavigationButton,
   DetailsButton,
@@ -9,7 +10,6 @@ import {
   alert,
   bareInput,
   cn,
-  countPill,
   empty,
   inputBox,
   line,
@@ -86,13 +86,11 @@ export function McpServers(props: DashboardProps & { discover: () => void }) {
       window.clearTimeout(timer);
     };
   }, [machine, revision]);
-  const query = short(filter.trim(), props.snapshot.home).toLowerCase();
+  const query = short(filter.trim(), snapshot.home).toLowerCase();
   const visible = rows?.filter((row) => {
     if (matchesOnly && !row.matches?.length) return false;
     return [row, ...Object.values(row.members ?? {})].some(({ name, path }) =>
-      (name + " " + short(path, props.snapshot.home))
-        .toLowerCase()
-        .includes(query),
+      (name + " " + short(path, snapshot.home)).toLowerCase().includes(query),
     );
   });
   const matching = rows?.filter((row) => row.matches?.length).length ?? 0;
@@ -122,12 +120,7 @@ export function McpServers(props: DashboardProps & { discover: () => void }) {
             MCP servers
           </h1>
           {rows && (
-            <span className={countPill}>
-              {rows.length}
-              <span className="sr-only">
-                {rows.length === 1 ? " server" : " servers"}
-              </span>
-            </span>
+            <Count total={rows.length} shown={visible?.length} noun="server" />
           )}
           <div
             className={cn(
@@ -154,7 +147,7 @@ export function McpServers(props: DashboardProps & { discover: () => void }) {
               aria-pressed={matchesOnly}
               onClick={() => setMatchesOnly(!matchesOnly)}
             >
-              With matches · {matching}
+              {matching} with matches
             </button>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -226,17 +219,14 @@ export function McpServers(props: DashboardProps & { discover: () => void }) {
             </div>
           )}
         </div>
-        <div className="flex items-center justify-between gap-2.25 border-t border-line px-6.5 py-2.5 text-xs text-muted tabular-nums max-[1150px]:px-3.5">
-          <span>{visible ? visible.length + " shown" : "Reading…"}</span>
-          {rows?.some((row) => row.mode !== "dedicated") && (
-            <span className="truncate">
-              {running.length} shared{" "}
-              {running.length === 1 ? "process" : "processes"} · {clients}{" "}
-              {clients === 1 ? "client" : "clients"}
-              {running.length > 0 && " · " + memory(running)}
-            </span>
-          )}
-        </div>
+        {rows?.some((row) => row.mode !== "dedicated") && (
+          <p className="m-0 border-t border-line px-6.5 py-2.5 text-xs tabular-nums max-[1150px]:px-3.5">
+            {running.length} shared{" "}
+            {running.length === 1 ? "process" : "processes"}, {clients}{" "}
+            {clients === 1 ? "client" : "clients"}
+            {running.length > 0 && ", " + memory(running)}
+          </p>
+        )}
       </div>
       {selected && selection && !collapsed && (
         <ResizablePanel

@@ -1,8 +1,9 @@
 import { HarnessLogos } from "../components/harnesses/HarnessLogo";
 import { useState } from "react";
 import { RotateCw } from "lucide-react";
+import { when } from "../lib/when";
 import { short } from "../app/navigation";
-import { alert, change, cn, line, outline } from "../components/ui";
+import { alert, cn, line, outline } from "../components/ui";
 import { memory, modes, uptime, type Instance } from "./model";
 
 export function Processes({
@@ -24,15 +25,16 @@ export function Processes({
       {workers.map((w) =>
         w.error ? (
           <p key={w.instance} className={alert}>
-            {new Date(w.time * 1000).toLocaleString()} · {w.error}
+            {w.error}
+            <small className="mt-1 block text-inherit first-letter:uppercase">
+              {when(w.time)}
+            </small>
           </p>
         ) : (
-          <div key={w.instance} className={cn(change, "mb-2 grid gap-1")}>
-            <div>
-              {short(w.cwd, home)} · {modes[w.mode]}
-            </div>
-            <div className="text-xs text-muted">
-              PID {w.pid} · {memory([w])} · {uptime(w.uptime)}
+          <div key={w.instance} className="mb-3 grid gap-1">
+            <div title={modes[w.mode]}>{short(w.cwd, home)}</div>
+            <div className="text-xs text-muted tabular-nums">
+              Process {w.pid}, {memory([w])}, running for {uptime(w.uptime)}
             </div>
             <div className={cn(line, "flex-wrap")}>
               {w.clients.length ? (

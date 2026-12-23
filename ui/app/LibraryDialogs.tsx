@@ -1,6 +1,6 @@
 import React from "react";
-import { Dialog } from "../components/Dialog";
-import { cn, dialogScope, primary } from "../components/ui";
+import { Dialog, DialogActions } from "../components/Dialog";
+import { cn, dangerous, dialogScope } from "../components/ui";
 import { Exchange } from "../discover/Exchange";
 import { checkSnapshot } from "../lib/hosts";
 import { belongs } from "../lib/types";
@@ -37,23 +37,28 @@ export function LibraryDialogs({
     actions: { save, update, navigate, organize, moveCollection },
   } = model;
   const c = snapshot.catalog;
+  const shared = selected.length ? selected : subset.map((r) => r.id);
+  const what = (list: string[]) =>
+    (list.length === 1 &&
+      snapshot.inventory.items.find((r) => r.id === list[0])?.name) ||
+    list.length + " resources";
   return (
     <Dialog
       title={
         {
-          share: "Share resources",
-          tags: "Bulk tags",
-          filter: "Save a smart filter",
+          share: "Share " + what(shared),
+          tags: "Tag " + what(selected),
+          filter: "Save filter",
           collectionIcon: "Choose collection icon",
           rename: "Rename collection",
           history: "History",
           new: "New collection",
           create: "New resource",
-          composition: "Compose collection",
-          organize: "Organize resources",
+          composition: "Compose " + group,
+          organize: "Organize " + what(ids),
           suggest: "Suggested collections",
-          remove: "Delete collection?",
-          deploy: "Deploy",
+          remove: "Delete " + group + "?",
+          deploy: "Deploy " + what(ids),
           issues: "Scan notices",
         }[modal]
       }
@@ -76,9 +81,10 @@ export function LibraryDialogs({
           machine={machine}
           known={known}
           snapshot={source}
-          ids={selected.length ? selected : subset.map((r) => r.id)}
+          ids={shared}
           collection={group}
           sharing
+          close={close}
           done={(data, g) => {
             setSnapshot(checkSnapshot(data));
             navigate(g ? "group:" + g : all);
@@ -92,6 +98,7 @@ export function LibraryDialogs({
           items={inboxItems}
           home={snapshot.home}
           busy={busy}
+          close={close}
           apply={(draft, count) =>
             save(
               (d) => organizeDraft(d, draft),
@@ -138,41 +145,44 @@ export function LibraryDialogs({
       {modal === "remove" && (
         <>
           <p>
-            Removes {group} and any collections inside it. Your files stay where
+            This also deletes the collections inside it. Your files stay where
             they are. Remove its deployments first.
           </p>
-          <button
-            className={cn(primary, "mt-3.5")}
-            onClick={() =>
-              save(
-                (d) => {
-                  const keep = (g: string) => !belongs([g], group);
-                  d.groups = d.groups.filter(keep);
-                  for (const map of [d.folder_colors, d.folder_icons])
-                    if (map)
-                      for (const key of Object.keys(map))
-                        if (!keep(key)) delete map[key];
-                  d.recipes = Object.fromEntries(
-                    Object.entries(d.recipes)
-                      .filter(([key]) => keep(key))
-                      .map(([key, r]) => [
-                        key,
-                        { ...r, includes: r.includes.filter(keep) },
-                      ]),
-                  );
-                  Object.values(d.labels).forEach(
-                    (l) => (l.groups = l.groups.filter(keep)),
-                  );
-                },
-                () => {
-                  navigate(all);
-                  setModal(undefined);
-                },
-              )
-            }
-          >
-            Delete collection
-          </button>
+          <DialogActions cancel={() => setModal(undefined)} busy={busy}>
+            <button
+              className={dangerous}
+              disabled={busy}
+              onClick={() =>
+                save(
+                  (d) => {
+                    const keep = (g: string) => !belongs([g], group);
+                    d.groups = d.groups.filter(keep);
+                    for (const map of [d.folder_colors, d.folder_icons])
+                      if (map)
+                        for (const key of Object.keys(map))
+                          if (!keep(key)) delete map[key];
+                    d.recipes = Object.fromEntries(
+                      Object.entries(d.recipes)
+                        .filter(([key]) => keep(key))
+                        .map(([key, r]) => [
+                          key,
+                          { ...r, includes: r.includes.filter(keep) },
+                        ]),
+                    );
+                    Object.values(d.labels).forEach(
+                      (l) => (l.groups = l.groups.filter(keep)),
+                    );
+                  },
+                  () => {
+                    navigate(all);
+                    setModal(undefined);
+                  },
+                )
+              }
+            >
+              Delete collection
+            </button>
+          </DialogActions>
         </>
       )}
       <Activity

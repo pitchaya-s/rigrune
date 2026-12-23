@@ -1,7 +1,7 @@
 import { FileActions, fileMenu } from "./FileActions";
-import { DetailsHeader, ResourceHeading } from "./ResourceHeading";
+import { ResourceHeading } from "./ResourceHeading";
 import { CollectionFolder } from "../components/CollectionFolder";
-import { Plus, Boxes, X, Tags } from "lucide-react";
+import { Plus, Boxes, X } from "lucide-react";
 import { type Open, type Navigate, short, all } from "../app/navigation";
 import {
   type Snapshot,
@@ -13,24 +13,13 @@ import {
 import { type Machine } from "../lib/hosts";
 import { IconPicker } from "./IconPicker";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
-import { deployable } from "../lib/kinds";
+import { deployable, kindName } from "../lib/kinds";
 import type { Activity } from "./activity";
 import { SimilarNames } from "./SimilarNames";
 import { UseSummary } from "./UseSummary";
 import { suggested } from "./organization";
-import React from "react";
-import {
-  bareInput,
-  chip,
-  chips,
-  cn,
-  empty,
-  inputBox,
-  line,
-} from "../components/ui";
-
-// Paragraphs directly in the panel.
-const paragraph = "mt-2.5 mb-3.5";
+import React, { type ComponentProps } from "react";
+import { chip, chips, cn, empty } from "../components/ui";
 
 export function Inspector({
   remove,
@@ -77,29 +66,37 @@ export function Inspector({
   const suggestions = item
     ? suggested(item).filter((t) => !labels(item.id).tags.includes(t))
     : [];
+  const heading = (props: Partial<ComponentProps<typeof ResourceHeading>>) => (
+    <ResourceHeading
+      close={() => setInspector(false)}
+      className="-mx-5.5 mb-4 px-5.5 max-[1150px]:-mx-3.75 max-[1150px]:px-3.75"
+      {...props}
+    />
+  );
+  const groups = item ? labels(item.id).groups : [];
+  const tags = item ? labels(item.id).tags : [];
+  const deployments = item ? active(item.id) : [];
+  const places = Object.entries(item?.locations ?? {});
   return (
-    <section className="overflow-auto border-l border-line px-5.5 pt-4 pb-8 [scrollbar-width:thin] max-[1150px]:p-3.75 motion-full:animate-panel-in motion-full:*:animate-content-in">
-      <DetailsHeader close={() => setInspector(false)} />
+    <section className="overflow-auto border-l border-line px-5.5 pb-8 [scrollbar-width:thin] max-[1150px]:px-3.75 motion-full:animate-panel-in motion-full:*:animate-content-in">
       {item ? (
         <React.Fragment key={item.id}>
-          <ResourceHeading
-            name={item.name}
-            kind={item.kind}
-            scope={item.scope}
-            menu={fileMenu({
+          {heading({
+            name: item.name,
+            kind: kindName(item.kind),
+            menu: fileMenu({
               id: item.id,
               path: item.path,
               machine,
               request,
               setProblem,
               remove: remove && (() => remove([item.id])),
-            })}
-          >
-            <IconPicker item={item} catalog={c} update={update} />
-          </ResourceHeading>
-          <p className={paragraph}>
-            {item.description || "No description in the skill header."}
-          </p>
+            }),
+            children: <IconPicker item={item} catalog={c} update={update} />,
+          })}
+          {item.description && (
+            <p className="mt-0 mb-4 text-ink">{item.description}</p>
+          )}
           <FileActions
             kind={item.kind}
             inspect={() => inspect(item.id)}
@@ -114,70 +111,38 @@ export function Inspector({
           />
           <h3>{item.scope} location</h3>
           <Location path={item.path} home={home} />
+          {item.links?.map((path) => (
+            <Location key={path} path={path} home={home} linked />
+          ))}
           {Object.entries(c.origins ?? {})
             .filter(([dir]) => item.path.startsWith(dir + "/"))
             .map(([dir, origin]) => (
-              <p key={dir} className={paragraph}>
+              <p key={dir} className="mt-1 mb-0">
                 Imported from {origin}
               </p>
             ))}
-          {!!item.links?.length && (
-            <>
-              <h3>Linked locations</h3>
-              {item.links.map((path) => (
-                <Location key={path} path={path} home={home} />
-              ))}
-            </>
-          )}
           <h3>Potential readers</h3>
-          {Object.keys(item.locations ?? {}).length > 1 ? (
-            Object.entries(item.locations!).map(([place, names]) => (
-              <div key={place} className="mt-2 mb-3 text-sm">
-                <b
-                  className="mb-1.5 block truncate font-[590] text-ink"
-                  title={place}
-                >
+          {places.length > 1 ? (
+            places.map(([place, names]) => (
+              <div key={place} className="mb-3">
+                <span className="mb-1 block truncate" title={place}>
                   {short(place, home)}
-                </b>
+                </span>
                 <Readers names={names} />
               </div>
             ))
           ) : item.readers.length ? (
             <Readers names={item.readers} />
           ) : (
-            <p className={paragraph}>No harness reads this location.</p>
+            <p className="m-0">No harness reads this location.</p>
           )}
           <UseSummary item={item} activity={activity} />
-          <div className={cn(line, "mt-5.5 mb-2")}>
-            <h3 className="m-0">Collections</h3>
-            <button
-              className="p-1"
-              title="Edit collections"
-              aria-label="Edit collections"
-              onClick={() => {
-                setSelected([]);
-                open("organize");
-              }}
-            >
-              <Plus />
-            </button>
-          </div>
-          <div className={chips}>
-            {labels(item.id).groups.map((g) => (
-              <button
-                key={g}
-                className={cn(chip, "max-w-full")}
-                title={memberships[g]?.[item.id]?.join(", ")}
-                onClick={() => navigate("group:" + g)}
-              >
-                <CollectionFolder name={g} catalog={c} />
-                <span>{g}</span>
-              </button>
-            ))}
-            {!labels(item.id).groups.length && (
-              <small className="py-0.5">Not in a collection.</small>
-            )}
-          </div>
+          {deployments.length > 0 && (
+            <>
+              <h3>Deployed through</h3>
+              <DeployedThrough assignments={deployments} snapshot={snapshot} />
+            </>
+          )}
           {similar.has(item.id) && (
             <>
               <h3>Similar names</h3>
@@ -193,12 +158,35 @@ export function Inspector({
               />
             </>
           )}
+          <h3>Collections</h3>
+          <div className={chips}>
+            {groups.map((g) => (
+              <button
+                key={g}
+                className={cn(chip, "max-w-full")}
+                title={memberships[g]?.[item.id]?.join(", ")}
+                onClick={() => navigate("group:" + g)}
+              >
+                <CollectionFolder name={g} catalog={c} />
+                <span>{g}</span>
+              </button>
+            ))}
+            <button
+              className={adder}
+              title="Edit collections"
+              aria-label="Edit collections"
+              onClick={() => {
+                setSelected([]);
+                open("organize");
+              }}
+            >
+              <Plus />
+              {!groups.length && "Add to a collection"}
+            </button>
+          </div>
           <h3>Tags</h3>
           <div className={chips}>
-            {!labels(item.id).tags.length && (
-              <small className="py-0.5">No tags yet.</small>
-            )}
-            {labels(item.id).tags.map((t) => (
+            {tags.map((t) => (
               <button
                 key={t}
                 className={cn(chip, "max-w-full")}
@@ -212,78 +200,87 @@ export function Inspector({
                 <X />
               </button>
             ))}
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const input = e.currentTarget.elements.namedItem(
-                "tag",
-              ) as HTMLInputElement;
-              const t = input.value.trim();
-              if (t)
-                update(
-                  [item.id],
-                  (l) => (l.tags = [...new Set([...l.tags, t])]),
-                );
-              input.value = "";
-            }}
-          >
-            <label className={cn(inputBox, "mt-2.25")}>
-              <Tags />
+            <form
+              className="min-w-24 flex-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const input = e.currentTarget.elements.namedItem(
+                  "tag",
+                ) as HTMLInputElement;
+                const t = input.value.trim();
+                if (t)
+                  update(
+                    [item.id],
+                    (l) => (l.tags = [...new Set([...l.tags, t])]),
+                  );
+                input.value = "";
+              }}
+            >
               <input
-                className={bareInput}
+                className="h-7 min-h-0! border-transparent! bg-transparent! px-1.75! py-0! text-xs! hover:bg-bg! focus:border-line! focus:bg-surface!"
                 name="tag"
                 maxLength={50}
                 aria-label="Add tag"
-                placeholder="Add tag and press Enter"
+                placeholder="Add tag…"
               />
-            </label>
-          </form>
+            </form>
+          </div>
           {suggestions.length > 0 && (
-            <div className={cn(chips, "mt-2.25 items-center")}>
-              <small>Suggested</small>
+            <div className={cn(chips, "mt-1.5")}>
               {suggestions.map((t) => (
                 <button
                   key={t}
-                  className={cn(chip, "bg-bg text-muted")}
-                  title={"Add tag " + t}
+                  className={cn(chip, "bg-transparent text-muted hover:bg-bg")}
+                  title={"Add suggested tag " + t}
                   onClick={() => update([item.id], (l) => l.tags.push(t))}
                 >
-                  <span>+ {t}</span>
+                  <Plus />
+                  <span>{t}</span>
                 </button>
               ))}
             </div>
           )}
-          <h3>Deployed through</h3>
-          <DeployedThrough assignments={active(item.id)} snapshot={snapshot} />
         </React.Fragment>
       ) : (
-        <div className={empty}>
-          <Boxes />
-          Select a resource to inspect it.
-        </div>
+        <>
+          {heading({})}
+          <div className={empty}>
+            <Boxes />
+            Select a resource to inspect it.
+          </div>
+        </>
       )}
     </section>
   );
 }
 
-function Location({ path, home }: { path: string; home: string }) {
+// Quiet enough to sit beside the collections a resource is already in.
+const adder =
+  "min-h-0 gap-1.25 rounded-sm px-1.75 py-1 text-xs font-normal text-muted hover:text-ink [&_svg]:size-3.5";
+
+function Location({
+  path,
+  home,
+  linked,
+}: {
+  path: string;
+  home: string;
+  linked?: boolean;
+}) {
   return (
-    <code className="truncate text-left" title={path} dir="rtl">
-      <bdi>{short(path, home)}</bdi>
-    </code>
+    <span className="block text-sm wrap-anywhere" title={path}>
+      {linked && <span className="text-muted">Linked from </span>}
+      {short(path, home)}
+    </span>
   );
 }
 
 function Readers({ names }: { names: string[] }) {
   return (
-    <ul className="mt-2 mb-3.5 flex list-none flex-wrap gap-1.5 p-0">
+    <ul className="m-0 flex list-none flex-wrap gap-x-3.5 gap-y-1.5 p-0">
       {names.map((name) => (
-        <li
-          key={name}
-          className="inline-flex items-center gap-1.5 rounded-full border border-line py-0.75 pr-2.25 pl-1.5 text-xs"
-        >
-          <HarnessLogo name={name} />
+        <li key={name} className="inline-flex items-center gap-1.5 text-sm">
+          <HarnessLogo name={name} className="size-3.5" />
           {name}
         </li>
       ))}
@@ -314,16 +311,12 @@ function DeployedThrough({
     row.harnesses.add(harness);
     rows.set(key, row);
   }
-  if (!rows.size) return <p className={paragraph}>Not deployed by RigRune.</p>;
   return (
-    <ul
-      aria-label="Deployed through"
-      className="mt-2.5 list-none divide-y divide-line p-0"
-    >
+    <ul aria-label="Deployed through" className="m-0 list-none space-y-2.5 p-0">
       {[...rows].map(([key, { group, project, harnesses }]) => (
-        <li key={key} className="space-y-2.5 py-2.5 first:pt-0">
+        <li key={key} className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <div className="flex min-w-0 items-center gap-1.5 text-sm font-[590] text-ink">
+            <div className="flex min-w-0 items-center gap-1.5 text-sm text-ink">
               <CollectionFolder name={group} catalog={snapshot.catalog} />
               <span className="truncate" title={group}>
                 {group}

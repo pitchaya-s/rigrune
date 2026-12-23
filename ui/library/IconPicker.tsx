@@ -1,6 +1,6 @@
 import { SelectField } from "../components/FilterMenu";
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Pencil } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ColorChoices } from "../components/resources/ColorChoices";
 import { typeNames } from "../components/resources/iconColors";
 import { primary } from "../components/ui";
@@ -28,7 +28,7 @@ export function IconPicker({
   return (
     <>
       <button
-        className="relative shrink-0 p-0"
+        className="shrink-0 rounded-md p-0"
         disabled={disabled}
         aria-label="Change resource icon"
         title="Change resource icon"
@@ -38,9 +38,8 @@ export function IconPicker({
           kind={item.kind}
           icon={resolved}
           color={savedColor}
-          className="size-10 rounded-xl"
+          className="-ml-1"
         />
-        <Pencil className="absolute -right-1 -bottom-1 size-4 rounded-full border border-line bg-surface p-0.5 text-muted" />
       </button>
       {open && (
         <Dialog
