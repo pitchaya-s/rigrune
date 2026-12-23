@@ -188,21 +188,22 @@ impl Report {
         Ok(())
     }
     fn gemini(&mut self, path: &Path) -> Result<()> {
-        let d: Value = serde_json::from_reader(BufReader::new(fs::File::open(path)?))?;
         let project = path
-            .parent()
+            .ancestors()
+            .find(|p| p.file_name().is_some_and(|n| n == "chats"))
             .and_then(Path::parent)
             .and_then(Path::file_name)
             .unwrap_or_default()
             .to_string_lossy();
-        for m in d["messages"].as_array().into_iter().flatten() {
+        let (session, messages) = formats::gemini(path)?;
+        for m in &messages {
             let u = &m["tokens"];
             let reasoning = n(&u["thoughts"]);
             self.add(
                 "Gemini CLI",
                 text(&m["timestamp"]),
                 &project,
-                text(&d["sessionId"]),
+                &session,
                 text(&m["model"]),
                 Tokens {
                     input: n(&u["input"]) + n(&u["tool"]),
@@ -230,11 +231,16 @@ impl Report {
             let gemini = tool == "Gemini CLI";
             if !ty.is_file()
                 || !(if gemini {
-                    path.extension().is_some_and(|e| e == "json")
+                    path.extension().is_some_and(|e| e == "json" || e == "jsonl")
                 } else {
                     formats::accepts(tool, &path)
                 })
-                || (gemini && dir.file_name().is_none_or(|s| s != "chats"))
+                // Subagent chats are one folder deeper.
+                || (gemini
+                    && !dir
+                        .ancestors()
+                        .take(2)
+                        .any(|p| p.file_name().is_some_and(|n| n == "chats")))
             {
                 continue;
             }
@@ -281,7 +287,29 @@ impl Report {
             path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
-        let mut stmt=db.prepare("SELECT date(m.time_created/1000,'unixepoch'),s.directory,m.session_id,json_extract(m.data,'$.modelID'),json_extract(m.data,'$.tokens'),json_extract(m.data,'$.cost') FROM message m JOIN session s ON m.session_id=s.id WHERE m.time_created>=unixepoch(?1)*1000 AND json_extract(m.data,'$.role')='assistant' AND json_type(m.data,'$.tokens')='object'")?;
+        let has = |name: &str| {
+            db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+                [name],
+                |r| r.get::<_, bool>(0),
+            )
+        };
+        // OpenCode 2 copies older sessions into its own tables under the same
+        // message IDs and leaves the originals in place.
+        let current = has("session_v2")? && has("session_message")?;
+        let mut parts = Vec::new();
+        if current {
+            parts.push("SELECT date(m.time_created/1000,'unixepoch'),s.directory,m.session_id,json_extract(m.data,'$.model.id'),json_extract(m.data,'$.tokens'),json_extract(m.data,'$.cost') FROM session_message m JOIN session_v2 s ON m.session_id=s.id WHERE m.time_created>=unixepoch(?1)*1000 AND m.type IN ('assistant','compaction') AND json_type(m.data,'$.tokens')='object'".to_owned());
+        }
+        if !current || has("message")? {
+            let copied = if current {
+                " AND NOT EXISTS (SELECT 1 FROM session_message c WHERE c.id=m.id)"
+            } else {
+                ""
+            };
+            parts.push(format!("SELECT date(m.time_created/1000,'unixepoch'),s.directory,m.session_id,json_extract(m.data,'$.modelID'),json_extract(m.data,'$.tokens'),json_extract(m.data,'$.cost') FROM message m JOIN session s ON m.session_id=s.id WHERE m.time_created>=unixepoch(?1)*1000 AND json_extract(m.data,'$.role')='assistant' AND json_type(m.data,'$.tokens')='object'{copied}"));
+        }
+        let mut stmt = db.prepare(&parts.join(" UNION ALL "))?;
         let mut rows = stmt.query([&self.since])?;
         while let Some(r) = rows.next()? {
             let u: Value = serde_json::from_str(&r.get::<_, String>(4)?)?;
@@ -417,6 +445,81 @@ mod tests {
         r.lines(&file, false)?;
         let t = r.rows.iter().find(|(k, _)| k.1 == "Claude Code").unwrap().1;
         assert_eq!((t.input, t.output, t.cached), (16, 8, 10));
+        Ok(())
+    }
+
+    #[test]
+    fn current_gemini_sessions_count_each_message_once() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let chats = home.path().join(".gemini/tmp/shop/chats");
+        fs::create_dir_all(chats.join("parent"))?;
+        let day = OffsetDateTime::now_utc().date().to_string();
+        let message = |id: &str, input: u64| json!({"id":id,"timestamp":day,"type":"gemini","model":"m","tokens":{"input":input,"output":1,"cached":0}});
+        let lines = [
+            json!({"sessionId":"s","projectHash":"p"}),
+            message("a", 5),
+            // Written again once its tools finish, so only the last copy counts.
+            message("a", 7),
+            message("b", 100),
+            // Rewound messages were still paid for.
+            json!({"$rewindTo":"b"}),
+            message("c", 20),
+            json!({"$patch":{"removeIds":["c"]}}),
+            json!({"$set":{"messages":[message("d", 30)]}}),
+        ];
+        let body = lines.map(|l| l.to_string()).join("\n");
+        // A session that is still being written can end mid-line.
+        fs::write(chats.join("session-1.jsonl"), body + "\n{\"id\":")?;
+        fs::write(
+            chats.join("parent/sub.jsonl"),
+            [json!({"sessionId":"t"}), message("e", 40)]
+                .map(|l| l.to_string())
+                .join("\n"),
+        )?;
+        let report = report(home.path(), None, 7)?;
+        let rows = report["rows"].as_array().unwrap();
+        let mut found: Vec<_> = rows
+            .iter()
+            .map(|r| (text(&r["project"]), n(&r["tokens"]["input"])))
+            .collect();
+        found.sort();
+        assert_eq!(found, [("shop", 40), ("shop", 157)]);
+        assert_eq!(report["skipped"], 0);
+        Ok(())
+    }
+
+    #[test]
+    fn opencode_two_sessions_are_not_counted_twice() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("test.db");
+        let db = rusqlite::Connection::open(&path)?;
+        db.execute_batch(r#"CREATE TABLE session_v2(id,directory); INSERT INTO session_v2 VALUES('a','/example'),('n','/new');
+        CREATE TABLE session_message(id,session_id,type,time_created,data);
+        INSERT INTO session_message VALUES
+          ('m1','a','assistant',unixepoch('2026-01-03')*1000,'{"model":{"id":"test","providerID":"p"},"tokens":{"input":30,"cache":{"read":20,"write":0},"output":10,"reasoning":4},"cost":0.2}'),
+          ('m3','n','assistant',unixepoch('2026-01-03')*1000,'{"model":{"id":"test","providerID":"p"},"tokens":{"input":5,"cache":{"read":0,"write":0},"output":1,"reasoning":0}}'),
+          ('m4','n','user',unixepoch('2026-01-03')*1000,'{"text":"hi"}');"#)?;
+        let read = || -> Result<Vec<_>> {
+            let mut r = Report {
+                since: "2026-01-01".into(),
+                ..Default::default()
+            };
+            r.opencode(&path, "OpenCode")?;
+            Ok(r.rows
+                .into_iter()
+                .map(|(k, t)| (k.2, k.4, t.input, t.output))
+                .collect())
+        };
+        let new = ("new".to_owned(), "test".to_owned(), 5, 1);
+        let example = |input, output| ("example".to_owned(), "test".to_owned(), input, output);
+        assert_eq!(read()?, [example(50, 14), new.clone()]);
+        // An upgraded database still has the old copy of m1, and m2 was never copied.
+        db.execute_batch(r#"CREATE TABLE session(id,directory); INSERT INTO session VALUES('a','/example');
+        CREATE TABLE message(id,time_created,session_id,data);
+        INSERT INTO message VALUES
+          ('m1',unixepoch('2026-01-03')*1000,'a','{"role":"assistant","modelID":"test","tokens":{"input":30,"cache":{"read":20},"output":10,"reasoning":4}}'),
+          ('m2',unixepoch('2026-01-03')*1000,'a','{"role":"assistant","modelID":"test","tokens":{"input":30,"cache":{"read":20},"output":10,"reasoning":4}}');"#)?;
+        assert_eq!(read()?, [example(100, 28), new]);
         Ok(())
     }
 

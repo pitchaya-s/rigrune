@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context;
 
 fn date(value: &Value) -> String {
     let s = text(value);
@@ -41,6 +42,46 @@ fn kiro(u: &Value) -> Tokens {
         n(&u["reasoning_tokens"]),
         &Value::Null,
     )
+}
+
+/// A Gemini CLI chat's session ID and messages. Older versions wrote one JSON
+/// document. Current ones append a line per change and write a message again
+/// when its tools or tokens change, so the last copy of each counts. Messages
+/// the user rewound were still paid for and stay in.
+pub(super) fn gemini(path: &Path) -> Result<(String, Vec<Value>)> {
+    let file = BufReader::new(fs::File::open(path)?);
+    if path.extension().is_some_and(|e| e == "json") {
+        let mut d: Value = serde_json::from_reader(file)?;
+        let messages = match d["messages"].take() {
+            Value::Array(list) => list,
+            _ => vec![],
+        };
+        return Ok((text(&d["sessionId"]).to_owned(), messages));
+    }
+    let mut session = None;
+    let mut messages = BTreeMap::new();
+    for line in file.lines() {
+        // A session in use can end in the middle of a line.
+        let Ok(mut v) = serde_json::from_str::<Value>(&line?) else {
+            continue;
+        };
+        let mut add = |m: Value| {
+            if let Some(id) = m["id"].as_str() {
+                messages.insert(id.to_owned(), m);
+            }
+        };
+        if let Some(id) = v["sessionId"].as_str() {
+            session = Some(id.to_owned());
+        }
+        for list in ["/messages", "/$set/messages"] {
+            if let Some(Value::Array(list)) = v.pointer_mut(list).map(Value::take) {
+                list.into_iter().for_each(&mut add);
+            }
+        }
+        add(v);
+    }
+    let session = session.context("Not a Gemini CLI chat")?;
+    Ok((session, messages.into_values().collect()))
 }
 
 pub(super) fn accepts(tool: &str, path: &Path) -> bool {
