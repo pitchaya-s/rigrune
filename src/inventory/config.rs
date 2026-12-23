@@ -61,8 +61,12 @@ impl Inventory {
             return Ok(());
         }
         ensure!(path.canonicalize()? == path, super::LINKED);
-        let doc = parse_config(path)?;
-        let Some(map) = doc.get(key) else {
+        let mut doc = parse_config(path)?;
+        let plugin = h == crate::native::LIBRARY_READER;
+        if plugin {
+            plugin_paths(&mut doc, path);
+        }
+        let Some(map) = doc.get(key).or_else(|| unwrapped(&doc).filter(|_| plugin)) else {
             return Ok(());
         };
         let Some(map) = map.as_object() else {
@@ -84,6 +88,29 @@ impl Inventory {
             })
         }
         Ok(())
+    }
+}
+
+/// The servers in a plugin's `.mcp.json`. Many plugins list them without the
+/// `mcpServers` key around them.
+fn unwrapped(doc: &Value) -> Option<&Value> {
+    let map = doc.as_object()?;
+    let server = |value: &Value| value.get("command").is_some() || value.get("url").is_some();
+    (!map.is_empty() && map.values().all(server)).then_some(doc)
+}
+
+/// Claude Code tells the servers of an installed plugin where it is. A folder
+/// in the library is that place for its own servers.
+pub(crate) fn plugin_paths(value: &mut Value, file: &Path) {
+    match value {
+        Value::String(text) if text.contains("${CLAUDE_PLUGIN_ROOT}") => {
+            if let Some(root) = file.parent().and_then(Path::to_str) {
+                *text = text.replace("${CLAUDE_PLUGIN_ROOT}", root);
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|v| plugin_paths(v, file)),
+        Value::Object(map) => map.values_mut().for_each(|v| plugin_paths(v, file)),
+        _ => (),
     }
 }
 

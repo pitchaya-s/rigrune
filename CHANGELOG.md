@@ -5,6 +5,7 @@
 - Scripts inside a skill stay runnable when you install the skill, copy it to another machine or add it to your library. RigRune only did this for hooks, so a skill that ran its own script could fail with **Permission denied**.
 - Dotfiles work without retyping paths. When a harness folder, or a skill, agent or command in it, links to a folder RigRune doesn't read yet, **Scan notices** offers **Add folder** for the folder that holds them. Linked agents and commands used to be left out without a notice, and never showed which harnesses read them.
 - A resource folder can keep its skills in `skills/`, next to `agents/` and `commands/`. Adding a Claude Code plugin or a dotfiles folder used to find only its agents and commands.
+- MCP servers in a Claude Code plugin folder show up when its `.mcp.json` lists them without `mcpServers`, as many plugins do. A server that starts from `${CLAUDE_PLUGIN_ROOT}` works in every harness, because RigRune writes the folder's path.
 - Deploy into a repository your team shares. **Copy into projects** in **Settings → Deployment** puts copies into projects and keeps live links at home. Without it, the review warns that links into a Git repository only work on your machine.
 - Links between two folders of the same project are relative, so they still work in another checkout.
 - When a project was deleted or moved, you can remove its deployments and then the project. RigRune stopped with **No such file or directory**, which left both stuck. The grid marks the project instead of offering updates for it.

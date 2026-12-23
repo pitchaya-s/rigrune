@@ -317,12 +317,46 @@ fn write(h: &str, place: &str, text: &str) -> Result<String> {
     Ok(out)
 }
 
+/// `docker run -e NAME=${NAME}` does the same as `-e NAME` when Docker itself
+/// gets the variable, which harnesses that can't fill in arguments can do.
+fn pass_to_container(map: &mut Map<String, Value>, env: &mut Option<Value>) {
+    let program = map.get("command").and_then(Value::as_str);
+    if !program.is_some_and(|p| matches!(p.rsplit('/').next(), Some("docker" | "podman"))) {
+        return;
+    }
+    let args = map.get_mut("args").and_then(Value::as_array_mut);
+    let mut passed = Map::new();
+    let mut previous = String::new();
+    for arg in args.into_iter().flatten() {
+        let text = arg.as_str().unwrap_or_default().to_owned();
+        if matches!(previous.as_str(), "-e" | "--env")
+            && let Some((name, value)) = text.split_once('=')
+            && value == format!("${{{name}}}")
+        {
+            passed.insert(name.into(), json!(value));
+            *arg = json!(name);
+        }
+        previous = text;
+    }
+    if !passed.is_empty() {
+        let env = env.get_or_insert_with(|| json!({}));
+        for (name, value) in passed {
+            if env.get(&name).is_none() {
+                env[name] = value;
+            }
+        }
+    }
+}
+
 /// Turn a definition in the common form into the settings of `h`. Codex and
 /// Antigravity name variables in other ways, or only pass them on.
 pub(super) fn translate(h: &str, mut definition: Value, literal_args: bool) -> Result<Value> {
     let map = definition.as_object_mut().context("Expected a server")?;
-    let env = map.remove("env");
+    let mut env = map.remove("env");
     let headers = map.remove("headers");
+    if !literal_args && (literal(h) || h == "Kiro") {
+        pass_to_container(map, &mut env);
+    }
     if !literal_args && let Some(args) = map.get_mut("args").and_then(Value::as_array_mut) {
         for arg in args {
             *arg = json!(write(h, "args", arg.as_str().unwrap_or_default())?);

@@ -21,7 +21,7 @@ The name before search shows the current view or collection. Hover over a shorte
 | Project | A repository with project-specific agent files | Settings → Projects |
 | Source | A separate folder of reusable skills, agents and commands | Settings → Resource folders |
 
-Register the project directory itself. For a source like `~/skills/review/SKILL.md`, add `~/skills`. If a folder has `skills/`, `agents/` and `commands/` inside, like a Claude Code plugin or a dotfiles repository, add the folder itself. RigRune rescans this computer when you return to its window. Press **F5** to rescan at any time, or after changes on another machine. If RigRune skips any paths, **Scan notices** appears at the bottom of the sidebar.
+Register the project directory itself. For a source like `~/skills/review/SKILL.md`, add `~/skills`. If a folder has `skills/`, `agents/`, `commands/` or `.mcp.json` inside, like a Claude Code plugin or a dotfiles repository, add the folder itself. RigRune rescans this computer when you return to its window. Press **F5** to rescan at any time, or after changes on another machine. If RigRune skips any paths, **Scan notices** appears at the bottom of the sidebar.
 
 If `~/.claude/skills` or another harness folder links to your dotfiles, RigRune doesn't follow the link until you trust the folder it leads to. Open **Scan notices** and choose **Add folder**. In the terminal, `rigrune list` ends with the command that adds it.
 

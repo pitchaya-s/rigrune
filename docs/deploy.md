@@ -159,6 +159,8 @@ When you deploy the server, RigRune writes the reference the way each harness re
 | Codex | `env_vars`, `bearer_token_env_var` and `env_http_headers` | No | No |
 | Antigravity | Local servers get every variable. Headers can't use one | No | No |
 
+`docker run -e NAME=${NAME}` works in every harness, because RigRune passes `NAME` to Docker instead.
+
 A server that needs something its destination can't do is listed as **Left out**, with the reason. So is one with a key written in its settings. Replace the key with a reference, or [share the server](shared-mcp.md#enable-sharing) to keep the key in a private file.
 
 The variable has to exist where the harness starts. A desktop app opened from a menu may not see what your shell sets.

@@ -6,7 +6,7 @@ mod skills;
 
 use crate::{Catalog, State, deploy::Owned};
 use anyhow::{Result, ensure};
-pub(crate) use config::{container, read_bytes};
+pub(crate) use config::{container, plugin_paths, read_bytes};
 pub use config::{parse_config, parse_text, read_text};
 pub use harnesses::{harnesses, readers, skill_folders};
 use locations::Scope;

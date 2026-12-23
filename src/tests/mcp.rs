@@ -1140,6 +1140,13 @@ fn servers_read_the_same_variables_in_every_harness() -> Result<()> {
         }
         assert_eq!(read, remote, "{}", h.name);
     }
+    // Docker passes on a variable it gets itself.
+    let docker = json!({"command":"docker","args":["run","-e","TOKEN=${TOKEN}","docs"]});
+    let (written, _) = deployed("Codex", &docker)?;
+    assert_eq!(
+        written,
+        json!({"command":"docker","args":["run","-e","TOKEN","docs"],"env_vars":["TOKEN"]})
+    );
     // A harness that can't fill in a value never gets the reference as text.
     let default = json!({"command":"docs","args":["--port","${PORT:-3000}"]});
     assert_eq!(deployed("Grok", &default)?.1, default);
@@ -1147,6 +1154,50 @@ fn servers_read_the_same_variables_in_every_harness() -> Result<()> {
         let (written, changes) = deployed(h, &default)?;
         assert!(written.is_null() && changes.to_string().contains("PORT"));
     }
+    Ok(())
+}
+
+#[test]
+fn plugin_servers_need_no_wrapper_and_know_their_folder() -> Result<()> {
+    let f = Fixture::new()?;
+    let file = f.source.join(".mcp.json");
+    fs::write(
+        &file,
+        "{\n  // ours\n  \"docs\": {\"command\": \"${CLAUDE_PLUGIN_ROOT}/bin/docs\"},\n  \"other\": {\"url\": \"https://example.org/mcp\"}\n}\n",
+    )?;
+    let id = format!("mcp:{}#docs", file.display());
+    let scan = f.lib.execute(Request::Scan)?;
+    let servers = scan["inventory"]["items"].as_array().unwrap().iter();
+    assert_eq!(servers.filter(|i| i["kind"] == "MCP").count(), 2);
+    f.apply("Work", true)?;
+    let written: Value = serde_json::from_str(&fs::read_to_string(f.project.join(".mcp.json"))?)?;
+    assert_eq!(
+        written["mcpServers"]["docs"]["command"],
+        json!(f.source.join("bin/docs"))
+    );
+    f.apply("Work", false)?;
+    let entry = f.lib.execute(Request::Inspect {
+        id: id.clone(),
+        private: false,
+        entry: true,
+    })?;
+    assert!(
+        entry["text"]
+            .as_str()
+            .unwrap()
+            .contains("CLAUDE_PLUGIN_ROOT")
+    );
+    let delete = |review| {
+        f.lib.execute(Request::DeleteResources {
+            version: f.lib.execute(Request::Scan)?["version"].as_u64().unwrap(),
+            ids: BTreeSet::from([id.clone()]),
+            review,
+        })
+    };
+    let plan = delete(None)?;
+    delete(Some(plan["review"].as_str().unwrap().into()))?;
+    let left = fs::read_to_string(&file)?;
+    assert!(left.contains("// ours") && left.contains("other") && !left.contains("docs"));
     Ok(())
 }
 

@@ -177,7 +177,11 @@ fn targets(item: &Resource, doc: &Value) -> Result<Vec<Vec<Part>>> {
         let mut matches = super::entry::TABLES.iter().filter_map(|table| {
             let parent = table.iter().try_fold(doc, |v, k| v.get(k))?;
             let value = parent.get(&item.name)?;
-            if Some(value) != item.server.as_ref()
+            let mut read = value.clone();
+            if item.readers.first() == Some(&crate::native::LIBRARY_READER) {
+                crate::inventory::plugin_paths(&mut read, &item.path);
+            }
+            if Some(&read) != item.server.as_ref()
                 || (*table == ["mcp"] && crate::inventory::container(&item.name, value))
             {
                 return None;

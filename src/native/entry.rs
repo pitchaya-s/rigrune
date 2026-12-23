@@ -10,13 +10,15 @@ use jsonc_parser::{
 use serde_json::{Map, Value};
 
 /// Tables that hold MCP servers, in lookup order. OpenCode 2 nests them
-/// under `mcp.servers`. VS Code calls its table `servers`.
-pub(super) const TABLES: [&[&str]; 5] = [
+/// under `mcp.servers`. VS Code calls its table `servers`. A plugin can list
+/// them with no table at all.
+pub(super) const TABLES: [&[&str]; 6] = [
     &["mcpServers"],
     &["mcp", "servers"],
     &["mcp"],
     &["servers"],
     &["mcp_servers"],
+    &[],
 ];
 
 /// Every server with this name in a parsed config, in lookup order.
@@ -59,9 +61,14 @@ fn find<'a>(root: &'a Object<'a>, name: &str) -> Option<&'a ObjectProp<'a>> {
         for key in *path {
             table = table.get_object(key)?;
         }
-        table
-            .get(name)
-            .filter(|prop| *path != ["mcp"] || !is_container(name, prop))
+        table.get(name).filter(|prop| match *path {
+            ["mcp"] => !is_container(name, prop),
+            [] => prop
+                .value
+                .as_object()
+                .is_some_and(|o| o.get("command").is_some() || o.get("url").is_some()),
+            _ => true,
+        })
     })
 }
 
