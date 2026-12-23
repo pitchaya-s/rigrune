@@ -1,5 +1,5 @@
 use super::{client::*, *};
-use anyhow::{Context, ensure};
+use anyhow::Context;
 use serde_json::json;
 use std::collections::BTreeMap;
 use time::OffsetDateTime;
@@ -396,21 +396,7 @@ fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: b
     let tools = enabled(harnesses, &preferences()?)?;
     let scan = c.call(Request::Scan)?;
     let project = project
-        .map(|p| -> Result<String> {
-            // A remote path can't be resolved here.
-            let path = match c.host {
-                None => p.canonicalize()?,
-                Some(_) => p,
-            };
-            let path = path.to_string_lossy().into_owned();
-            ensure!(
-                scan["catalog"]["projects"]
-                    .as_array()
-                    .is_some_and(|list| list.iter().any(|v| *v == path)),
-                "{path} isn't a registered project. Run rigrune path project {path}"
-            );
-            Ok(path)
-        })
+        .map(|path| super::names::Names::new(c, &scan).project(&path))
         .transpose()?;
     let mut report = c.call(Request::Activity {
         harnesses: Some(tools.clone()),
@@ -458,7 +444,7 @@ fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: b
             write_line(format!(
                 "{:8} {:28} {}",
                 text(&r["kind"]),
-                safe(text(&r["name"])),
+                safe(super::names::title(r)),
                 safe(text(&r["path"]))
             ))?
         }
@@ -483,7 +469,7 @@ fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: b
             write_line(format!(
                 "  {count:>11}  {:12} {:28} {}",
                 text(&r["kind"]),
-                safe(text(&r["name"])),
+                safe(super::names::title(r)),
                 r["last"].as_str().unwrap_or("–")
             ))?
         }

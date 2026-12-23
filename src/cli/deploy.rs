@@ -1,7 +1,7 @@
 //! Put collections in place, and see or take back what was deployed.
 use super::{
     client::*,
-    names::{Names, counted, typed},
+    names::{Names, counted, title, typed},
     review::{self, Consent},
 };
 use crate::{
@@ -52,7 +52,7 @@ pub(super) struct Choice {
     harnesses: Vec<String>,
     #[arg(long, hide = true, value_delimiter = ',')]
     harness: Vec<String>,
-    /// Deploy into this project instead of Home
+    /// Deploy into this project instead of Home. Takes its path or name
     #[arg(long)]
     project: Option<PathBuf>,
     /// Match the collection as it is now
@@ -262,11 +262,10 @@ fn deploy(c: &Client, choice: Choice) -> Result<()> {
         }
     }
     let named = |conflict: &Value| {
-        let name = text(&conflict["name"]);
         let fits = |word: &String| {
             word == "all"
-                || word.eq_ignore_ascii_case(name)
-                || Some(word.as_str()) == name.strip_suffix(".md")
+                || word.eq_ignore_ascii_case(text(&conflict["name"]))
+                || word.eq_ignore_ascii_case(title(conflict))
                 || names
                     .resource(word)
                     .is_ok_and(|id| conflict["id"] == id.as_str())

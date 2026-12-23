@@ -2,7 +2,7 @@
 //! and repeats the command with its review token.
 use super::{
     client::*,
-    names::{compact, listed},
+    names::{compact, listed, title},
 };
 use crate::Request;
 use anyhow::{Result, ensure};
@@ -198,7 +198,7 @@ fn differences(files: &Value) {
 }
 
 pub(super) fn unanswered(conflicts: &[&Value]) -> String {
-    let names = conflicts.iter().map(|c| safe(text(&c["name"])));
+    let names = conflicts.iter().map(|c| safe(title(c)));
     format!(
         "A different version of {} is already there. Choose with --keep NAME or --replace NAME, or \"all\"",
         listed(&names.collect::<Vec<_>>())

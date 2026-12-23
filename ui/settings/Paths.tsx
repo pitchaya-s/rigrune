@@ -39,6 +39,13 @@ export function Paths({
   const found = projects
     ? (snapshot.suggestedProjects ?? []).filter((p) => !paths.includes(p))
     : [];
+  const inside = (p: string) => paths.some((path) => p.startsWith(path + "/"));
+  const packages = found.filter(inside);
+  const others = found.filter((p) => !inside(p));
+  const add = (added: string[]) =>
+    save((d) => {
+      d.projects.push(...added);
+    });
   return (
     <>
       <form
@@ -118,30 +125,80 @@ export function Paths({
           <p>Removing a folder from this list leaves its files alone.</p>
         </>
       )}
-      {found.length > 0 && (
-        <>
-          <h3>
-            Found on this machine<em>{found.length}</em>
-          </h3>
-          <p>Folders where you have used Claude Code or Codex.</p>
-          {found.map((p) => (
-            <div key={p} className={cn(line, "border-b border-line py-2")}>
-              <Folder className="text-muted" />
-              <code className="min-w-0 flex-1" title={p}>
-                {short(p, home)}
-              </code>
-              <button
-                className={cn(outline, "min-h-8")}
-                aria-label={"Add " + short(p, home)}
-                disabled={busy}
-                onClick={() => save((d) => d.projects.push(p))}
-              >
-                Add
-              </button>
-            </div>
-          ))}
-        </>
+      {packages.length > 0 && (
+        <Found
+          title="Inside your projects"
+          all
+          about="Folders with their own skills, agents, commands or MCP servers."
+          paths={packages}
+          {...{ home, busy, add }}
+        />
       )}
+      {others.length > 0 && (
+        <Found
+          title="Found on this machine"
+          about="Folders where you have used Claude Code or Codex."
+          paths={others}
+          {...{ home, busy, add }}
+        />
+      )}
+    </>
+  );
+}
+
+/** Folders to add with one click each. */
+function Found({
+  title,
+  about,
+  paths,
+  all,
+  home,
+  busy,
+  add,
+}: {
+  title: string;
+  about: string;
+  paths: string[];
+  /** Offer to add them together. */
+  all?: boolean;
+  home: string;
+  busy: boolean;
+  add: (paths: string[]) => void;
+}) {
+  return (
+    <>
+      <h3>
+        {title}
+        <em>{paths.length}</em>
+      </h3>
+      <div className={line}>
+        <p className="flex-1">{about}</p>
+        {all && paths.length > 1 && (
+          <button
+            className={cn(outline, "min-h-8")}
+            disabled={busy}
+            onClick={() => add(paths)}
+          >
+            Add all
+          </button>
+        )}
+      </div>
+      {paths.map((p) => (
+        <div key={p} className={cn(line, "border-b border-line py-2")}>
+          <Folder className="text-muted" />
+          <code className="min-w-0 flex-1" title={p}>
+            {short(p, home)}
+          </code>
+          <button
+            className={cn(outline, "min-h-8")}
+            aria-label={"Add " + short(p, home)}
+            disabled={busy}
+            onClick={() => add([p])}
+          >
+            Add
+          </button>
+        </div>
+      ))}
     </>
   );
 }

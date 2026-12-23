@@ -55,7 +55,7 @@ The harness's own prompt isn't included.
 
 ```bash
 rigrune context claude
-rigrune context --project "$HOME/work/shop"
+rigrune context --project shop
 rigrune context --unused
 ```
 

@@ -41,7 +41,7 @@ The dashed cell is a staged change. **Clear all** discards the selection before 
 For example, preview giving Claude Code the **Frontend** collection in the **shop** project for an hour.
 
 ```bash
-rigrune deploy Frontend claude --project "$HOME/work/shop" --minutes 60
+rigrune deploy Frontend claude --project shop --minutes 60
 ```
 
 It shows the changes and asks before it makes them. The desktop app or `rigrune expire` must process expired deployments. A time limit alone cannot remove files while neither is running.
@@ -267,7 +267,7 @@ From the command line, `rigrune deployments` shows where an update is waiting. U
 ```bash
 rigrune deployments
 rigrune deploy --update
-rigrune deploy Frontend claude --project "$HOME/work/shop"
+rigrune deploy Frontend claude --project shop
 ```
 
 Use `--exclude NAME` to leave a resource out. It stays out on later updates unless you pass `--reset-exclusions`. Use `--remove` to take a deployment out again.

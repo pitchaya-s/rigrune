@@ -1,7 +1,7 @@
 use super::{
     client::*,
     deploy::{columns, reminder},
-    names::{Names, compact, counted, listed, short, typed},
+    names::{Names, compact, counted, listed, short, title, typed},
     review::{self, Consent},
     *,
 };
@@ -55,8 +55,11 @@ pub(super) enum Workspace {
         #[arg(long)]
         delete: bool,
     },
-    /// List collections and where they are deployed
-    Collections,
+    /// List collections and where they are deployed, or what is in one
+    Collections {
+        #[arg(value_name = "COLLECTION")]
+        name: Option<String>,
+    },
     /// Create, fill, rename or delete a collection
     #[command(subcommand)]
     Collection(Collection),
@@ -83,12 +86,13 @@ pub(super) enum Workspace {
         #[arg(long)]
         version: u64,
     },
-    /// Add or remove a project or a folder of resources
+    /// Add or remove projects or folders of resources
     Path {
         /// `project` for a repository, `source` for a folder of resources
         #[arg(value_parser=["project","source"])]
         kind: String,
-        path: PathBuf,
+        #[arg(required = true, value_name = "PATH")]
+        paths: Vec<PathBuf>,
         #[arg(long)]
         remove: bool,
     },
@@ -271,7 +275,9 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
     let location = if location.is_empty() {
         text(&saved["location"]).to_owned()
     } else {
-        location.join("\n")
+        let names = Names::new(c, scan);
+        let places = location.iter().map(|word| names.location(word.clone()));
+        places.collect::<Vec<_>>().join("\n")
     };
     let members = group
         .as_ref()
@@ -357,11 +363,15 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
     if c.json {
         return c.print(&json!({"version":scan["version"],"items":result}));
     }
+    if result.is_empty() {
+        eprintln!("Nothing matches.");
+        return Ok(());
+    }
     let home = text(&scan["home"]);
     let table = result.iter().map(|r| {
         [
             text(&r["kind"]).to_owned(),
-            text(&r["name"]).to_owned(),
+            title(r).to_owned(),
             short(text(&r["id"]), home),
         ]
     });
@@ -423,7 +433,11 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
                         query: query.unwrap_or_default(),
                         kind: kind.unwrap_or_else(|| "All".into()),
                         reader: reader.unwrap_or_default(),
-                        location: location.join("\n"),
+                        location: location
+                            .into_iter()
+                            .map(|word| names.location(word))
+                            .collect::<Vec<_>>()
+                            .join("\n"),
                     },
                 );
             }
@@ -547,33 +561,50 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
                 meta.icon_color = (!v.is_empty()).then_some(v)
             }
         }
-        Workspace::Path { kind, path, remove } => {
-            let path = match c.host {
-                None if !remove || !path.is_absolute() => path
-                    .canonicalize()
-                    .with_context(|| format!("Can't open {}", path.display()))?,
-                _ => path,
-            };
-            let shown = short(&path.to_string_lossy(), names.home);
-            let what = if kind == "project" {
-                "project"
-            } else {
-                "folder"
-            };
-            done = if remove {
-                format!("Removed the {what} {shown}. Its files are still there.")
-            } else {
-                format!("Added the {what} {shown}.")
-            };
-            let paths = if kind == "project" {
+        Workspace::Path {
+            kind,
+            paths,
+            remove,
+        } => {
+            let project = kind == "project";
+            let listed_paths = if project {
                 &mut catalog.projects
             } else {
                 &mut catalog.sources
             };
+            let mut changed = vec![];
+            for path in paths {
+                let path = match c.host {
+                    None if !remove || !path.is_absolute() => path
+                        .canonicalize()
+                        .with_context(|| format!("Can't open {}", path.display()))?,
+                    _ => path,
+                };
+                let shown = short(&path.to_string_lossy(), names.home);
+                if remove {
+                    ensure!(listed_paths.remove(&path), "{shown} isn't on the list");
+                } else {
+                    listed_paths.insert(path.clone());
+                }
+                changed.push((path, shown));
+            }
+            let what = match (project, changed.len()) {
+                (true, 1) => "project",
+                (true, _) => "projects",
+                (false, 1) => "folder",
+                (false, _) => "folders",
+            };
+            let shown = changed.iter().map(|(_, shown)| shown.clone());
+            let shown = listed(&shown.collect::<Vec<_>>());
             if remove {
-                ensure!(paths.remove(&path), "Path not registered")
+                done = format!("Removed the {what} {shown}. The files are still there.");
             } else {
-                paths.insert(path);
+                done = format!("Added the {what} {shown}.");
+                let after = c.call(Request::Save { version, catalog })?;
+                if project {
+                    done += &packages(&after, &changed, names.home);
+                }
+                return Ok((after, done));
             }
         }
         Workspace::Root { key, path } => {
@@ -603,6 +634,30 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
     }
     Ok((c.call(Request::Save { version, catalog })?, done))
 }
+
+/// Folders inside the new projects that have resources of their own.
+fn packages(after: &Value, added: &[(PathBuf, String)], home: &str) -> String {
+    let suggested = after["suggestedProjects"].as_array().into_iter().flatten();
+    let inside = suggested.map(text).filter(|path| {
+        let within =
+            |(project, _): &(PathBuf, String)| std::path::Path::new(path).starts_with(project);
+        added.iter().any(within)
+    });
+    let inside = inside.map(|path| {
+        // The shell only expands ~ outside quotes.
+        let shown = short(path, home);
+        typed(if typed(&shown) == shown { &shown } else { path })
+    });
+    let inside = inside.collect::<Vec<_>>();
+    if inside.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\nThese folders in it have their own resources. Add the ones you work in:\n  rigrune path project {}",
+        inside.join(" ")
+    )
+}
+
 fn collections(c: &Client) -> Result<()> {
     let s = c.call(Request::Scan)?;
     let groups = s["catalog"]["groups"].as_array().context("No catalog")?;
@@ -716,7 +771,21 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
             }
             return imported(c, &imports, check);
         }
-        Collections => return collections(c),
+        Collections { name: None } => return collections(c),
+        Collections { name } => {
+            let scan = c.call(Request::Scan)?;
+            let all = List {
+                query: None,
+                group: name,
+                reader: None,
+                kind: None,
+                location: vec![],
+                favorites: false,
+                duplicates: false,
+                filter: None,
+            };
+            return list(c, all, &scan);
+        }
         Catalog => {
             let s = c.call(Request::Scan)?;
             return c.print(&json!({
@@ -740,7 +809,9 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
             let paths = matches!(cmd, Path { .. });
             let (after, done) = mutate(c, cmd, c.call(Request::Scan)?)?;
             if c.words() {
-                write_line(safe(&done))?;
+                for line in done.lines() {
+                    write_line(safe(line))?;
+                }
                 let group = group.and_then(|name| Names::new(c, &after).group(&name).ok());
                 if let Some(next) = group.and_then(|name| reminder(&after, &name)) {
                     write_line(next)?;
@@ -979,7 +1050,7 @@ fn differences(rows: &[Value], left: &str, right: &str) -> Result<()> {
     }
     let table = rows.iter().map(|row| {
         [
-            text(&row["name"]).to_owned(),
+            title(row).to_owned(),
             match text(&row["state"]) {
                 "Left only" => format!("only on {left}"),
                 "Right only" => format!("only on {right}"),

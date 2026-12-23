@@ -27,12 +27,19 @@ If `~/.claude/skills` or another harness folder links to your dotfiles, RigRune 
 
 ```bash
 rigrune path project "$HOME/work/shop"
+rigrune collections Frontend
 rigrune path source "$HOME/skills"
 rigrune list --reader Codex,Cursor
-rigrune list --location Home --location "$HOME/work/shop"
+rigrune list --location Home --location shop
 rigrune list '#frontend'
 rigrune list --kind Agent,Command
 ```
+
+### Monorepos
+
+Claude Code and Codex also load skills from the package you work in, such as `packages/web/.claude/skills`. When you add a repository, RigRune looks for packages with their own skills, agents, commands or MCP servers. They appear in **Settings → Projects** under **Inside your projects**, and `rigrune path project` prints the command that adds them. Each one becomes a project that you can browse and deploy to.
+
+A project goes by the end of its path in the terminal, so `--project web` and `--project packages/web` both find it.
 
 ## Create a skill, agent or command
 

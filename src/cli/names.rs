@@ -1,7 +1,7 @@
 //! Lets people name a resource, collection or project the way they think of
 //! it. Scripts can keep using the IDs from `--json`.
 use super::client::{Client, safe, text};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::path::Path;
 
@@ -16,6 +16,22 @@ pub(super) fn short(id: &str, home: &str) -> String {
         Some(rest) if rest.starts_with('/') => format!("~{rest}"),
         _ => path.into(),
     }
+}
+
+/// What people call a resource. Agents and commands are used by name, as in
+/// `/deploy`, so their file endings are left out.
+pub(super) fn title(item: &Value) -> &str {
+    let name = text(&item["name"]);
+    if item["kind"] != "Agent" && item["kind"] != "Command" {
+        return name;
+    }
+    let endings = [".md", ".toml", ".json", ".yaml", ".yml"];
+    let Some(stem) = endings.iter().find_map(|end| name.strip_suffix(end)) else {
+        return name;
+    };
+    let copilot = [".agent", ".prompt"];
+    let short = copilot.iter().find_map(|end| stem.strip_suffix(end));
+    short.unwrap_or(stem)
 }
 
 /// Shorten home, and the digests that library folders are named after.
@@ -84,7 +100,7 @@ impl<'a> Names<'a> {
     pub fn of(&self, id: &str) -> String {
         self.items()
             .find(|item| item["id"] == id)
-            .map_or_else(|| short(id, self.home), |item| text(&item["name"]).into())
+            .map_or_else(|| short(id, self.home), |item| title(item).into())
     }
 
     /// The ID of one resource, from its ID, its path or its name.
@@ -114,11 +130,7 @@ impl<'a> Names<'a> {
                 || short(text(&item["path"]), self.home) == path
         };
         let is_name = |item: &Value| {
-            let name = text(&item["name"]);
-            name.eq_ignore_ascii_case(word)
-                || name
-                    .strip_suffix(".md")
-                    .is_some_and(|name| name.eq_ignore_ascii_case(word))
+            text(&item["name"]).eq_ignore_ascii_case(word) || title(item).eq_ignore_ascii_case(word)
         };
         let find = |matches: &dyn Fn(&Value) -> bool| {
             let found = self.items().filter(|item| fits(item) && matches(item));
@@ -135,7 +147,7 @@ impl<'a> Names<'a> {
                 let close = self
                     .items()
                     .filter(|item| fits(item))
-                    .map(|item| text(&item["name"]))
+                    .map(title)
                     .find(|name| name.to_lowercase().contains(&close));
                 match close {
                     Some(name) => bail!("No resource called {word}{limit}. Did you mean {name}?"),
@@ -194,23 +206,63 @@ impl<'a> Names<'a> {
         }
     }
 
-    /// The registered project at `path`.
+    /// A project from its path, or from the end of it: `web`, `packages/web`.
     pub fn project(&self, path: &Path) -> Result<String> {
+        let projects = self.scan["catalog"]["projects"].as_array();
+        let projects = projects.into_iter().flatten().map(text).collect::<Vec<_>>();
         // A remote path can't be resolved here, and neither can a deleted one.
-        let path = match path.canonicalize() {
-            Ok(real) if self.local => real,
-            _ if self.local => std::path::absolute(path)?,
-            _ => path.to_owned(),
+        let real = path.canonicalize().ok().filter(|_| self.local);
+        let full = match &real {
+            Some(real) => real.to_owned(),
+            None if self.local => std::path::absolute(path)?,
+            None => path.to_owned(),
         };
-        let path = path.to_string_lossy().into_owned();
-        ensure!(
-            self.scan["catalog"]["projects"]
-                .as_array()
-                .is_some_and(|list| list.iter().any(|v| *v == path)),
-            "{path} isn't a registered project. Run rigrune path project {}",
-            typed(&path)
-        );
-        Ok(path)
+        let full = full.to_string_lossy().into_owned();
+        if projects.contains(&&*full) {
+            return Ok(full);
+        }
+        let end = path.is_relative() && !path.as_os_str().is_empty();
+        let named = projects
+            .iter()
+            // A folder that is here stands for itself, not for another project.
+            .filter(|project| end && real.is_none() && Path::new(project).ends_with(path))
+            .collect::<Vec<_>>();
+        match named.as_slice() {
+            [project] => Ok((**project).into()),
+            [] => bail!(
+                "{} isn't one of your projects. Add it with rigrune path project {}",
+                short(&full, self.home),
+                typed(&full)
+            ),
+            many => {
+                let paths = many.iter().map(|path| safe(&short(path, self.home)));
+                bail!(
+                    "You have {} projects called {}: {}",
+                    many.len(),
+                    path.display(),
+                    listed(&paths.collect::<Vec<_>>())
+                )
+            }
+        }
+    }
+
+    /// The innermost project that a resource's file is in.
+    pub fn around(&self, id: &str) -> Option<String> {
+        let path = text(&self.items().find(|item| item["id"] == id)?["path"]);
+        let projects = self.scan["catalog"]["projects"].as_array()?.iter();
+        projects
+            .map(text)
+            .filter(|project| Path::new(path).starts_with(project))
+            .max_by_key(|project| project.len())
+            .map(Into::into)
+    }
+
+    /// A scope that resources are listed under.
+    pub fn location(&self, word: String) -> String {
+        if ["Home", "Source", "Managed", "Paused"].contains(&&*word) {
+            return word;
+        }
+        self.project(Path::new(&word)).unwrap_or(word)
     }
 
     pub fn place(&self, project: Option<&str>) -> String {
@@ -224,7 +276,7 @@ fn names_paths_and_ids_find_the_same_resource() {
     let scan = json!({
         "home": "/home/me",
         "memberships": {"Core": {"/home/me/.claude/skills/review": {}}},
-        "catalog": {"groups": ["Core"], "projects": ["/srv/shop"]},
+        "catalog": {"groups": ["Core"], "projects": ["/srv/shop", "/srv/shop/packages/web", "/srv/blog/web"]},
         "inventory": {"items": [
             {"id": "/home/me/.claude/skills/review", "path": "/home/me/.claude/skills/review", "name": "review", "kind": "Skill"},
             {"id": "/home/me/.codex/skills/review", "path": "/home/me/.codex/skills/review", "name": "review", "kind": "Skill"},
@@ -264,4 +316,13 @@ fn names_paths_and_ids_find_the_same_resource() {
         compact(&library, "/home/me"),
         "Link · ~/x/bundles/aaaaaaaa…/tidy"
     );
+
+    let project = |word: &str| names.project(Path::new(word)).ok();
+    assert_eq!(project("shop").as_deref(), Some("/srv/shop"));
+    let web = "/srv/shop/packages/web";
+    assert_eq!(project("packages/web").as_deref(), Some(web));
+    // Two projects end in web, and none is the folder /web.
+    for word in ["web", "/web", "", "sho"] {
+        assert_eq!(project(word), None, "{word}");
+    }
 }
