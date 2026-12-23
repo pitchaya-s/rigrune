@@ -5,7 +5,7 @@ import { twMerge } from "tailwind-merge";
 export const cn = twMerge;
 
 // Buttons. Plain <button> elements get their base look from app.css.
-const action = "min-h-9 px-3.25 py-0 whitespace-nowrap font-[600]";
+const action = "min-h-9 px-3.25 py-0 whitespace-nowrap font-medium";
 export const primary = cn(
   action,
   "text-white bg-accent hover:bg-accent-hover disabled:hover:bg-accent",
@@ -14,6 +14,7 @@ export const outline = cn(
   action,
   "rounded-lg border border-line bg-surface hover:border-[color-mix(in_srgb,var(--line),var(--muted)_35%)] hover:bg-bg disabled:hover:bg-transparent",
 );
+export const dangerous = cn(primary, "bg-danger hover:bg-danger/90");
 export const danger = "hover:text-danger!";
 
 // A row of controls with space between its ends.
@@ -25,28 +26,24 @@ export const segButton =
   "h-7.25 px-3 py-0 text-xs text-muted hover:bg-[color-mix(in_srgb,var(--surface)_30%,transparent)] hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-[0_1px_3px_color-mix(in_srgb,var(--shade)_13%,transparent)]";
 
 // Small sentence-case heading, as used by <h3> and table heads.
-export const eyebrow = "text-xs font-[640] text-muted";
-
-// The count beside a page title.
-export const countPill =
-  "min-w-5 shrink-0 rounded-full bg-black/[0.065] px-1.5 text-center text-xs leading-5 font-medium text-muted tabular-nums dark:bg-white/10";
+export const eyebrow = "text-xs font-medium text-muted";
 
 // Floating menus.
 export const menuPanel =
   "fixed z-50 max-w-80 rounded-xl border border-line bg-surface p-1.25 text-sm text-ink shadow-[0_10px_30px_#08082229,0_2px_6px_#08082214] origin-top-left animate-menu-in motion-full:animate-menu-grow";
-export const menuHeading = "px-2.5 pt-1.5 pb-1 text-xs font-[640] text-muted";
+export const menuHeading = "px-2.5 pt-1.5 pb-1 text-xs font-medium text-muted";
 export const menuRule = "-mx-1.25 my-1.25 border-0 border-t border-line";
 
 // A warning message.
 export const alert = "rounded-lg bg-warn-bg px-3.25 py-2.5 text-warn";
 
 // Form field label inside pages and dialogs.
-export const field = "my-3 block font-[550]";
+export const field = "my-3 block font-medium";
 
 // Defaults for fields and text inside a page or dialog. `:where` keeps them
 // weaker than any class set on the element itself.
 const fields =
-  "[:where(&)_label]:my-3 [:where(&)_label]:block [:where(&)_label]:font-[550]";
+  "[:where(&)_label]:my-3 [:where(&)_label]:block [:where(&)_label]:font-medium";
 export const pageScope = cn(
   fields,
   "[:where(&)_fieldset]:m-0 [:where(&)_fieldset]:min-w-0 [:where(&)_p]:leading-[1.55]",
@@ -83,18 +80,17 @@ const stateTones: Record<string, string> = {
 };
 export const state = (kind: string) =>
   cn(
-    "inline-flex h-5.5 items-center rounded-sm bg-bg px-2 text-xs font-[550] whitespace-nowrap text-muted",
+    "inline-flex h-5.5 items-center rounded-sm bg-bg px-2 text-xs font-medium whitespace-nowrap text-muted",
     stateTones[kind],
   );
 
-// A plain note, and the dashed box shown when there is nothing to list.
+// A plain note, and the quiet line shown when there is nothing to list.
 export const change = "rounded-lg bg-bg px-3.25 py-2.5";
-export const placeholder =
-  "rounded-lg border border-dashed border-line bg-transparent px-4 py-6.5 text-center";
+export const placeholder = "rounded-none bg-transparent px-0 py-3 text-muted";
 
 // A centred message shown in place of an empty list.
 export const empty =
-  "mx-auto my-[10%] flex max-w-[370px] flex-col items-center p-5.5 text-center text-sm leading-[1.6] wrap-anywhere text-muted [&_h2]:text-ink [&>svg]:m-3 [&>svg]:size-10.5 [&>svg]:text-purple";
+  "mx-auto my-[10%] flex max-w-[370px] flex-col items-center p-5.5 text-center text-sm leading-[1.6] wrap-anywhere text-muted [&_h2]:text-md [&_h2]:text-ink [&>svg]:mb-3 [&>svg]:size-6 [&>svg]:text-muted";
 
 // A full-width row button in a list.
 export const option =
@@ -109,7 +105,7 @@ export const bareInput =
 // Small rounded buttons for collections and tags.
 export const chips = "flex flex-wrap items-center gap-1.25";
 export const chip =
-  "rounded-sm border-0 bg-pale px-1.75 py-1 text-[11.5px] font-[510] wrap-anywhere text-purple hover:bg-[color-mix(in_srgb,var(--pale),var(--purple)_14%)] [&_svg]:size-3.25";
+  "rounded-sm border-0 bg-bg px-1.75 py-1 text-xs font-normal wrap-anywhere text-ink hover:bg-[color-mix(in_srgb,var(--bg),var(--muted)_14%)] [&_svg]:size-3.25";
 
 // A scrolling list of checkbox rows.
 export const members = "max-h-47.5 overflow-auto text-sm text-muted";
@@ -118,17 +114,21 @@ export const member =
 // The heading of a collapsible member list. It stays in view while the list
 // scrolls.
 export const memberSummary =
-  "sticky top-0 z-1 bg-bg px-2.75 py-2.25 font-[550] text-ink hover:bg-[color-mix(in_srgb,var(--bg),var(--muted)_10%)] [[open]>&]:mb-1";
+  "sticky top-0 z-1 bg-surface py-1.5 font-medium text-ink";
 
 // A checkbox that lets RigRune take over entries already at a destination.
 export const adopt =
-  "my-3 block text-sm leading-normal font-[450] text-muted [&_input]:mr-1.75 [&_input]:align-middle";
+  "my-3 block text-sm leading-normal font-normal text-muted [&_input]:mr-1.75 [&_input]:align-middle";
 
 // Page tabs: a heading on the left, underlined tab buttons on the right.
 export const tabs =
   "mb-6 flex min-h-15 flex-wrap items-center gap-5 border-b border-line max-[1100px]:gap-2.5";
 export const tab =
-  "-mb-px self-stretch rounded-none border-b-2 border-transparent px-0.75 py-3 font-[570] text-muted hover:border-b-line hover:bg-transparent hover:text-ink aria-pressed:border-purple aria-pressed:text-purple [&_svg]:w-4";
+  "-mb-px self-stretch rounded-none border-b-2 border-transparent px-0.75 py-3 font-medium text-muted hover:border-b-line hover:bg-transparent hover:text-ink aria-pressed:border-purple aria-pressed:text-purple [&_svg]:w-4";
 
 // "Back" links above a sub-view.
-export const goBack = "-mt-2 mr-0 mb-2.5 -ml-2 text-purple";
+export const goBack = "-mt-2 mr-0 mb-2 -ml-2 text-muted hover:text-ink";
+
+// The count beside a page title.
+export const countPill =
+  "min-w-5 shrink-0 rounded-full bg-black/[0.065] px-1.5 text-center text-xs leading-5 font-medium text-muted tabular-nums dark:bg-white/10";

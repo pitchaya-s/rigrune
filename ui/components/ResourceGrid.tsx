@@ -4,21 +4,21 @@ import { cn, eyebrow } from "./ui";
 
 // The Resources table layout. Other lists reuse it so rows read the same.
 const row =
-  "grid min-h-13.5 cursor-pointer items-center gap-3 border-b border-line pr-4.75 pl-6.5 text-sm [transition:background-color_0.12s] max-[1150px]:gap-2 max-[1150px]:px-3";
+  "grid min-h-12 cursor-pointer items-center gap-3 border-b border-hairline pr-4.75 pl-6.5 text-sm [transition:background-color_0.12s] max-[1150px]:gap-2 max-[1150px]:px-3";
 
 export const gridHeader = cn(
   row,
   eyebrow,
-  "sticky top-0 z-1 min-h-9 cursor-default border-t bg-bg text-[10.5px]",
+  "group/header sticky top-0 z-1 min-h-8 cursor-default border-line bg-surface",
 );
 
 export function gridRow(compact: boolean, current: boolean, checked = false) {
   return cn(
     row,
     "group hover:bg-bg",
-    compact && "min-h-10.5",
+    compact && "min-h-9.5",
     checked && "bg-checked",
-    current && "bg-pale shadow-[inset_3px_0_var(--accent)] hover:bg-pale",
+    current && "bg-pale hover:bg-pale",
   );
 }
 

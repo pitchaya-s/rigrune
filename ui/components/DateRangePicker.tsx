@@ -276,7 +276,7 @@ export function DateRangePicker({
               >
                 <ChevronLeft />
               </MonthButton>
-              <div aria-live="polite" className="text-sm font-[620]">
+              <div aria-live="polite" className="text-sm font-semibold">
                 {show(first, { month: "long", year: "numeric" })}
               </div>
               <MonthButton
@@ -338,8 +338,8 @@ export function DateRangePicker({
                             "h-8 min-h-0 w-full rounded-md transition-none border-0 bg-transparent p-0 text-sm font-normal text-ink tabular-nums hover:bg-bg focus-visible:outline-2 focus-visible:outline-purple disabled:cursor-default disabled:text-muted/45 disabled:hover:bg-transparent",
                             inside && "text-purple hover:bg-purple/10",
                             edge &&
-                              "bg-accent font-[620] text-white hover:bg-accent",
-                            date === max && !edge && "font-[650]",
+                              "bg-accent font-semibold text-white hover:bg-accent",
+                            date === max && !edge && "font-semibold",
                           )}
                         >
                           {Number(date.slice(8))}

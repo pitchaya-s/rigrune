@@ -1,3 +1,4 @@
+import { kindName } from "../lib/kinds";
 import {
   BookMarked,
   ChartNoAxesCombined,
@@ -189,7 +190,7 @@ export function QuickOpen({
         })),
       ...inventory.items.map((r) => ({
         key: "resource:" + r.id,
-        type: r.kind === "MCP" ? "MCP server" : r.kind,
+        type: kindName(r.kind),
         label: r.name,
         detail: short(
           r.kind === "MCP" ? r.path : r.path.slice(0, r.path.lastIndexOf("/")),
@@ -260,7 +261,7 @@ export function QuickOpen({
           aria-activedescendant={found.length ? id + current : undefined}
           autoComplete="off"
           spellCheck={false}
-          className={cn(bareInput, "min-h-12 flex-1 text-[15px]")}
+          className={cn(bareInput, "min-h-12 flex-1 text-md")}
           placeholder="Go to a page, collection or resource…"
           value={query}
           onChange={(e) => {
@@ -291,7 +292,7 @@ export function QuickOpen({
             <span className="grid w-6 shrink-0 place-items-center [&>svg]:size-4 [&>svg]:text-muted">
               {entry.icon}
             </span>
-            <span className="max-w-[60%] shrink-0 truncate font-[570]">
+            <span className="max-w-[60%] shrink-0 truncate font-medium">
               {entry.label}
             </span>
             <span

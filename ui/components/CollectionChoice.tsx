@@ -2,8 +2,8 @@ import { useId, useRef, useState } from "react";
 import { ChevronDown, FolderPlus } from "lucide-react";
 import { CollectionFolder } from "./CollectionFolder";
 import { ContextMenu, type MenuAnchor } from "./ContextMenu";
-import { Dialog } from "./Dialog";
-import { cn, line, primary } from "./ui";
+import { Dialog, DialogActions } from "./Dialog";
+import { cn, primary } from "./ui";
 import type { Catalog } from "../lib/types";
 
 type Choice = {
@@ -48,7 +48,7 @@ export function CollectionChoice({
         disabled={disabled}
         className={
           installName
-            ? "rounded-l-none rounded-r-md border border-line px-1.5 py-1.5 text-muted hover:border-accent hover:bg-accent hover:text-white"
+            ? "rounded-l-none rounded-r-md border border-line bg-surface px-1.5 py-1.5 text-muted hover:border-accent hover:bg-accent hover:text-white"
             : "absolute inset-y-px right-px px-2 text-muted hover:text-ink"
         }
         onClick={(e) => {
@@ -67,7 +67,11 @@ export function CollectionChoice({
           at={anchor}
           onClose={() => setAnchor(undefined)}
           items={[
-            { heading: installName ? "Install in · " + machine : "Collection" },
+            {
+              heading: installName
+                ? "Install on " + machine + " in"
+                : "Collection",
+            },
             ...[...new Set([value, ...catalog.groups])]
               .filter(Boolean)
               .map((group) => ({
@@ -99,7 +103,7 @@ export function CollectionChoice({
             }}
           >
             <p>
-              {installName} · {machine}
+              {installName} on {machine}
             </p>
             <label>
               Collection name
@@ -116,14 +120,11 @@ export function CollectionChoice({
                 ? "Use up to 180 bytes and separate nonempty names with /."
                 : "Use / to create a nested collection."}
             </p>
-            <div className={cn(line, "justify-end")}>
-              <button type="button" onClick={() => setDraft(undefined)}>
-                Cancel
-              </button>
+            <DialogActions cancel={() => setDraft(undefined)}>
               <button className={primary} disabled={!valid}>
                 Install
               </button>
-            </div>
+            </DialogActions>
           </form>
         </Dialog>
       )}

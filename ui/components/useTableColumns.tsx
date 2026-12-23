@@ -69,7 +69,7 @@ export function useTableColumns(
         aria-valuenow={widths[index]}
         aria-valuetext={widths[index] + " pixels"}
         title="Drag or use arrow keys to resize. Double-click to reset all widths."
-        className="absolute top-0 -right-3 z-1 flex h-full w-3 cursor-col-resize touch-none items-center justify-center select-none after:h-4 after:w-0.5 after:rounded-full after:bg-muted/40 hover:after:bg-purple focus-visible:after:bg-purple active:after:bg-purple max-[1150px]:-right-2.5"
+        className="absolute top-0 -right-3 z-1 flex h-full w-3 cursor-col-resize touch-none items-center justify-center select-none after:h-4 after:w-0.5 after:rounded-full group-hover/header:after:bg-muted/40 hover:after:bg-purple! focus-visible:after:bg-purple active:after:bg-purple max-[1150px]:-right-2.5"
         onPointerDown={(e) => {
           if (!e.isPrimary || e.button !== 0) return;
           e.preventDefault();

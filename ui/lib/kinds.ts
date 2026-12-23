@@ -21,3 +21,7 @@ export const deployable = (kind: string) =>
 
 export const kindOrder: string[] = kinds.map(([kind]) => kind);
 export const kindLabels: Record<string, string> = Object.fromEntries(kinds);
+
+/** The type of one resource, as shown beside its name. */
+export const kindName = (kind: string) =>
+  kind === "MCP" ? "MCP server" : kind;

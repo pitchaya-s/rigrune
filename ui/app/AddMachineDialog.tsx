@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Dialog } from "../components/Dialog";
+import { Dialog, DialogActions } from "../components/Dialog";
 import {
   alert,
   cn,
@@ -33,7 +33,7 @@ type Check = {
 
 const modes = ["Address", "Pairing code"] as const;
 // Code inside a sentence. Code elements are blocks by default.
-const snippet = "inline rounded px-1 py-px";
+const snippet = "inline rounded bg-bg px-1 py-px";
 type Mode = (typeof modes)[number];
 
 const setup = <T,>(payload: object) =>
@@ -192,7 +192,7 @@ export function AddMachineDialog({
           </div>
           {mode === "Address" ? (
             <>
-              <label className="mt-4 block font-[550]">
+              <label className="mt-4 block font-medium">
                 Address
                 <input
                   ref={first}
@@ -222,7 +222,7 @@ export function AddMachineDialog({
                 <code className={snippet}>rigrune pair</code> and paste the code
                 it shows. A code works once, within 10 minutes.
               </p>
-              <label className="mt-3 block font-[550]">
+              <label className="mt-3 block font-medium">
                 Pairing code
                 <textarea
                   ref={first}
@@ -241,8 +241,8 @@ export function AddMachineDialog({
               </label>
             </>
           )}
-          <label className="mt-3 block font-[550]">
-            Name <span className="font-[450] text-muted">(optional)</span>
+          <label className="mt-3 block font-medium">
+            Name <span className="font-normal text-muted">(optional)</span>
             <input
               className="mt-1.5"
               value={name}
@@ -268,15 +268,7 @@ export function AddMachineDialog({
               {duplicate ? "This machine is already listed." : error}
             </p>
           )}
-          <div className={cn(line, "mt-5 justify-end")}>
-            <button
-              type="button"
-              className={outline}
-              disabled={!!busy}
-              onClick={cancel}
-            >
-              Cancel
-            </button>
+          <DialogActions cancel={cancel} busy={!!busy}>
             <button
               className={primary}
               disabled={
@@ -287,7 +279,7 @@ export function AddMachineDialog({
             >
               {working || connectLabel}
             </button>
-          </div>
+          </DialogActions>
         </form>
       )}
     </Dialog>
@@ -325,15 +317,15 @@ function Review({
   const update = !check.installed || outdated;
   return (
     <div>
-      <p className="mt-2 mb-0 font-[550]">{check.address}</p>
+      <p className="mt-2 mb-0 font-medium">{check.address}</p>
       {check.fingerprint && (
         <section className="mt-4">
-          <h3 className="mt-0 mb-1.5 text-sm font-[600]">New host key</h3>
+          <h3 className="mt-0 mb-1.5 text-sm font-semibold">New host key</h3>
           <p className="my-0 text-sm leading-relaxed">
             This is the first connection to this machine. Check that its{" "}
             {check.keyType} key matches before you trust it.
           </p>
-          <code className="mt-2 block p-2.5 text-sm break-all">
+          <code className="mt-2 block rounded-lg bg-bg p-2.5 text-sm break-all">
             {check.fingerprint}
           </code>
           <p className="mt-2 mb-0 text-sm leading-relaxed text-muted">
@@ -347,7 +339,7 @@ function Review({
       )}
       {update && (
         <section className="mt-4">
-          <h3 className="mt-0 mb-1.5 text-sm font-[600]">
+          <h3 className="mt-0 mb-1.5 text-sm font-semibold">
             {check.installed
               ? "Different RigRune version"
               : "RigRune isn’t installed"}
@@ -359,7 +351,7 @@ function Review({
             RigRune can {check.installed ? "update" : "install"} it there with
             Cargo:
           </p>
-          <code className="mt-2 block p-2.5 text-sm break-all">
+          <code className="mt-2 block rounded-lg bg-bg p-2.5 text-sm break-all">
             {check.install}
           </code>
         </section>

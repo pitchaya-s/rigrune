@@ -50,7 +50,7 @@ const icons = [List, Inbox, Star, Link2, CircleDashed, Copy];
 const item = "my-px w-full justify-start gap-2.5 px-2.5";
 const navItem = cn(
   item,
-  "py-2 text-sm leading-4.5 font-[570] aria-[current]:text-ink aria-[current]:[&_svg]:text-(--rail-accent)",
+  "py-2 text-sm leading-4.5 font-medium aria-[current]:text-ink aria-[current]:[&_svg]:text-(--rail-accent)",
   "aria-[current]:bg-(--rail-selected)",
 );
 const chosen =
@@ -58,7 +58,7 @@ const chosen =
 const count = "ml-auto shrink-0 tabular-nums";
 const footerItem = cn(
   item,
-  "relative w-auto flex-1 justify-center gap-1.75 px-1 py-1.75 text-[12.5px] text-(--rail-footer) hover:text-ink",
+  "relative w-auto flex-1 justify-center gap-1.75 px-1 py-1.75 text-xs text-(--rail-footer) hover:text-ink",
 );
 const collectionType = "application/x-rigrune-collection";
 const dropHighlight =
@@ -118,7 +118,7 @@ export function Sidebar({
     return (
       <h3 className="m-0 min-w-0 flex-1">
         <button
-          className="w-full justify-start gap-1.5 px-2.5 py-1 text-[12.5px] font-[640] hover:text-ink"
+          className="w-full justify-start gap-1.5 px-2.5 py-1 text-xs font-semibold hover:text-ink"
           aria-expanded={expanded}
           onClick={() => setClosedSections(toggle(closedSections, name))}
         >

@@ -78,7 +78,7 @@ export function TypeFilter({
     <>
       More
       {count > 0 && (
-        <span className="ml-1 rounded-full bg-pale px-1.5 text-[11px] font-[600] text-purple tabular-nums">
+        <span className="ml-1 rounded-full bg-pale px-1.5 text-2xs font-semibold text-purple tabular-nums">
           {count}
         </span>
       )}

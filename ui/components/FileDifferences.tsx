@@ -22,7 +22,7 @@ export function FileDifferences({
         <section key={path} className="border-b border-line last:border-0">
           {(path || note) && (
             <div className="flex items-baseline gap-3 bg-bg px-2.5 py-1.5 text-xs">
-              <b className="min-w-0 font-mono font-[550] wrap-anywhere text-ink">
+              <b className="min-w-0 font-mono font-medium wrap-anywhere text-ink">
                 {path}
               </b>
               <span className="ml-auto shrink-0 text-muted">

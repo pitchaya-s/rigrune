@@ -218,7 +218,7 @@ export function FilterMenu({
           // Without an icon the menu sits inside a segmented control.
           !field &&
             !Icon &&
-            "h-7.25 max-w-[122px] border-0 bg-transparent px-2 text-muted aria-expanded:bg-surface aria-expanded:text-ink data-[selected=true]:bg-surface data-[selected=true]:text-ink",
+            "h-7.25 max-w-[122px] shrink-0 border-0 bg-transparent px-2 text-muted aria-expanded:bg-surface aria-expanded:text-ink data-[selected=true]:bg-surface data-[selected=true]:text-ink",
           field &&
             "h-9 w-full max-w-full justify-start gap-2 text-sm font-normal hover:bg-surface",
           className,
@@ -254,7 +254,7 @@ export function FilterMenu({
                 data-focused={i === index}
                 onClick={() => select(i)}
                 onMouseMove={() => setCursor(i)}
-                className="flex cursor-pointer items-center gap-2.25 rounded-sm px-2.5 py-2 wrap-anywhere aria-selected:bg-pale aria-selected:font-[570] aria-selected:text-purple aria-[selected=false]:data-[focused=true]:bg-bg"
+                className="flex cursor-pointer items-center gap-2.25 rounded-sm px-2.5 py-2 wrap-anywhere aria-selected:bg-pale aria-selected:font-medium aria-selected:text-purple aria-[selected=false]:data-[focused=true]:bg-bg"
               >
                 {icon}
                 <span className="flex-1">{caption}</span>

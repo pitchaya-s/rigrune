@@ -61,7 +61,7 @@ export function HarnessLogo({
       <span
         className={cn(
           base,
-          "inline-grid place-items-center bg-bg text-[10px] leading-none font-[650] text-muted",
+          "inline-grid place-items-center bg-bg text-2xs leading-none font-semibold text-muted",
           className,
         )}
         aria-hidden="true"

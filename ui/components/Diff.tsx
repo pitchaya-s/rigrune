@@ -79,7 +79,7 @@ export function DiffLines({
           <button
             key={i}
             type="button"
-            className="my-0.5 min-h-0 w-full justify-start rounded-none bg-bg px-2.5 py-0.5 font-sans text-xs font-[500] text-muted hover:text-ink"
+            className="my-0.5 min-h-0 w-full justify-start rounded-none bg-bg px-2.5 py-0.5 font-sans text-xs font-medium text-muted hover:text-ink"
             onClick={() => setOpen([...open, i])}
           >
             Show {block.lines.length} unchanged lines

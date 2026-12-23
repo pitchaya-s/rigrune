@@ -254,7 +254,7 @@ export function MachineList({
               data-item
               className={cn(
                 row,
-                "min-w-0 flex-1 aria-[current]:font-[590] aria-[current]:text-purple aria-[current]:[&_svg]:text-current",
+                "min-w-0 flex-1 aria-[current]:font-medium aria-[current]:text-purple aria-[current]:[&_svg]:text-current",
               )}
               title={m.identity}
               aria-current={current || undefined}
