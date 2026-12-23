@@ -157,6 +157,41 @@ fn cli_uses_gui_preferences_and_requires_upgrade_confirmation() {
 }
 
 #[test]
+fn deploying_with_yes_never_replaces_a_version_without_being_told() {
+    let r = Rig::new();
+    let write = |folder: &str, text: &str| {
+        let skill = r.0.path().join(folder);
+        fs::create_dir_all(&skill).unwrap();
+        let head = "---\nname: panel\ndescription: Panels\n---\n";
+        fs::write(skill.join("SKILL.md"), format!("{head}{text}")).unwrap();
+    };
+    let theirs = r.0.path().join(".codex/skills/panel");
+    let read = || fs::read_to_string(theirs.join("SKILL.md")).unwrap();
+    write(".claude/skills/panel", "new");
+    write(".codex/skills/panel", "old");
+    r.run(&["collection", "create", "Core"]);
+    // The name alone could be either one.
+    let both = r.call(&["collection", "add", "Core", "panel"], "");
+    assert!(!both.status.success());
+    r.run(&["collection", "add", "Core", "~/.claude/skills/panel"]);
+
+    let deploy = ["deploy", "core", "codex", "--yes"];
+    let refused = r.call(&deploy, "");
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("--replace"));
+    assert!(read().ends_with("old") && !theirs.is_symlink());
+
+    let done = r.run(&[&deploy[..], &["--replace", "panel"]].concat());
+    assert_eq!(done["title"], "Deploy Core to Codex in Home");
+    assert!(read().ends_with("new"));
+    // Undo asks first, and nobody is there to answer.
+    assert!(!r.call(&["undo"], "").status.success());
+    assert!(read().ends_with("new"));
+    r.run(&["undo", "--yes"]);
+    assert!(read().ends_with("old") && !theirs.is_symlink());
+}
+
+#[test]
 fn resources_catalog_and_reviewed_mutations() {
     let r = Rig::new();
     let skill = r.0.path().join(".kiro/skills/panel");

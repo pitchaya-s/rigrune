@@ -1,11 +1,16 @@
-use super::{client::*, *};
+use super::{
+    client::*,
+    deploy::columns,
+    names::{counted, listed, typed},
+    *,
+};
 use anyhow::{Context, ensure};
 use serde_json::json;
 use std::collections::BTreeMap;
 
 #[derive(Subcommand)]
 pub(super) enum Discover {
-    /// Search enabled directories of skills, agents, commands and hooks, or the MCP registry
+    /// Search directories of skills and agents, or the MCP registry
     Search {
         query: String,
         #[arg(long,value_parser=["skills.sh","skillsmp","agentskills","aitmpl","claudeskills","mcp"])]
@@ -21,14 +26,14 @@ pub(super) enum Discover {
         #[arg(long)]
         limit: Option<usize>,
     },
-    /// Suggest unowned resources from broad local interests
+    /// Suggest resources close to what you have
     Recommend {
         #[arg(long, default_value_t = 12)]
         limit: usize,
     },
-    /// Suggest collection memberships without changing the catalog
+    /// Suggest topics for what isn't in a collection
     Organize,
-    /// Review a GitHub repository, or one skill, agent, command, hook or file in it
+    /// See what a GitHub repository has, and read it first
     Browse {
         repo: String,
         #[arg(long)]
@@ -43,7 +48,7 @@ pub(super) enum Discover {
         #[arg(long, requires = "path", conflicts_with_all = ["name", "file"])]
         source: Option<PathBuf>,
     },
-    /// Install skills, agents, commands or hooks, or update an imported source
+    /// Install from a GitHub repository, or update what you installed
     Install {
         repo: String,
         #[arg(long, default_value = "")]
@@ -59,7 +64,7 @@ pub(super) enum Discover {
         #[arg(long)]
         version: Option<u64>,
     },
-    /// Add an HTTPS MCP server to the library
+    /// Add an MCP server by its address
     InstallMcp {
         name: String,
         url: String,
@@ -142,7 +147,17 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
     let prefs = preferences()?;
     let scan = c.call(Request::Scan)?;
     if matches!(cmd, Discover::Organize) {
-        return c.print(&json!({"suggestions":terms(&scan)?.1}));
+        let suggestions = terms(&scan)?.1;
+        if !c.words() {
+            return c.print(&json!({ "suggestions": suggestions }));
+        }
+        if suggestions.is_empty() {
+            return write_line("Nothing to suggest. Everything known is in a collection.");
+        }
+        let table = suggestions
+            .iter()
+            .map(|s| [text(&s["topic"]).to_owned(), text(&s["name"]).to_owned()]);
+        return columns(&table.collect::<Vec<_>>());
     }
     let recommend = matches!(cmd, Discover::Recommend { .. });
     let (queries, specific, page, hide, similar, limit) = match cmd {
@@ -317,10 +332,90 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
     {
         found.truncate(n)
     }
+    if c.words() {
+        return show(&found, &errors, (more && !recommend).then_some(page + 2));
+    }
     c.print(&json!({"results":found,"errors":errors,"more":more}))
 }
+
+fn show(found: &[Value], errors: &[String], next: Option<u32>) -> Result<()> {
+    for result in found {
+        let repo = text(&result["repo"]);
+        let from = if repo.is_empty() {
+            text(&result["url"])
+        } else {
+            repo
+        };
+        let installs = result["installs"].as_u64().filter(|n| *n > 0);
+        let installs = installs.map(|n| format!("  {}", counted(n as usize, "install")));
+        write_line(safe(&format!(
+            "{}  {from}{}",
+            text(&result["name"]),
+            installs.unwrap_or_default()
+        )))?;
+        let about = safe(text(&result["description"]));
+        if !about.is_empty() {
+            let short: String = about.chars().take(110).collect();
+            let end = if short.len() < about.len() { "…" } else { "" };
+            write_line(format!("  {}{end}", short.trim_end()))?;
+        }
+    }
+    match found.first() {
+        None => write_line("Nothing found.")?,
+        Some(first) => {
+            let name = typed(text(&first["name"]));
+            write_line(match first["repo"].as_str() {
+                Some(repo) => {
+                    format!("\nRead one first with rigrune browse {repo} --name {name}")
+                }
+                None => format!(
+                    "\nAdd one with rigrune install-mcp {name} {}",
+                    typed(text(&first["url"]))
+                ),
+            })?;
+        }
+    }
+    if let Some(page) = next {
+        write_line(format!("More with --page {page}"))?;
+    }
+    for error in errors {
+        eprintln!("{}", safe(error));
+    }
+    Ok(())
+}
+
+/// One skill, agent, command or hook, or what a repository has.
+fn browse(c: &Client, repo: &str, preview: &Value) -> Result<()> {
+    if let Some(file) = preview["text"].as_str() {
+        return write_line(file);
+    }
+    let names = |list: &Value| {
+        let names = list.as_array().into_iter().flatten().map(text).map(safe);
+        names.collect::<Vec<_>>()
+    };
+    if let Some(document) = preview["document"].as_str() {
+        write_line(document.trim_end())?;
+        write_line(format!("\nFiles: {}", names(&preview["files"]).join(", ")))?;
+        let code = names(&preview["code"]);
+        if !code.is_empty() {
+            write_line(format!("It can run: {}", code.join(", ")))?;
+        }
+        return Ok(());
+    }
+    let paths = names(&preview["paths"]);
+    if paths.is_empty() {
+        return c.print(preview);
+    }
+    for path in &paths {
+        write_line(path)?;
+    }
+    write_line(format!(
+        "\nRead one with rigrune browse {repo} --path {0}\nInstall it with rigrune install {repo} --path {0}",
+        paths[0]
+    ))
+}
 pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
-    let req = match cmd {
+    match cmd {
         Discover::Browse {
             repo,
             revision,
@@ -328,14 +423,28 @@ pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
             name,
             file,
             source,
-        } => Request::Browse {
-            source,
-            repo,
-            revision,
-            paths: path.into_iter().collect(),
-            name,
-            file,
-        },
+        } => {
+            // A person reads the document. A script gets the whole package.
+            let last = path.first().filter(|_| path.len() == 1 && c.words());
+            let last = last.and_then(|path| path.trim_end_matches('/').rsplit('/').next());
+            let name = match last.filter(|_| source.is_none()) {
+                Some(last) => name.or_else(|| Some(last.trim_end_matches(".md").to_owned())),
+                None => name,
+            };
+            let found = c.call(Request::Browse {
+                source,
+                repo: repo.clone(),
+                revision,
+                paths: path.into_iter().collect(),
+                name,
+                file,
+            })?;
+            if c.words() {
+                browse(c, &repo, &found)
+            } else {
+                c.print(&found)
+            }
+        }
         Discover::Install {
             repo,
             revision,
@@ -344,23 +453,53 @@ pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
             source,
             version,
             group,
-        } => Request::Install {
-            repo,
-            revision,
-            paths: path.into_iter().collect(),
-            name,
-            source,
-            group,
-            version: c.version(version)?,
-        },
-        Discover::InstallMcp { name, url, group } => Request::Import {
-            version: c.version(None)?,
-            group,
-            package: serde_json::from_value(
-                json!({"format":1,"origin":format!("MCP registry / {name}"),"skills":{},"servers":{name:{"type":"http","url":url}}}),
-            )?,
-        },
-        _ => return directory(c, cmd),
-    };
-    c.print(&c.call(req)?)
+        } => {
+            let before = c.call(Request::Scan)?;
+            let update = source.is_some();
+            let after = c.call(Request::Install {
+                repo: repo.clone(),
+                revision,
+                paths: path.into_iter().collect(),
+                name,
+                source,
+                group,
+                version: match version {
+                    Some(version) => version,
+                    None => before["version"].as_u64().context("Missing version")?,
+                },
+            })?;
+            c.say(&after, || {
+                let ids = |scan: &Value| {
+                    let items = scan["inventory"]["items"].as_array().cloned();
+                    items.unwrap_or_default()
+                };
+                let had = ids(&before);
+                let had = had.iter().map(|item| text(&item["id"])).collect::<Vec<_>>();
+                let items = ids(&after);
+                let new = items
+                    .iter()
+                    .filter(|item| !had.contains(&text(&item["id"])));
+                let new = new
+                    .map(|item| safe(text(&item["name"])))
+                    .collect::<Vec<_>>();
+                match (update, new.is_empty()) {
+                    (true, _) => format!("Updated from {repo}."),
+                    (false, true) => format!("You already have this from {repo}."),
+                    (false, false) => format!("Installed {} from {repo}.", listed(&new)),
+                }
+            })
+        }
+        Discover::InstallMcp { name, url, group } => {
+            let done = format!("Added {}.", safe(&name));
+            let after = c.call(Request::Import {
+                version: c.version(None)?,
+                group,
+                package: serde_json::from_value(
+                    json!({"format":1,"origin":format!("MCP registry / {name}"),"skills":{},"servers":{name:{"type":"http","url":url}}}),
+                )?,
+            })?;
+            c.say(&after, || done)
+        }
+        _ => directory(c, cmd),
+    }
 }

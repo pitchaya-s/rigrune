@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 
 #[derive(Subcommand)]
 pub(super) enum Reports {
-    /// Show current identities, saved accounts, providers and quota windows
+    /// Show who is signed in where, and how much of each limit is left
     Accounts {
         #[arg(value_delimiter = ',')]
         harnesses: Vec<String>,
@@ -15,7 +15,9 @@ pub(super) enum Reports {
         #[command(flatten)]
         view: super::identities::View,
     },
-    /// Token usage and costs in UTC
+    /// Show tokens and cost by harness, model, project or day
+    ///
+    /// Days are in UTC.
     Usage {
         #[arg(value_delimiter = ',')]
         harnesses: Vec<String>,
@@ -31,8 +33,10 @@ pub(super) enum Reports {
         #[arg(long)]
         rows: bool,
     },
-    /// Estimate what each harness loads at the start of a session, and find
-    /// what no session used in the last 30 days
+    /// Show what loads at the start of each session
+    ///
+    /// Token counts are estimates. --unused lists what no session used in the
+    /// last 30 days.
     Context {
         #[arg(value_delimiter = ',')]
         harnesses: Vec<String>,
@@ -43,14 +47,14 @@ pub(super) enum Reports {
         #[arg(long, conflicts_with = "project")]
         unused: bool,
     },
-    /// Show installed CLI versions. --check queries release sources
+    /// Show installed harness versions, and newer ones with --check
     Versions {
         #[arg(value_delimiter = ',')]
         harnesses: Vec<String>,
         #[arg(long)]
         check: bool,
     },
-    /// Check and confirm a standalone CLI upgrade
+    /// Upgrade a harness
     Upgrade {
         harness: String,
         #[arg(long)]

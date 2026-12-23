@@ -29,7 +29,7 @@ use std::{
 };
 
 pub type Files = BTreeMap<String, String>;
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Package {
     pub format: u8,

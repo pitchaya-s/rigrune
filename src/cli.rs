@@ -1,17 +1,21 @@
 mod accounts;
 mod client;
+mod deploy;
 mod discover;
 mod identities;
 mod installation;
 mod machines;
+mod mcp;
+mod names;
 mod pairing;
 mod remote;
 mod reports;
+mod review;
 mod settings;
 mod workspace;
 use client::Client;
 
-use crate::{Library, Request, Target, deploy::Existing};
+use crate::{Library, Request};
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use serde_json::Value;
@@ -50,16 +54,16 @@ async fn library(
 #[derive(Parser)]
 #[command(
     version,
-    about = "Manage coding harnesses, accounts, usage, skills and MCP servers"
+    about = "Manage skills, agents, MCP servers and accounts across coding harnesses"
 )]
 struct Args {
-    /// Run on a trusted OpenSSH alias with RigRune installed
+    /// Run on another machine, added with rigrune machine add
     #[arg(long, global = true)]
     ssh: Option<String>,
-    /// Remote installation ID from scan, unless registered by machine add
+    /// The installation ID to expect there, if you haven't added it
     #[arg(long, global = true, requires = "ssh")]
     identity: Option<String>,
-    /// Emit compact JSON for scripts
+    /// Print compact JSON for scripts
     #[arg(long, global = true)]
     json: bool,
     #[command(subcommand)]
@@ -70,11 +74,13 @@ struct Args {
 enum Command {
     #[command(flatten)]
     Reports(reports::Reports),
-    /// Manage sign-ins, saved accounts and provider authentication
+    /// Sign in, save accounts and switch between them
     #[command(subcommand)]
     Account(accounts::Account),
     #[command(flatten)]
     Workspace(workspace::Workspace),
+    #[command(flatten)]
+    Changes(deploy::Changes),
     #[command(flatten)]
     Discover(discover::Discover),
     #[command(flatten)]
@@ -97,145 +103,32 @@ enum Command {
     /// Register the desktop app in this user's application menu
     #[cfg(all(feature = "desktop", not(target_os = "macos")))]
     InstallLauncher,
-    /// Check for a newer RigRune release. Cargo installs can apply the reported version
+    /// Check for a newer RigRune
     SelfUpdate {
+        /// Install this version with Cargo
         #[arg(long)]
         apply: Option<semver::Version>,
     },
-    /// Review sharing, monitor servers and connect a harness
+    /// Add, check and share MCP servers
     #[command(subcommand)]
-    Mcp(McpCommand),
-    /// Run hooks written for one harness in another
+    Mcp(mcp::Mcp),
+    /// Run a hook written for another harness
     #[command(subcommand)]
     Hook(HookCommand),
-    /// Remove deployments whose time limit has elapsed on this machine
-    Expire,
-    /// List resources and private catalog metadata as JSON
+    /// Print everything RigRune knows on this machine
     Scan,
-    /// Write portable collection contents to stdout. Review for secrets before sharing
+    /// Write a collection to stdout to share it
+    ///
+    /// Read it for secrets before you send it to anyone.
     Pack { group: String },
-    /// Review a portable collection from stdin. Repeat with --apply REVIEW to add it
+    /// Add a shared collection from stdin, after a review
     Merge {
         group: String,
-        #[arg(long)]
-        apply: Option<String>,
+        #[command(flatten)]
+        consent: review::Consent,
     },
-    /// Read a catalog request as JSON from stdin
+    /// Answer one JSON request from stdin, as the app does
     Request,
-    /// Restore the most recent operation by its reviewed history ID
-    Restore { id: String },
-    /// Review deploying a collection. Repeat with --apply REVIEW to commit
-    Switch {
-        group: String,
-        #[arg(long)]
-        harness: String,
-        #[arg(long)]
-        project: Option<PathBuf>,
-        #[arg(long)]
-        disable: bool,
-        /// Update a deployment to match the collection as it is now
-        #[arg(long, conflicts_with_all = ["disable", "minutes"])]
-        refresh: bool,
-        /// Clear saved exclusions when refreshing
-        #[arg(long, requires = "refresh", conflicts_with = "exclude")]
-        reset_exclusions: bool,
-        /// Expire via the desktop or the expire subcommand
-        #[arg(long)]
-        minutes: Option<u32>,
-        /// Move existing target skills into the managed library with live links
-        #[arg(long)]
-        adopt: bool,
-        /// Leave a resource ID out of this deployment
-        #[arg(long)]
-        exclude: Vec<String>,
-        /// Replace the version already there. Takes a key from the preview's
-        /// conflicts. The replaced one stays in history
-        #[arg(long, value_name = "KEY")]
-        replace: Vec<String>,
-        /// Keep the version already there. Takes a key from the preview's conflicts
-        #[arg(long, value_name = "KEY")]
-        keep: Vec<String>,
-        #[arg(long)]
-        apply: Option<String>,
-    },
-}
-
-#[derive(Subcommand)]
-enum McpCommand {
-    /// Show definitions, sharing modes and current deployments
-    List,
-    /// Add servers to the library from a command, a URL or a config. Reads
-    /// stdin when nothing follows
-    #[command(
-        after_help = "Examples:\n  rigrune mcp add -- npx -y @upstash/context7-mcp\n  rigrune mcp add https://mcp.sentry.dev/mcp --group Work\n  rigrune mcp add --env API_KEY < .mcp.json"
-    )]
-    Add {
-        #[arg(long, default_value = "")]
-        group: String,
-        /// Name the server, when there is only one
-        #[arg(long)]
-        name: Option<String>,
-        /// Set NAME=VALUE. NAME alone copies it from this shell, and NAME= leaves it out
-        #[arg(long, value_name = "NAME[=VALUE]")]
-        env: Vec<String>,
-        /// Show what would be added without adding it
-        #[arg(long)]
-        preview: bool,
-        /// A command after --, a URL, or an `mcp add` line in quotes
-        source: Vec<String>,
-    },
-    /// Check a command without starting it. Repeat with --test REVIEW to list tools
-    Doctor {
-        id: String,
-        #[arg(long)]
-        project: Option<std::path::PathBuf>,
-        #[arg(long)]
-        test: Option<String>,
-    },
-    /// List worker IDs, connections, memory and recent errors
-    Status,
-    /// Restart a worker and disconnect its clients
-    Restart { instance: String },
-    /// Combine equivalent entries under one reviewed command
-    Consolidate {
-        id: String,
-        #[arg(required = true)]
-        others: Vec<String>,
-        #[arg(long, value_enum, default_value = "project")]
-        mode: crate::mcp::shared::Mode,
-        #[arg(long, default_value_t = 300)]
-        idle: u64,
-        #[arg(long)]
-        apply: Option<String>,
-    },
-    /// Preview a sharing mode. Repeat with --apply REVIEW to commit
-    Mode {
-        id: String,
-        #[arg(value_enum)]
-        mode: crate::mcp::shared::Mode,
-        /// Shut down after this many seconds without clients
-        #[arg(long, default_value_t = 300)]
-        idle: u64,
-        #[arg(long)]
-        apply: Option<String>,
-    },
-    /// Print a shared server's config. With --expected, review an edited
-    /// config from stdin, then repeat with --apply REVIEW
-    Config {
-        id: String,
-        #[arg(long)]
-        expected: Option<String>,
-        #[arg(long, requires = "expected")]
-        apply: Option<String>,
-    },
-    /// Connect a harness over stdio using its reviewed deployment
-    Connect {
-        key: String,
-        #[arg(long, default_value = "CLI")]
-        client: String,
-    },
-    #[command(hide = true)]
-    Worker { key: String },
 }
 
 #[derive(Subcommand)]
@@ -255,13 +148,114 @@ enum HookCommand {
     },
 }
 
+/// Commands by what someone wants to do, for `rigrune --help`.
+const TASKS: [(&str, &[&str]); 8] = [
+    (
+        "Library",
+        &[
+            "list",
+            "create",
+            "inspect",
+            "edit",
+            "external",
+            "label",
+            "filter",
+            "collections",
+            "collection",
+            "organize",
+            "path",
+            "root",
+        ],
+    ),
+    (
+        "Find and install",
+        &[
+            "search",
+            "recommend",
+            "browse",
+            "install",
+            "install-mcp",
+            "imports",
+        ],
+    ),
+    (
+        "Deploy",
+        &[
+            "deploy",
+            "deployments",
+            "history",
+            "undo",
+            "expire",
+            "deployment",
+            "compat",
+        ],
+    ),
+    ("MCP servers and hooks", &["mcp", "hook"]),
+    (
+        "Accounts and usage",
+        &["accounts", "account", "usage", "context", "budget"],
+    ),
+    (
+        "Machines",
+        &["machines", "machine", "pair", "compare", "pack", "merge"],
+    ),
+    (
+        "Settings",
+        &[
+            "settings",
+            "harnesses",
+            "harness",
+            "versions",
+            "upgrade",
+            "self-update",
+            "install-launcher",
+        ],
+    ),
+    (
+        "For scripts",
+        &[
+            "scan",
+            "catalog",
+            "save",
+            "configure",
+            "batch",
+            "outcome",
+            "digests",
+            "export",
+            "import",
+            "update",
+            "request",
+        ],
+    ),
+];
+
+fn command() -> clap::Command {
+    use clap::CommandFactory;
+    let command = Args::command();
+    let mut tasks = String::new();
+    for (title, names) in TASKS {
+        tasks += &format!("{title}:\n");
+        // Some commands are only in some builds.
+        for found in names.iter().filter_map(|n| command.find_subcommand(n)) {
+            let about = found.get_about().cloned().unwrap_or_default();
+            tasks += &format!("  {:16} {about}\n", found.get_name());
+        }
+        tasks += "\n";
+    }
+    command.help_template(format!(
+        "{{about}}\n\n{{usage-heading}} {{usage}}\n\n{tasks}Options:\n{{options}}\n\nRun rigrune COMMAND --help for details. Guides: https://pitchaya-s.github.io/rigrune/"
+    ))
+}
+
 pub(crate) fn run() -> Result<()> {
-    let args = Args::parse();
+    use clap::FromArgMatches;
+    let args = Args::from_arg_matches(&command().get_matches()).unwrap_or_else(|e| e.exit());
     let client = || Client::new(args.ssh.clone(), args.identity.clone(), args.json);
     let req = match args.cmd {
         Some(Command::Reports(cmd)) => return reports::run(&client()?, cmd),
         Some(Command::Account(cmd)) => return accounts::run(&client()?, cmd),
         Some(Command::Discover(cmd)) => return discover::run(&client()?, cmd),
+        Some(Command::Changes(cmd)) => return deploy::run(&client()?, cmd),
         Some(Command::Workspace(cmd)) => return workspace::run(&client()?, cmd),
         Some(Command::Settings(cmd)) => return settings::run(&client()?, cmd),
         #[cfg(all(feature = "desktop", not(target_os = "macos")))]
@@ -282,69 +276,7 @@ pub(crate) fn run() -> Result<()> {
                 client::write_line(client::text(&result["message"]))
             };
         }
-        Some(Command::Mcp(cmd)) => {
-            let req = match cmd {
-                McpCommand::List => Request::McpList,
-                McpCommand::Add {
-                    group,
-                    name,
-                    env,
-                    preview,
-                    source,
-                } => return workspace::add_servers(&client()?, group, name, &env, preview, source),
-                McpCommand::Doctor { id, project, test } => {
-                    Request::McpDoctor { id, project, test }
-                }
-                McpCommand::Status => Request::McpStatus,
-                McpCommand::Consolidate {
-                    id,
-                    others,
-                    mode,
-                    idle,
-                    apply,
-                } => Request::McpConsolidate {
-                    id,
-                    others: others.into_iter().collect(),
-                    unlink: Default::default(),
-                    mode,
-                    idle,
-                    review: apply,
-                },
-                McpCommand::Mode {
-                    id,
-                    mode,
-                    idle,
-                    apply,
-                } => Request::McpMode {
-                    id,
-                    mode,
-                    idle,
-                    review: apply,
-                },
-                McpCommand::Restart { instance } => Request::McpRestart { instance },
-                McpCommand::Config {
-                    id, expected: None, ..
-                } => Request::McpConfig { id },
-                McpCommand::Config {
-                    id,
-                    expected: Some(expected),
-                    apply,
-                } => Request::McpEditConfig {
-                    id,
-                    expected,
-                    text: client::input()?,
-                    review: apply,
-                },
-                McpCommand::Connect { key, client } => {
-                    anyhow::ensure!(args.ssh.is_none(), "Connect locally on the destination");
-                    return crate::mcp::shared::connect(&key, &client);
-                }
-                McpCommand::Worker { key } => return crate::mcp::shared::worker(&key),
-            };
-            let c = client()?;
-            return c.print(&c.call(req)?);
-        }
-        Some(Command::Expire) => Request::Expire,
+        Some(Command::Mcp(cmd)) => return mcp::run(&client()?, cmd),
         Some(Command::LoginWorker) => return crate::library::accounts::signin::worker(),
         Some(Command::Limit {
             grace,
@@ -357,60 +289,16 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::ServeStdio { paired }) => return remote::serve(paired),
         Some(Command::Scan) => Request::Scan,
         Some(Command::Pack { group }) => Request::Pack { group },
-        Some(Command::Merge { group, apply }) => Request::Merge {
-            group,
-            package: client::read_json()?,
-            review: apply,
-        },
-        Some(Command::Request) => serde_json::from_reader(std::io::stdin().take(8_000_000))?,
-        Some(Command::Restore { id }) => Request::Restore { id },
-        Some(Command::Switch {
-            minutes,
-            adopt,
-            exclude,
-            replace,
-            keep,
-            group,
-            harness,
-            project,
-            disable,
-            refresh,
-            reset_exclusions,
-            apply,
-        }) => {
-            let target = Target {
-                group,
-                harness: client::tool(&harness)
-                    .map(|t| t.0.to_owned())
-                    .unwrap_or(harness),
-                project,
-            };
-            let exclude = exclude.into_iter().collect::<BTreeSet<_>>();
-            let existing = replace
-                .into_iter()
-                .map(|id| (id, Existing::Replace))
-                .chain(keep.into_iter().map(|id| (id, Existing::Keep)))
-                .collect();
-            if refresh {
-                Request::Refresh {
-                    target,
-                    adopt,
-                    exclude: (reset_exclusions || !exclude.is_empty()).then_some(exclude),
-                    existing,
-                    review: apply,
-                }
-            } else {
-                Request::Switch {
-                    minutes,
-                    adopt,
-                    exclude,
-                    existing,
-                    target,
-                    enable: !disable,
-                    review: apply,
-                }
-            }
+        Some(Command::Merge { group, consent }) => {
+            let package = client::read_json::<crate::package::Package>()?;
+            let heading = format!("Add to {group}");
+            return review::run(&client()?, consent, &heading, |review| Request::Merge {
+                group: group.clone(),
+                package: package.clone(),
+                review,
+            });
         }
+        Some(Command::Request) => serde_json::from_reader(std::io::stdin().take(8_000_000))?,
         None if args.ssh.is_some() => Request::Scan,
         None => {
             #[cfg(all(feature = "desktop", not(target_os = "macos")))]
@@ -426,7 +314,7 @@ pub(crate) fn run() -> Result<()> {
                 .run(tauri::generate_context!())
                 .map_err(Into::into);
             #[cfg(not(feature = "desktop"))]
-            anyhow::bail!("Choose a subcommand or build with --features desktop")
+            return Ok(command().print_help()?);
         }
     };
     client::write_line(client()?.call(req)?)
@@ -434,6 +322,12 @@ pub(crate) fn run() -> Result<()> {
 
 #[test]
 fn command_tree_is_consistent() {
-    use clap::CommandFactory;
-    Args::command().debug_assert();
+    let command = command();
+    let listed = TASKS.iter().flat_map(|(_, names)| names.iter().copied());
+    let listed = listed.collect::<Vec<_>>();
+    for found in command.get_subcommands().filter(|c| !c.is_hide_set()) {
+        let count = listed.iter().filter(|n| **n == found.get_name()).count();
+        assert_eq!(count, 1, "{} in rigrune --help", found.get_name());
+    }
+    command.debug_assert();
 }

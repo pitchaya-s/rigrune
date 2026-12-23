@@ -1,4 +1,10 @@
-use super::{client::*, *};
+use super::{
+    client::*,
+    deploy::{columns, reminder},
+    names::{Names, compact, counted, listed, short, typed},
+    review::{self, Consent},
+    *,
+};
 use crate::{Catalog, package::Package};
 use anyhow::{Context, ensure};
 use serde_json::json;
@@ -6,10 +12,12 @@ use std::collections::BTreeMap;
 
 #[derive(Subcommand)]
 pub(super) enum Workspace {
-    /// Filter resources by name, path, #tag, collection, reader or kind
+    /// Find skills, agents, MCP servers and other resources
     #[command(alias = "resources")]
     List {
+        /// Words from a name, path or description, or a #tag
         query: Option<String>,
+        /// Only what is in this collection
         #[arg(long)]
         group: Option<String>,
         /// One reader, such as Codex, or several separated by commas
@@ -23,12 +31,14 @@ pub(super) enum Workspace {
         location: Vec<String>,
         #[arg(long)]
         favorites: bool,
+        /// Only resources that share a name with another one
         #[arg(long)]
         duplicates: bool,
+        /// A search saved with rigrune filter
         #[arg(long)]
         filter: Option<String>,
     },
-    /// Save or delete a library filter
+    /// Save or delete a search for rigrune list
     Filter {
         name: String,
         #[arg(long)]
@@ -45,13 +55,15 @@ pub(super) enum Workspace {
         #[arg(long)]
         delete: bool,
     },
-    /// List collection memberships and dependencies
+    /// List collections and where they are deployed
     Collections,
-    /// Create or modify a collection
+    /// Create, fill, rename or delete a collection
     #[command(subcommand)]
     Collection(Collection),
-    /// Update tags, favorite status and artwork
+    /// Change tags, favorites and icons
     Label {
+        /// A name, path or ID
+        #[arg(value_name = "RESOURCE")]
         id: String,
         #[arg(long)]
         tag: Vec<String>,
@@ -64,24 +76,25 @@ pub(super) enum Workspace {
         #[arg(long)]
         color: Option<String>,
     },
-    /// Display editable catalog, scan roots, saved filters and revision
+    /// Print collections, labels, folders and saved searches
     Catalog,
-    /// Replace the catalog from stdin with an expected revision
+    /// Replace what `catalog` printed with JSON from stdin
     Save {
         #[arg(long)]
         version: u64,
     },
-    /// Add or remove a project or source directory
+    /// Add or remove a project or a folder of resources
     Path {
+        /// `project` for a repository, `source` for a folder of resources
         #[arg(value_parser=["project","source"])]
         kind: String,
         path: PathBuf,
         #[arg(long)]
         remove: bool,
     },
-    /// Map a home reader root. Omit path to reset
+    /// Set where a harness keeps its files, or reset it without a path
     Root { key: String, path: Option<PathBuf> },
-    /// Choose how future deployments distribute skills
+    /// Choose live links or copies for new deployments
     Deployment {
         #[arg(value_parser=["copy","link"])]
         method: String,
@@ -89,9 +102,12 @@ pub(super) enum Workspace {
         #[arg(long)]
         projects: bool,
     },
-    /// Read document text, revision and structured fields
+    /// Read a resource
     Inspect {
+        /// A name, path or ID
+        #[arg(value_name = "RESOURCE")]
         id: String,
+        /// Only the text
         #[arg(long)]
         text: bool,
         /// Also show files with private account state, such as ~/.claude.json
@@ -101,34 +117,38 @@ pub(super) enum Workspace {
         #[arg(long)]
         entry: bool,
     },
-    /// Convert a JSON object of fields on stdin to draft text
+    /// Turn a JSON object of fields on stdin into text for `edit`
     Configure {
+        #[arg(value_name = "RESOURCE")]
         id: String,
         #[arg(long)]
         expected: String,
     },
-    /// Review edited text on stdin. Repeat with --apply REVIEW
+    /// Save edited text from stdin, after a review
     Edit {
+        /// A name, path or ID
+        #[arg(value_name = "RESOURCE")]
         id: String,
+        /// The revision from `inspect` that the edit started from
         #[arg(long)]
         expected: String,
-        #[arg(long)]
-        apply: Option<String>,
+        #[command(flatten)]
+        consent: Consent,
         /// The text on stdin is the entry from `inspect --entry`
         #[arg(long)]
         entry: bool,
     },
-    /// Restrict imports from other harnesses, or undo it
-    /// with --off. Repeat with --apply REVIEW
+    /// Stop a harness from reading what belongs to others
     Compat {
-        #[arg(value_parser=["GitHub Copilot","Grok","Kilo Code","OpenCode"])]
+        /// Copilot, Grok, Kilo Code or OpenCode
         harness: String,
+        /// Let it read them again
         #[arg(long)]
         off: bool,
-        #[arg(long)]
-        apply: Option<String>,
+        #[command(flatten)]
+        consent: Consent,
     },
-    /// Start a new skill, agent or command in the library and print where it is
+    /// Start a new skill, agent or command
     Create {
         #[arg(value_parser=["skill","agent","command"])]
         kind: String,
@@ -141,94 +161,86 @@ pub(super) enum Workspace {
         #[arg(long, default_value = "")]
         group: String,
     },
-    /// Open a local document in the external editor
-    External { id: String },
-    /// Export selected resource IDs as a portable package
+    /// Open a resource in your editor
+    External {
+        /// A name, path or ID
+        #[arg(value_name = "RESOURCE")]
+        id: String,
+    },
+    /// Write resources to stdout as a package
     Export {
-        #[arg(required = true)]
+        #[arg(required = true, value_name = "RESOURCE")]
         ids: Vec<String>,
     },
-    /// Import a portable package from stdin, optionally into a collection
+    /// Add a package from stdin
     Import {
         #[arg(default_value = "")]
         group: String,
         #[arg(long)]
         version: Option<u64>,
     },
-    /// Replace an imported source with a portable package on stdin
+    /// Replace what was imported with a package from stdin
     Update {
         source: PathBuf,
         #[arg(long)]
         version: u64,
     },
-    /// Show imported packages, origins and paths
+    /// List what you installed, and what has a newer version
     Imports {
         /// Look for newer files on GitHub
         #[arg(long)]
         check: bool,
     },
-    /// Show active deployments, exclusions and expiry
-    Assignments,
-    /// Review a JSON array of deployment rows from stdin. Repeat with --apply REVIEW
+    /// Review a JSON array of deployment changes from stdin
+    ///
+    /// Repeat with --apply REVIEW to make them.
     Batch {
         #[arg(long)]
         version: u64,
         #[arg(long)]
         apply: Option<String>,
     },
-    /// Get resource comparison hashes
+    /// Print a hash of each resource
     Digests {
         #[arg(long)]
         version: Option<u64>,
     },
-    /// Show which resources differ on another saved machine
+    /// Show what differs on another machine
     Compare {
+        /// The other machine
+        #[arg(value_name = "MACHINE")]
         peer: String,
+        /// Leave out what is the same
         #[arg(long)]
         differences: bool,
     },
-    /// List journal entries and recovery points
-    History,
-    /// Check whether a reviewed operation was committed
-    Outcome { id: String },
 }
 #[derive(Subcommand)]
 pub(super) enum Collection {
-    Rename {
-        name: String,
-        to: String,
-    },
-    Create {
-        name: String,
-    },
+    /// Rename or move a collection. Its deployments follow
+    Rename { name: String, to: String },
+    /// Start a collection. Use Parent/Child for one inside another
+    Create { name: String },
+    /// Add resources by name, path or ID
     Add {
         name: String,
-        #[arg(required = true)]
+        #[arg(required = true, value_name = "RESOURCE")]
         ids: Vec<String>,
     },
+    /// Take resources out. Their files stay
     Remove {
         name: String,
-        #[arg(required = true)]
+        #[arg(required = true, value_name = "RESOURCE")]
         ids: Vec<String>,
     },
     /// Replace the recipe with JSON on stdin (includes, filters and omit)
-    Recipe {
-        name: String,
-    },
-    /// Set a library icon ID or omit it to restore the folder
-    Icon {
-        name: String,
-        icon: Option<String>,
-    },
-    /// Set a hex color or omit to clear
-    Color {
-        name: String,
-        color: Option<String>,
-    },
-    /// Remove a collection and its membership labels without deleting files
-    Delete {
-        name: String,
-    },
+    Recipe { name: String },
+    /// Set an icon, or leave it out for the folder icon
+    Icon { name: String, icon: Option<String> },
+    /// Set a color such as #335577, or leave it out to clear it
+    Color { name: String, color: Option<String> },
+    /// Delete a collection. What was in it stays in the library
+    Delete { name: String },
 }
 fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
     let Workspace::List {
@@ -263,7 +275,10 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
     };
     let members = group
         .as_ref()
-        .map(|g| scan["memberships"].get(g).context("Unknown collection"))
+        .map(|g| {
+            let group = Names::new(c, scan).group(g)?;
+            anyhow::Ok(&scan["memberships"][group])
+        })
         .transpose()?;
     let items = scan["inventory"]["items"]
         .as_array()
@@ -342,14 +357,15 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
     if c.json {
         return c.print(&json!({"version":scan["version"],"items":result}));
     }
-    for r in result {
-        write_line(format!(
-            "{:12} {:30} {}",
-            safe(text(&r["kind"])),
-            safe(text(&r["name"])),
-            safe(text(&r["id"]))
-        ))?
-    }
+    let home = text(&scan["home"]);
+    let table = result.iter().map(|r| {
+        [
+            text(&r["kind"]).to_owned(),
+            text(&r["name"]).to_owned(),
+            short(text(&r["id"]), home),
+        ]
+    });
+    columns(&table.collect::<Vec<_>>())?;
     notices(scan);
     Ok(())
 }
@@ -379,17 +395,14 @@ fn notices(scan: &Value) {
     }
 }
 
-fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
+/// Change the catalog, and say what changed.
+fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
     let mut catalog: Catalog = serde_json::from_value(scan["catalog"].clone())?;
-    let check = |id: &str| {
-        ensure!(
-            scan["inventory"]["items"]
-                .as_array()
-                .is_some_and(|rows| rows.iter().any(|r| r["id"] == id)),
-            "Unknown resource ID"
-        );
-        Ok::<(), anyhow::Error>(())
-    };
+    let names = Names::new(c, &scan);
+    let version = scan["version"]
+        .as_u64()
+        .context("Missing catalog version")?;
+    let mut done = "Saved.".to_owned();
     match cmd {
         Workspace::Filter {
             name,
@@ -400,8 +413,10 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
             delete,
         } => {
             if delete {
-                ensure!(catalog.filters.remove(&name).is_some(), "Unknown filter")
+                ensure!(catalog.filters.remove(&name).is_some(), "Unknown filter");
+                done = format!("Deleted the filter {name}.");
             } else {
+                done = format!("Saved. Use it with rigrune list --filter {}", typed(&name));
                 catalog.filters.insert(
                     name,
                     crate::catalog::Filter {
@@ -413,34 +428,41 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
                 );
             }
         }
-        Workspace::Collection(op) => {
+        Workspace::Collection(mut op) => {
             use Collection::*;
-            let name = match &op {
+            match &mut op {
+                Create { .. } => {}
                 Rename { name, .. }
-                | Create { name }
                 | Add { name, .. }
                 | Remove { name, .. }
                 | Color { name, .. }
                 | Icon { name, .. }
                 | Recipe { name }
-                | Delete { name } => name,
-            };
-            ensure!(
-                matches!(op, Create { .. }) || catalog.groups.contains(name),
-                "Unknown collection"
-            );
+                | Delete { name } => *name = names.group(name)?,
+            }
             match op {
                 Rename { name, to } => {
-                    return c.call(Request::Rename {
-                        version: serde_json::from_value(scan["version"].clone())?,
-                        from: name,
-                        to,
-                    });
+                    let done = format!("Renamed {name} to {to}.");
+                    let from = name;
+                    let after = c.call(Request::Rename { version, from, to })?;
+                    return Ok((after, done));
                 }
-                Create { name } => catalog.add_group(&name),
+                Create { name } => {
+                    ensure!(
+                        !catalog.groups.contains(&name),
+                        "You already have a collection called {name}"
+                    );
+                    done = format!(
+                        "Created {name}. Fill it with rigrune collection add {} RESOURCE",
+                        typed(&name)
+                    );
+                    catalog.add_group(&name)
+                }
                 Add { name, ids } => {
-                    for id in ids {
-                        check(&id)?;
+                    let mut added = vec![];
+                    for word in ids {
+                        let id = names.resource(&word)?;
+                        added.push(names.of(&id));
                         catalog
                             .labels
                             .entry(id)
@@ -448,13 +470,22 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
                             .groups
                             .insert(name.clone());
                     }
+                    done = format!("Added {} to {name}.", listed(&added));
                 }
                 Remove { name, ids } => {
-                    for id in ids {
+                    let mut removed = vec![];
+                    for word in ids {
+                        // One that is gone from disk has only its ID left.
+                        let id = match names.member(&word, &name) {
+                            Err(_) if catalog.labels.contains_key(&word) => word,
+                            found => found?,
+                        };
+                        removed.push(names.of(&id));
                         if let Some(labels) = catalog.labels.get_mut(&id) {
                             labels.groups.remove(&name);
                         }
                     }
+                    done = format!("Removed {} from {name}.", listed(&removed));
                 }
                 Recipe { name } => {
                     catalog.recipes.insert(name, read_json()?);
@@ -480,6 +511,7 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
                             .any(|g| g.starts_with(&format!("{name}/"))),
                         "Remove child collections first"
                     );
+                    done = format!("Deleted {name}. What was in it is still in the library.");
                     catalog.groups.remove(&name);
                     catalog.recipes.remove(&name);
                     catalog.folder_icons.remove(&name);
@@ -498,7 +530,8 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
             icon,
             color,
         } => {
-            check(&id)?;
+            let id = names.resource(&id)?;
+            done = format!("Updated {}.", names.of(&id));
             let meta = catalog.labels.entry(id).or_default();
             meta.tags.extend(tag);
             for tag in untag {
@@ -515,6 +548,23 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
             }
         }
         Workspace::Path { kind, path, remove } => {
+            let path = match c.host {
+                None if !remove || !path.is_absolute() => path
+                    .canonicalize()
+                    .with_context(|| format!("Can't open {}", path.display()))?,
+                _ => path,
+            };
+            let shown = short(&path.to_string_lossy(), names.home);
+            let what = if kind == "project" {
+                "project"
+            } else {
+                "folder"
+            };
+            done = if remove {
+                format!("Removed the {what} {shown}. Its files are still there.")
+            } else {
+                format!("Added the {what} {shown}.")
+            };
             let paths = if kind == "project" {
                 &mut catalog.projects
             } else {
@@ -534,6 +584,11 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
         }
         Workspace::Deployment { method, projects } => {
             let copy = method == "copy";
+            done = format!(
+                "New deployments{} use {}.",
+                if projects { " into projects" } else { "" },
+                if copy { "copies" } else { "live links" }
+            );
             if projects {
                 ensure!(
                     copy || !catalog.copy_deployments,
@@ -546,13 +601,83 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<Value> {
         }
         _ => unreachable!(),
     }
-    c.call(Request::Save {
-        version: scan["version"]
-            .as_u64()
-            .context("Missing catalog version")?,
-        catalog,
-    })
+    Ok((c.call(Request::Save { version, catalog })?, done))
 }
+fn collections(c: &Client) -> Result<()> {
+    let s = c.call(Request::Scan)?;
+    let groups = s["catalog"]["groups"].as_array().context("No catalog")?;
+    if !c.words() {
+        return c.print(&json!({
+            "groups": groups,
+            "recipes": s["catalog"]["recipes"],
+            "memberships": s["memberships"],
+        }));
+    }
+    if groups.is_empty() {
+        return write_line("No collections yet. Start one with rigrune collection create NAME");
+    }
+    let table = groups.iter().map(|group| {
+        let members = s["memberships"][text(group)].as_object();
+        let harnesses = s["assignments"].as_array().into_iter().flatten();
+        let harnesses = harnesses
+            .filter(|a| a["target"]["group"] == *group)
+            .map(|a| text(&a["target"]["harness"]).to_owned())
+            .collect::<BTreeSet<_>>();
+        [
+            text(group).to_owned(),
+            counted(members.map_or(0, |m| m.len()), "resource"),
+            match harnesses.len() {
+                0 => String::new(),
+                _ => listed(&harnesses.into_iter().collect::<Vec<_>>()),
+            },
+        ]
+    });
+    columns(&table.collect::<Vec<_>>())
+}
+
+fn imported(c: &Client, imports: &Value, check: bool) -> Result<()> {
+    let rows = imports.as_array().context("Missing imports")?;
+    if !c.words() {
+        return c.print(imports);
+    }
+    if rows.is_empty() {
+        return write_line("Nothing imported. Find something with rigrune search");
+    }
+    let home = c.home()?;
+    let table = rows.iter().map(|entry| {
+        let paths = entry["paths"].as_array().into_iter().flatten();
+        let names = paths.map(|path| {
+            let last = text(path).rsplit('/').next();
+            last.unwrap_or_default().to_owned()
+        });
+        let changed = entry["changed"].as_array().map_or(0, Vec::len);
+        let state = match entry["error"].as_str() {
+            _ if !check => String::new(),
+            Some(error) => error.into(),
+            None if changed > 0 => format!("{} changed", counted(changed, "file")),
+            None if entry["latest"].is_null() => "no version to compare".into(),
+            None => "up to date".into(),
+        };
+        let origin = text(&entry["origin"]);
+        [
+            origin.split('@').next().unwrap_or(origin).to_owned(),
+            listed(&names.collect::<Vec<_>>()),
+            state,
+            compact(text(&entry["path"]), &home),
+        ]
+    });
+    columns(&table.collect::<Vec<_>>())
+}
+
+/// The ID that a name or path stands for.
+fn resource(c: &Client, word: String) -> Result<String> {
+    // Some files have an ID without being in the library.
+    if word.starts_with("native:") {
+        return Ok(word);
+    }
+    Names::new(c, &c.call(Request::Scan)?).resource(&word)
+}
+
 pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
     use Workspace::*;
     let req = match cmd {
@@ -589,15 +714,17 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
                     Err(e) => entry["error"] = json!(e.to_string()),
                 }
             }
-            return c.print(&imports);
+            return imported(c, &imports, check);
         }
-        Collections | Catalog | Assignments | History => {
+        Collections => return collections(c),
+        Catalog => {
             let s = c.call(Request::Scan)?;
-            return c.print(&match cmd{
-                Collections=>json!({"groups":s["catalog"]["groups"],"recipes":s["catalog"]["recipes"],"memberships":s["memberships"]}),
-                Catalog=>json!({"version":s["version"],"catalog":s["catalog"],"rootChoices":s["rootChoices"],"rootReaders":s["rootReaders"]}),
-                Assignments=>s["assignments"].clone(),_=>s["history"].clone()
-            });
+            return c.print(&json!({
+                "version": s["version"],
+                "catalog": s["catalog"],
+                "rootChoices": s["rootChoices"],
+                "rootReaders": s["rootReaders"],
+            }));
         }
         Filter { .. }
         | Collection(_)
@@ -605,7 +732,24 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
         | Path { .. }
         | Root { .. }
         | Deployment { .. } => {
-            let after = mutate(c, cmd, c.call(Request::Scan)?)?;
+            let group = match &cmd {
+                Collection(self::Collection::Add { name, .. })
+                | Collection(self::Collection::Remove { name, .. }) => Some(name.clone()),
+                _ => None,
+            };
+            let paths = matches!(cmd, Path { .. });
+            let (after, done) = mutate(c, cmd, c.call(Request::Scan)?)?;
+            if c.words() {
+                write_line(safe(&done))?;
+                let group = group.and_then(|name| Names::new(c, &after).group(&name).ok());
+                if let Some(next) = group.and_then(|name| reminder(&after, &name)) {
+                    write_line(next)?;
+                }
+                if paths {
+                    notices(&after);
+                }
+                return Ok(());
+            }
             return c.print(
                 &json!({"version":after["version"],"warnings":after["inventory"]["warnings"]}),
             );
@@ -620,40 +764,69 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
             private,
             entry,
         } => {
+            let id = resource(c, id)?;
             let result = c.call(Request::Inspect { id, private, entry })?;
             std::io::stdout().write_all(text(&result["text"]).as_bytes())?;
             return Ok(());
         }
         Inspect {
             id, private, entry, ..
-        } => Request::Inspect { id, private, entry },
+        } => {
+            let id = resource(c, id)?;
+            let result = c.call(Request::Inspect { id, private, entry })?;
+            if !c.words() {
+                return c.print(&result);
+            }
+            write_line(text(&result["text"]).trim_end())?;
+            let path = short(text(&result["path"]), &c.home()?);
+            eprintln!(
+                "\n{} at revision {}",
+                safe(&path),
+                text(&result["revision"])
+            );
+            return Ok(());
+        }
         Configure { id, expected } => Request::Configure {
-            id,
+            id: resource(c, id)?,
             expected,
             fields: read_json()?,
         },
         Edit {
             id,
             expected,
-            apply,
+            consent,
             entry,
-        } => Request::Edit {
-            id,
-            expected,
-            text: input()?,
-            review: apply,
-            entry,
-        },
+        } => {
+            let (id, text) = (resource(c, id)?, input()?);
+            return review::run(c, consent, "Edit", |review| Request::Edit {
+                id: id.clone(),
+                expected: expected.clone(),
+                text: text.clone(),
+                review,
+                entry,
+            });
+        }
         Compat {
             harness,
             off,
-            apply,
-        } => Request::Compat {
-            harness,
-            on: !off,
-            review: apply,
-            now: false,
-        },
+            consent,
+        } => {
+            let harness = match tool(&harness) {
+                Ok((name, _)) => name.to_owned(),
+                Err(_) => harness,
+            };
+            let heading = if off {
+                format!("Let {harness} read what belongs to other harnesses")
+            } else {
+                format!("Keep {harness} to its own skills and servers")
+            };
+            return review::run(c, consent, &heading, |review| Request::Compat {
+                harness: harness.clone(),
+                on: !off,
+                review,
+                now: false,
+            });
+        }
         Create {
             kind,
             name,
@@ -683,11 +856,19 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
                 .flatten()
                 .find(|r| !before.contains(text(&r["id"])))
                 .context("The new resource is missing from the scan")?;
-            return c.print(&json!({
-                "id": created["id"], "name": created["name"], "path": created["path"],
-            }));
+            return c.say(
+                &json!({
+                    "id": created["id"], "name": created["name"], "path": created["path"],
+                }),
+                || safe(text(&created["path"])),
+            );
         }
-        External { id } => Request::External { id },
+        External { id } => {
+            let result = c.call(Request::External {
+                id: resource(c, id)?,
+            })?;
+            return c.say(&result, || "Opened.".into());
+        }
         Batch { version, apply } => Request::Batch {
             version,
             rows: read_json()?,
@@ -698,11 +879,11 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
         },
         Compare { peer, differences } => return compare(c, &peer, differences),
         Export { ids } => {
-            return c.print(
-                &c.call(Request::Export {
-                    ids: ids.into_iter().collect(),
-                })?["package"],
-            );
+            let scan = c.call(Request::Scan)?;
+            let names = Names::new(c, &scan);
+            let ids = ids.iter().map(|word| names.resource(word));
+            let ids = ids.collect::<Result<_>>()?;
+            return c.print(&c.call(Request::Export { ids })?["package"]);
         }
         Import { group, version } => Request::Import {
             version: c.version(version)?,
@@ -714,7 +895,6 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
             source,
             package: read_json()?,
         },
-        Outcome { id } => Request::Outcome { id },
     };
     c.print(&c.call(req)?)
 }
@@ -787,7 +967,32 @@ fn compare(c: &Client, peer: &str, only_changes: bool) -> Result<()> {
         }));
     }
     set(&key, json!(base))?;
+    if c.words() {
+        return differences(&rows, c.name(), other.name());
+    }
     c.print(&json!({"left":c.name(),"right":other.name(),"rows":rows}))
+}
+
+fn differences(rows: &[Value], left: &str, right: &str) -> Result<()> {
+    if rows.is_empty() {
+        return write_line("Nothing differs.");
+    }
+    let table = rows.iter().map(|row| {
+        [
+            text(&row["name"]).to_owned(),
+            match text(&row["state"]) {
+                "Left only" => format!("only on {left}"),
+                "Right only" => format!("only on {right}"),
+                "Left changed" => format!("changed on {left}"),
+                "Right changed" => format!("changed on {right}"),
+                "Conflict" => "changed on both".into(),
+                "In sync" => "same".into(),
+                "Unavailable" => "can't be read".into(),
+                _ => "different".into(),
+            },
+        ]
+    });
+    columns(&table.collect::<Vec<_>>())
 }
 
 pub(super) fn add_servers(
@@ -862,6 +1067,7 @@ pub(super) fn add_servers(
         "Set {} with --env NAME=VALUE, or leave it out with --env NAME=",
         empty.into_iter().collect::<Vec<_>>().join(" and ")
     );
+    let servers_added = servers.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
     let added = servers
         .iter()
         .map(|server| json!({"name":server.name,"notes":server.notes}))
@@ -872,5 +1078,8 @@ pub(super) fn add_servers(
         servers,
         origin: None,
     })?;
-    c.print(&json!({ "added": added }))
+    c.say(&json!({ "added": added }), || {
+        let names = servers_added.iter().map(|name| safe(name));
+        format!("Added {}.", listed(&names.collect::<Vec<_>>()))
+    })
 }

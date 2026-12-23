@@ -5,23 +5,25 @@ use serde_json::json;
 
 #[derive(Subcommand)]
 pub(super) enum DeviceCommand {
-    /// Device preferences shared with the GUI
+    /// Read and change preferences, which the app shares
     #[command(subcommand)]
     Settings(Preference),
-    /// List harness aliases and visibility
+    /// List harnesses and their short names
     Harnesses,
-    /// Enable, hide or order harnesses
+    /// Show, hide or order harnesses
     #[command(subcommand)]
     Harness(Harness),
-    /// Configure the monthly spend limit, alert threshold and per-million prices
+    /// Set a monthly limit and the prices of models
     #[command(subcommand)]
     Budget(Budget),
-    /// List trusted SSH machines
+    /// List machines you can manage from here
     Machines,
     /// Add, update or forget a machine
     #[command(subcommand)]
     Machine(Machine),
-    /// Let another computer manage this one. Prints a one-time code
+    /// Let another computer manage this one
+    ///
+    /// Prints a code to use once on the other computer.
     Pair {
         /// The address the other computer should use, if not the one shown
         #[arg(long)]
@@ -42,28 +44,22 @@ pub(super) enum DeviceCommand {
 }
 #[derive(Subcommand)]
 pub(super) enum Preference {
+    /// Print every saved preference
     List,
-    Get {
-        key: String,
-    },
-    /// A JSON value or plain string
-    Set {
-        key: String,
-        value: String,
-    },
-    Reset {
-        key: String,
-    },
+    /// Print one preference
+    Get { key: String },
+    /// Save a JSON value or plain text
+    Set { key: String, value: String },
+    /// Go back to the default
+    Reset { key: String },
 }
 #[derive(Subcommand)]
 pub(super) enum Harness {
-    Enable {
-        harness: String,
-    },
-    Disable {
-        harness: String,
-    },
-    /// Unlisted harnesses follow in default order
+    /// Show a harness and deploy to it
+    Enable { harness: String },
+    /// Hide a harness
+    Disable { harness: String },
+    /// Put harnesses in this order. The rest follow
     Order {
         #[arg(required = true, value_delimiter = ',')]
         harnesses: Vec<String>,
@@ -71,14 +67,15 @@ pub(super) enum Harness {
 }
 #[derive(Subcommand)]
 pub(super) enum Budget {
+    /// Show the limit and prices
     Show,
-    /// Set monthly USD limit. Zero disables it
+    /// Set a monthly limit in dollars. Zero turns it off
     Set {
         amount: f64,
         #[arg(long)]
         threshold: Option<f64>,
     },
-    /// Set per-million prices for a model in USD
+    /// Set a model's price in dollars for a million tokens
     Price {
         model: String,
         #[arg(long)]
@@ -88,12 +85,12 @@ pub(super) enum Budget {
         #[arg(long, default_value_t = 0.)]
         cached: f64,
     },
-    Unprice {
-        model: String,
-    },
+    /// Go back to the list price of a model
+    Unprice { model: String },
 }
 #[derive(Subcommand)]
 pub(super) enum Machine {
+    /// List machines
     List,
     /// Add a machine you can sign in to with SSH, such as dev@build-server:2222
     Add {
@@ -115,31 +112,19 @@ pub(super) enum Machine {
         name: Option<String>,
     },
     /// Install the latest RigRune with Cargo on a machine added by address
-    Update {
-        alias: String,
-    },
-    Remove {
-        alias: String,
-    },
-    Status {
-        alias: String,
-    },
+    Update { alias: String },
+    /// Forget a machine. Nothing changes on it, apart from ending its pairing
+    Remove { alias: String },
+    /// Connect, and show its version and what is deployed
+    Status { alias: String },
     /// Save a read-only resource and deployment summary
-    Cache {
-        alias: String,
-    },
+    Cache { alias: String },
     /// Display the last saved summary without connecting
-    Offline {
-        alias: String,
-    },
+    Offline { alias: String },
     /// Forget a cached summary
-    Clear {
-        alias: String,
-    },
+    Clear { alias: String },
     /// List operations awaiting an outcome check
-    Pending {
-        alias: String,
-    },
+    Pending { alias: String },
 }
 
 pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
@@ -241,6 +226,25 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
                 }
             }
             let saved = preferences()?;
+            if c.words() {
+                let amount = saved["usage:budget"].as_f64().unwrap_or(0.);
+                let threshold = saved["usage:threshold"].as_f64().unwrap_or(80.);
+                write_line(if amount > 0. {
+                    format!("Alert at {threshold}% of ${amount} a month.")
+                } else {
+                    "No monthly limit.".into()
+                })?;
+                for (model, price) in prices.as_object().into_iter().flatten() {
+                    write_line(format!(
+                        "{}  ${} in, ${} out and ${} cached for a million tokens",
+                        safe(model),
+                        price["input"],
+                        price["output"],
+                        price["cached"]
+                    ))?;
+                }
+                return Ok(());
+            }
             json!({"budget":saved["usage:budget"].as_f64().unwrap_or(0.),"threshold":saved["usage:threshold"].as_f64().unwrap_or(80.),"prices":prices})
         }
         DeviceCommand::Machines | DeviceCommand::Machine(_) => {
@@ -346,16 +350,27 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
                     }
                 }
             }
-            json!(
-                machines
-                    .iter()
-                    .map(|m| {
-                        let mut m = m.clone();
-                        m["connection"] = json!(machines::kind(text(&m["alias"])));
-                        m
-                    })
-                    .collect::<Vec<_>>()
-            )
+            let list = machines.iter().map(|m| {
+                let mut m = m.clone();
+                m["connection"] = json!(machines::kind(text(&m["alias"])));
+                m
+            });
+            let list = list.collect::<Vec<_>>();
+            if c.words() {
+                if list.is_empty() {
+                    return write_line(
+                        "No machines yet. Add one with rigrune machine add USER@HOST",
+                    );
+                }
+                let table = list.iter().map(|m| {
+                    [
+                        text(&m["alias"]).to_owned(),
+                        text(&m["connection"]).to_owned(),
+                    ]
+                });
+                return super::deploy::columns(&table.collect::<Vec<_>>());
+            }
+            json!(list)
         }
         DeviceCommand::Pair {
             address,

@@ -2,6 +2,7 @@ use super::*;
 use crate::library::accounts::TOOLS;
 use anyhow::{Context, ensure};
 use serde_json::json;
+use std::io::IsTerminal;
 
 pub(super) struct Client {
     pub host: Option<String>,
@@ -72,6 +73,24 @@ impl Client {
         self.call(Request::Scan)?["version"]
             .as_u64()
             .context("Missing catalog revision")
+    }
+    /// Whether a person reads the output. Pipes and `--json` get JSON.
+    pub fn words(&self) -> bool {
+        !self.json && std::io::stdout().is_terminal()
+    }
+    /// One sentence for a person, or the data behind it.
+    pub fn say(&self, data: &Value, sentence: impl FnOnce() -> String) -> Result<()> {
+        if self.words() {
+            write_line(sentence())
+        } else {
+            self.print(data)
+        }
+    }
+    pub fn home(&self) -> Result<String> {
+        if self.host.is_none() {
+            return Ok(Library::local()?.home.to_string_lossy().into_owned());
+        }
+        Ok(text(&self.call(Request::Scan)?["home"]).into())
     }
     pub fn print(&self, data: &Value) -> Result<()> {
         if self.json {
@@ -160,19 +179,29 @@ pub(super) fn read_json<T: serde::de::DeserializeOwned>() -> Result<T> {
     crate::mcp::unique_json(&data)?;
     Ok(serde_json::from_str(&data)?)
 }
+/// Ask in the terminal, also when standard input holds a file.
+pub(super) fn prompt(question: &str) -> Result<String> {
+    use std::io::{BufRead, BufReader};
+    let mut line = String::new();
+    let read = if std::io::stdin().is_terminal() {
+        eprint!("{question}");
+        std::io::stdin().read_line(&mut line)?
+    } else {
+        ensure!(std::io::stdout().is_terminal(), "There is no terminal");
+        let terminal = std::fs::File::open("/dev/tty").context("There is no terminal")?;
+        eprint!("{question}");
+        BufReader::new(terminal).read_line(&mut line)?
+    };
+    ensure!(read > 0, "Cancelled");
+    Ok(line)
+}
 pub(super) fn confirm(question: &str, yes: bool) -> Result<()> {
-    use std::io::IsTerminal;
     if yes {
         return Ok(());
     }
-    ensure!(
-        std::io::stdin().is_terminal(),
-        "{} Pass --yes to confirm.",
-        safe(question)
-    );
-    eprint!("{} [y/N] ", safe(question));
-    let mut line = String::new();
-    std::io::stdin().read_line(&mut line)?;
+    let question = safe(question);
+    let line = prompt(&format!("{question} [y/N] "))
+        .with_context(|| format!("{question} Pass --yes to confirm."))?;
     ensure!(
         matches!(line.trim().to_lowercase().as_str(), "y" | "yes"),
         "Cancelled"

@@ -32,7 +32,7 @@ time = { version = "0.3", features = ["parsing"] }
 vt100 = "0.16"
 rusqlite = { version = "0.43", features = ["bundled"] }
 rustix = { version = "1", features = ["fs", "process", "event", "termios", "system"] }
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "wrap_help"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 semver = "1"
