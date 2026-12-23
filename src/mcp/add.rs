@@ -1,7 +1,10 @@
 //! Read MCP servers from what a server's setup page tells people to paste: a
 //! config file, an `mcp add` command, a command to run or a URL. Nothing here
 //! runs a command or connects to anything.
-use super::{definition::URLS, variables};
+use super::{
+    definition::{LABELS, URLS, address},
+    variables,
+};
 use crate::deploy::valid_name;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -410,10 +413,8 @@ fn draft(name: String, server: &Value, home: &Path) -> Result<Draft> {
         let names = map
             .keys()
             .filter(|key| {
-                !matches!(
-                    key.as_str(),
-                    "type" | "name" | "description" | "enabled" | "disabled" | "source" | "gallery"
-                )
+                !matches!(key.as_str(), "type" | "enabled" | "disabled")
+                    && !LABELS.contains(&key.as_str())
             })
             .cloned()
             .collect::<Vec<_>>();
@@ -438,11 +439,8 @@ fn draft(name: String, server: &Value, home: &Path) -> Result<Draft> {
             !matches!(map.get("type").and_then(Value::as_str), Some("sse")),
             "It uses SSE, which some harnesses no longer support. Use the server's HTTP address, often the same URL ending in /mcp"
         );
+        address(url)?;
         let mut config = json!({"type":"http","url":url});
-        ensure!(
-            crate::deploy::portable(&config),
-            "Use an HTTPS address without a query, such as https://example.com/mcp. Only this computer can use plain HTTP"
-        );
         let headers = variables::pasted_headers(&mut map);
         if !headers.is_empty() {
             config["headers"] = Value::Object(headers);
@@ -791,10 +789,8 @@ mod tests {
             ("docs --token=abc123", "`--token` passes a secret"),
             ("docs --api-key YOUR_KEY", "`--api-key` passes a secret"),
             ("./server.py --port 1", "can't be found from every folder"),
-            (
-                "https://example.com/mcp?key=abc",
-                "HTTPS address without a query",
-            ),
+            ("https://example.com/mcp?key=abc", "could hold a secret"),
+            ("https://example.com/{team}/mcp", "part to fill in"),
             ("http://example.com/mcp", "HTTPS address"),
             ("http://localhost.example.com/mcp", "HTTPS address"),
             (

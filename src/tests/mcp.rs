@@ -1207,7 +1207,12 @@ fn secrets_and_values_only_one_harness_knows_are_never_copied() -> Result<()> {
     let env = |name: &str, value: &str| json!({"command":"docs","env":{(name):value}});
     let header = |value: &str| json!({"type":"http","url":"https://example.org/mcp","headers":{"Authorization":value}});
     let args = |args: Value| json!({"command":"docs","args":args});
+    let url = |url: &str| json!({"type":"http","url":url});
     for (server, ok) in [
+        (
+            json!({"command":"docs","$comment":"Our docs","description":"Docs"}),
+            true,
+        ),
         // What `claude mcp add` and Copilot CLI write when nothing is set.
         (
             json!({"type":"stdio","command":"docs","args":[],"env":{},"tools":["*"]}),
@@ -1230,6 +1235,19 @@ fn secrets_and_values_only_one_harness_knows_are_never_copied() -> Result<()> {
         (env("TOKEN", "${TOKEN:-canary}"), false),
         (env("TOKEN", "canary${TOKEN}"), false),
         (env("DATA", "${CLAUDE_PLUGIN_DATA:canary}"), false),
+        (url("https://example.org/mcp?client=claude-code"), true),
+        (
+            url("https://example.org/mcp?read_only=true&features=docs%2Cdatabase"),
+            true,
+        ),
+        (url("https://example.org/@team/docs/mcp"), true),
+        (url("https://example.org/mcp?apiKey=canary"), false),
+        (url("https://example.org/mcp?id=Canary8f3aC91b"), false),
+        (url("https://example.org/mcp?Canary8f3aC91b"), false),
+        (url("https://me:canary@example.org/mcp"), false),
+        (url("https://example.org?@canary.example"), false),
+        (url("https://example.org\\@canary.example/mcp"), false),
+        (url("https://${CANARY}/mcp"), false),
         (header("Bearer ${TOKEN}"), true),
         (header("Bearer canary"), false),
         (header("Bearer ${TOKEN:-canary}"), false),
@@ -1256,6 +1274,23 @@ fn secrets_and_values_only_one_harness_knows_are_never_copied() -> Result<()> {
         let result = crate::mcp::canonical(item);
         assert_eq!(result.is_ok(), ok, "{server}");
         assert!(!format!("{result:?}").to_lowercase().contains("canary"));
+    }
+    // An address made for one person stays on this computer.
+    for (address, personal) in [
+        (
+            "https://example.org/api/mcp/s/MDk3NjQyMDItZGYyNy00/mcp",
+            true,
+        ),
+        (
+            "https://example.org/mcp/3f2b1c9e-0a4d-4c1b-9e55-7d1f0a6b2c33/sse",
+            true,
+        ),
+        (
+            "https://example.org/v2/google-workspace-tools-2025/mcp",
+            false,
+        ),
+    ] {
+        assert_eq!(crate::mcp::personal(&url(address)), personal, "{address}");
     }
     Ok(())
 }

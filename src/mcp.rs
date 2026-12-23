@@ -10,7 +10,8 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 pub use definition::{
-    canonical, command_line, deployable, environment, fill, launch, portable, reads, translate,
+    canonical, command_line, deployable, environment, fill, launch, personal, portable, reads,
+    translate,
 };
 use serde_json::{Value, json};
 use std::{

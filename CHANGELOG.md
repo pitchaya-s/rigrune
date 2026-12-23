@@ -13,6 +13,8 @@
 - Add, share and compare those servers too. **New → MCP server** keeps a header such as `Authorization: Bearer ${GITHUB_TOKEN}`. When you paste one with the key in it, RigRune leaves the key out and asks which variable holds it. A shared collection can include these servers, and the deploy review says which variable goes to which site.
 - **Discover** shows **Set up** for remote MCP servers that need a key, with the publisher's note on where to get one. It used to install only the address, and the server refused to connect.
 - **Test connection** fills in the environment variables a server refers to, or says which one is missing. It used to pass `${NAME}` as the value, so a working server could fail. **MCP servers** lists the variables each server needs.
+- Deploy and add remote MCP servers with options in their address, such as `?read_only=true`. They were refused along with addresses that hold a key. When an address can't be used, the message says why. A note such as `description` in a server's settings no longer keeps it from other harnesses.
+- Sharing a collection stops at an MCP server whose address was made for one person, as Zapier's are. Anyone with that address could use the server.
 - Servers added with `claude mcp add` or Copilot CLI deploy to other harnesses. Their empty `env` or `tools` setting used to leave them out. If a server was left out of a deployment for this reason, open the deployment and select it under **Include**.
 - Deploy MCP servers and hooks into a settings file that's still empty. When a file can't be read, the message names the line to fix.
 - `rigrune list` ends with what the scan skipped and why.

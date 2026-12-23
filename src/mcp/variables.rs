@@ -197,6 +197,17 @@ fn harmless(name: &str, value: &str) -> bool {
     digits || words || site
 }
 
+/// Whether part of an address's query is a plain option, such as
+/// `features=docs,database`.
+pub(super) fn option(part: &str) -> bool {
+    part.is_empty()
+        || part.split_once('=').is_some_and(|(name, value)| {
+            let value = value.replace("%2C", ",").replace("%2F", ",");
+            let word = |b: u8| b.is_ascii_alphabetic() || b"-_".contains(&b);
+            name.len() <= 30 && name.bytes().all(word) && harmless(name, &value.replace('/', ","))
+        })
+}
+
 /// The variables a harness fills in for one of its servers.
 pub fn used(h: &str, server: &Value) -> BTreeSet<String> {
     let mut map = server.as_object().cloned().unwrap_or_default();

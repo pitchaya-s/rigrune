@@ -275,6 +275,11 @@ impl Package {
                     server["command"].as_str().unwrap_or_default()
                 );
                 ensure!(
+                    !crate::mcp::personal(&server),
+                    "Cannot share {}. Its address looks like one made for you, and anyone who has it could use the server as you",
+                    item.name
+                );
+                ensure!(
                     pack.servers.insert(item.name.clone(), server).is_none(),
                     "Duplicate MCP name"
                 );

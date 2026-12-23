@@ -8,6 +8,20 @@ use super::variables;
 /// Where harnesses keep the address of a remote server.
 pub(super) const URLS: [&str; 3] = ["httpUrl", "serverUrl", "url"];
 
+/// Notes for people. No harness acts on them.
+pub(super) const LABELS: [&str; 10] = [
+    "$comment",
+    "//",
+    "_comment",
+    "comment",
+    "description",
+    "gallery",
+    "name",
+    "note",
+    "notes",
+    "source",
+];
+
 /// Translate only definitions that can be represented without dropping fields.
 /// References to environment variables get one form for every harness.
 /// No environment lookup or command execution occurs here.
@@ -25,7 +39,7 @@ pub fn canonical(item: &Resource) -> Result<Value> {
             !(value.as_object().is_some_and(Map::is_empty)
                 || value.as_array().is_some_and(Vec::is_empty))
         }
-        _ => true,
+        key => !LABELS.contains(&key),
     });
     let env = variables::take_env(h, &mut map)?;
     let headers = variables::take_headers(h, &mut map)?;
@@ -137,11 +151,79 @@ fn plain(definition: &Value) -> Result<Value> {
 
 /// Check that a definition works on any computer and holds no secret.
 pub fn portable(definition: &Value) -> Result<()> {
+    transport(&plain(definition)?)
+}
+
+/// Accept only a program with arguments, or the address of a remote server.
+fn transport(server: &Value) -> Result<()> {
+    let map = server.as_object().context("Expected a server")?;
+    if server["type"] == "http" && map.len() == 2 {
+        return address(server["url"].as_str().context("Expected the URL as text")?);
+    }
+    let args = map.get("args").map(Value::as_array);
     ensure!(
-        crate::deploy::portable(&plain(definition)?),
-        "It needs a command name, or an HTTPS URL without credentials or query parameters"
+        map.keys().all(|key| key == "command" || key == "args")
+            && server["command"]
+                .as_str()
+                .is_some_and(crate::deploy::valid_name)
+            && args.is_none_or(|args| args.is_some_and(|a| a.iter().all(Value::is_string))),
+        "Use a command name or an HTTPS address"
     );
     Ok(())
+}
+
+/// Check the address of a remote server. Its query can hold a key, so only
+/// options such as `read_only=true` can stay there.
+pub fn address(url: &str) -> Result<()> {
+    // Plain HTTP stays on this computer.
+    let local = ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
+        url.strip_prefix("http://")
+            .and_then(|url| url.strip_prefix(host))
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
+    });
+    ensure!(
+        local || url.starts_with("https://"),
+        "Use an HTTPS address, such as https://example.com/mcp. Only this computer can use plain HTTP"
+    );
+    ensure!(
+        !url.contains(['{', '}']),
+        "Its address has a variable or a part to fill in. Some harnesses can't do that, so write the full address"
+    );
+    let (page, query) = url.split_once('?').unwrap_or((url, ""));
+    let host = page.split('/').nth(2).unwrap_or_default();
+    ensure!(
+        !host.is_empty()
+            && !host.contains('@')
+            && !url.contains(['#', '\\'])
+            && !url.contains(|c: char| c.is_whitespace() || c.is_control()),
+        "Its address can't have a user name, a password, a space or `#`"
+    );
+    for option in query.split('&') {
+        ensure!(
+            variables::option(option),
+            "The part after `?` in its address could hold a secret. Send it in a header that refers to an environment variable instead"
+        );
+    }
+    Ok(())
+}
+
+/// Whether an address has a long random part. Some services give each person
+/// their own address and need no other sign-in.
+pub fn personal(server: &Value) -> bool {
+    let Some(url) = server["url"].as_str() else {
+        return false;
+    };
+    let mixed = |s: &str| {
+        s.bytes().any(|b| b.is_ascii_digit()) && s.bytes().any(|b| b.is_ascii_alphabetic())
+    };
+    url.split(['/', '?', '&', '=']).skip(3).any(|part| {
+        let hex = |s: &str| s.bytes().all(|b| b.is_ascii_hexdigit());
+        let id: Vec<_> = part.split('-').collect();
+        let uuid = id.iter().map(|s| s.len()).eq([8, 4, 4, 4, 12]) && id.iter().all(|s| hex(s));
+        uuid || part
+            .split(['-', '_', '.', '~', '%'])
+            .any(|word| word.len() >= 16 && mixed(word))
+    })
 }
 
 /// The settings a harness needs for a server from another one.
@@ -179,7 +261,7 @@ pub fn environment(h: &str, item: &Resource) -> Option<String> {
     };
     let list = names.into_iter().collect::<Vec<_>>().join(", ");
     let url = URLS.iter().find_map(|key| server[key].as_str());
-    let site = url.and_then(|url| url.split('/').nth(2));
+    let site = url.and_then(|url| url.split(['/', '?']).nth(2));
     Some(match site {
         Some(site) => format!("Sends {list} to {site}{allow}"),
         None => format!("Reads {list} from the environment{allow}"),
@@ -204,10 +286,7 @@ pub fn deployable(definition: &Value) -> Result<()> {
         );
         checked["command"] = json!("program");
     }
-    ensure!(
-        crate::deploy::portable(&checked),
-        "Use a command name or an HTTPS URL without credentials or query parameters"
-    );
+    transport(&checked)?;
     ensure!(
         !secret_args(definition),
         "Potential credentials in command arguments. Create a separate definition without secrets"

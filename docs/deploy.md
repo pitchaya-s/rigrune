@@ -163,6 +163,8 @@ When you deploy the server, RigRune writes the reference the way each harness re
 
 A server that needs something its destination can't do is listed as **Left out**, with the reason. So is one with a key written in its settings. Replace the key with a reference, or [share the server](shared-mcp.md#enable-sharing) to keep the key in a private file.
 
+An address can carry options, such as `?read_only=true`. RigRune refuses one with something after `?` that could be a key, so send the key in a header. When an address has a long random part, as services that give each person their own do, you can deploy it on this computer but not share it in a collection.
+
 The variable has to exist where the harness starts. A desktop app opened from a menu may not see what your shell sets.
 
 ## Share agents and commands between harnesses

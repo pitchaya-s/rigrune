@@ -18,7 +18,6 @@ use anyhow::{Context, Result, ensure};
 pub use existing::{Choices, Conflict, Existing, content_key};
 pub use files::{copy_digest, directory, matches_receipt};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -232,35 +231,6 @@ pub fn valid_name(s: &str) -> bool {
         && !s.starts_with('.')
         && s.bytes()
             .all(|v| v.is_ascii_alphanumeric() || b"-_.".contains(&v))
-}
-
-// Shared packages use a small, explicit set of transports.
-pub fn portable(server: &Value) -> bool {
-    if server.get("type").and_then(Value::as_str) == Some("http") {
-        return server.as_object().is_some_and(|s| s.len() == 2)
-            && server["url"].as_str().is_some_and(|url| {
-                // Plain HTTP stays on this computer.
-                let local = ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
-                    url.strip_prefix("http://")
-                        .and_then(|url| url.strip_prefix(host))
-                        .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
-                });
-                (local || url.starts_with("https://"))
-                    && !url.contains(['?', '#', '@', '{', '}'])
-                    && !url.contains(char::is_whitespace)
-            });
-    }
-    server.as_object().is_some_and(|map| {
-        map.keys().all(|k| k == "command" || k == "args")
-            && map
-                .get("command")
-                .and_then(Value::as_str)
-                .is_some_and(valid_name)
-            && map.get("args").is_none_or(|args| {
-                args.as_array()
-                    .is_some_and(|a| a.iter().all(Value::is_string))
-            })
-    })
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
