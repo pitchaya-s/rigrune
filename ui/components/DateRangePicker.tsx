@@ -135,10 +135,19 @@ export function DateRangePicker({
         close(false);
     }
     const resize = () => close(false);
+    // Paging to the last month disables the focused button, which drops focus
+    // to the page and out of reach of the panel's own keys.
+    function escape(e: globalThis.KeyboardEvent) {
+      if (e.key !== "Escape" || e.target !== document.body) return;
+      e.preventDefault();
+      close();
+    }
     document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape);
     window.addEventListener("resize", resize);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape);
       window.removeEventListener("resize", resize);
     };
     // close only resets local state.
