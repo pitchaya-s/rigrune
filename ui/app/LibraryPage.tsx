@@ -332,6 +332,7 @@ export function LibraryPage({
               open={open}
               inspect={editor.inspect}
               machine={machine}
+              changed={setSnapshot}
               request={request}
               setProblem={setProblem}
               labels={labels}

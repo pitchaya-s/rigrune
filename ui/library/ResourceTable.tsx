@@ -11,7 +11,7 @@ import {
   Tags,
   PackageOpen,
   PanelRight,
-  FileText,
+  Pencil,
   Trash2,
   Copy,
 } from "lucide-react";
@@ -145,7 +145,7 @@ export function ResourceTable({
   const [menu, setMenu] = useState<MenuAnchor & { id: string }>();
   const { sort, heading } = useTableSort<SortKey>();
   const sortValue = {
-    name: (r: Resource) => r.name.toLowerCase(),
+    name: (r: Resource) => r.name.replace(/^\.+/, "").toLowerCase(),
     type: (r: Resource) => kindOrder.indexOf(r.kind),
     // Most readers first reads better than fewest, so this one starts high.
     readers: (r: Resource) => -readersAt(r, displayedLocations).length,
@@ -191,7 +191,7 @@ export function ResourceTable({
             },
             {
               label: inspectLabel(r.kind),
-              icon: <FileText />,
+              icon: <Pencil />,
               onSelect: () => inspect(r.id),
             },
             "separator",

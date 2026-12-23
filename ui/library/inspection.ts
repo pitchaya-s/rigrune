@@ -5,5 +5,5 @@ export function hasConfigEntry(kind: Resource["kind"]) {
 }
 
 export function inspectLabel(kind: Resource["kind"]) {
-  return hasConfigEntry(kind) ? "Inspect config" : "Inspect file";
+  return hasConfigEntry(kind) ? "Edit config" : "Edit file";
 }

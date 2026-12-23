@@ -32,6 +32,7 @@
 - Add an MCP server by pasting its command, URL, config or `claude mcp add` line. Choose **New**, then **MCP server**. Values such as API keys stay in a private file, and harness settings only get a connection to the server. The CLI has `rigrune mcp add`.
 - **Set up** in Discover adds MCP Registry servers that run on your computer, and asks for the variables their publisher lists. Discover listed them without a way to install them.
 - Delete an MCP server from its details, and see the command or address it uses there.
+- Make two copies of a skill, agent or command match. Compare them under **Similar names** and choose **Replace**.
 - **Test connection** waits 30 seconds instead of 10, so a package has time to download.
 - Install something again after deleting it. RigRune refused because the folder it had been in still existed.
 - See what you use. **Last used** in the library shows when a harness last used a skill, agent, command or MCP server, and **Unused** lists what loads in every session without a recorded use in 30 days.
@@ -57,6 +58,9 @@
 - At narrow widths, the library keeps its title, search and bulk actions on one line.
 - Press **Ctrl+K** or choose **Go to…** to jump to any resource, collection, page or machine. **Ctrl+F** searches the current page.
 - **MCP servers** shows which harnesses read each server. Clients, memory and status appear once a server is shared.
+- **Edit file** and **Edit config** replace **Inspect file** and **Inspect config**, which opened an editor.
+- The usage chart has round numbers on its axis and dates such as Dec 17.
+- Files whose names start with a dot sort by their first letter, so `.mcp.json` no longer starts the library.
 - The editor highlights the frontmatter in skills, agents and commands instead of showing it as a heading.
 - **Compare** offers **Add machine** when there is nothing to compare with.
 - **Similar names** says whether copies are **Identical** or **Different** and shows the lines that differ.

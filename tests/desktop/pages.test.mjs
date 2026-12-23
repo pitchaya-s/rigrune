@@ -305,7 +305,7 @@ test("resource details and file editor span the workspace beside the toolbar", a
   await page.setViewportSize({ width: 980, height: 700 });
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
   for (const name of ["details", "file editor"]) {
-    if (name === "file editor") await click("Inspect file");
+    if (name === "file editor") await click("Edit file");
     const divider = page.getByRole("separator", {
       name: "Resize " + name,
       exact: true,
@@ -557,9 +557,9 @@ test("resource actions distinguish config entries from whole files", async (t) =
   );
   await page.reload();
   for (const [name, label] of [
-    ["alpha", "Inspect file"],
-    ["lookup", "Inspect config"],
-    ["guard-shell", "Inspect config"],
+    ["alpha", "Edit file"],
+    ["lookup", "Edit config"],
+    ["guard-shell", "Edit config"],
   ]) {
     const row = page.locator("main [draggable=true]").filter({
       has: page.getByRole("checkbox", {

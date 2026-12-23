@@ -1,4 +1,4 @@
-import { Copy, ExternalLink, FileText, LayoutGrid, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, LayoutGrid, Pencil, Trash2 } from "lucide-react";
 import type { MenuItem } from "../components/ContextMenu";
 import { cn, outline } from "../components/ui";
 import type { Machine } from "../lib/hosts";
@@ -21,7 +21,7 @@ export function FileActions({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button className={button} disabled={busy} onClick={inspect}>
-        <FileText />
+        <Pencil />
         {inspectLabel(kind)}
       </button>
       {deploy && (

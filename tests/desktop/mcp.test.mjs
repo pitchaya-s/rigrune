@@ -73,7 +73,7 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
     .click();
   await row("private").click();
   await pane.locator('[data-resource-icon="react"]').waitFor();
-  await click("Inspect config");
+  await click("Edit config");
   await pane
     .locator(".cm-content")
     .getByText(/secret-canary/)
@@ -249,7 +249,7 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
     await pane.getByRole("group", { name: "Server details" }).count(),
     0,
   );
-  await pane.getByRole("button", { name: "Inspect config" }).waitFor();
+  await pane.getByRole("button", { name: "Edit config" }).waitFor();
   await pane.getByRole("heading", { name: "Diagnostics" }).waitFor();
   await pane.getByRole("heading", { name: "docs", exact: true }).waitFor();
   await pane.getByRole("heading", { name: "Deployments" }).waitFor();
@@ -265,7 +265,7 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
     false,
   );
   await pane.getByLabel("Idle timeout in seconds").fill("65");
-  await click("Inspect config");
+  await click("Edit config");
   await pane.locator(".cm-content").first().waitFor();
   await click("Back to details");
   assert.ok(await pane.getByRole("checkbox", { name: /lookup/ }).isChecked());
@@ -287,11 +287,11 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
   const deployments = pane.getByRole("group", { name: "Deployment entries" });
   assert.equal(await deployments.getByText("Linked").count(), 1);
   assert.equal(
-    await row.getByRole("button", { name: "Inspect config for docs" }).count(),
+    await row.getByRole("button", { name: "Edit config for docs" }).count(),
     0,
   );
   assert.equal(await pane.getByTitle("More actions").count(), 0);
-  await click("Inspect config");
+  await click("Edit config");
   await pane.getByRole("heading", { name: "Shared config · docs" }).waitFor();
   await pane.locator(".cm-content").waitFor();
   await click("Back to details");
@@ -352,7 +352,7 @@ test("server paths open the editor alongside the list and full screen preserves 
   const pane = page.getByRole("complementary", { name: "MCP server details" });
   await click("search");
   await pane.getByRole("heading", { name: "search" }).waitFor();
-  await click("Inspect config for docs");
+  await click("Edit config for docs");
   const editor = pane.locator(".cm-content");
   await editor.waitFor();
   // The editor opens on this server's entry alone.

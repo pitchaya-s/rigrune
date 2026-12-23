@@ -67,7 +67,7 @@ test("device preferences update the library and editor across reloads", async (t
     1,
   );
   await row.click();
-  await click("Inspect file");
+  await click("Edit file");
   const pane = page.getByRole("complementary", { name: "File editor" });
   const editor = pane.locator(".cm-content");
   await pane.getByText(/SKILL.md/).waitFor();

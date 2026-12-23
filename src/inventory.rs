@@ -151,7 +151,7 @@ fn collect(home: &Path, catalog: &Catalog) -> Inventory {
     inventory.warnings.retain(|w| seen.insert(w.clone()));
     inventory.items.sort_by_key(|r| r.id.clone());
     inventory.items.dedup_by(|a, b| a.id == b.id);
-    inventory.items.sort_by_key(|r| r.name.to_lowercase());
+    inventory.items.sort_by_key(alphabetical);
     inventory
 }
 
@@ -287,8 +287,13 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
     inv.resolve_links();
     add_assignment_readers(&mut inv, home, state);
     inv.hide_denied(&state.catalog);
-    inv.items.sort_by_key(|i| i.name.to_lowercase());
+    inv.items.sort_by_key(alphabetical);
     inv
+}
+
+/// `.mcp.json` sorts under M, so a settings file doesn't start every list.
+fn alphabetical(item: &Resource) -> String {
+    item.name.trim_start_matches('.').to_lowercase()
 }
 
 fn add_assignment_readers(inv: &mut Inventory, home: &Path, state: &State) {

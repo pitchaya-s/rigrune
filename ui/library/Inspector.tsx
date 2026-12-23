@@ -30,6 +30,7 @@ export function Inspector({
   open,
   inspect,
   machine,
+  changed,
   request,
   setProblem,
   labels,
@@ -49,6 +50,7 @@ export function Inspector({
   open: Open;
   inspect: (id: string) => void;
   machine: Machine;
+  changed: (snapshot: Snapshot) => void;
   request: (payload: object) => Promise<unknown>;
   setProblem: (s: string) => void;
   labels: (id: string) => Labels;
@@ -159,6 +161,7 @@ export function Inspector({
                 others={similar.get(item.id)!.filter((r) => r.id !== item.id)}
                 snapshot={snapshot}
                 machine={machine}
+                changed={changed}
                 show={(id) => {
                   navigate(all);
                   setFocus(id);
