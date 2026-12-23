@@ -11,6 +11,7 @@
 - Deploy MCP servers and hooks into a settings file that's still empty. When a file can't be read, the message names the line to fix.
 - `rigrune list` ends with what the scan skipped and why.
 - When another machine runs an older RigRune that can't do something, the error says so and names the command that updates it. It used to blame the connection.
+- RigRune leaves upgrades of a harness you installed with Homebrew to Homebrew.
 - **Compare** works with a machine on an older RigRune. It compares skills and MCP servers, and says what it leaves out.
 
 ## 0.1.0-alpha.5

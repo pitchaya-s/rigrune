@@ -102,8 +102,12 @@ fn latest(home: &Path, bin: &Path, tool: &str, current: &Version) -> Option<Vers
 fn updater(bin: &Path, tool: &str) -> Option<&'static str> {
     // Don't let a standalone updater replace a package-manager installation.
     let target = bin.canonicalize().ok()?;
-    if target.components().any(|c| c.as_os_str() == "node_modules")
-        || target.starts_with("/usr")
+    if target.components().any(|c| {
+        // Homebrew keeps formulas and casks in these, on macOS and Linux.
+        ["node_modules", "Cellar", "Caskroom"]
+            .iter()
+            .any(|name| c.as_os_str() == *name)
+    }) || target.starts_with("/usr")
         || target.starts_with("/nix")
     {
         return None;
