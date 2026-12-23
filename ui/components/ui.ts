@@ -128,7 +128,3 @@ export const tab =
 
 // "Back" links above a sub-view.
 export const goBack = "-mt-2 mr-0 mb-2 -ml-2 text-muted hover:text-ink";
-
-// The count beside a page title.
-export const countPill =
-  "min-w-5 shrink-0 rounded-full bg-black/[0.065] px-1.5 text-center text-xs leading-5 font-medium text-muted tabular-nums dark:bg-white/10";
