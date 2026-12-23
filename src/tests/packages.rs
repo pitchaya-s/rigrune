@@ -127,6 +127,15 @@ fn repeated_import_refuses_unreviewed_files() -> Result<()> {
     let path = PathBuf::from(snap["imports"][0]["path"].as_str().unwrap()).join("tools/run.sh");
     fs::write(&path, "added locally")?;
     assert!(f.lib.execute(import(3)).is_err());
-    assert_eq!(fs::read_to_string(path)?, "added locally");
+    assert_eq!(fs::read_to_string(&path)?, "added locally");
+
+    // Installing it again brings back what was deleted.
+    fs::remove_dir_all(path.parent().unwrap())?;
+    f.lib.execute(import(3))?;
+    let skill = path.with_file_name("SKILL.md");
+    assert_eq!(fs::read_to_string(&skill)?, "docs");
+    fs::write(&skill, "edited locally")?;
+    assert!(f.lib.execute(import(4)).is_err());
+    assert_eq!(fs::read_to_string(skill)?, "edited locally");
     Ok(())
 }

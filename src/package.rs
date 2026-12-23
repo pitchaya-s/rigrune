@@ -389,28 +389,41 @@ impl Package {
                 );
             }
         }
-        if dest.try_exists()? {
-            let expected = output
-                .iter()
-                .map(|(key, text)| (key.clone(), deploy::hash(text)))
-                .collect::<BTreeMap<_, _>>();
+        // Installing the same revision again brings back what was deleted from
+        // it. Files that changed since are never replaced.
+        let present = if dest.try_exists()? {
+            let present = imports::manifest(&dest)?;
             ensure!(
-                imports::manifest(&dest)? == expected,
+                present.iter().all(|(key, hash)| output
+                    .get(key)
+                    .is_some_and(|text| deploy::hash(text) == *hash)),
                 "Local edits conflict with this revision. Export the edits first."
             );
+            Some(present)
         } else {
-            for (path, text) in &output {
-                let file = temp.path().join(path);
-                fs::create_dir_all(file.parent().unwrap())?;
-                let mut handle = fs::File::create_new(&file)?;
-                handle.write_all(text)?;
-                // Hooks may run their scripts directly.
-                if path.starts_with("hooks/") && path.matches('/').count() > 1 && script(path) {
-                    use std::os::unix::fs::PermissionsExt;
-                    handle.set_permissions(fs::Permissions::from_mode(0o755))?;
-                }
-                handle.sync_all()?;
+            None
+        };
+        for (path, text) in &output {
+            if present.as_ref().is_some_and(|p| p.contains_key(path)) {
+                continue;
             }
+            let file = temp.path().join(path);
+            fs::create_dir_all(file.parent().unwrap())?;
+            let mut handle = fs::File::create_new(&file)?;
+            handle.write_all(text)?;
+            // Hooks may run their scripts directly.
+            if path.starts_with("hooks/") && path.matches('/').count() > 1 && script(path) {
+                use std::os::unix::fs::PermissionsExt;
+                handle.set_permissions(fs::Permissions::from_mode(0o755))?;
+            }
+            handle.sync_all()?;
+            if present.is_some() {
+                let place = dest.join(path);
+                fs::create_dir_all(place.parent().unwrap())?;
+                fs::rename(&file, place)?;
+            }
+        }
+        if present.is_none() {
             fs::rename(temp.path(), &dest)?;
         }
         catalog.sources.insert(dest.clone());
