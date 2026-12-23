@@ -463,6 +463,10 @@ fn opencode_mixed_collection_keeps_deployment_isolation() -> Result<()> {
     let folder = f.lib.home.join(".config/opencode");
     fs::create_dir_all(&folder)?;
     let rules = folder.join("opencode.jsonc");
+    fs::write(
+        &rules,
+        r#"{"mcp":{"mine":{"type":"local","command":["mine"]}}}"#,
+    )?;
     apply(&f, "Shared", "Claude Code", true)?;
     assert_eq!(json_file(&rules)["permission"]["skill"]["review"], "deny");
     let server = format!("mcp:{}#docs", f.source.join(".mcp.json").display());

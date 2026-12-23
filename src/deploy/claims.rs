@@ -1,7 +1,7 @@
 //! Resolve each included resource to its intended destination. External
 //! resources left in place become exclusions for subsequent refreshes.
 use super::{
-    Assignment, Owned, Planner, files::skill_fingerprint, hash, matches_receipt,
+    Assignment, Owned, Planner, content_key, files::skill_fingerprint, hash, matches_receipt,
     reconcile::readable, valid_name,
 };
 use crate::{
@@ -9,7 +9,10 @@ use crate::{
     native::{instructions, translate},
 };
 use anyhow::{Result, ensure};
-use std::{collections::BTreeSet, path::PathBuf};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 impl Planner<'_> {
     fn skips_import(&self, owner: &str, kind: &str) -> bool {
@@ -164,30 +167,43 @@ impl Planner<'_> {
                 "jsonc"
             };
             let alternate = document.with_extension(suffix);
-            // OpenCode's skill isolation lives in opencode.jsonc. Keep its
-            // receipt independent so an MCP update cannot retire the deny rules.
-            let isolated = self.harness == "OpenCode"
-                && !self.project
-                && matches!(self.state.owned.get(&alternate), Some(Owned::Hooks { .. }));
-            if isolated {
-                let settings = crate::inventory::parse_config(&alternate)?;
-                if settings.get("mcp").is_some() {
-                    self.plan.blocked.push(format!(
-                        "{} contains MCP settings and managed skill rules. Move the MCP settings to {} before deploying.",
-                        alternate.display(),document.display()
-                    ));
-                    return Ok(None);
-                }
-            } else if alternate.try_exists()? {
-                if document.try_exists()? {
+            let ours = |path: &Path| self.prior.get(path).is_some_and(|ids| ids.contains(id));
+            if !ours(&document) && alternate.try_exists()? {
+                // The harness reads both files. A name in the .jsonc one wins.
+                let named = self.inventory.items.iter().find(|other| {
+                    other.kind == "MCP" && other.path == alternate && other.name == item.name
+                });
+                // OpenCode's skill isolation lives in opencode.jsonc. Keep its
+                // receipt independent so an MCP update can't retire the deny rules.
+                let rules = matches!(self.state.owned.get(&alternate), Some(Owned::Hooks { .. }));
+                if !rules {
+                    let servers = |path| {
+                        crate::inventory::parse_config(path)
+                            .is_ok_and(|settings| settings.get("mcp").is_some())
+                    };
+                    if named.is_some()
+                        || ours(&alternate)
+                        || !document.try_exists()?
+                        || servers(&alternate) && !servers(&document)
+                    {
+                        document = alternate;
+                    }
+                } else if let Some(other) = named {
+                    if other.id == *id || content_key(other)? == content_key(item)? {
+                        exclusions.insert(id.clone());
+                        self.plan.changes.push(format!(
+                            "Already there · {} is the same in {}",
+                            item.name,
+                            alternate.display()
+                        ));
+                        return Ok(None);
+                    }
                     let reason = format!(
-                        "both {} and {} exist. Merge them into one file first",
-                        document.display(),
+                        "{} already has a server with this name, and also holds RigRune's skill rules. Rename one of the servers",
                         alternate.display()
                     );
                     return Ok(self.leave_out(item, &reason, exclusions));
                 }
-                document = alternate;
             }
         }
         let claimed = matches!(
