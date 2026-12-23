@@ -178,7 +178,7 @@ pub(super) enum Workspace {
         #[arg(long)]
         version: Option<u64>,
     },
-    /// Compare skill and MCP content with another saved machine
+    /// Show which resources differ on another saved machine
     Compare {
         peer: String,
         #[arg(long)]
