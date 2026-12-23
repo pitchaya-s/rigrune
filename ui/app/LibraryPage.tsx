@@ -1,3 +1,4 @@
+import { displayName } from "../lib/kinds";
 import { Count } from "../components/Count";
 import {
   NavigationButton,
@@ -295,7 +296,7 @@ export function LibraryPage({
           <DetailPane
             key={editor.item.id}
             label="File editor"
-            title={editor.item.name}
+            title={displayName(editor.item)}
             path={
               editor.item.kind === "Skill"
                 ? editor.item.path + "/SKILL.md"

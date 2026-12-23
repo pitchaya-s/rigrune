@@ -22,6 +22,24 @@ export const deployable = (kind: string) =>
 export const kindOrder: string[] = kinds.map(([kind]) => kind);
 export const kindLabels: Record<string, string> = Object.fromEntries(kinds);
 
+/**
+ * What people call a resource. Agents and commands are used by name, as in
+ * `/deploy`, so their file endings stay out of the way.
+ */
+export const displayName = ({ name, kind }: { name: string; kind: string }) =>
+  kind === "Agent" || kind === "Command"
+    ? name.replace(/(\.(agent|prompt))?\.(md|toml|json|ya?ml)$/i, "")
+    : name;
+
+/** The same, for the resource with this ID, or the ID when it is gone. */
+export const nameOf = (
+  resources: Map<string, { name: string; kind: string }>,
+  id: string,
+) => {
+  const found = resources.get(id);
+  return found ? displayName(found) : id;
+};
+
 /** The type of one resource, as shown beside its name. */
 export const kindName = (kind: string) =>
   kind === "MCP" ? "MCP server" : kind;

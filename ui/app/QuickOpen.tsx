@@ -1,4 +1,4 @@
-import { kindName } from "../lib/kinds";
+import { displayName, kindName } from "../lib/kinds";
 import {
   BookMarked,
   ChartNoAxesCombined,
@@ -192,7 +192,7 @@ export function QuickOpen({
       ...inventory.items.map((r) => ({
         key: "resource:" + r.id,
         type: kindName(r.kind),
-        label: r.name,
+        label: displayName(r),
         detail: place(r, snapshot),
         words: r.description,
         icon: <MemberIcon item={r} catalog={catalog} />,

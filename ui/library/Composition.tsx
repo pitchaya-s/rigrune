@@ -1,3 +1,4 @@
+import { nameOf } from "../lib/kinds";
 import { useState } from "react";
 import { toggle, type Recipe, type Snapshot } from "../lib/types";
 import { short } from "../app/navigation";
@@ -43,7 +44,7 @@ export function Composition({
         />
         {key === "omit" ? (
           <>
-            <span className="truncate">{resources.get(id)?.name ?? id}</span>
+            <span className="truncate">{nameOf(resources, id)}</span>
             <small className="m-0! min-w-0 truncate">
               {short(resources.get(id)?.path ?? "", snapshot.home)}
             </small>

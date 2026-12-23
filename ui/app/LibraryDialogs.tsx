@@ -4,6 +4,7 @@ import { cn, dangerous, dialogScope } from "../components/ui";
 import { Exchange } from "../discover/Exchange";
 import { serverName, type Entry } from "../discover/catalog";
 import { checkSnapshot } from "../lib/hosts";
+import { displayName } from "../lib/kinds";
 import { belongs } from "../lib/types";
 import { CreateDialog } from "../library/CreateDialog";
 import { DeployDialog } from "../library/DeployDialog";
@@ -46,10 +47,12 @@ export function LibraryDialogs({
   } = model;
   const c = snapshot.catalog;
   const shared = selected.length ? selected : subset.map((r) => r.id);
-  const what = (list: string[]) =>
-    (list.length === 1 &&
-      snapshot.inventory.items.find((r) => r.id === list[0])?.name) ||
-    list.length + " resources";
+  const what = (list: string[]) => {
+    const only =
+      list.length === 1 &&
+      snapshot.inventory.items.find((r) => r.id === list[0]);
+    return only ? displayName(only) : list.length + " resources";
+  };
   return (
     <Dialog
       title={

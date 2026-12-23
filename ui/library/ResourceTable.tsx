@@ -16,7 +16,7 @@ import {
   Copy,
 } from "lucide-react";
 import { type Open, type Navigate, type Modal, all } from "../app/navigation";
-import { deployable, kindName, kindOrder } from "../lib/kinds";
+import { deployable, displayName, kindName, kindOrder } from "../lib/kinds";
 import { likeness } from "./SimilarNames";
 import { place } from "./place";
 import {
@@ -146,7 +146,7 @@ export function ResourceTable({
   const [menu, setMenu] = useState<MenuAnchor & { id: string }>();
   const { sort, heading } = useTableSort<SortKey>();
   const sortValue = {
-    name: (r: Resource) => r.name.replace(/^\.+/, "").toLowerCase(),
+    name: (r: Resource) => displayName(r).replace(/^\.+/, "").toLowerCase(),
     type: (r: Resource) => kindOrder.indexOf(r.kind),
     // Most readers first reads better than fewest, so this one starts high.
     readers: (r: Resource) => -readersAt(r, displayedLocations).length,
@@ -363,7 +363,7 @@ export function ResourceTable({
             >
               <input
                 type="checkbox"
-                aria-label={"Select " + r.name}
+                aria-label={"Select " + displayName(r)}
                 checked={selectedIds.has(r.id)}
                 onClick={(e) => e.stopPropagation()}
                 onChange={() => setSelected(toggle(selected, r.id))}
@@ -378,7 +378,7 @@ export function ResourceTable({
                 <span className="min-w-0">
                   <span className="flex items-center gap-1.5">
                     <span className="truncate" title={r.name}>
-                      {r.name}
+                      {displayName(r)}
                     </span>
                     {deployed && (
                       <span title="Deployed" className="flex-none">
@@ -413,7 +413,7 @@ export function ResourceTable({
                     : !current &&
                         "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
                 )}
-                aria-label={"Favorite " + r.name}
+                aria-label={"Favorite " + displayName(r)}
                 aria-pressed={l.favorite}
                 title={
                   l.favorite ? "Remove from favorites" : "Add to favorites"

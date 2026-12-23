@@ -1,4 +1,4 @@
-import { kindName } from "../lib/kinds";
+import { kindName, nameOf } from "../lib/kinds";
 import { when } from "../lib/when";
 import { SelectField } from "../components/FilterMenu";
 import { MemberIcon } from "../components/resources/ResourceIcon";
@@ -175,7 +175,7 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
     harness +
     (machine.alias ? " on " + machine.alias : "") +
     ".";
-  const name = (id: string) => resources.get(id)?.name ?? id;
+  const name = (id: string) => nameOf(resources, id);
   const filtered = members
     .filter((id) =>
       [name(id), resources.get(id)?.kind, id]

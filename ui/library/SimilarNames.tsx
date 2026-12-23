@@ -1,4 +1,4 @@
-import { kindName } from "../lib/kinds";
+import { displayName, kindName } from "../lib/kinds";
 import { useEffect, useState } from "react";
 import { ArrowLeftRight, ArrowRight } from "lucide-react";
 import { short } from "../app/navigation";
@@ -104,7 +104,7 @@ export function SimilarNames({
       </ul>
       {comparing && (
         <Dialog
-          title={"Compare " + item.name}
+          title={"Compare " + displayName(item)}
           className="w-[min(860px,calc(92vw/var(--ui-scale)))]"
           close={() => compare(undefined)}
           busy={busy}

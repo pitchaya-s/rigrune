@@ -17,7 +17,7 @@ import {
   segButton,
 } from "../components/ui";
 import { call, checkSnapshot, type Machine } from "../lib/hosts";
-import { kindName } from "../lib/kinds";
+import { displayName, kindName } from "../lib/kinds";
 import type { Snapshot } from "../lib/types";
 import { place } from "../library/place";
 import {
@@ -238,7 +238,7 @@ export function Compare({ machines, enabled, add, setBusy, changed }: Props) {
           apply={(to) => {
             const { machine, data } = sides[to].station;
             void run(
-              `Replacing ${row.name} on ${named(machine)}…`,
+              `Replacing ${displayName(row)} on ${named(machine)}…`,
               async () => {
                 const next = await call<Snapshot>(machine, {
                   action: "replace",
@@ -263,7 +263,7 @@ export function Compare({ machines, enabled, add, setBusy, changed }: Props) {
               setVersions(undefined);
               await compare();
               setDone(
-                `Added ${row.name} to the library on ${target}, beside the one already there.`,
+                `Added ${displayName(row)} to the library on ${target}, beside the one already there.`,
               );
             });
           }}
@@ -332,7 +332,7 @@ export function Compare({ machines, enabled, add, setBusy, changed }: Props) {
   const shown = views.find((v) => v.key === view && v.rows.length) ?? views[0];
   const q = query.trim().toLowerCase();
   const listed = shown.rows.filter((r) =>
-    (r.name + " " + kindName(r.kind)).toLowerCase().includes(q),
+    (displayName(r) + " " + kindName(r.kind)).toLowerCase().includes(q),
   );
   const stateLabels: Record<Row["state"], string> = {
     "Left only": "Only on " + here,
@@ -467,7 +467,7 @@ export function Compare({ machines, enabled, add, setBusy, changed }: Props) {
                           !copyable(row) && "invisible",
                         )}
                         disabled={!copyable(row)}
-                        aria-label={"Select " + row.name}
+                        aria-label={"Select " + displayName(row)}
                         checked={picked.includes(row.key)}
                         onChange={() =>
                           setPicked(
@@ -483,8 +483,11 @@ export function Compare({ machines, enabled, add, setBusy, changed }: Props) {
                         color={catalog.labels[item.id]?.icon_color}
                       />
                       <span className="min-w-0">
-                        <span className="block truncate" title={row.name}>
-                          {row.name}
+                        <span
+                          className="block truncate"
+                          title={displayName(row)}
+                        >
+                          {displayName(row)}
                         </span>
                         <small
                           className="block truncate font-normal"
@@ -515,7 +518,7 @@ export function Compare({ machines, enabled, add, setBusy, changed }: Props) {
                     {copyable(row) ? (
                       <button
                         className={tableButton}
-                        aria-label={`Copy ${row.name} to ${row.left.length ? there : here}`}
+                        aria-label={`Copy ${displayName(row)} to ${row.left.length ? there : here}`}
                         onClick={() =>
                           run("Reading the files to copy…", () =>
                             startCopy([row]),
@@ -528,10 +531,11 @@ export function Compare({ machines, enabled, add, setBusy, changed }: Props) {
                       edited(row) && (
                         <button
                           className={tableButton}
-                          aria-label={"Review " + row.name}
+                          aria-label={"Review " + displayName(row)}
                           onClick={() =>
-                            run(`Reading both versions of ${row.name}…`, () =>
-                              startReview(row),
+                            run(
+                              `Reading both versions of ${displayName(row)}…`,
+                              () => startReview(row),
                             )
                           }
                         >

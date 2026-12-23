@@ -1,4 +1,4 @@
-import { kindName } from "../lib/kinds";
+import { displayName, kindName } from "../lib/kinds";
 import { Monitor } from "lucide-react";
 import { useState } from "react";
 import { short } from "../app/navigation";
@@ -84,7 +84,7 @@ export function Context({
     rows[0];
   const unused = Object.values(data.items).filter((i) => i.unused).length;
   const list = sortRows(
-    (current?.loaded ?? []).map((r) => ({ ...r, name: r.item.name })),
+    (current?.loaded ?? []).map((r) => ({ ...r, name: displayName(r.item) })),
     sort,
     {
       name: (r) => r.name.toLowerCase(),
@@ -191,7 +191,7 @@ export function Context({
                 onClick={() => show(item.id)}
               >
                 <button
-                  title={"Show " + item.name + " in the library"}
+                  title={"Show " + displayName(item) + " in the library"}
                   className="justify-start gap-2 p-0 text-left font-medium text-ink hover:bg-transparent hover:text-purple"
                 >
                   <ResourceIcon
@@ -201,7 +201,7 @@ export function Context({
                     color={catalog.labels[item.id]?.icon_color}
                   />
                   <span className="min-w-0">
-                    <span className="block truncate">{item.name}</span>
+                    <span className="block truncate">{displayName(item)}</span>
                     <small
                       className="mt-0.5 block truncate text-xs"
                       title={item.path}

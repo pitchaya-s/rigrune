@@ -14,7 +14,7 @@ import {
 import { type Machine } from "../lib/hosts";
 import { IconPicker } from "./IconPicker";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
-import { deployable, kindName } from "../lib/kinds";
+import { deployable, displayName, kindName } from "../lib/kinds";
 import type { Activity } from "./activity";
 import { SimilarNames } from "./SimilarNames";
 import { UseSummary } from "./UseSummary";
@@ -85,7 +85,7 @@ export function Inspector({
       {item ? (
         <React.Fragment key={item.id}>
           {heading({
-            name: item.name,
+            name: displayName(item),
             kind: kindName(item.kind),
             menu: fileMenu({
               id: item.id,

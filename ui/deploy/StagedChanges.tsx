@@ -1,3 +1,4 @@
+import { nameOf } from "../lib/kinds";
 import { SelectField } from "../components/FilterMenu";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { MemberIcon } from "../components/resources/ResourceIcon";
@@ -146,7 +147,7 @@ export function StagedChanges({
                             item={resources.get(id)}
                             catalog={data.catalog}
                           />
-                          <span>{resources.get(id)?.name ?? id}</span>
+                          <span>{nameOf(resources, id)}</span>
                           <small>{resources.get(id)?.kind ?? "Missing"}</small>
                         </label>
                       ))}

@@ -117,7 +117,7 @@ test("the type filter combines types and moves the ones that don't fit into More
   await page.reload();
   await page.getByRole("button", { name: /^All resources/ }).click();
   const rows = page.locator("main [draggable=true]");
-  await rows.filter({ hasText: "reviewer.md" }).waitFor();
+  await rows.filter({ hasText: "reviewer" }).waitFor();
   const total = await rows.count();
   const types = page.getByRole("group", { name: "Filter by type" });
   const pressed = async () =>

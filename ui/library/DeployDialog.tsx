@@ -3,7 +3,7 @@ import type { LibraryWorkspace } from "../app/useLibraryWorkspace";
 import { CollectionField } from "../components/CollectionChoice";
 import { DialogActions } from "../components/Dialog";
 import { primary } from "../components/ui";
-import { deployable } from "../lib/kinds";
+import { deployable, displayName } from "../lib/kinds";
 import { getLabels } from "../lib/types";
 
 const count = (n: number) => n + (n === 1 ? " resource" : " resources");
@@ -26,8 +26,8 @@ export function DeployDialog({ model }: { model: LibraryWorkspace }) {
   const [value, setValue] = useState(
     () =>
       [group, ...catalog.groups].find((g) => g && !missing(g).length) ??
-      (items.length === 1 && !catalog.groups.includes(items[0].name)
-        ? items[0].name.replaceAll("/", "-")
+      (items.length === 1 && !catalog.groups.includes(displayName(items[0]))
+        ? displayName(items[0]).replaceAll("/", "-")
         : ""),
   );
   const name = value.trim();
@@ -36,7 +36,7 @@ export function DeployDialog({ model }: { model: LibraryWorkspace }) {
     new TextEncoder().encode(name).length <= 180;
   const known = catalog.groups.includes(name);
   const added = missing(name);
-  const what = items.length === 1 ? items[0].name : count(items.length);
+  const what = items.length === 1 ? displayName(items[0]) : count(items.length);
   const size = Object.keys(memberships[name] ?? {}).length;
   function next() {
     navigate("group:" + name);

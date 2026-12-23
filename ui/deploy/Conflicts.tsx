@@ -1,3 +1,4 @@
+import { displayName } from "../lib/kinds";
 import { short } from "../app/navigation";
 import { FileDifferences } from "../components/FileDifferences";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
@@ -72,7 +73,7 @@ export function Conflicts({
                 icon={resolveIcon(source ?? c, catalog)}
               />
               <div className="min-w-0 flex-[1_1_240px]">
-                <b className="block text-sm font-medium">{c.name}</b>
+                <b className="block text-sm font-medium">{displayName(c)}</b>
                 <small className="flex min-w-0 items-center gap-1.5 text-xs">
                   <HarnessLogo
                     name={c.target.harness}
@@ -88,7 +89,7 @@ export function Conflicts({
               <div
                 className={cn(seg, "max-w-full flex-wrap")}
                 role="group"
-                aria-label={"Version of " + c.name}
+                aria-label={"Version of " + displayName(c)}
               >
                 {options.map(([value, text]) => (
                   <button

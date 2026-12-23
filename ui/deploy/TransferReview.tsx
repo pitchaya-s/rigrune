@@ -6,7 +6,7 @@ import { Prose } from "../components/Prose";
 import { ResourceIcon } from "../components/resources/ResourceIcon";
 import { resolveIcon } from "../components/resources/icons";
 import { change, cn, goBack, primary, seg, segButton } from "../components/ui";
-import { kindName } from "../lib/kinds";
+import { displayName, kindName } from "../lib/kinds";
 import { place } from "../library/place";
 import {
   changes,
@@ -87,7 +87,7 @@ function Contents({
           color={from.station.data.catalog.labels[item.id]?.icon_color}
           className="size-7 rounded-md"
         />
-        <span className="min-w-0 truncate">{row.name}</span>
+        <span className="min-w-0 truncate">{displayName(row)}</span>
         <small className="min-w-0 truncate font-normal" title={item.path}>
           {place(item, from.station.data)}
         </small>
@@ -120,7 +120,7 @@ export function CopyReview({
     .sort((a, b) => a.row.name.localeCompare(b.row.name));
   const target = named(to.station.machine);
   const what =
-    rows.length === 1 ? rows[0].row.name : rows.length + " resources";
+    rows.length === 1 ? displayName(rows[0].row) : rows.length + " resources";
   return (
     <>
       <Back onClick={back} />
@@ -182,7 +182,7 @@ export function VersionReview({
   return (
     <>
       <Back onClick={back} />
-      <h2>{row.name}</h2>
+      <h2>{displayName(row)}</h2>
       <p className={lead}>
         {row.state === "Conflict"
           ? `It changed on both ${names[0]} and ${names[1]} since they last matched. Replacing either one loses its changes.`

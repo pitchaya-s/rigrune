@@ -1,3 +1,4 @@
+import { displayName } from "../lib/kinds";
 import { CollectionField } from "../components/CollectionChoice";
 import { useState } from "react";
 import { propose, type Proposal } from "./organization";
@@ -110,7 +111,7 @@ export function InboxReview({
                   >
                     <input
                       type="checkbox"
-                      aria-label={item.name + " in " + title}
+                      aria-label={displayName(item) + " in " + title}
                       checked={included.has(item.id)}
                       onChange={(e) => {
                         const next = new Set(included);
@@ -120,7 +121,7 @@ export function InboxReview({
                       }}
                     />
                     <span>
-                      {item.name}{" "}
+                      {displayName(item)}{" "}
                       <small className="ml-1.5">{short(item.path, home)}</small>
                     </span>
                     <small

@@ -1,3 +1,4 @@
+import { displayName } from "../lib/kinds";
 import { useState } from "react";
 import { Undo2, X } from "lucide-react";
 import type { LibraryWorkspace } from "../app/useLibraryWorkspace";
@@ -107,7 +108,7 @@ export function useDeleteResources(model: LibraryWorkspace) {
       <Dialog
         title={
           items.length === 1
-            ? "Delete " + items[0].name + "?"
+            ? "Delete " + displayName(items[0]) + "?"
             : `Delete ${items.length} resources?`
         }
         close={() => setPending(undefined)}
@@ -130,7 +131,7 @@ export function useDeleteResources(model: LibraryWorkspace) {
             return (
               <li key={r.id} className="px-3 py-2.5 text-sm wrap-anywhere">
                 <div className="flex justify-between gap-3">
-                  <span className="font-medium">{r.name}</span>
+                  <span className="font-medium">{displayName(r)}</span>
                   <small className="flex-none">
                     {entry
                       ? "Config entry"

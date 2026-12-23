@@ -1,3 +1,4 @@
+import { displayName } from "../lib/kinds";
 import { Dialog, DialogActions } from "../components/Dialog";
 import { IconChoices } from "./IconPicker";
 import {
@@ -219,7 +220,9 @@ export function OrganizeDialogs({
               <ul className="m-0 max-h-47.5 list-none overflow-auto p-0">
                 {ideas.map(({ item, tags }) => (
                   <li key={item.id} className="flex gap-3 py-1">
-                    <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {displayName(item)}
+                    </span>
                     <span className="text-muted">{tags.join(", ")}</span>
                   </li>
                 ))}
