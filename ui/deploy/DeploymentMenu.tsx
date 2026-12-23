@@ -14,10 +14,11 @@ import { describe, type Locations } from "./DeploymentLocations";
 import type { DeploymentRows } from "./deploymentRows";
 import { type Station } from "./stations";
 
+// The Display button's menu gathers every choice about what the grid shows.
 // The header row's menu chooses harness columns, the first column's menu
 // chooses collection rows, and a cell's menu acts on that cell.
 type Menu = MenuAnchor & {
-  kind: "harness" | "collection" | "cell";
+  kind: "harness" | "collection" | "cell" | "display";
   harness?: string;
   key?: string;
   group?: string;
@@ -67,6 +68,10 @@ export function DeploymentMenu({
   setHidden,
   hiddenGroups,
   setHiddenGroups,
+  grouping,
+  setGrouping,
+  onlyActive,
+  setOnlyActive,
   open,
 }: {
   menu: Menu;
@@ -78,6 +83,10 @@ export function DeploymentMenu({
   setHidden: (v: string[]) => void;
   hiddenGroups: string[];
   setHiddenGroups: (v: string[]) => void;
+  grouping: string;
+  setGrouping: (v: "collection" | "location") => void;
+  onlyActive: boolean;
+  setOnlyActive: (v: boolean) => void;
   open: (station: Station, target: Target) => void;
 }) {
   const { visible: columns, ordered: harnesses, hidden } = layout;
@@ -172,6 +181,45 @@ export function DeploymentMenu({
     );
     return items;
   }
+  function displayItems(): MenuItem[] {
+    return [
+      ...(multi
+        ? [
+            { heading: "Group rows by" },
+            ...(["collection", "location"] as const).map((g) => ({
+              label: g === "collection" ? "Collection" : "Location",
+              checked: grouping === g,
+              keepOpen: true,
+              onSelect: () => setGrouping(g),
+            })),
+            "separator" as const,
+          ]
+        : []),
+      {
+        label: "Only deployed collections",
+        checked: onlyActive,
+        keepOpen: true,
+        onSelect: () => setOnlyActive(!onlyActive),
+      },
+      ...(visibleGroups.length < groups.length
+        ? [
+            {
+              label:
+                "Show " +
+                (groups.length - visibleGroups.length) +
+                " hidden " +
+                (groups.length - visibleGroups.length === 1
+                  ? "collection"
+                  : "collections"),
+              icon: <Eye />,
+              onSelect: () => setHiddenGroups([]),
+            },
+          ]
+        : []),
+      "separator",
+      ...harnessItems(),
+    ];
+  }
   function cellItems(key: string, harness?: string, group?: string) {
     const items: MenuItem[] = [];
     const spot = targets.get(key);
@@ -196,6 +244,7 @@ export function DeploymentMenu({
   }
   function menuItems(m: Menu) {
     if (m.kind === "cell") return cellItems(m.key!, m.harness, m.group);
+    if (m.kind === "display") return displayItems();
     if (m.kind === "collection") return collectionItems(m.group, m.place);
     return harnessItems(m.harness);
   }
@@ -206,7 +255,9 @@ export function DeploymentMenu({
           ? "Cell actions"
           : menu.kind === "collection"
             ? "Collection rows"
-            : "Harness columns"
+            : menu.kind === "display"
+              ? "Display"
+              : "Harness columns"
       }
       at={menu}
       items={menuItems(menu)}

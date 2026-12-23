@@ -17,7 +17,14 @@ import { Compare } from "./Compare";
 import { DeploymentGrid, type Start } from "./DeploymentGrid";
 import { label, hostKey, readStation, type Station } from "./stations";
 import { connect } from "./styles";
-import { alert, change, goBack, tab as tabButton } from "../components/ui";
+import {
+  alert,
+  change,
+  cn,
+  goBack,
+  primary,
+  tab as tabButton,
+} from "../components/ui";
 
 const tabs = {
   Deploy: LayoutGrid,
@@ -135,6 +142,15 @@ export function Workspace({
             </button>
           );
         })}
+        {mode === "Machines" && (
+          <button
+            className={cn(primary, "ml-auto")}
+            aria-haspopup="dialog"
+            onClick={() => setAdding(true)}
+          >
+            <Plus /> Add machine
+          </button>
+        )}
       </WorkspaceBar>
       {error && (
         <p role="alert" className={alert}>
@@ -153,7 +169,7 @@ export function Workspace({
             stations.some((s) => s.machine.alias === m.alias) ? (
               <span
                 key={m.alias}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-mint px-2.5 text-sm font-[570] text-green [&_svg]:size-3.75"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-mint px-2.5 text-sm font-medium text-green [&_svg]:size-3.75"
               >
                 <Check />
                 {label(m)}
@@ -265,7 +281,6 @@ export function Workspace({
       )}
       {mode === "Machines" && (
         <MachineStatus
-          onAddMachine={() => setAdding(true)}
           all={all}
           stations={stations}
           store={store}

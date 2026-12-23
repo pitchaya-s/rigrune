@@ -57,9 +57,9 @@ const parents = (group: string) =>
 
 // Grid cells. A cell is on, changed, off or staged; a cell another location
 // already provides shows where it comes from.
-const gridCell = "border-b border-line bg-surface p-1 text-left";
+const gridCell = "border-b border-hairline bg-surface p-1 text-left";
 const unavailable =
-  "border-b border-line bg-transparent bg-[image:repeating-linear-gradient(135deg,transparent_0_8px,color-mix(in_srgb,var(--line)_60%,transparent)_8px_9px)] p-1 text-left text-muted italic";
+  "border-b border-hairline bg-transparent bg-[image:repeating-linear-gradient(135deg,transparent_0_8px,color-mix(in_srgb,var(--line)_60%,transparent)_8px_9px)] p-1 text-left text-muted italic";
 const cellButton =
   "group relative h-8 min-h-8 w-full gap-1.25 border border-transparent px-2 py-0 text-xs whitespace-nowrap [scroll-margin-block:56px_96px] [&_svg]:size-3.5";
 const cellStates: Record<string, string> = {
@@ -72,14 +72,12 @@ const cellStates: Record<string, string> = {
 const socket =
   "inline-grid size-4.5 flex-none place-items-center rounded-full [&>svg]:size-2.75! [&>svg]:stroke-[3]";
 const sockets: Record<string, string> = {
-  Off: "border-[1.5px] border-[color-mix(in_srgb,var(--line),var(--muted)_28%)] text-muted [&>svg]:opacity-0 group-hover:[&>svg]:opacity-100 group-focus-visible:[&>svg]:opacity-100 group-hover:border-purple group-hover:text-purple",
-  Enabled:
-    "bg-accent text-white shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_20%,transparent)]",
-  Changed:
-    "bg-warn text-surface shadow-[0_0_0_3px_color-mix(in_srgb,var(--warn)_22%,transparent)]",
+  Off: "border border-[color-mix(in_srgb,var(--line),var(--muted)_45%)] text-muted [&>svg]:opacity-0 group-hover:[&>svg]:opacity-100 group-focus-visible:[&>svg]:opacity-100 group-hover:border-purple group-hover:text-purple",
+  Enabled: "bg-accent text-white",
+  Changed: "bg-warn text-surface",
   // Off, with its skills already provided: half lit.
   Partial:
-    "border-[1.5px] border-[color-mix(in_srgb,var(--line),var(--muted)_28%)] bg-[linear-gradient(90deg,color-mix(in_srgb,var(--muted)_45%,transparent)_50%,transparent_50%)] text-muted [&>svg]:opacity-0 group-hover:[&>svg]:opacity-100 group-focus-visible:[&>svg]:opacity-100 group-hover:border-purple group-hover:bg-none group-hover:text-purple",
+    "border border-[color-mix(in_srgb,var(--line),var(--muted)_45%)] bg-[linear-gradient(90deg,color-mix(in_srgb,var(--muted)_45%,transparent)_50%,transparent_50%)] text-muted [&>svg]:opacity-0 group-hover:[&>svg]:opacity-100 group-focus-visible:[&>svg]:opacity-100 group-hover:border-purple group-hover:bg-none group-hover:text-purple",
 };
 function Socket({ state }: { state: keyof typeof sockets }) {
   return (
@@ -100,9 +98,7 @@ const stagedOn =
 const stagedOff =
   "border-[1.5px] border-dashed border-danger bg-removed-bg text-danger";
 const viaCell =
-  "relative box-border flex h-8 w-0 min-w-full items-center justify-center gap-1.25 rounded-md border border-dashed border-line px-1.5 text-xs whitespace-nowrap text-muted [scroll-margin-block:56px_96px] [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_svg]:size-3.25";
-const legendKey =
-  "relative inline-flex h-5 w-7.5 items-center justify-center rounded-sm border border-transparent p-0 [&_svg]:size-3";
+  "relative box-border flex h-8 w-0 min-w-full items-center justify-center gap-1.25 rounded-md px-1.5 text-xs whitespace-nowrap text-muted [scroll-margin-block:56px_96px] [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_svg]:size-3.25";
 // Rows keep clear of the sticky header and the staged-changes tray when
 // scrolled into view.
 const row = "[scroll-margin-block:56px_96px]";
@@ -113,7 +109,7 @@ const gridRowHead = cn(
 );
 const groupHead = cn(
   gridRowHead,
-  "static bg-bg [tbody+tbody_&]:border-t [&>div]:sticky [&>div]:left-3.5 [&>div]:w-max",
+  "static border-r-0 pt-3 pb-1.5 [tbody+tbody_&]:border-t [&>div]:sticky [&>div]:left-3.5 [&>div]:w-max",
 );
 const labelCount = "m-0 inline font-medium wrap-anywhere text-muted";
 export function buildDeploymentRows({
@@ -268,6 +264,8 @@ export function buildDeploymentRows({
   );
   // Cells register what selecting them stages, so a drag can reuse it.
   const stageable = new Map<string, Row>();
+  // What the cells show, for a legend that explains only that.
+  const seen = new Set<Mark>();
   const targets = new Map<
     string,
     { station: Station; target: Target; active: boolean }
@@ -324,7 +322,8 @@ export function buildDeploymentRows({
       <span>{via}</span>
     );
     targets.set(key, { station, target, active: !!active });
-    if (via && !partial)
+    if (via && !partial) {
+      seen.add("Provided");
       return (
         <td key={harness} className={gridCell} data-harness={harness}>
           <span
@@ -339,11 +338,13 @@ export function buildDeploymentRows({
           </span>
         </td>
       );
+    }
     if (!active && !staged && inPlace(p, target)) {
       // Nothing to install, but RigRune can take over what is in the
       // harness's own folder and settings.
       const manage = adoptable(data, target, []);
       const Cell = manage ? "button" : "span";
+      seen.add("There");
       if (manage)
         stageable.set(key, {
           station,
@@ -379,6 +380,7 @@ export function buildDeploymentRows({
       exclude: excluded,
     });
     const status = staged ? staging[staged] : names[state];
+    seen.add(staged ? "Staged" : via && state === "Off" ? "Partial" : state);
     return (
       <td key={harness} className={gridCell} data-harness={harness}>
         <button
@@ -469,9 +471,9 @@ export function buildDeploymentRows({
             catalog={place?.station.data.catalog ?? catalogFor(group)}
             className="size-4"
           />
-          <b className="max-w-70 overflow-hidden text-ellipsis">
+          <span className="max-w-70 overflow-hidden text-ellipsis">
             {parts.at(-1)}
-          </b>
+          </span>
           {members && (
             <small className={labelCount}>{Object.keys(members).length}</small>
           )}
@@ -496,7 +498,7 @@ export function buildDeploymentRows({
         )}
       >
         {stations.length > 1 && (
-          <span className="text-[12.5px] font-semibold text-(--tone)">
+          <span className="font-medium text-(--tone)">
             {machine.alias ? (
               <Server className="size-3.5" />
             ) : (
@@ -527,8 +529,7 @@ export function buildDeploymentRows({
   }
 
   // The row of the collection opened from the library is marked.
-  const mark = (g: string) =>
-    g === initial && "shadow-[inset_3px_0_var(--purple)]";
+  const mark = (g: string) => g === initial && "bg-pale";
   function deploymentRow(p: Place, group: string, byCollection = false) {
     const content = cells(p, group);
     const keys = columns
@@ -559,7 +560,10 @@ export function buildDeploymentRows({
           className={cn(gridRowHead, !byCollection && mark(group), "p-0")}
         >
           <button
-            className="w-full justify-start rounded-none px-3.5 py-2 text-left font-semibold hover:bg-pale hover:text-purple disabled:opacity-100"
+            className={cn(
+              "w-full justify-start rounded-none px-3.5 py-2 text-left font-medium hover:bg-pale hover:text-purple disabled:opacity-100",
+              multi && "pl-6 font-normal",
+            )}
             disabled={!keys.length}
             title={
               keys.length ? action : "Already on for every visible harness"
@@ -638,6 +642,7 @@ export function buildDeploymentRows({
 
   return {
     index,
+    seen,
     inUse,
     groups,
     visibleGroups,
@@ -651,56 +656,38 @@ export function buildDeploymentRows({
   };
 }
 export type DeploymentRows = ReturnType<typeof buildDeploymentRows>;
-export function GridLegend() {
+const marks = {
+  Enabled: "On",
+  Changed: "Update available",
+  Off: "Off",
+  Partial: "Off, but its skills are already provided",
+  Provided: "Provided by Home, a parent or another harness",
+  There: "Already there",
+  Staged: "Staged",
+};
+type Mark = keyof typeof marks;
+export function GridLegend({ seen }: { seen: Set<Mark> }) {
   return (
     <div
       className="mx-0.5 mt-2.5 mb-0 flex flex-wrap gap-x-4.5 gap-y-1.5 text-xs text-muted [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.75"
       aria-hidden="true"
     >
-      <span>
-        <Socket state="Enabled" />
-        On
-      </span>
-      <span>
-        <Socket state="Changed" />
-        Update available
-      </span>
-      <span>
-        <Socket state="Off" />
-        Off
-      </span>
-      <span>
-        <i
-          className={cn(
-            legendKey,
-            "gap-1.25 border-dashed border-line text-xs whitespace-nowrap text-muted",
-          )}
-        >
-          <CornerDownRight />
-        </i>
-        Provided by Home, a parent or another harness
-      </span>
-      <span>
-        <i
-          className={cn(
-            legendKey,
-            "border-dashed border-line text-xs text-muted",
-          )}
-        >
-          <Check />
-        </i>
-        Already there
-      </span>
-      <span>
-        <Socket state="Partial" />
-        Off · skills provided
-      </span>
-      <span>
-        <i className={cn(legendKey, stagedOn)}>
-          <Plus />
-        </i>
-        Staged
-      </span>
+      {(Object.keys(marks) as Mark[])
+        .filter((mark) => seen.has(mark))
+        .map((mark) => (
+          <span key={mark}>
+            {mark === "Provided" ? (
+              <CornerDownRight className="size-3.5" />
+            ) : mark === "There" ? (
+              <Check className="size-3.5" />
+            ) : mark === "Staged" ? (
+              <i className={cn("h-3.5 w-5 rounded-sm", stagedOn)} />
+            ) : (
+              <Socket state={mark} />
+            )}
+            {marks[mark]}
+          </span>
+        ))}
     </div>
   );
 }

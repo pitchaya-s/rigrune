@@ -11,16 +11,15 @@ import {
 } from "../components/ui";
 import { short } from "../app/navigation";
 import { toggle, type Assignment } from "../lib/types";
-import { describe } from "./DeploymentLocations";
 import { adoptable } from "./destinations";
 import { label, rowKey, type Row } from "./stations";
-import { card } from "./styles";
 
 export const staging = {
   enable: "Deploy",
   disable: "Remove",
   refresh: "Update",
 };
+const towards = { enable: "to", disable: "from", refresh: "for" };
 export function StagedChanges({
   rows,
   index,
@@ -39,31 +38,23 @@ export function StagedChanges({
   clear: () => void;
 }) {
   const several = rows.some((r) => r.station !== rows[0].station);
+  // Where a row goes, named only as far as the rows differ.
+  const place = ({ target, station }: Row) =>
+    (target.project ? " in " + short(target.project, station.data.home) : "") +
+    (several ? " on " + label(station.machine) : "");
   return (
-    <div
-      className={cn(
-        "sticky bottom-3 z-5 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-surface py-2.5 pr-3 pl-4 shadow-[0_8px_28px_color-mix(in_srgb,var(--shade)_12%,transparent)] dark:shadow-[0_8px_28px_#0006]",
-      )}
-    >
+    <div className="sticky bottom-3 z-5 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface py-2.5 pr-3 pl-4 shadow-[0_4px_16px_color-mix(in_srgb,var(--shade)_10%,transparent)] dark:shadow-[0_4px_16px_#0006]">
       <h2 className="m-0 flex items-center gap-2 text-md">
         Staged changes
         <em key={rows.length} className="inline-block motion-full:animate-tick">
           {rows.length}
         </em>
       </h2>
-      <span className="min-w-0 flex-[1_1_200px] overflow-hidden text-[12.5px] text-ellipsis whitespace-nowrap text-muted">
+      <span className="min-w-0 flex-[1_1_200px] overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted">
         {rows
-          .map((r) =>
-            [
-              staging[r.action],
-              r.target.group,
-              r.action === "disable" ? "from" : "→",
-              r.target.harness,
-              ...(r.target.project
-                ? ["in", short(r.target.project, r.station.data.home)]
-                : []),
-              ...(several ? ["on", label(r.station.machine)] : []),
-            ].join(" "),
+          .map(
+            (r) =>
+              `${staging[r.action]} ${r.target.group} ${towards[r.action]} ${r.target.harness}${place(r)}`,
           )
           .join(", ")}
       </span>
@@ -76,7 +67,7 @@ export function StagedChanges({
         {rows.length === 1 ? "destination" : "destinations"}
       </button>
       {details && (
-        <div className="grid max-h-[min(40vh,360px)] basis-full gap-2.5 overflow-auto">
+        <div className="max-h-[min(40vh,360px)] basis-full divide-y divide-line overflow-auto border-t border-line">
           {rows.map((row) => {
             const {
               station: { machine, data },
@@ -88,19 +79,21 @@ export function StagedChanges({
               data.inventory.items.map((i) => [i.id, i]),
             );
             const omit = row.exclude ?? [];
+            const ids = Object.keys(data.memberships[target.group]);
             return (
-              <div key={key} className={card}>
+              <div key={key} className="py-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <b className="mr-auto inline-flex items-center gap-2 text-sm font-semibold">
+                  <span className="mr-auto inline-flex items-center gap-2">
                     <HarnessLogo name={target.harness} />
-                    {target.group} · {target.harness} ·{" "}
-                    {describe({
-                      station: row.station,
-                      project: target.project,
-                      key,
-                    })}
-                  </b>
-                  {active ? (
+                    <span>
+                      <b>{target.group}</b> {towards[row.action]}{" "}
+                      {target.harness}
+                      <span className="text-muted">
+                        {place(row) || " in Home"}
+                      </span>
+                    </span>
+                  </span>
+                  {active && (
                     <SelectField
                       label="Change"
                       className="h-8 w-auto max-w-62.5 text-xs"
@@ -117,10 +110,6 @@ export function StagedChanges({
                         { value: "refresh", label: "Update" },
                       ]}
                     />
-                  ) : (
-                    <span className="inline-flex h-6 items-center rounded-sm bg-pale px-2 text-xs font-semibold text-purple">
-                      Deploy
-                    </span>
                   )}
                   <button className="shrink-0" onClick={() => update(key)}>
                     Unstage
@@ -130,12 +119,13 @@ export function StagedChanges({
                   <>
                     <details className={cn(memberList, "mt-2.5")}>
                       <summary className={memberSummary}>
-                        {"Resources · " +
-                          (omit.length
-                            ? omit.length + " left out"
-                            : "all included")}
+                        {omit.length
+                          ? `${ids.length - omit.length} of ${ids.length} resources`
+                          : ids.length === 1
+                            ? "1 resource"
+                            : `All ${ids.length} resources`}
                       </summary>
-                      {Object.keys(data.memberships[target.group]).map((id) => (
+                      {ids.map((id) => (
                         <label
                           key={id}
                           className={cn(member, "my-1.5")}

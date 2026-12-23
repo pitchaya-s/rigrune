@@ -31,12 +31,15 @@ export const matrix = "[&_tbody_tr:last-child>*]:border-b-0";
 const cell = "border-b border-line bg-surface text-left";
 export const headCell = cn(
   cell,
-  "sticky top-0 z-2 max-w-65 min-w-27.5 border-r bg-bg px-3.5 py-2.5 text-xs font-[570] whitespace-nowrap text-muted",
+  "sticky top-0 z-2 max-w-65 min-w-27.5 px-3.5 py-2.5 text-xs font-medium whitespace-nowrap text-muted",
 );
-export const firstHeadCell = cn(headCell, "left-0 z-3");
+export const firstHeadCell = cn(
+  headCell,
+  "left-0 z-3 border-r border-r-hairline",
+);
 export const rowHead = cn(
   cell,
-  "sticky left-0 max-w-65 min-w-50 border-r px-3.5 py-2.5 font-semibold",
+  "sticky left-0 max-w-65 min-w-50 border-r border-hairline px-3.5 py-2.5 font-medium",
 );
 export const dataCell = cn(cell, "px-1.5 py-2 first-of-type:pl-3 last:pr-3");
 export const tableButton =

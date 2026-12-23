@@ -120,7 +120,7 @@ function PlannedChanges({
             {kind && (
               <span
                 className={cn(
-                  "font-[570]",
+                  "font-medium",
                   warn && "flex items-start gap-1.5 text-warn",
                 )}
               >

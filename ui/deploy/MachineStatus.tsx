@@ -1,7 +1,9 @@
 import { storeDevice } from "../lib/devicePreferences";
 import { useHarnesses } from "../settings/preferences";
 import { useState } from "react";
-import { Monitor, Plus, Server } from "lucide-react";
+import { Download, List, Monitor, Server, Trash2 } from "lucide-react";
+import { MenuButton, type MenuItem } from "../components/ContextMenu";
+import { when } from "../lib/when";
 import { call, type Machine } from "../lib/hosts";
 import {
   label,
@@ -12,15 +14,13 @@ import {
   forgetInventory,
   type Station,
 } from "./stations";
-import { cn, danger, members, outline, line, primary } from "../components/ui";
+import { cn, members, outline } from "../components/ui";
 import { card, lead } from "./styles";
 
-// Buttons on a machine card.
-const small = "min-h-8 text-[12.5px]";
-const button = cn(outline, small);
+// Buttons beside a machine.
+const button = cn(outline, "min-h-8 text-xs");
 
 type Props = {
-  onAddMachine: () => void;
   all: Machine[];
   stations: Station[];
   run: (task: () => Promise<void>) => Promise<void>;
@@ -29,7 +29,6 @@ type Props = {
   reset: () => void;
 };
 export function MachineStatus({
-  onAddMachine,
   all,
   stations,
   run,
@@ -61,16 +60,6 @@ export function MachineStatus({
     n + " " + (n === 1 ? one : one + "s");
   return (
     <>
-      <div className={cn(line, "mb-3")}>
-        <h2>Machines</h2>
-        <button
-          className={primary}
-          aria-haspopup="dialog"
-          onClick={onAddMachine}
-        >
-          <Plus /> Add machine
-        </button>
-      </div>
       <p className={lead}>
         If a connection drops during a change, check its outcome here before you
         try again. An offline list keeps the names of a machine's resources and
@@ -82,90 +71,73 @@ export function MachineStatus({
         const pending = Object.keys(localStorage).filter((k) =>
           k.startsWith("pending:" + hostKey(m) + ":"),
         );
-        return (
-          <section
-            key={m.alias}
-            className={cn(
-              card,
-              "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 px-4 py-3.5 max-[1180px]:grid-cols-[auto_minmax(0,1fr)]",
-            )}
-          >
-            <span className="grid size-9.5 place-items-center rounded-[9px] bg-bg text-muted">
-              {m.alias ? <Server /> : <Monitor />}
-            </span>
-            <div>
-              <b className="text-base">{label(m)}</b>
-              <p className="mt-0.5 mb-0 flex items-center gap-1.75">
-                <i
-                  className={cn(
-                    "size-1.75 flex-none rounded-full bg-line shadow-[0_0_0_1px_color-mix(in_srgb,var(--muted)_40%,transparent)]",
-                    station &&
-                      "bg-[#2fbf8f] shadow-[0_0_0_3px_color-mix(in_srgb,#2fbf8f_22%,transparent)]",
-                  )}
-                />
-                {station
-                  ? [
-                      count(
-                        station.data.inventory.items.filter((r) =>
-                          r.readers.some(enabled),
-                        ).length,
-                        "resource",
-                      ),
-                      count(
-                        station.data.assignments.filter((a) =>
-                          enabled(a.target.harness),
-                        ).length,
-                        "deployment",
-                      ),
-                      "scanned " +
-                        new Date(station.data.now * 1000).toLocaleString(),
-                    ].join(" · ")
-                  : "Not connected in this view"}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-end gap-2 max-[1180px]:col-start-2 max-[1180px]:justify-start">
-              <button
-                className={button}
-                onClick={() =>
-                  run(async () => {
-                    store(await readStation(m));
-                    reset();
-                  })
-                }
-              >
-                Rescan
-              </button>
-              {station && (
-                <button
-                  className={button}
-                  onClick={() =>
-                    run(async () => {
+        const lists: MenuItem[] = [
+          ...(station
+            ? [
+                {
+                  label: "Save offline list",
+                  icon: <Download />,
+                  onSelect: () =>
+                    void run(async () => {
                       rememberInventory(station);
                       setOffline(m);
                       setReceipt("Saved an offline list for " + label(m));
-                    })
-                  }
-                >
-                  Save offline list
-                </button>
-              )}
-              {cached(m) && (
-                <>
-                  <button className={button} onClick={() => setOffline(m)}>
-                    View offline
-                  </button>
-                  <button
-                    className={cn(danger, small)}
-                    onClick={() => {
-                      forgetInventory(m);
-                      setOffline(undefined);
-                      setReceipt("Removed list for " + label(m));
-                    }}
-                  >
-                    Forget list
-                  </button>
-                </>
-              )}
+                    }),
+                },
+              ]
+            : []),
+          ...(cached(m)
+            ? [
+                {
+                  label: "View offline list",
+                  icon: <List />,
+                  onSelect: () => setOffline(m),
+                },
+                {
+                  label: "Forget offline list",
+                  icon: <Trash2 />,
+                  danger: true,
+                  onSelect: () => {
+                    forgetInventory(m);
+                    setOffline(undefined);
+                    setReceipt("Removed list for " + label(m));
+                  },
+                },
+              ]
+            : []),
+        ];
+        const Icon = m.alias ? Server : Monitor;
+        return (
+          <section
+            key={m.alias}
+            aria-label={label(m)}
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hairline py-3.5"
+          >
+            <Icon className="self-start text-muted" />
+            <div className="min-w-60 flex-1">
+              <h2 className="text-sm">{label(m)}</h2>
+              <p className="m-0">
+                {station
+                  ? count(
+                      station.data.inventory.items.filter((r) =>
+                        r.readers.some(enabled),
+                      ).length,
+                      "resource",
+                    ) +
+                    " and " +
+                    count(
+                      station.data.assignments.filter((a) =>
+                        enabled(a.target.harness),
+                      ).length,
+                      "deployment",
+                    ) +
+                    ". Scanned " +
+                    when(station.data.now) +
+                    "."
+                  : "Not connected in this view."}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
               {pending.map((key) => {
                 const id = localStorage.getItem(key)!;
                 return (
@@ -200,6 +172,25 @@ export function MachineStatus({
                   </button>
                 );
               })}
+              <button
+                className={button}
+                onClick={() =>
+                  run(async () => {
+                    store(await readStation(m));
+                    reset();
+                  })
+                }
+              >
+                {station ? "Rescan" : "Connect"}
+              </button>
+              {lists.length > 0 && (
+                <MenuButton
+                  label={"More actions for " + label(m)}
+                  menu={"Actions for " + label(m)}
+                  items={lists}
+                  end
+                />
+              )}
             </div>
           </section>
         );
@@ -208,7 +199,7 @@ export function MachineStatus({
         <div className={card}>
           <h3 className="mt-0">{label(offline)} is offline</h3>
           <p className="my-2 text-muted">
-            Last read {new Date(summary.time).toLocaleString()}.
+            Last read {when(summary.time / 1000)}.
           </p>
           {active?.map(({ text: t }, i) => (
             <p key={i} className="my-2">

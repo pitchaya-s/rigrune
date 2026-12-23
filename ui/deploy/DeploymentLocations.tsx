@@ -18,7 +18,7 @@ function MachineChip({ machine, tone }: { machine: Machine; tone: number }) {
   return (
     <span
       className={cn(
-        "inline-flex flex-none items-center gap-1.5 px-2 text-xs font-[600] whitespace-nowrap text-ink [&_svg]:size-3.5 [&_svg]:text-(--tone)",
+        "inline-flex flex-none items-center gap-1.5 px-2 text-xs font-semibold whitespace-nowrap text-ink [&_svg]:size-3.5 [&_svg]:text-(--tone)",
         toneClass(tone),
       )}
     >
@@ -98,7 +98,7 @@ export function DeploymentLocations({
                   key={p.key}
                   className={cn(
                     segButton,
-                    "gap-1.5 px-2.5 disabled:opacity-100 [&_small]:text-[11px] [&_small]:text-muted [&_small]:tabular-nums",
+                    "gap-1.5 px-2.5 disabled:opacity-100 [&_small]:text-2xs [&_small]:text-muted [&_small]:tabular-nums",
                   )}
                   aria-pressed={visible}
                   aria-label={describe(p)}

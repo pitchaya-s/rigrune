@@ -1,3 +1,5 @@
+import { kindName } from "../lib/kinds";
+import { when } from "../lib/when";
 import { SelectField } from "../components/FilterMenu";
 import { MemberIcon } from "../components/resources/ResourceIcon";
 import { useHarnesses } from "../settings/preferences";
@@ -15,7 +17,6 @@ import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import {
   adopt as adoptLabel,
   alert,
-  change,
   cn,
   field,
   member,
@@ -99,9 +100,7 @@ export function AssignmentRow({
         </span>
         <small className="mt-1 block">
           {current.size} {current.size === 1 ? "resource" : "resources"}
-          {expires
-            ? " · expires " + new Date(expires * 1000).toLocaleString()
-            : ""}
+          {expires ? ". Expires " + when(expires) : ""}
         </small>
         {pending && (
           <small className="mt-1 block text-purple">
@@ -246,16 +245,13 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
     >
       <h2>{group}</h2>
       <p className="mt-1 mb-3.5">
-        {label(machine)}
-        {active
-          ? " · " +
-            current.size +
+        {active &&
+          current.size +
             (current.size === 1 ? " resource" : " resources") +
-            " deployed"
-          : ""}
-        {active?.expires
-          ? " · expires " + new Date(active.expires * 1000).toLocaleString()
-          : ""}
+            " deployed"}
+        {active && machine.alias && " on "}
+        {(!active || machine.alias) && label(machine)}
+        {active?.expires ? ". Expires " + when(active.expires) : ""}
       </p>
       {problem && (
         <p role="alert" className={alert}>
@@ -267,7 +263,7 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
           <p className="mt-0 mb-2.5 inline-flex min-w-0 items-center gap-1.75 text-ink">
             <HarnessLogo name={harness} />
             <span>
-              <b>{harness}</b> · {project ? short(project, home) : "Home"}
+              <b>{harness}</b> in {project ? short(project, home) : "Home"}
             </span>
           </p>
           {review.kind !== "remove" && runsCode(review) && (
@@ -337,7 +333,7 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
                   select({ ...target, project: next || null })
                 }
                 options={[
-                  { value: "", label: "Home · all projects" },
+                  { value: "", label: "Home (all projects)" },
                   ...catalog.projects.map((value) => ({
                     value,
                     label: short(value, home),
@@ -346,20 +342,17 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
               />
             </label>
           </div>
-          <dl className="my-3.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 gap-y-1.5 rounded-lg bg-bg px-3 py-2.5 text-xs [&_dd]:m-0 [&_dd]:font-mono [&_dd]:wrap-anywhere [&_dt]:font-[550] [&_dt]:text-muted">
-            <dt>New files</dt>
-            <dd>{catalog.copy_deployments ? "Copy" : "Symlink"}</dd>
-            {!!active?.copies?.length && (
-              <>
-                <dt>Installed copies</dt>
-                <dd>{active.copies.map(name).join(", ")}</dd>
-              </>
-            )}
-            <dt>Skills</dt>
-            <dd>{places && short(places.skills, home)}</dd>
-            <dt>MCP</dt>
-            <dd>{places?.mcp ? short(places.mcp, home) : "Read only"}</dd>
-          </dl>
+          {places && (
+            <p className="my-3">
+              Skills are {catalog.copy_deployments ? "copied to" : "linked in"}{" "}
+              {short(places.skills, home)}.{" "}
+              {places.mcp
+                ? `MCP servers are added to ${short(places.mcp, home)}.`
+                : "MCP settings here are read only."}
+              {!!active?.copies?.length &&
+                ` Installed as copies: ${active.copies.map(name).join(", ")}.`}
+            </p>
+          )}
           {!active && (
             <label>
               Duration
@@ -388,7 +381,7 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
             </p>
           )}
           {active && (
-            <p className={cn(change, "my-2.5")}>
+            <p className="my-3 text-ink">
               {pending
                 ? added.length + " to add, " + removed.length + " to remove"
                 : changedExclusions
@@ -453,15 +446,8 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
                   <MemberIcon item={r} catalog={catalog} />
                   <span>{name(id)}</span>
                   <small>
-                    {[
-                      r ? (r.kind === "MCP" ? "MCP server" : r.kind) : null,
-                      r?.scope ?? "Missing source",
-                      active && !current.has(id) && desired.has(id)
-                        ? "New"
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {active && !current.has(id) && desired.has(id) && "New "}
+                    {r ? kindName(r.kind) : "Missing source"}
                   </small>
                 </label>
               );

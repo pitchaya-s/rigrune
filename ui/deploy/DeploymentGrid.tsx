@@ -1,4 +1,4 @@
-import { Check, Columns3, LayoutGrid, Rows3, Search } from "lucide-react";
+import { LayoutGrid, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { ScrollTable } from "../components/ScrollTable";
@@ -10,8 +10,6 @@ import {
   outline,
   placeholder,
   primary,
-  seg,
-  segButton,
 } from "../components/ui";
 import { ViewToggle } from "../components/ViewToggle";
 import { type Machine } from "../lib/hosts";
@@ -29,11 +27,6 @@ import { StagedChanges } from "./StagedChanges";
 import { type Station } from "./stations";
 import { firstHeadCell, headCell, matrix } from "./styles";
 import { useDeploymentDraft } from "./useDeploymentDraft";
-
-const columnsButton = cn(
-  outline,
-  "flex-none gap-1.5 text-sm [&_small]:text-[11.5px] [&_small]:text-muted [&_small]:tabular-nums [&_svg]:w-3.75 [&_svg]:text-muted",
-);
 
 /** How to make the first collection. */
 export type Start = {
@@ -233,7 +226,11 @@ export function DeploymentGrid({
       return next;
     });
   }
-  const someHidden = view === "grid" && visibleGroups.length < groups.length;
+  // The button says when the grid leaves something out.
+  const narrowed =
+    onlyActive ||
+    visibleGroups.length < groups.length ||
+    columns.length < harnesses.length;
   return (
     <>
       {where}
@@ -252,65 +249,14 @@ export function DeploymentGrid({
           </label>
           {view === "grid" && (
             <button
-              className={cn(
-                outline,
-                "gap-1.5 aria-pressed:border-purple aria-pressed:bg-pale aria-pressed:text-purple [&_svg]:size-3.5",
-              )}
-              aria-pressed={onlyActive}
-              onClick={() => setOnlyActive(!onlyActive)}
-            >
-              {onlyActive && <Check />}
-              Only deployed
-            </button>
-          )}
-          {view === "grid" && multi && (
-            <div
-              className={cn(seg, "w-max")}
-              role="group"
-              aria-label="Group rows"
-            >
-              {(["collection", "location"] as const).map((g) => (
-                <button
-                  key={g}
-                  className={segButton}
-                  aria-pressed={grouping === g}
-                  onClick={() => setGrouping(g)}
-                >
-                  By {g}
-                </button>
-              ))}
-            </div>
-          )}
-          {someHidden && (
-            <button
-              className={cn(columnsButton, "ml-auto")}
+              className={cn(outline, narrowed && "border-purple text-purple")}
               aria-haspopup="menu"
-              aria-expanded={!!menu?.end && menu.kind === "collection"}
-              title="Choose which collection rows to show. You can also right-click the first column."
-              onClick={(e) => openFrom(e, "collection")}
+              aria-expanded={menu?.kind === "display"}
+              title="Choose which rows and harnesses the grid shows"
+              onClick={(e) => openFrom(e, "display")}
             >
-              <Rows3 />
-              Collections
-              <small>
-                {visibleGroups.length}/{groups.length}
-              </small>
-            </button>
-          )}
-          {view === "grid" && (
-            <button
-              className={cn(columnsButton, !someHidden && "ml-auto")}
-              aria-haspopup="menu"
-              aria-expanded={!!menu?.end && menu.kind === "harness"}
-              title="Choose harnesses for Readers and Deploy. Change their order in Settings."
-              onClick={(e) => openFrom(e, "harness")}
-            >
-              <Columns3 />
-              Harnesses
-              {columns.length < harnesses.length && (
-                <small>
-                  {columns.length}/{harnesses.length}
-                </small>
-              )}
+              <SlidersHorizontal />
+              Display
             </button>
           )}
         </div>
@@ -327,11 +273,7 @@ export function DeploymentGrid({
           head={
             <tr>
               <th className={cn(firstHeadCell, "w-[1%] max-w-none min-w-0")}>
-                {!multi
-                  ? "Collection"
-                  : grouping === "collection"
-                    ? "Collection · location"
-                    : "Location · collection"}
+                {multi && grouping === "location" ? "Location" : "Collection"}
               </th>
               {columns.map((h) => {
                 const n = shown.reduce(
@@ -349,20 +291,17 @@ export function DeploymentGrid({
                     key={h.name}
                     className={cn(
                       headCell,
-                      "w-21 min-w-21 px-1 py-2 text-center",
+                      "w-21 min-w-21 px-1 py-2 text-center font-normal",
                     )}
                     data-harness={h.name}
-                    title={h.name + (n ? " · " + n + " deployed" : "")}
+                    title={
+                      n === 1
+                        ? "1 collection deployed to " + h.name
+                        : n + " collections deployed to " + h.name
+                    }
                   >
-                    <span className="flex h-5 items-center justify-center gap-1.5">
-                      <HarnessLogo name={h.name} className="size-4.5" />
-                      {n > 0 && (
-                        <span className="rounded-full bg-surface px-1.5 text-2xs tabular-nums">
-                          {n}
-                        </span>
-                      )}
-                    </span>
-                    <span className="mt-1 block text-[11px] leading-3.5 font-medium">
+                    <HarnessLogo name={h.name} className="size-4.5" />
+                    <span className="mt-1 block text-2xs leading-3.5">
                       {h.name}
                     </span>
                   </th>
@@ -447,7 +386,7 @@ export function DeploymentGrid({
           })}
         </div>
       )}
-      {view === "grid" && <GridLegend />}
+      {view === "grid" && listed.length > 0 && <GridLegend seen={model.seen} />}
       {error && (
         <p role="alert" className={alert}>
           {error}
@@ -482,6 +421,10 @@ export function DeploymentGrid({
           setHidden={setHidden}
           hiddenGroups={hiddenGroups}
           setHiddenGroups={setHiddenGroups}
+          grouping={grouping}
+          setGrouping={setGrouping}
+          onlyActive={onlyActive}
+          setOnlyActive={setOnlyActive}
           open={open}
         />
       )}
