@@ -128,3 +128,44 @@ export function HarnessLogos({
     </span>
   );
 }
+
+// Logos are 16px wide with 6px between them. Allow another 6px before +N.
+export const logosWidth = (n: number) => n * 22 - 6;
+export const countWidth = (n: number) => 8 + String(n).length * 8;
+
+/** As many logos as a table column fits, then how many are left. */
+export function FittedLogos({
+  names,
+  width,
+}: {
+  names: string[];
+  width: number;
+}) {
+  let shown = names.length;
+  if (logosWidth(shown) > width) {
+    shown = Math.floor(width / 22);
+    while (shown && shown * 22 + countWidth(names.length - shown) > width)
+      shown--;
+  }
+  return (
+    <span
+      className="flex items-center gap-2 overflow-hidden text-xs whitespace-nowrap text-muted"
+      title={names.join(", ")}
+    >
+      <span className="inline-flex flex-none gap-1.5">
+        {names.slice(0, shown).map((name) => (
+          <HarnessLogo key={name} name={name} />
+        ))}
+      </span>
+      {names.length > shown && (
+        <small
+          className="-ml-0.5 flex-none [font-size:inherit]"
+          aria-hidden="true"
+        >
+          +{names.length - shown}
+        </small>
+      )}
+      <span className="sr-only">{names.join(", ")}</span>
+    </span>
+  );
+}

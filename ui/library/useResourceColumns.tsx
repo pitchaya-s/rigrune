@@ -1,15 +1,5 @@
+import { countWidth, logosWidth } from "../components/harnesses/HarnessLogo";
 import { useTableColumns } from "../components/useTableColumns";
-
-// Icons are 16px wide with 6px between them. Allow another 6px before +N.
-const iconWidth = (n: number) => n * 22 - 6;
-const countWidth = (n: number) => 8 + String(n).length * 8;
-
-function fitReaders(width: number, count: number) {
-  if (iconWidth(count) <= width) return count;
-  let shown = Math.floor(width / 22);
-  while (shown && shown * 22 + countWidth(count - shown) > width) shown--;
-  return shown;
-}
 
 // The last column needs a fixed width, and only fits a wide enough table.
 const usedWidth = 84;
@@ -33,7 +23,7 @@ export function useResourceColumns(maxReaders: number, showUse: boolean) {
         defaults: [
           Math.min(280, Math.round(space * 0.37)),
           Math.min(
-            iconWidth(maxReaders) + 4,
+            logosWidth(maxReaders) + 4,
             6 * 22 + countWidth(maxReaders - 6),
             Math.round(space * 0.26),
           ),
@@ -48,7 +38,7 @@ export function useResourceColumns(maxReaders: number, showUse: boolean) {
     grid: {
       gridTemplateColumns: `18px ${resource}px ${readers}px minmax(112px,1fr) ${usedShown ? usedWidth + "px " : ""}28px`,
     },
-    readerLimit: (count: number) => fitReaders(readers, count),
+    readerWidth: readers,
     collectionWidth: remaining,
   };
 }

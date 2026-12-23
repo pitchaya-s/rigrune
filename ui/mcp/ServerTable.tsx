@@ -1,6 +1,8 @@
 import { inspectLabel } from "../library/inspection";
+import { readersAt } from "../library/organization";
 import { ChevronRight } from "lucide-react";
 import { MemberIcon } from "../components/resources/ResourceIcon";
+import { FittedLogos } from "../components/harnesses/HarnessLogo";
 import {
   gridHeader,
   gridRow,
@@ -20,15 +22,17 @@ import {
   type ServerRow,
 } from "./model";
 
-type SortKey = "name" | "mode" | "clients" | "memory" | "status";
+type SortKey = "name" | "readers" | "mode" | "clients" | "memory" | "status";
 type Status = "Running" | "Error" | "Idle" | "Untracked";
 const statusOrder: Status[] = ["Running", "Error", "Idle", "Untracked"];
 const statusTone = { Running: "applied", Error: "failed", Idle: "" };
 
-// Server and mode resize like the Resources columns. Clients and memory
-// have fixed widths and drop out first when the list gets narrow.
+// Server and readers resize like the Resources columns. Only shared servers
+// have a process to report on, so its columns appear with the first of them.
+// Clients and memory drop out first when the list gets narrow.
 const counts = 64 + 80;
-const wideFrom = 600;
+const statusWidth = 84;
+const wideFrom = 720;
 
 export function ServerTable({
   rows,
@@ -46,28 +50,36 @@ export function ServerTable({
   const {
     compact: [compact],
   } = usePreferences();
+  const sharing = rows.some((row) => row.mode !== "dedicated");
   const { header, width, widths, divider, resetButton } = useTableColumns(
     "mcp:column-widths",
-    [140, 90, 80],
+    [140, 60, 118],
     (width, gap) => {
-      const wide = width >= wideFrom;
+      const process = !sharing
+        ? 0
+        : statusWidth + gap + (width >= wideFrom ? counts + 2 * gap : 0);
       // Exclude the trailing column and the grid gaps.
-      const space = width - 28 - (wide ? counts + 5 * gap : 3 * gap);
+      const space = width - 28 - 3 * gap - process;
       return {
         space,
         defaults: [
-          Math.min(300, Math.round(space * 0.45)),
-          Math.min(170, Math.round(space * 0.3)),
+          Math.min(320, Math.round(space * 0.46)),
+          Math.min(150, Math.round(space * 0.24)),
         ],
       };
     },
   );
-  const wide = width >= wideFrom;
-  const [server, mode] = widths;
+  const wide = sharing && width >= wideFrom;
+  const [server, readers] = widths;
   const grid = {
-    gridTemplateColumns: wide
-      ? `${server}px ${mode}px 64px 80px minmax(80px,1fr) 28px`
-      : `${server}px ${mode}px minmax(80px,1fr) 28px`,
+    gridTemplateColumns: [
+      `${server}px ${readers}px minmax(118px,1fr)`,
+      wide && "64px 80px",
+      sharing && statusWidth + "px",
+      "28px",
+    ]
+      .filter(Boolean)
+      .join(" "),
   };
   const resources = new Map(snapshot.inventory.items.map((r) => [r.id, r]));
   const details = rows.map((row) => {
@@ -85,11 +97,21 @@ export function ServerTable({
         ? instances.flatMap((w) => w.clients).length
         : undefined;
     const kib = instances.reduce((sum, w) => sum + (w.memoryKiB ?? 0), 0);
-    return { name: row.name, row, instances, status, clients, kib };
+    // A shared server stands in for every entry connected to it.
+    const readers = [
+      ...new Set(
+        [row.id, ...Object.keys(row.members ?? {})].flatMap((id) => {
+          const entry = resources.get(id);
+          return entry ? readersAt(entry) : [];
+        }),
+      ),
+    ];
+    return { name: row.name, row, instances, status, clients, kib, readers };
   });
   const { sort, heading } = useTableSort<SortKey>();
   const sorted = sortRows(details, sort, {
     name: (d) => d.name.toLowerCase(),
+    readers: (d) => -d.readers.length,
     mode: (d) => Object.keys(modes).indexOf(d.row.mode),
     // Busiest first. Untracked servers have no count and sort last.
     clients: (d) => -(d.clients ?? -1),
@@ -101,7 +123,11 @@ export function ServerTable({
       role="columnheader"
       className="relative flex min-w-0 items-center self-stretch"
     >
-      {heading(key, label, key === "clients" || key === "memory")}
+      {heading(
+        key,
+        label,
+        key === "readers" || key === "clients" || key === "memory",
+      )}
       {resize !== undefined && divider(resize, label)}
     </div>
   );
@@ -109,109 +135,117 @@ export function ServerTable({
     <div role="table" aria-label="MCP servers">
       <div role="row" ref={header} style={grid} className={gridHeader}>
         {column("name", "Server", 0)}
-        {column("mode", "Mode", 1)}
+        {column("readers", "Readers", 1)}
+        {column("mode", "Mode")}
         {wide && column("clients", "Clients")}
         {wide && column("memory", "Memory")}
-        {column("status", "Status")}
+        {sharing && column("status", "Status")}
         <div role="columnheader" className="grid">
           <span className="sr-only">Details</span>
           {resetButton}
         </div>
       </div>
-      {sorted.map(({ row, instances, status, clients, kib }) => {
-        const selected = current === row.id;
-        const members = Object.keys(row.members ?? {}).length;
-        return (
-          <div
-            key={row.id}
-            role="row"
-            aria-selected={selected}
-            style={grid}
-            className={gridRow(compact, selected)}
-            onClick={() => open(row.id, "Details")}
-          >
-            <div role="cell" className="flex min-w-0 items-center gap-2.25">
-              <MemberIcon
-                item={resources.get(row.id)}
-                catalog={snapshot.catalog}
-              />
-              <span className="min-w-0">
-                <button className="block max-w-full justify-start truncate p-0 text-left font-[590] text-ink hover:bg-transparent hover:text-purple">
-                  {row.name}
-                </button>
-                {row.mode === "dedicated" && (
-                  <button
-                    title={inspectLabel("MCP") + " · " + row.path}
-                    aria-label={inspectLabel("MCP") + " for " + row.name}
-                    className="mt-0.5 block w-full truncate p-0 text-left text-[11.5px] font-normal text-muted hover:bg-transparent hover:text-purple hover:underline"
-                    dir="rtl"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      open(row.id, "File");
-                    }}
-                  >
-                    <bdi>{short(row.path, snapshot.home)}</bdi>
+      {sorted.map(
+        ({ row, instances, status, clients, kib, readers: names }) => {
+          const selected = current === row.id;
+          const members = Object.keys(row.members ?? {}).length;
+          return (
+            <div
+              key={row.id}
+              role="row"
+              aria-selected={selected}
+              style={grid}
+              className={gridRow(compact, selected)}
+              onClick={() => open(row.id, "Details")}
+            >
+              <div role="cell" className="flex min-w-0 items-center gap-2.25">
+                <MemberIcon
+                  item={resources.get(row.id)}
+                  catalog={snapshot.catalog}
+                />
+                <span className="min-w-0">
+                  <button className="block max-w-full justify-start truncate p-0 text-left font-[590] text-ink hover:bg-transparent hover:text-purple">
+                    {row.name}
                   </button>
-                )}
-              </span>
-            </div>
-            <div role="cell" className="min-w-0">
-              <span className="block truncate" title={modes[row.mode]}>
-                {modes[row.mode]}
-              </span>
-              {(members > 1 || !!row.matches?.length) && (
-                <span className="mt-0.5 flex min-w-0 gap-2 text-[11.5px] whitespace-nowrap text-muted">
-                  {members > 1 && <span>{members} entries</span>}
-                  {!!row.matches?.length && (
+                  {row.mode === "dedicated" && (
                     <button
-                      className="p-0 text-[11.5px] text-purple hover:bg-transparent hover:underline"
+                      title={inspectLabel("MCP") + " · " + row.path}
+                      aria-label={inspectLabel("MCP") + " for " + row.name}
+                      className="mt-0.5 block w-full truncate p-0 text-left text-[11.5px] font-normal text-muted hover:bg-transparent hover:text-purple hover:underline"
+                      dir="rtl"
                       onClick={(e) => {
                         e.stopPropagation();
-                        open(row.id, "Matches");
+                        open(row.id, "File");
                       }}
                     >
-                      {row.matches.length}{" "}
-                      {row.matches.length === 1 ? "match" : "matches"}
+                      <bdi>{short(row.path, snapshot.home)}</bdi>
                     </button>
                   )}
                 </span>
-              )}
-            </div>
-            {wide && (
-              <div role="cell" className="text-muted tabular-nums">
-                {clients ?? "—"}
               </div>
-            )}
-            {wide && (
-              <div role="cell" className="truncate text-muted tabular-nums">
-                {kib ? memory(instances) : "—"}
+              <div role="cell" className="min-w-0 overflow-hidden">
+                <FittedLogos names={names} width={readers} />
               </div>
-            )}
-            <div role="cell" className="min-w-0">
-              {status === "Untracked" ? (
-                <span
-                  className="text-muted"
-                  title="Each harness starts and stops its own process"
-                >
-                  Per harness
+              <div role="cell" className="min-w-0">
+                <span className="block truncate" title={modes[row.mode]}>
+                  {modes[row.mode]}
                 </span>
-              ) : (
-                <span className={state(statusTone[status])}>{status}</span>
-              )}
-            </div>
-            <div role="cell" className="grid">
-              <ChevronRight
-                aria-hidden
-                className={cn(
-                  "justify-self-center text-muted",
-                  !selected &&
-                    "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
+                {(members > 1 || !!row.matches?.length) && (
+                  <span className="mt-0.5 flex min-w-0 gap-2 text-[11.5px] whitespace-nowrap text-muted">
+                    {members > 1 && <span>{members} entries</span>}
+                    {!!row.matches?.length && (
+                      <button
+                        className="p-0 text-[11.5px] text-purple hover:bg-transparent hover:underline"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          open(row.id, "Matches");
+                        }}
+                      >
+                        {row.matches.length}{" "}
+                        {row.matches.length === 1 ? "match" : "matches"}
+                      </button>
+                    )}
+                  </span>
                 )}
-              />
+              </div>
+              {wide && (
+                <div role="cell" className="text-muted tabular-nums">
+                  {clients ?? "—"}
+                </div>
+              )}
+              {wide && (
+                <div role="cell" className="truncate text-muted tabular-nums">
+                  {kib ? memory(instances) : "—"}
+                </div>
+              )}
+              {sharing && (
+                <div role="cell" className="min-w-0">
+                  {status === "Untracked" ? (
+                    <span
+                      className="text-muted"
+                      title="Each harness starts and stops its own process"
+                    >
+                      Per harness
+                    </span>
+                  ) : (
+                    <span className={state(statusTone[status])}>{status}</span>
+                  )}
+                </div>
+              )}
+              <div role="cell" className="grid">
+                <ChevronRight
+                  aria-hidden
+                  className={cn(
+                    "justify-self-center text-muted",
+                    !selected &&
+                      "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
+                  )}
+                />
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        },
+      )}
     </div>
   );
 }

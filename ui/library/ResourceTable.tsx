@@ -44,7 +44,7 @@ import { useResourceColumns } from "./useResourceColumns";
 import { ResourceIcon } from "../components/resources/ResourceIcon";
 import { resolveIcon } from "../components/resources/icons";
 import { readersAt } from "./organization";
-import { HarnessLogo } from "../components/harnesses/HarnessLogo";
+import { FittedLogos } from "../components/harnesses/HarnessLogo";
 import { cn, empty, option, outline, primary } from "../components/ui";
 
 import {
@@ -136,7 +136,7 @@ export function ResourceTable({
     header,
     grid,
     divider,
-    readerLimit,
+    readerWidth,
     collectionWidth,
     resetButton,
     usedShown,
@@ -320,7 +320,6 @@ export function ResourceTable({
         {rows.slice(0, limit).map((r) => {
           const l = labels(r.id);
           const readers = readersAt(r, displayedLocations);
-          const shown = readerLimit(readers.length);
           const current = item?.id === r.id && inspector;
           return (
             <div
@@ -378,21 +377,8 @@ export function ResourceTable({
                   </small>
                 </span>
               </button>
-              <div
-                className="relative flex items-center gap-2 overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted"
-                title={readers.join(", ")}
-              >
-                <span className="inline-flex flex-none gap-1.5">
-                  {readers.slice(0, shown).map((name) => (
-                    <HarnessLogo key={name} name={name} />
-                  ))}
-                </span>
-                {readers.length > shown && (
-                  <small className="-ml-0.5 flex-none [font-size:inherit]">
-                    +{readers.length - shown}
-                  </small>
-                )}
-                <span className="sr-only">{readers.join(", ")}</span>
+              <div className="relative min-w-0 overflow-hidden">
+                <FittedLogos names={readers} width={readerWidth} />
               </div>
               <CollectionChips groups={l.groups} width={collectionWidth} />
               {usedShown && <LastUsed id={r.id} activity={activity!} />}

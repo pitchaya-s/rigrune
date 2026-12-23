@@ -225,12 +225,14 @@ export function McpServers(props: DashboardProps & { discover: () => void }) {
         </div>
         <div className="flex items-center justify-between gap-2.25 border-t border-line px-6.5 py-2.5 text-xs text-muted tabular-nums max-[1150px]:px-3.5">
           <span>{visible ? visible.length + " shown" : "Reading…"}</span>
-          <span className="truncate">
-            {running.length} shared{" "}
-            {running.length === 1 ? "process" : "processes"} · {clients}{" "}
-            {clients === 1 ? "client" : "clients"}
-            {running.length > 0 && " · " + memory(running)}
-          </span>
+          {rows?.some((row) => row.mode !== "dedicated") && (
+            <span className="truncate">
+              {running.length} shared{" "}
+              {running.length === 1 ? "process" : "processes"} · {clients}{" "}
+              {clients === 1 ? "client" : "clients"}
+              {running.length > 0 && " · " + memory(running)}
+            </span>
+          )}
         </div>
       </div>
       {selected && selection && !collapsed && (
