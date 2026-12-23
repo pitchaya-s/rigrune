@@ -52,6 +52,8 @@ import {
 type Props = {
   /** The current machine first, then every other one. */
   machines: Machine[];
+  /** Whether a harness is turned on in Settings, as in the library. */
+  enabled: (harness: string) => boolean;
   /** Offered while there is no other machine to compare with. */
   add?: () => void;
   setBusy: (v: boolean) => void;
@@ -62,7 +64,7 @@ const count = (n: number) => n + (n === 1 ? " resource" : " resources");
 const labelsOf = ({ station }: Side, id: string) =>
   station.data.catalog.labels[id];
 
-export function Compare({ machines, add, setBusy, changed }: Props) {
+export function Compare({ machines, enabled, add, setBusy, changed }: Props) {
   const [peer, setPeer] = useState<string>();
   const [found, setFound] = useState<Comparison>();
   const [view, setView] = useState("differences");
@@ -104,7 +106,7 @@ export function Compare({ machines, add, setBusy, changed }: Props) {
     }
   }
   async function compare() {
-    const next = await compareMachines([machines[0], other]);
+    const next = await compareMachines([machines[0], other], enabled);
     changed(next.left.station);
     changed(next.right.station);
     setFound(next);

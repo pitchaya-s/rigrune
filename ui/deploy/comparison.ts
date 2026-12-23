@@ -57,6 +57,7 @@ async function read(machine: Machine): Promise<Side> {
  */
 export async function compareMachines(
   machines: [Machine, Machine],
+  enabled: (harness: string) => boolean,
 ): Promise<Comparison> {
   const [left, right] = await Promise.all(machines.map(read));
   const key = "baseline:" + machines.map(hostKey).sort().join("|");
@@ -66,12 +67,9 @@ export async function compareMachines(
   const side = ({ station, digests }: Side) => ({
     home: station.data.home,
     digests,
-    items: station.data.inventory.items.map(({ id, kind, name, path }) => ({
-      id,
-      kind,
-      name,
-      path,
-    })),
+    items: station.data.inventory.items
+      .filter((r) => r.readers.some(enabled))
+      .map(({ id, kind, name, path }) => ({ id, kind, name, path })),
   });
   const { rows } = await call<{ rows: Row[] }>(local, {
     action: "differences",

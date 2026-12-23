@@ -11,6 +11,7 @@ import { AddMachineDialog } from "../app/AddMachineDialog";
 import { Activation } from "./Activation";
 import { call, checkSnapshot, local, type Machine } from "../lib/hosts";
 import type { Snapshot, Target } from "../lib/types";
+import { useHarnesses } from "../settings/preferences";
 import { MachineStatus } from "./MachineStatus";
 import { Compare } from "./Compare";
 import { DeploymentGrid, type Start } from "./DeploymentGrid";
@@ -63,6 +64,7 @@ export function Workspace({
   changed,
 }: Props) {
   const [stations, setStations] = useState([current]);
+  const { enabled } = useHarnesses(current.data.harnesses);
   // Assignment details on another machine. The library opens details only
   // for the current machine, through `activation`.
   const [remote, setRemote] = useState<{ station: Station; target: Target }>();
@@ -244,6 +246,7 @@ export function Workspace({
         <Compare
           key={generation}
           machines={all}
+          enabled={enabled}
           add={all.length < 2 ? () => setAdding(true) : undefined}
           setBusy={setBusy}
           changed={store}

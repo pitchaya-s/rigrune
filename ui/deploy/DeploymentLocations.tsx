@@ -115,7 +115,7 @@ export function DeploymentLocations({
                   onClick={() => show([p.key], !visible)}
                 >
                   {p.project ? p.project.split("/").at(-1) : "Home"}
-                  <small>{n}</small>
+                  {n > 0 && <small>{n}</small>}
                 </button>
               );
             })}
