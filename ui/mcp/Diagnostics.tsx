@@ -12,7 +12,7 @@ type Check =
   | { reason: string }
   | {
       review: string;
-      command: string;
+      command?: string;
       executable: string;
       cwd: string;
     };
@@ -94,18 +94,20 @@ export function Diagnostics({
   }
   const status = explain(row, workers);
   const ready = check && "review" in check ? check : undefined;
+  // An older version on another machine doesn't send the whole command.
+  const command = ready?.command ?? row.program;
   return (
     <>
       {status && <p>{status}</p>}
       <dl className="mt-2 mb-4 grid grid-cols-[auto_1fr] items-center gap-x-5 gap-y-3 @max-[320px]/pane:grid-cols-1 @max-[320px]/pane:gap-y-1 border-y border-line py-4 [&_dt]:text-muted [&_dd]:ml-0 @max-[320px]/pane:[&_dt:not(:first-child)]:mt-2">
-        {(ready || row.program) && (
+        {command && (
           <>
             <dt>Command</dt>
             <dd
               className="font-mono text-xs wrap-anywhere"
               title={ready?.executable}
             >
-              {ready ? ready.command : row.program}
+              {command}
             </dd>
           </>
         )}

@@ -398,7 +398,12 @@ try {
             elapsedMs: 186,
             tools: ["find_reference", "list_sections", "search_docs"],
           }
-        : { cwd: "~", executable: "/usr/bin/docs-lookup", review: "sample" };
+        : {
+            cwd: "~",
+            executable: "/usr/bin/docs-lookup",
+            command: "docs-lookup --stdio",
+            review: "sample",
+          };
     };
   });
   await page.getByRole("row").filter({ hasText: "docs-lookup" }).click();
