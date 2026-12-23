@@ -1,4 +1,9 @@
-import { assignmentSkills, type Assignment, type Snapshot } from "../lib/types";
+import {
+  assignmentSkills,
+  type Assignment,
+  type Snapshot,
+  type Target,
+} from "../lib/types";
 import { type Row, type Station } from "./stations";
 
 /** What a deployment holds against what its collection asks for now. */
@@ -70,4 +75,11 @@ export const refresh = (station: Station, active: Assignment): Row => ({
   adopt: false,
   exclude: membership(station.data.memberships, active.target.group, active)
     .excluded,
+});
+
+export const removal = (station: Station, target: Target): Row => ({
+  station,
+  target,
+  action: "disable",
+  adopt: false,
 });

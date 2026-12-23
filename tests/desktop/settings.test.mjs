@@ -342,7 +342,7 @@ test("hiding a harness leaves its deployments in place", async (t) => {
   await click("Harnesses");
   await click("Show only Kiro");
   await click("Back");
-  await page.getByText("Nothing is deployed here yet.").waitFor();
+  await page.getByText("Nothing is deployed here.").waitFor();
   assert.equal(readlinkSync(link), source);
   assert.deepEqual(assignments(), before);
   await click("Settings");

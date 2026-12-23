@@ -28,7 +28,7 @@ import { StagedChanges } from "./StagedChanges";
 import { changeCount } from "./PlannedChanges";
 import { rowKey, type Row, type Station } from "./stations";
 import { firstHeadCell, headCell, matrix } from "./styles";
-import { refresh, waiting } from "./updates";
+import { refresh, removal, waiting } from "./updates";
 import { useDeploymentDraft } from "./useDeploymentDraft";
 
 /** How to make the first collection. */
@@ -398,7 +398,17 @@ export function DeploymentGrid({
               <section key={p.key}>
                 <h3 className="mt-0 mb-2 flex items-center gap-2.5 text-base tracking-normal text-ink normal-case">
                   {place(p, "list")}
-                  <em>{items.length}</em>
+                  {items.length > 0 && <em>{items.length}</em>}
+                  {items.length > 1 && !q && (
+                    <button
+                      className="-my-2 ml-auto text-sm font-normal"
+                      onClick={() =>
+                        review(items.map((a) => removal(p.station, a.target)))
+                      }
+                    >
+                      Remove all
+                    </button>
+                  )}
                 </h3>
                 {items.map((a) => (
                   <AssignmentRow
@@ -412,7 +422,7 @@ export function DeploymentGrid({
                   <p className={cn(change, placeholder)}>
                     {q
                       ? "No deployed collections match."
-                      : "Nothing is deployed here yet."}
+                      : "Nothing is deployed here."}
                   </p>
                 )}
               </section>

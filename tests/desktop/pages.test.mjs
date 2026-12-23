@@ -66,7 +66,7 @@ test("marketplace and deployment keep their work across main pages", async (t) =
     .click();
   await click("Review removal");
   await click("Remove from Claude Code");
-  await page.getByText("Nothing is deployed here yet.").waitFor();
+  await page.getByText("Nothing is deployed here.").waitFor();
   await click("Grid");
 });
 
