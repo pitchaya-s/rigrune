@@ -28,7 +28,7 @@ fn nested_mixed_assignment_preserves_other_claims() -> Result<()> {
     assert!(!link.exists());
     assert_eq!(snapshot["assignments"], json!([]));
     assert_eq!(snapshot["inventory"]["warnings"], json!([]));
-    assert_eq!(fs::read_dir(link.parent().unwrap())?.count(), 0);
+    assert_eq!(fs::read_dir(&f.project)?.count(), 0);
     assert!(f.source.join("review/SKILL.md").exists());
     Ok(())
 }

@@ -6,6 +6,10 @@
 - Dotfiles work without retyping paths. When a harness folder, or a skill, agent or command in it, links to a folder RigRune doesn't read yet, **Scan notices** offers **Add folder** for the folder that holds them. Linked agents and commands used to be left out without a notice, and never showed which harnesses read them.
 - A resource folder can keep its skills in `skills/`, next to `agents/` and `commands/`. Adding a Claude Code plugin or a dotfiles folder used to find only its agents and commands.
 - MCP servers in a Claude Code plugin folder show up when its `.mcp.json` lists them without `mcpServers`, as many plugins do. A server that starts from `${CLAUDE_PLUGIN_ROOT}` works in every harness, because RigRune writes the folder's path.
+- Removing a deployment leaves a harness as it was. A skill, agent or MCP server that the deployment replaced comes back, and empty folders go away. It used to come back only if you undid the deployment in **History**. This also works for what alpha.5 deployed.
+- When you remove the last deployment on a machine, Grok and GitHub Copilot read other harnesses' folders again. RigRune used to leave those imports off.
+- **Remove all** in the **List** view clears a project or Home in one review.
+- MCP servers deploy to OpenCode and Kilo Code when you have both a `.json` and a `.jsonc` settings file. They read both, and RigRune asked you to merge them first.
 - Deploy into a repository your team shares. **Copy into projects** in **Settings → Deployment** puts copies into projects and keeps live links at home. Without it, the review warns that links into a Git repository only work on your machine.
 - Links between two folders of the same project are relative, so they still work in another checkout.
 - When a project was deleted or moved, you can remove its deployments and then the project. RigRune stopped with **No such file or directory**, which left both stuck. The grid marks the project instead of offering updates for it.

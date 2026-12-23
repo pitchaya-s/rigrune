@@ -25,13 +25,14 @@ pub struct Selection {
 }
 
 impl Operation {
-    pub(super) fn destination(&self) -> &PathBuf {
+    pub(crate) fn destination(&self) -> &PathBuf {
         match self {
             Self::ArchiveSkill(p, _)
             | Self::Adopt(p, _)
             | Self::Remember(p, _)
             | Self::Link(p, _)
             | Self::Forget(p)
+            | Self::PutBack(p)
             | Self::Remove(p) => p,
             Self::Copy { path, .. } | Self::Write { path, .. } => path,
             Self::Replace(_, next) | Self::Rebase(_, next) => next.destination(),
@@ -190,6 +191,9 @@ pub fn plan(
         if let Some(a) = after {
             combined.next.push(a);
         }
+        for (path, names) in plan.taken {
+            combined.taken.entry(path).or_default().extend(names);
+        }
         for (path, more) in plan.settings {
             let (rows, all) = settings.entry(path).or_insert_with(|| {
                 let none = Settings {
@@ -257,11 +261,9 @@ pub fn plan(
                 .changes
                 .retain(|msg| !msg.starts_with(&format!("Shared · retain {} · ", path.display())));
             if receipt.is_some_and(|receipt| deploy::matches_receipt(&path, receipt)) {
-                combined.changes.push(format!(
-                    "Remove last shared deployment · {}",
-                    path.display()
-                ));
-                operations.insert(path.clone(), Operation::Remove(path));
+                let (change, operation) = state.replaced.removal(&path, &state.journal);
+                combined.changes.push(change);
+                operations.insert(path, operation);
             } else {
                 combined.changes.push(left_in_place(&path));
                 operations.insert(path.clone(), Operation::Forget(path));

@@ -2,7 +2,9 @@ use crate::{
     State,
     catalog::Labels,
     deploy::{
-        Assignment, Ids, Operation, Owned, Plan, directory, hash, matches_receipt, renamed_keys,
+        Assignment, Ids, Operation, Owned, Plan, directory, files, hash, matches_receipt,
+        renamed_keys,
+        replaced::{Original, Replaced},
     },
     library::persist,
 };
@@ -111,6 +113,8 @@ pub struct Record {
     relabeled: BTreeMap<String, (Option<Labels>, Labels)>,
     #[serde(default)]
     sharing: Option<crate::mcp::shared::Registry>,
+    #[serde(default, skip_serializing_if = "Replaced::is_empty")]
+    replaced: Replaced,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -130,6 +134,23 @@ impl Journal {
             .flat_map(|r| r.values().map(|s| s.digest.clone()))
             .filter(|d| !d.is_empty())
             .collect()
+    }
+    /// What was at `path` when RigRune last started to manage it. Libraries
+    /// from before 0.1.0-alpha.6 kept no other record of it.
+    pub(super) fn original(&self, path: &Path) -> Option<Original> {
+        let step = self
+            .past
+            .iter()
+            .rev()
+            .filter(|record| !record.owned.contains_key(path))
+            .flat_map(|record| &record.steps)
+            .find(|step| step.live == path && step.after.is_some())?;
+        let content = step.before.as_ref()?.content.clone();
+        // An adopted skill moved into the library instead.
+        (!matches!(content, Owned::Folder(_))).then(|| Original {
+            backup: Some(step.slot.clone()),
+            content,
+        })
     }
     /// Restoring an earlier operation finds the collection by its new name.
     pub fn rename(&mut self, from: &str, to: &str) {
@@ -249,11 +270,14 @@ pub fn restore(path: &Path, state: &mut State, id: &str) -> Result<()> {
     state.assignments = record.assignments;
     state.owned = record.owned;
     state.managed = record.managed;
+    let made = std::mem::replace(&mut state.replaced, record.replaced);
+    state.replaced.reuse(&made);
     if let Some(previous) = record.sharing {
         state.sharing = previous;
     }
     state.journal.pending = None;
     state.journal.log(&record.id, &record.title, "Restored");
+    state.replaced.tidy();
     persist(path, state)
 }
 
@@ -313,6 +337,7 @@ pub fn apply(
             .collect(),
         relabeled: BTreeMap::new(),
         sharing: plan.sharing.as_ref().map(|_| state.sharing.clone()),
+        replaced: state.replaced.clone(),
     };
     let mut labels = state.catalog.labels.clone();
     for (old, new) in &plan.merged {
@@ -339,9 +364,10 @@ pub fn apply(
     }
     let mut owned = state.owned.clone();
     let mut managed = state.managed.clone();
+    let mut replaced = state.replaced.clone();
     for (index, op) in plan.operations.into_iter().enumerate() {
         let mut slot = area.path().join(index.to_string());
-        let (replaced, op) = match op {
+        let (taken, op) = match op {
             Operation::Replace(before, next) => (Some(before), *next),
             op => (None, op),
         };
@@ -366,11 +392,24 @@ pub fn apply(
                     value => matches_receipt(&path, value),
                 };
                 ensure!(current, "Changed since review: {}", path.display());
+                if !owned.contains_key(&path)
+                    && matches!(value, Owned::Copy { .. } | Owned::Document(_))
+                {
+                    let content = value.clone();
+                    let original = Original {
+                        backup: None,
+                        content,
+                    };
+                    replaced.files.insert(path.clone(), original);
+                }
+                replaced.settle(&path, Some(&value));
                 owned.insert(path, value);
                 continue;
             }
             Operation::Forget(path) => {
                 owned.remove(&path);
+                replaced.files.remove(&path);
+                replaced.settle(&path, None);
                 continue;
             }
             Operation::Copy {
@@ -379,7 +418,7 @@ pub fn apply(
                 digest,
                 skill,
             } => {
-                super::files::stage_copy(&source, &slot, skill, &digest)?;
+                files::stage_copy(&source, &slot, skill, &digest)?;
                 let receipt = Owned::Copy { digest, skill };
                 // One that was deleted by hand leaves nothing to put back.
                 let before = owned
@@ -410,6 +449,11 @@ pub fn apply(
                     }
                     file.sync_all()?;
                 }
+                if let (Some(names), Some(digest)) = (plan.taken.get(&live), &expected) {
+                    let backup = (slot.clone(), digest.clone());
+                    replaced.take(&live, names, state.owned.get(&live), &backup);
+                }
+                replaced.settle(&live, after.as_ref());
                 let before = expected.map(Owned::Document);
                 if let Some(mut value) = after {
                     if let Owned::Native { baseline, .. } = &mut value
@@ -435,7 +479,33 @@ pub fn apply(
             ),
             Operation::Remove(live) => {
                 let before = owned.remove(&live).context("Ownership missing")?;
+                replaced.files.remove(&live);
                 (live, Some(before), None)
+            }
+            Operation::PutBack(live) => {
+                let before = owned.remove(&live).context("Ownership missing")?;
+                let original = replaced.files.remove(&live);
+                let original = original.or_else(|| state.journal.original(&live));
+                let Some(Original {
+                    backup: Some(backup),
+                    content,
+                }) = original
+                else {
+                    anyhow::bail!("Nothing to put back at {}", live.display())
+                };
+                // The backup stays, since History may still need it.
+                match &content {
+                    Owned::Link(source) => symlink(source, &slot)?,
+                    Owned::Copy {
+                        digest,
+                        skill: true,
+                    } => files::stage_copy(&backup, &slot, true, digest)?,
+                    _ => {
+                        fs::copy(&backup, &slot)?;
+                        fs::File::open(&slot)?.sync_all()?;
+                    }
+                }
+                (live, Some(before), Some(content))
             }
             Operation::Adopt(live, digest) => {
                 let name = live.file_name().context("Missing skill name")?;
@@ -456,13 +526,27 @@ pub fn apply(
                 (live, Some(Owned::Folder(digest)), Some(receipt))
             }
         };
+        // Remember what was there, unless RigRune had put it there.
+        if let Some(content) = taken.as_ref().or(before.as_ref())
+            && match replaced.files.get(&live) {
+                Some(original) => original.backup.is_none(),
+                None => taken.is_some() && !state.owned.contains_key(&live),
+            }
+        {
+            let original = Original {
+                backup: Some(slot.clone()),
+                content: content.clone(),
+            };
+            replaced.files.insert(live.clone(), original);
+        }
+        replaced.make_way(&live);
         let parent = live.parent().context("Invalid destination")?;
         let parent_dir = fs::File::from(directory(parent)?);
         ensure!(
             parent_dir.metadata()?.dev() == fs::metadata(&backups)?.dev(),
             "Target and library must share a filesystem for atomic recovery"
         );
-        let before = replaced
+        let before = taken
             .or(before)
             .map(|value| Entry::read(&live, value))
             .transpose()?;
@@ -490,6 +574,13 @@ pub fn apply(
     }
     state.owned = owned;
     state.managed = managed;
+    for (harness, made) in plan.restricted {
+        match made {
+            Some(made) => _ = replaced.restricted.insert(harness, made),
+            None => _ = replaced.restricted.remove(&harness),
+        }
+    }
+    state.replaced = replaced;
     state.catalog.labels = labels;
     for id in plan.deleted {
         state.catalog.labels.remove(&id);
@@ -500,6 +591,7 @@ pub fn apply(
     }
     state.journal.pending = None;
     state.journal.log(&record.id, &record.title, "Applied");
+    state.replaced.tidy();
     state.journal.past.push(record);
     persist(path, state)
 }

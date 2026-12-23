@@ -435,12 +435,19 @@ impl Planner<'_> {
                 false
             }
             Some(Existing::Replace) if locked.is_none() => {
+                let after = if self.active.contains(&item.id) {
+                    "stays in History"
+                } else {
+                    "comes back when you remove this deployment"
+                };
                 self.plan.changes.push(format!(
-                    "Replace · {} in {}. The current entry stays in History",
+                    "Replace · {} in {}. The current entry {after}",
                     item.name,
                     document.display()
                 ));
                 self.plan.merged.insert(there.id.clone(), item.id.clone());
+                let taken = self.plan.taken.entry(document.to_owned()).or_default();
+                taken.insert(item.name.clone());
                 self.replacing_servers
                     .entry(document.to_owned())
                     .or_default()

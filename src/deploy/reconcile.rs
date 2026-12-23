@@ -286,13 +286,9 @@ impl Planner<'_> {
                 path.display()
             )),
             OtherClaims::None => {
-                self.plan.changes.push(format!(
-                    "Remove · {}. A backup stays in History",
-                    path.display()
-                ));
-                self.plan
-                    .operations
-                    .push(Operation::Remove(path.to_owned()));
+                let (change, operation) = self.state.replaced.removal(path, &self.state.journal);
+                self.plan.changes.push(change);
+                self.plan.operations.push(operation);
             }
         }
     }
@@ -431,26 +427,29 @@ impl Planner<'_> {
 
     /// Queue an install, moving what is there now into the journal first.
     fn push(&mut self, path: &Path, operation: Operation) {
-        let operation = match self.replacing.get(path) {
-            Some((before, same)) => {
-                let what = match (before, &operation) {
-                    // The new link says it all.
-                    (Owned::Link(_), Operation::Link(..)) if !same => None,
-                    (Owned::Link(_), _) if *same => Some("Replace link to an identical copy"),
-                    (Owned::Link(_), _) => Some("Replace link"),
-                    _ if *same => Some("Replace identical copy"),
-                    _ => Some("Replace"),
-                };
-                self.plan.changes.extend(what.map(|what| {
-                    format!(
-                        "{what} · {}. The current one stays in History",
-                        path.display()
-                    )
-                }));
-                Operation::Replace(before.clone(), Box::new(operation))
-            }
-            None => operation,
-        };
+        let operation =
+            match self.replacing.get(path) {
+                Some((before, same)) => {
+                    let what = match (before, &operation) {
+                        // The new link says it all.
+                        (Owned::Link(_), Operation::Link(..)) if !same => None,
+                        (Owned::Link(_), _) if *same => Some("Replace link to an identical copy"),
+                        (Owned::Link(_), _) => Some("Replace link"),
+                        _ if *same => Some("Replace identical copy"),
+                        _ => Some("Replace"),
+                    };
+                    let after = if self.state.owned.contains_key(path) {
+                        "stays in History"
+                    } else {
+                        "comes back when you remove this deployment"
+                    };
+                    self.plan.changes.extend(what.map(|what| {
+                        format!("{what} · {}. The current one {after}", path.display())
+                    }));
+                    Operation::Replace(before.clone(), Box::new(operation))
+                }
+                None => operation,
+            };
         self.plan.operations.push(operation);
     }
 

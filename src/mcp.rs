@@ -436,6 +436,56 @@ fn without_patch(
     Ok(Some(without_servers(path, text, h, names)?))
 }
 
+/// Return the servers that earlier deployments took out of a file, except
+/// where another one stands in for them now. Also says what came back.
+fn put_back(
+    path: &Path,
+    mut text: String,
+    h: &str,
+    saved: &BTreeMap<String, crate::deploy::replaced::Backup>,
+    staying: &BTreeSet<&String>,
+) -> Result<(String, Vec<String>)> {
+    let mut backups = BTreeMap::<_, Vec<&String>>::new();
+    for (name, backup) in saved {
+        backups.entry(backup).or_default().push(name);
+    }
+    let mut notes = vec![];
+    for ((file, digest), names) in backups {
+        let now = crate::inventory::parse_text(path, &text)?;
+        let missing = names
+            .iter()
+            .filter(|name| !staying.contains(*name) && entry(&now, h, name).is_none())
+            .copied()
+            .collect::<Vec<_>>();
+        let Some(before) = read_text(file).ok().filter(|text| hash(text) == *digest) else {
+            continue;
+        };
+        if missing.is_empty() {
+            continue;
+        }
+        if missing.len() == names.len()
+            && without_servers(path, &before, h, names.into_iter())? == text
+        {
+            // Nothing else changed, so the file can be as it was.
+            text = before;
+        } else {
+            let doc = crate::inventory::parse_text(path, &before)?;
+            let servers = missing
+                .iter()
+                .filter_map(|name| Some(((*name).clone(), entry(&doc, h, name)?.clone())))
+                .collect::<BTreeMap<_, _>>();
+            text = insert(Some(&text), h, &servers)?.0;
+        }
+        notes.extend(missing.iter().map(|name| {
+            format!(
+                "Put back · {name} in {} as it was before this deployment",
+                path.display()
+            )
+        }));
+    }
+    Ok((text, notes))
+}
+
 /// The file without some named servers. Comments and other settings stay.
 fn without_servers<'a>(
     path: &Path,
@@ -733,6 +783,12 @@ pub fn reconcile(
             "Duplicate server name"
         );
         names.insert(id.clone(), item.name.clone());
+    }
+    if let (Some(text), Some(_), Some(saved)) = (&original, &current, render.originals) {
+        let staying = names.values().collect();
+        let (text, back) = put_back(path, text.clone(), h, saved, &staying)?;
+        original = Some(text);
+        notes.extend(back);
     }
     let mut text = original.clone();
     if !hooks.is_empty() {

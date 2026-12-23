@@ -8,8 +8,7 @@ use crate::{
     inventory::{Inventory, read_text, skill_folders},
 };
 use anyhow::{Context, Result, bail, ensure};
-use grok::GrokSettings;
-use grok::{GROK_SOURCES, edit_grok};
+use grok::{Edit, GROK_SOURCES, GrokSettings, edit_grok};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -519,8 +518,10 @@ fn deny_rules(
             .filter(|n| rules.get(n).is_none() && !elsewhere.contains(n))
             .collect();
         let entries = names.iter().map(|n| deny_entry(n)).collect::<Vec<_>>();
-        text = crate::hooks::insert(&text, &entries)?;
-        written.insert(DENY.into(), entries);
+        if !entries.is_empty() {
+            text = crate::hooks::insert(&text, &entries)?;
+            written.insert(DENY.into(), entries);
+        }
     }
     let release = written.is_empty();
     let body = (!(release && created && crate::hooks::empty(&text))).then_some(text);
@@ -528,7 +529,7 @@ fn deny_rules(
         created,
         entries: written,
     });
-    let unchanged = had.as_ref() == Some(&names) && force.is_none();
+    let unchanged = had.as_ref() == Some(&names) && !names.is_empty() && force.is_none();
     if unchanged {
         return Ok(None);
     }
@@ -642,7 +643,7 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
                 .iter_mut()
                 .find(|op| matches!(op, Operation::Write {path, ..} if path == &home.join(GROK)))
         {
-            match edit_grok(path, body.as_deref().unwrap_or_default(), after, true) {
+            match edit_grok(path, body.as_deref().unwrap_or_default(), after, Edit::Stop) {
                 Ok(updated) if body.as_ref() == Some(&updated) => (),
                 Ok(updated) => {
                     extra.push(updated.clone());
@@ -666,7 +667,11 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
             .then_some(true);
             deny_ops(home, state, inv, &plan.next, harness, file, force)
         } else if start && !applied {
-            folder_ops(home, state, harness, file, folders, true)
+            if harness == "GitHub Copilot" {
+                let made = !home.join(file).exists();
+                plan.restricted.insert(harness.into(), Some(made));
+            }
+            folder_ops(home, state, harness, file, folders, Edit::Stop)
                 .map(|(ops, changes)| ops.into_iter().map(|op| (op, changes.clone())).collect())
         } else {
             Ok(vec![])
@@ -696,10 +701,93 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
                 .push(format!("{harness} deployment isolation · {e}")),
         }
     }
+    if plan.next.is_empty() && !state.assignments.is_empty() {
+        release(home, state, inv, plan, &mut extra);
+    }
     if !extra.is_empty() {
         plan.review = hash(serde_json::to_vec(&(&plan.review, extra))?);
     }
     Ok(())
+}
+
+/// Let harnesses read each other's folders again once nothing is deployed.
+/// Only takes out what RigRune wrote, and never stops a removal.
+fn release(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan, extra: &mut Vec<String>) {
+    for (harness, file, folders) in SWITCHES {
+        let path = home.join(file);
+        let ours = match harness {
+            "Grok" => !inv.imports.grok.empty(),
+            _ => state.replaced.restricted.contains_key(harness),
+        };
+        if !ours {
+            continue;
+        }
+        // Taking the last servers out of the same file writes it already.
+        let written = plan
+            .operations
+            .iter_mut()
+            .find(|op| op.destination() == &path)
+            .map(|op| match op {
+                Operation::Rebase(_, op) => op.as_mut(),
+                op => op,
+            });
+        let result = match written {
+            Some(op) => release_grok(&path, op),
+            None => {
+                folder_ops(home, state, harness, file, folders, Edit::Release).map(|(ops, _)| {
+                    let body = ops.first().map(|op| match op {
+                        Operation::Write { body, .. } => body.clone().unwrap_or_default(),
+                        _ => String::new(),
+                    });
+                    plan.operations.extend(ops);
+                    body
+                })
+            }
+        };
+        let folders = folders.join(" and ");
+        match result {
+            Ok(Some(body)) => {
+                extra.push(body);
+                plan.changes
+                    .push(format!("{harness} reads {folders} again"));
+                plan.restricted.insert(harness.into(), None);
+            }
+            Ok(None) => _ = plan.restricted.insert(harness.into(), None),
+            Err(e) => plan.changes.push(format!(
+                "Left in place · {harness} still skips {folders}. {e}"
+            )),
+        }
+    }
+}
+
+/// Take RigRune's lines out of a write that is planned already. Returns the
+/// new text if that changes it.
+fn release_grok(path: &Path, op: &mut Operation) -> Result<Option<String>> {
+    let (text, mut after) = match op {
+        Operation::Write {
+            body: Some(text),
+            after,
+            ..
+        } => (text.clone(), after.clone()),
+        // The servers are gone already.
+        Operation::Forget(_) => (read_text(path)?, None),
+        _ => return Ok(None),
+    };
+    let next = edit_grok(path, &text, &mut after, Edit::Release)?;
+    if next == text {
+        return Ok(None);
+    }
+    let expected = match op {
+        Operation::Write { expected, .. } => expected.clone(),
+        _ => Some(hash(&text)),
+    };
+    *op = Operation::Write {
+        path: path.into(),
+        expected,
+        body: (after.is_some() || !next.is_empty()).then(|| next.clone()),
+        after,
+    };
+    Ok(Some(next))
 }
 
 fn copilot_off(home: &Path) -> bool {
@@ -715,14 +803,15 @@ fn folder_ops(
     harness: &str,
     file: &str,
     folders: &[&str],
-    on: bool,
+    edit: Edit,
 ) -> Result<(Vec<Operation>, Vec<String>)> {
+    let on = edit == Edit::Stop;
     let path = home.join(file);
     let now = current(&path)?;
     let text = now.clone().unwrap_or_default();
     let mut after = state.owned.get(&path).cloned();
     let body = if harness == "Grok" {
-        edit_grok(&path, &text, &mut after, on)?
+        edit_grok(&path, &text, &mut after, edit)?
     } else {
         let text = if now.is_some() { text } else { "{}\n".into() };
         let entry = [copilot_entry()];
@@ -739,13 +828,20 @@ fn folder_ops(
     let changes = if harness == "Grok" {
         vec![]
     } else {
-        vec![format!(
-            "{harness} {} {}",
-            if on { "stops reading" } else { "reads again" },
-            folders.join(" and ")
-        )]
+        let folders = folders.join(" and ");
+        vec![if on {
+            format!("{harness} stops reading {folders}")
+        } else {
+            format!("{harness} reads {folders} again")
+        }]
     };
-    let keep = now.is_some() || on;
+    // A file that only held RigRune's lines goes away with them.
+    let made = state.replaced.restricted.get(harness) == Some(&true);
+    let empty = match harness {
+        "Grok" => after.is_none() && body.is_empty(),
+        _ => made && crate::hooks::empty(&body),
+    };
+    let keep = on || now.is_some() && !(edit != Edit::Allow && empty);
     if harness != "Grok" {
         after = receipt(state, &path, keep.then_some(body.as_str()))?;
     }
@@ -764,6 +860,7 @@ pub fn plan(home: &Path, state: &State, inv: &Inventory, harness: &str, on: bool
         .find(|(h, ..)| *h == harness)
         .context("RigRune can't switch this harness. Change its own settings instead")?;
     let mut changes = vec![];
+    let mut restricted = BTreeMap::new();
     // An explicit Grok switch change applies even before the first deployment.
     let needed = !on
         || harness == "Grok"
@@ -774,7 +871,12 @@ pub fn plan(home: &Path, state: &State, inv: &Inventory, harness: &str, on: bool
         "Grok" if on && inv.imports.grok.applied() => vec![],
         "GitHub Copilot" if on == copilot_off(home) => vec![],
         "GitHub Copilot" | "Grok" => {
-            let (ops, notes) = folder_ops(home, state, harness, file, folders, on)?;
+            let edit = if on { Edit::Stop } else { Edit::Allow };
+            let (ops, notes) = folder_ops(home, state, harness, file, folders, edit)?;
+            if harness == "GitHub Copilot" {
+                let made = !home.join(file).exists();
+                restricted.insert(harness.into(), on.then_some(made));
+            }
             changes.extend(notes);
             ops
         }
@@ -843,6 +945,7 @@ pub fn plan(home: &Path, state: &State, inv: &Inventory, harness: &str, on: bool
         changes,
         next: state.assignments.clone(),
         operations,
+        restricted,
         ..Default::default()
     })
 }

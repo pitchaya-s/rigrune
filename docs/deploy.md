@@ -51,7 +51,7 @@ A destination often holds a copy already. RigRune compares it with the one you'r
 
 When a collection holds two different versions that would go to the same place, the review asks which one to use. Everything you don't have to choose about deploys as usual.
 
-A replaced version moves to **History**, where **Restore** puts it back. RigRune asks again each time a different version turns up. It doesn't apply an earlier answer to new changes.
+The version you replace comes back when you remove the deployment. Until then it stays in **History**. RigRune asks again each time a different version turns up. It doesn't apply an earlier answer to new changes.
 
 From the command line, run the preview and read `conflicts`. Pass each `key` back with `--keep` or `--replace`, then apply the new review.
 
@@ -62,6 +62,19 @@ rigrune switch Frontend --harness claude --replace RESOURCE_KEY --keep OTHER_KEY
 **Already there** in the grid means the harness already reads the whole collection from where it is, so there is nothing to deploy.
 
 `--adopt`, or **Also manage what is already here** under **Options**, is for resources that only exist at the destination. It moves skill folders into RigRune's library and leaves a live link in their place, and MCP servers can then be turned off with the collection. Selecting an **Already there** cell turns this option on.
+
+## Remove a deployment
+
+Select its cell in the grid, then choose **Review** and **Apply changes**. To clear a whole project or Home, switch to **List** and choose **Remove all** beside its name. From the command line, repeat the command that deployed it with `--disable`.
+
+Removing a deployment leaves the harness as it was before:
+
+- RigRune takes out only what it added. Settings and files you changed since stay.
+- A skill, agent or MCP server that the deployment replaced comes back. The review lists it as **Put back**.
+- Folders that RigRune made go away once they're empty.
+- When you remove the last deployment on a machine, harnesses read each other's folders again. [Deployment isolation](#deployment-isolation) switches stay on for the next one.
+
+Resources that you handed over with **Also manage what is already here** are different. Their skill folders now live in RigRune's library, so removing the deployment removes only the link. To move them back, undo that deployment in **History**, or copy the folder out of the library.
 
 ## Share instructions between harnesses
 
@@ -105,7 +118,7 @@ Removing the deployment that writes the shared folder takes the skill from the o
 
 The switches in **Settings → Deployment → Deployment isolation** start on. RigRune applies them when a deployment could expose resources to another installed harness. The review lists file changes. Your previous switch choices still apply. Turning Grok isolation on explicitly applies it immediately. With isolation on, the grid lets you select Grok separately even when Claude Code or Cursor is already selected. A skill copied into a folder by hand has no deployment deny rules. Resources shows the readers that the applied settings allow.
 
-The switches affect discovery, including files you added yourself. Turning one off allows imports again. Changes appear in History. Restart the harness after a change.
+The switches affect discovery, including files you added yourself. Turning one off allows imports again, and so does removing the last deployment on the machine. Changes appear in History. Restart the harness after a change.
 
 ![Deployment isolation switches for OpenCode, GitHub Copilot, Kilo Code, Cursor and Grok](assets/skill-sharing-light.png#only-light){ .preview loading=lazy }
 ![Deployment isolation switches for OpenCode, GitHub Copilot, Kilo Code, Cursor and Grok](assets/skill-sharing-dark.png#only-dark){ .preview loading=lazy }

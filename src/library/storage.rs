@@ -1,7 +1,7 @@
 //! The lock spans the entire request, including journal writes and the final scan.
 use crate::{
     Catalog,
-    deploy::{Assignment, Ids, Owned, recovery},
+    deploy::{Assignment, Ids, Owned, recovery, replaced::Replaced},
     package,
 };
 use anyhow::{Context, Result, ensure};
@@ -28,6 +28,8 @@ pub(crate) struct State {
     pub(crate) journal: recovery::Journal,
     #[serde(default)]
     pub(crate) imported: BTreeMap<PathBuf, package::Imported>,
+    #[serde(default, skip_serializing_if = "Replaced::is_empty")]
+    pub(crate) replaced: Replaced,
     /// Harnesses whose deployment isolation switch the user turned off. Every other
     /// switch is on and follows each deployment.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]

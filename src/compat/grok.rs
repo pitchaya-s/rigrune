@@ -9,6 +9,15 @@ pub(super) const GROK_SOURCES: [(&str, &str, &str); 2] = [
     ("claude", "Claude Code", ".claude/skills"),
     ("cursor", "Cursor", ".cursor/skills"),
 ];
+/// What to do with the settings that stop imports.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Edit {
+    Stop,
+    Allow,
+    /// Take out only what RigRune wrote.
+    Release,
+}
+
 const GROK_KEYS: [&str; 6] = ["skills", "hooks", "agents", "rules", "mcps", "sessions"];
 
 #[derive(Default)]
@@ -59,13 +68,13 @@ impl GrokSettings {
     }
 }
 
-fn grok_body(text: &str, off: bool) -> Result<String> {
+fn grok_body(text: &str, edit: Edit) -> Result<String> {
     // Never re-enable hooks or servers a user had already disabled.
     // Older versions wrote unmarked skills entries.
     const MARKER: &str = " # RigRune";
     let mut doc: toml_edit::DocumentMut = text.parse().context("Invalid TOML in Grok config")?;
     for (tool, _, _) in GROK_SOURCES {
-        if off {
+        if edit == Edit::Stop {
             let compat = doc
                 .entry("compat")
                 .or_insert(toml_edit::table())
@@ -92,7 +101,7 @@ fn grok_body(text: &str, off: bool) -> Result<String> {
             for key in GROK_KEYS {
                 if let Some(value) = table.get(key).and_then(toml_edit::Item::as_value)
                     && value.as_bool() == Some(false)
-                    && (key == "skills"
+                    && (key == "skills" && edit == Edit::Allow
                         || value.decor().suffix().and_then(|s| s.as_str()) == Some(MARKER))
                 {
                     table.remove(key);
@@ -119,7 +128,7 @@ pub(super) fn edit_grok(
     path: &std::path::Path,
     text: &str,
     after: &mut Option<Owned>,
-    on: bool,
+    edit: Edit,
 ) -> Result<String> {
     match after {
         Some(Owned::Patch {
@@ -133,7 +142,7 @@ pub(super) fn edit_grok(
                 .get(*start..)
                 .filter(|p| p.len() == *len)
                 .context("Unexpected Grok MCP range")?;
-            let mut body = grok_body(&text[..*start], on)?;
+            let mut body = grok_body(&text[..*start], edit)?;
             *start = body.len();
             *created &= body.is_empty();
             body.push_str(patch);
@@ -141,10 +150,10 @@ pub(super) fn edit_grok(
             Ok(body)
         }
         Some(receipt @ Owned::Patch { .. }) => {
-            crate::mcp::edit_unmanaged(path, "Grok", receipt, text, |base| grok_body(base, on))
+            crate::mcp::edit_unmanaged(path, "Grok", receipt, text, |base| grok_body(base, edit))
         }
         Some(Owned::Native { digest, .. }) => {
-            let body = grok_body(text, on)?;
+            let body = grok_body(text, edit)?;
             // Other settings changed too. Leave the digest behind so the
             // next MCP change starts from the file as it is now.
             if *digest == hash(text) {
@@ -152,7 +161,7 @@ pub(super) fn edit_grok(
             }
             Ok(body)
         }
-        None => grok_body(text, on),
+        None => grok_body(text, edit),
         _ => bail!("Grok settings are managed by another deployment"),
     }
 }
@@ -165,7 +174,13 @@ mod tests {
     fn manual_hook_and_server_restrictions_survive_switching() {
         let text = "[compat.claude]\nhooks = false # mine\nmcps = false\n";
         assert_eq!(
-            grok_body(&grok_body(text, true).unwrap(), false).unwrap(),
+            grok_body(&grok_body(text, Edit::Stop).unwrap(), Edit::Allow).unwrap(),
+            text
+        );
+        // Lines without RigRune's mark stay when the last deployment goes.
+        let text = "[compat.claude]\nskills = false\n";
+        assert_eq!(
+            grok_body(&grok_body(text, Edit::Stop).unwrap(), Edit::Release).unwrap(),
             text
         );
     }
@@ -173,9 +188,9 @@ mod tests {
     #[test]
     fn grok_switch_round_trips() {
         let text = "model = \"x\"\n";
-        let off = grok_body(text, true).unwrap();
+        let off = grok_body(text, Edit::Stop).unwrap();
         assert!(off.contains("[compat.claude]\nskills = false"));
         assert!(off.contains("[compat.cursor]\nskills = false"));
-        assert_eq!(grok_body(&off, false).unwrap(), text);
+        assert_eq!(grok_body(&off, Edit::Allow).unwrap(), text);
     }
 }

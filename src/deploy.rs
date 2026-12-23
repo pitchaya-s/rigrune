@@ -9,6 +9,7 @@ mod files;
 pub(crate) mod outdated;
 mod reconcile;
 pub(crate) mod recovery;
+pub(crate) mod replaced;
 
 use crate::{
     State,
@@ -156,6 +157,13 @@ pub struct Plan {
     /// each one once, from everything its rows put there.
     #[serde(skip)]
     pub settings: BTreeMap<PathBuf, Settings>,
+    /// Names of the servers each settings file loses to this plan.
+    #[serde(skip)]
+    pub taken: BTreeMap<PathBuf, BTreeSet<String>>,
+    /// Harnesses that stop reading another one's folder, with whether that
+    /// makes their settings file. None when they read it again.
+    #[serde(skip)]
+    pub restricted: BTreeMap<String, Option<bool>>,
 }
 
 pub struct Settings {
@@ -194,6 +202,7 @@ impl Settings {
                     .iter()
                     .filter(|item| self.replacing.contains(&item.id))
                     .collect(),
+                originals: state.replaced.servers(path),
             },
         )
     }
@@ -216,6 +225,8 @@ pub enum Operation {
         after: Option<Owned>,
     },
     Remove(PathBuf),
+    /// Remove it and restore what was there before.
+    PutBack(PathBuf),
     /// Stop managing a path and leave whatever is there alone.
     Forget(PathBuf),
     /// Save this text as the original to return to, then run the write.

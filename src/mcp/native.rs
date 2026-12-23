@@ -294,7 +294,7 @@ pub(super) fn native(
         text.clone()
     };
     // The last backup no longer describes the rest of this file.
-    let rebasing = !render.replacing.is_empty()
+    let mut rebasing = !render.replacing.is_empty()
         || match receipt {
             Some(Owned::Patch { created: true, .. }) => true,
             Some(
@@ -341,6 +341,21 @@ pub(super) fn native(
             base.remove("compat");
         }
         original = base.to_string();
+    }
+    if let Some(saved) = render.originals {
+        let items = render.inventory.items.iter();
+        let staying = items
+            .filter(|item| claims.contains(&item.id))
+            .map(|item| &item.name)
+            .chain(claims.iter().filter_map(|id| previous_imports.get(*id)))
+            .collect();
+        let (text, back) = put_back(path, original.clone(), h, saved, &staying)?;
+        if !back.is_empty() {
+            original = text;
+            notes.extend(back);
+            (baseline, original_patch) = (None, None);
+            rebasing = true;
+        }
     }
     let mut imports = BTreeMap::new();
     let mut servers = BTreeMap::new();

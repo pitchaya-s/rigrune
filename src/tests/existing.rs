@@ -1,6 +1,7 @@
 //! Resources that already sit where a deployment would go.
 use super::*;
 use crate::deploy::{Choices, Existing};
+use std::collections::BTreeMap;
 
 fn put(path: &Path, text: &str) -> Result<()> {
     fs::create_dir_all(path.parent().unwrap())?;
@@ -289,5 +290,104 @@ fn namesakes_in_one_collection_never_answer_for_the_file_already_there() -> Resu
         fs::read_to_string(there.join("SKILL.md"))?,
         "my own version"
     );
+    Ok(())
+}
+
+/// Every file, link and folder below `root`, with its permissions.
+fn tree(root: &Path) -> Result<BTreeMap<PathBuf, (u32, String)>> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut found = BTreeMap::new();
+    let mut pending = vec![root.to_owned()];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(dir)? {
+            let path = entry?.path();
+            let meta = fs::symlink_metadata(&path)?;
+            let text = if meta.is_symlink() {
+                fs::read_link(&path)?.display().to_string()
+            } else if meta.is_dir() {
+                pending.push(path.clone());
+                String::new()
+            } else {
+                fs::read_to_string(&path)?
+            };
+            found.insert(path, (meta.permissions().mode(), text));
+        }
+    }
+    Ok(found)
+}
+
+#[test]
+fn turning_a_deployment_off_leaves_everything_as_it_was() -> Result<()> {
+    // The skill already there is different, identical, or a link elsewhere.
+    for (kind, copies) in [
+        ("different", false),
+        ("identical", false),
+        ("identical", true),
+        ("link", false),
+    ] {
+        let f = Fixture::new()?;
+        f.change_catalog(|c| c.copy_deployments = copies)?;
+        let skill = f.lib.home.join(".codex/skills/review");
+        match kind {
+            "link" => {
+                put(&f.lib.home.join("elsewhere/SKILL.md"), "another")?;
+                fs::create_dir_all(skill.parent().unwrap())?;
+                std::os::unix::fs::symlink("../../elsewhere", &skill)?;
+            }
+            "identical" => put(&skill.join("SKILL.md"), SAME)?,
+            _ => put(&skill.join("SKILL.md"), "my own version")?,
+        }
+        put(
+            &f.lib.home.join(".codex/config.toml"),
+            "# mine\nmodel = \"x\"\n\n[mcp_servers.docs]\ncommand = \"mine\" # keep\n\n[profiles.a]\nmodel = \"y\"\n",
+        )?;
+        put(&f.lib.home.join(".grok/config.toml"), "[ui]\na = 1\n")?;
+        let before = tree(&f.lib.home)?;
+        let replace = || {
+            [
+                f.source.join("review").display().to_string(),
+                format!("mcp:{}#docs", f.source.join(".mcp.json").display()),
+            ]
+            .map(|id| (id, Existing::Replace))
+            .into()
+        };
+        let off = |harness: &str| -> Result<Value> {
+            let request = |review: Option<&str>| {
+                f.lib.execute(Request::Switch {
+                    minutes: None,
+                    adopt: false,
+                    existing: Default::default(),
+                    exclude: Default::default(),
+                    target: Target {
+                        group: "Work".into(),
+                        harness: harness.into(),
+                        project: None,
+                    },
+                    enable: false,
+                    review: review.map(Into::into),
+                })
+            };
+            let plan = request(None)?;
+            assert_eq!(plan["blocked"], json!([]), "{plan}");
+            request(plan["review"].as_str())
+        };
+        for harness in ["Codex", "Claude Code"] {
+            let plan = switch(&f, harness, replace(), None)?;
+            assert_eq!(plan["blocked"], json!([]), "{plan}");
+            switch(&f, harness, replace(), plan["review"].as_str())?;
+        }
+        let on = tree(&f.lib.home)?;
+        assert_ne!(on, before);
+        off("Codex")?;
+        let snap = off("Claude Code")?;
+        assert_eq!(tree(&f.lib.home)?, before, "{kind}, copies: {copies}");
+        // History still knows the way in both directions.
+        let snap = restore(&f, &snap)?;
+        let snap = restore(&f, &snap)?;
+        assert_eq!(tree(&f.lib.home)?, on);
+        let snap = restore(&f, &snap)?;
+        restore(&f, &snap)?;
+        assert_eq!(tree(&f.lib.home)?, before);
+    }
     Ok(())
 }

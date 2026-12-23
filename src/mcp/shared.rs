@@ -148,6 +148,8 @@ pub struct Render<'a> {
     pub renewing: BTreeSet<String>,
     /// Entries to take out of the file before adding the deployed ones.
     pub replacing: Vec<&'a Resource>,
+    /// Entries that earlier deployments took out of the file, by name.
+    pub originals: Option<&'a BTreeMap<String, crate::deploy::replaced::Backup>>,
 }
 impl Render<'_> {
     pub fn direct<'a>(
@@ -319,6 +321,7 @@ pub fn plan(
         restore: state.sharing.get(id).and_then(|s| s.config().ok()),
         renewing: BTreeSet::new(),
         replacing: vec![],
+        originals: None,
     };
     let mut operations = vec![];
     let mut blocked = vec![];
