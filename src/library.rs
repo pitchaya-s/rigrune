@@ -2,6 +2,7 @@
 pub(crate) mod accounts;
 mod activity;
 mod assignments;
+mod checkout;
 mod preferences;
 mod projects;
 mod request;

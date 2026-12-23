@@ -22,6 +22,7 @@
 - Servers added with `claude mcp add` or Copilot CLI deploy to other harnesses. Their empty `env` or `tools` setting used to leave them out. If a server was left out of a deployment for this reason, open the deployment and select it under **Include**.
 - Deploy MCP servers and hooks into a settings file that's still empty. When a file can't be read, the message names the line to fix.
 - `rigrune list` ends with what the scan skipped and why.
+- Work in Git worktrees and subfolders counts toward its repository in **Usage**. Each one used to show as a project of its own. A project skill you use in a worktree has a **Last used** date, and Gemini CLI sessions show their project instead of a code. RigRune suggests a repository once when you add projects.
 - RigRune stays quick after many deployments. Every action read the whole undo history in small pieces, so a scan could take seconds. **History** keeps the last 100 changes.
 - When another machine runs an older RigRune that can't do something, the error says so and names the command that updates it. It used to blame the connection.
 - RigRune leaves upgrades of a harness you installed with Homebrew to Homebrew.

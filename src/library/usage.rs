@@ -1,11 +1,12 @@
 mod formats;
-pub(super) use formats::gemini;
+use super::checkout;
+pub(super) use formats::{gemini, gemini_folder};
 // Only token counters and grouping metadata leave this module.
 use anyhow::Result;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
@@ -40,6 +41,9 @@ impl Tokens {
 }
 #[derive(Default)]
 struct Report {
+    home: PathBuf,
+    /// Project names by the folder a session ran in.
+    projects: HashMap<String, String>,
     rows: BTreeMap<(String, String, String, String, String), Tokens>,
     seen: HashSet<String>,
     skipped: usize,
@@ -51,12 +55,6 @@ struct Report {
 }
 fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
-}
-fn basename(s: &str) -> &str {
-    Path::new(s)
-        .file_name()
-        .and_then(|x| x.to_str())
-        .unwrap_or("Unknown")
 }
 /// Session files that changed within `days`. Never follows a link.
 pub(super) fn recent(
@@ -101,12 +99,20 @@ impl Report {
         if day < self.since.as_str() || (t.input == 0 && t.output == 0) {
             return;
         }
+        let project = match self.projects.get(project) {
+            Some(name) => name.clone(),
+            None => {
+                let name = checkout::name(&self.home, project);
+                self.projects.insert(project.to_owned(), name.clone());
+                name
+            }
+        };
         let row = self
             .rows
             .entry((
                 day.into(),
                 tool.into(),
-                basename(project).into(),
+                project,
                 session.into(),
                 if model.is_empty() {
                     "Unknown".into()
@@ -219,13 +225,7 @@ impl Report {
         Ok(())
     }
     fn gemini(&mut self, path: &Path) -> Result<()> {
-        let project = path
-            .ancestors()
-            .find(|p| p.file_name().is_some_and(|n| n == "chats"))
-            .and_then(Path::parent)
-            .and_then(Path::file_name)
-            .unwrap_or_default()
-            .to_string_lossy();
+        let project = gemini_folder(path);
         let (session, messages) = formats::gemini(path)?;
         for m in &messages {
             let u = &m["tokens"];
@@ -353,6 +353,7 @@ pub(super) fn report(home: &Path, harnesses: Option<&[String]>, days: u16) -> Re
         since: (OffsetDateTime::now_utc().date() - time::Duration::days(i64::from(days) - 1))
             .to_string(),
         days: days.into(),
+        home: home.to_owned(),
         ..Default::default()
     };
     for (dir, tool) in [

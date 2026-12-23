@@ -312,6 +312,12 @@ impl Reader<'_> {
         }
         let (_, messages) = usage::gemini(path)?;
         self.session(TOOL);
+        let folder = usage::gemini_folder(path);
+        let folder = if folder.starts_with('/') {
+            &*folder
+        } else {
+            ""
+        };
         for m in &messages {
             for call in m["toolCalls"].as_array().into_iter().flatten() {
                 if call["name"] == "activate_skill" {
@@ -319,7 +325,7 @@ impl Reader<'_> {
                         TOOL,
                         Kind::Skill,
                         text(&call["args"]["name"]),
-                        "",
+                        folder,
                         text(&m["timestamp"]),
                         text(&call["id"]),
                     );

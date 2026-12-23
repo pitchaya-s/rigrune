@@ -17,6 +17,14 @@ The CLI equivalents are `rigrune deployment link` and `rigrune deployment copy`.
 
 A live link leads to a folder on your machine, so it breaks for anyone who gets it from your repository. The review says so when you deploy links into a Git repository. To commit what you deploy, turn on **Copy into projects** in the same settings, or run `rigrune deployment copy --projects`. Home keeps its live links. Links between two folders of the same project are relative, so you can commit those.
 
+### Git worktrees
+
+A new worktree has only what's committed, so a deployment you didn't commit isn't in it. Pick what fits the resource:
+
+- Deploy it to **Home**. Every worktree reads it.
+- Turn on **Copy into projects**, deploy to the project and commit the result. Every new worktree has it.
+- Keep it out of Git. Claude Code uses the skills, agents and commands of the main checkout when the worktree has none of its own. For anything else, list the ignored files in [`.worktreeinclude`](https://code.claude.com/docs/en/worktrees), which Claude Code and the Codex app copy into the worktrees they create. Codex skips links, so use copies.
+
 ## Review a project deployment
 
 1. Open **Deploy & sync → Deploy** and choose **Add project**. RigRune suggests folders where you have used Claude Code or Codex, or you can type a path.

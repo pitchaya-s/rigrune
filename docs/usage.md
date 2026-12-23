@@ -35,6 +35,8 @@ rigrune usage --all-machines --by machine
 rigrune accounts --status quota --sort reset
 ```
 
+A project is a Git repository. Sessions in its subfolders and in its worktrees count toward it, even after a worktree in `.claude/worktrees` is deleted. A folder outside a repository is its own project.
+
 If a harness is missing, check **Settings → Harnesses**. Explicit harness arguments override the default report selection. Look for usage records on the machine where the tool ran.
 
 ## See what loads before you type

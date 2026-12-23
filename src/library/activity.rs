@@ -4,6 +4,7 @@
 mod logs;
 mod weight;
 
+use super::checkout;
 use crate::inventory::{Inventory, Resource};
 use anyhow::Result;
 use logs::{Call, Kind};
@@ -146,6 +147,9 @@ pub(super) fn report(
         (count, day),
     ) in &logs.calls
     {
+        // Work in a Git worktree uses what its repository has.
+        let main = checkout::main(home, Path::new(cwd));
+        let main = main.to_string_lossy();
         // Claude Code runs commands and skills through the same names.
         let kinds: &[Kind] = match kind {
             Kind::Skill => &[Kind::Skill, Kind::Command],
@@ -157,7 +161,11 @@ pub(super) fn report(
                 .get(&(*kind, plain(*kind, name)))
                 .into_iter()
                 .flatten()
-                .filter(|&&i| reads(&inv.items[i], harness, cwd))
+                .filter(|&&i| {
+                    [cwd, &*main]
+                        .iter()
+                        .any(|dir| reads(&inv.items[i], harness, dir))
+                })
             {
                 *items[i].uses.entry(harness).or_default() += count;
                 if items[i].last.as_ref().is_none_or(|last| last < day) {

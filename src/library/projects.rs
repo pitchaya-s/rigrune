@@ -1,5 +1,6 @@
 //! Projects that Claude Code and Codex already know about. Reading their own
 //! records saves people from typing folders in by hand.
+use super::checkout;
 use crate::{
     Catalog,
     inventory::{parse_config, read_text},
@@ -41,6 +42,10 @@ pub(super) fn suggested(home: &Path, catalog: &Catalog) -> Vec<PathBuf> {
     {
         let known = doc.get("projects").and_then(toml::Value::as_table);
         paths.extend(known.into_iter().flatten().map(|(path, _)| path.into()));
+    }
+    // Suggest a repository once, not each worktree an agent had for a task.
+    for path in &mut paths {
+        *path = checkout::main(home, path);
     }
     let temporary = std::env::temp_dir();
     paths.retain(|path| {

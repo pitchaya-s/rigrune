@@ -84,6 +84,26 @@ pub(in crate::library) fn gemini(path: &Path) -> Result<(String, Vec<Value>)> {
     Ok((session, messages.into_values().collect()))
 }
 
+/// The folder a Gemini CLI chat ran in. Older versions kept only a name or a
+/// hash of it, which is all this returns for them.
+pub(in crate::library) fn gemini_folder(chat: &Path) -> String {
+    let Some(project) = chat
+        .ancestors()
+        .find(|path| path.ends_with("chats"))
+        .and_then(Path::parent)
+    else {
+        return String::new();
+    };
+    match crate::inventory::read_text(&project.join(".project_root")) {
+        Ok(folder) => folder.trim().to_owned(),
+        Err(_) => project
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+    }
+}
+
 pub(super) fn accepts(tool: &str, path: &Path) -> bool {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     match tool {
