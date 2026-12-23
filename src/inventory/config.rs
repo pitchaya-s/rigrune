@@ -65,7 +65,7 @@ impl Inventory {
         let Some(map) = map.as_object() else {
             bail!("invalid MCP table")
         };
-        for (name, server, table) in servers_in(map, key) {
+        for (name, server) in servers_in(map, key) {
             self.items.push(Resource {
                 links: vec![],
                 locations: BTreeMap::new(),
@@ -75,7 +75,7 @@ impl Inventory {
                 path: path.to_owned(),
                 readers: mcp_readers(h, scope == "Project"),
                 scope: scope.to_string(),
-                description: format!("Server declared in {table}. Connection values stay private."),
+                description: String::new(),
                 server: Some(server.clone()),
                 hook: None,
             })
@@ -95,29 +95,24 @@ pub(crate) fn container(name: &str, value: &Value) -> bool {
         })
 }
 
-/// Servers in a harness's MCP table with the table that holds each one.
+/// Servers in a harness's MCP table.
 /// OpenCode 2 nests them under `mcp.servers` and accepts both layouts.
 fn servers_in<'a>(
     map: &'a serde_json::Map<String, Value>,
     key: &str,
-) -> Vec<(&'a String, &'a Value, String)> {
+) -> Vec<(&'a String, &'a Value)> {
     let mut found = vec![];
     for (name, server) in map {
         if key == "mcp" && container(name, server) {
             if name == "servers"
                 && let Some(nested) = server.as_object()
             {
-                found.extend(
-                    nested
-                        .iter()
-                        .filter(|(_, v)| v.is_object())
-                        .map(|(n, v)| (n, v, "mcp.servers".to_owned())),
-                );
+                found.extend(nested.iter().filter(|(_, v)| v.is_object()));
             }
             continue;
         }
         if server.is_object() {
-            found.push((name, server, key.to_owned()));
+            found.push((name, server));
         }
     }
     found

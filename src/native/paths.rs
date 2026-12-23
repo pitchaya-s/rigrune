@@ -186,7 +186,7 @@ pub(super) fn native(
         path,
         readers,
         scope: if project { "Project" } else { "Home" }.into(),
-        description: "Native file. Open to inspect the contents and review changes.".into(),
+        description: String::new(),
         server: None,
         hook: None,
     }
