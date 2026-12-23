@@ -360,7 +360,7 @@ test("long usage windows include old logs and preserve daily breakdowns", async 
   }
   assert.equal(await page.locator('input[type="date"]').count(), 0);
   assert.equal(await page.getByRole("spinbutton").count(), 0);
-  const bars = page.locator('div[title*=" input · "]');
+  const bars = page.locator('div[title*=" input, "]');
   const activeInterval = (name) =>
     page.getByRole("button", { name, exact: true, pressed: true }).waitFor();
   await activeInterval("Daily");

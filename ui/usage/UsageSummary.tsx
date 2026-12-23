@@ -17,6 +17,20 @@ const breakdown = {
   Day: "day",
 } as const;
 
+/** "Dec 17". Days are in UTC, so they never shift with the time zone. */
+const day = (date: string) =>
+  new Date(date + "T00:00Z").toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
+/** The top of the chart: a round number that also halves into one. */
+function roundUp(n: number) {
+  const unit = 10 ** Math.floor(Math.log10(n));
+  return [1, 2, 3, 4, 5, 6, 8, 10].find((step) => step * unit >= n)! * unit;
+}
+
 export function UsageSummary({
   items,
   dates,
@@ -59,7 +73,7 @@ export function UsageSummary({
   const gap =
     periods.length > 160 ? "gap-0" : periods.length > 54 ? "gap-px" : "gap-1";
   const stride = periods.length <= 7 ? 1 : Math.ceil(periods.length / 6);
-  const max = Math.max(1, ...[...byPeriod.values()].map(total));
+  const max = roundUp(Math.max(1, ...[...byPeriod.values()].map(total)));
   if (!sum)
     return (
       <p className={placeholder}>
@@ -77,7 +91,7 @@ export function UsageSummary({
             "Total tokens",
             compact(total(sum)),
             "tokens",
-            compact(sum.reasoning) + " reasoning",
+            compact(sum.input) + " input, " + compact(sum.output) + " output",
           ],
           [
             "Cache reads",
@@ -189,10 +203,12 @@ export function UsageSummary({
                       key={date}
                       className="relative flex h-full max-w-10 flex-1 flex-col justify-end overflow-hidden hover:bg-bg"
                       title={
-                        (date === end ? date : date + " – " + end) +
-                        " · " +
+                        (date === end
+                          ? day(date)
+                          : day(date) + " to " + day(end)) +
+                        ": " +
                         (t?.input ?? 0).toLocaleString() +
-                        " input · " +
+                        " input, " +
                         (t?.output ?? 0).toLocaleString() +
                         " output"
                       }
@@ -223,8 +239,8 @@ export function UsageSummary({
                 {periods.map((d, i) => (
                   <span className="relative h-4 max-w-10 flex-1" key={d}>
                     {i % stride === Math.floor(stride / 2) && (
-                      <span className="absolute left-1/2 -translate-x-1/2">
-                        {d.slice(5).replace("-", "/")}
+                      <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">
+                        {day(d)}
                       </span>
                     )}
                   </span>
