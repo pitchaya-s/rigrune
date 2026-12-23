@@ -64,7 +64,7 @@ export type Snapshot = {
   imports: { path: string; origin?: string; paths: string[]; group: string }[];
   history: {
     pending: boolean;
-    events: { title: string; status: string; time: number }[];
+    events: { id: string; title: string; status: string; time: number }[];
     restore: { title: string; id: string; paths: string[] } | null;
   };
   version: number;

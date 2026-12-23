@@ -375,8 +375,7 @@ test("deployment method is machine-local and copies update only after review", a
     .getByText("Copy", { exact: true })
     .waitFor();
   await click("Apply changes");
-  await page.getByText("Applied", { exact: true }).waitFor();
-  await click("Done");
+  await page.getByText(/^Applied 1 change\./).waitFor();
   const folder = join(left.home, ".claude/skills/alpha");
   assert.ok(lstatSync(folder).isDirectory());
   left.edit("Changed");

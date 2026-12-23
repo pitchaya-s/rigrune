@@ -268,6 +268,7 @@ export function Workspace({
           }}
           setBusy={setBusy}
           changed={store}
+          setReceipt={setReceipt}
         />
       </div>
       {mode === "Compare" && (

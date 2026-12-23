@@ -2,7 +2,8 @@ import { CollectionNameInput } from "../library/CollectionNameInput";
 import { NavigationButton } from "../components/WorkspacePanels";
 import { CollectionFolder } from "../components/CollectionFolder";
 import { isStrings, useStored } from "../lib/stored";
-import { usePreferences } from "../settings/preferences";
+import { waiting } from "../deploy/updates";
+import { useHarnesses, usePreferences } from "../settings/preferences";
 import { RuneMark } from "../components/RuneMark";
 import {
   BookMarked,
@@ -99,6 +100,8 @@ export function Sidebar({
     counts: [counts],
   } = usePreferences();
   const activeView = page === "library" ? view : undefined;
+  const { enabled } = useHarnesses(snapshot.harnesses);
+  const updates = waiting(snapshot, enabled).length;
   const [closedSections, setClosedSections] = useStored<string[]>(
     "sidebar:closed-sections",
     [],
@@ -226,6 +229,21 @@ export function Sidebar({
         >
           <LayoutGrid />
           <span>Deploy &amp; sync</span>
+          {updates > 0 && (
+            <small
+              className={cn(count, "text-warn")}
+              title={
+                updates === 1
+                  ? "1 deployment has an update"
+                  : updates + " deployments have updates"
+              }
+            >
+              {updates}
+              <span className="sr-only">
+                {updates === 1 ? " update" : " updates"}
+              </span>
+            </small>
+          )}
         </button>
       </nav>
       <div className="-ml-2 min-h-0 flex-1 overflow-auto pl-2 [scrollbar-width:thin]">

@@ -16,16 +16,57 @@ fn words(action: Action) -> (&'static str, &'static str) {
     }
 }
 
-fn title(action: Action, target: &Target, home: &Path) -> String {
-    let place = match &target.project {
+fn place(target: &Target, home: &Path) -> String {
+    match &target.project {
         Some(project) => project.strip_prefix(home).map_or_else(
             |_| project.display().to_string(),
             |p| format!("~/{}", p.display()),
         ),
         None => "Home".into(),
-    };
+    }
+}
+
+fn title(action: Action, target: &Target, home: &Path) -> String {
     let (verb, to) = words(action);
-    format!("{verb} {} {to} {} in {place}", target.group, target.harness)
+    format!(
+        "{verb} {} {to} {} in {}",
+        target.group,
+        target.harness,
+        place(target, home)
+    )
+}
+
+/// Names what the rows have in common and counts the rest, such as "Deploy
+/// Review to Codex and Kiro in 2 places".
+fn batch_title(rows: &[batch::Selection], home: &Path) -> String {
+    let distinct = |of: &dyn Fn(&batch::Selection) -> String| {
+        let mut seen = vec![];
+        for value in rows.iter().map(of) {
+            if !seen.contains(&value) {
+                seen.push(value)
+            }
+        }
+        seen
+    };
+    let listed = |mut names: Vec<String>, most: usize, noun: &str| match names.len() {
+        n if n > most => format!("{n} {noun}"),
+        0 | 1 => names.concat(),
+        _ => {
+            let last = names.pop().unwrap_or_default();
+            format!("{} and {last}", names.join(", "))
+        }
+    };
+    let (verb, to) = if rows.iter().any(|row| row.action != rows[0].action) {
+        ("Change", "for")
+    } else {
+        words(rows[0].action)
+    };
+    format!(
+        "{verb} {} {to} {} in {}",
+        listed(distinct(&|row| row.target.group.clone()), 2, "collections"),
+        listed(distinct(&|row| row.target.harness.clone()), 3, "harnesses"),
+        listed(distinct(&|row| place(&row.target, home)), 1, "places")
+    )
 }
 
 impl Session<'_> {
@@ -48,23 +89,7 @@ impl Session<'_> {
         )?;
         let title = match rows {
             [row] => title(row.action, &row.target, &self.library.home),
-            _ => {
-                let mixed = rows.iter().any(|row| row.action != rows[0].action);
-                let verb = if mixed {
-                    "Change"
-                } else {
-                    words(rows[0].action).0
-                };
-                let harnesses = rows
-                    .iter()
-                    .map(|row| row.target.harness.as_str())
-                    .collect::<BTreeSet<_>>();
-                format!(
-                    "{verb} {} destinations in {}",
-                    rows.len(),
-                    harnesses.into_iter().collect::<Vec<_>>().join(", ")
-                )
-            }
+            _ => batch_title(rows, &self.library.home),
         };
         self.review_or_apply(plan, review, title)
     }

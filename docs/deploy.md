@@ -21,7 +21,7 @@ The CLI equivalents are `rigrune deployment link` and `rigrune deployment copy`.
 2. Select the machine and project beside **Where**.
 3. Select a cell for one harness, or select the row label to deploy to all visible harnesses at that location. Select the label again to clear the row's staged changes. Existing deployments stay as they are.
 4. Choose **Review**. Check paths, possible readers and anything left out on each machine, and [choose a version](#choose-between-versions) where a different one is already there.
-5. Choose **Apply changes** and check each machine’s result. A failure on one machine leaves successful changes on the others in place.
+5. Choose **Apply changes**. The grid comes back with the result, and **History** can undo it. A failure on one machine leaves successful changes on the others in place, and the review stays open to show it.
 
 ![Deployment grid with Review demo staged for Codex at Home](assets/deploy-light.png#only-light){ .preview loading=lazy }
 ![Deployment grid with Review demo staged for Codex at Home](assets/deploy-dark.png#only-dark){ .preview loading=lazy }
@@ -200,7 +200,9 @@ Most harnesses run a project's hooks only once you trust the folder. Codex also 
 
 ## Update a deployment
 
-After you change a collection or a copied skill, its deployments show **Update available** in the grid. Select the cell, review the update and apply it.
+Links show an edited skill at once. Everything else needs an update: a collection that gained or lost resources, a copy or [translation](#share-agents-and-commands-between-harnesses) of a file you edited, a hook or MCP server that changed, and anything you [updated from GitHub](discover.md#update-what-you-installed). Those deployments show **Update available** in the grid, and **Deploy & sync** in the sidebar counts them.
+
+Choose **Review updates** above the grid to go through all of them in one review, or select a single cell.
 
 From the command line, list the deployments and use the same project and harness as the original.
 

@@ -6,7 +6,6 @@ import { useHarnesses } from "../settings/preferences";
 import { useState } from "react";
 import { CheckCircle2, ChevronRight, RefreshCw } from "lucide-react";
 import {
-  assignmentSkills,
   toggle,
   type Assignment,
   type Snapshot,
@@ -37,29 +36,7 @@ import {
   type Review,
 } from "./reviews";
 import { label, type Station } from "./stations";
-
-function membership(
-  memberships: Snapshot["memberships"],
-  group: string,
-  active?: Assignment,
-  overrides?: string[],
-) {
-  const members = Object.keys(memberships[group] ?? {});
-  const { current, duplicates } = assignmentSkills(active);
-  const excluded =
-    overrides ??
-    active?.excluded ??
-    (active ? members.filter((id) => !current.has(id)) : []);
-  const omitted = new Set(excluded);
-  const desired = new Set(members.filter((id) => !omitted.has(id)));
-  const added = [...desired].filter((id) => !current.has(id));
-  // A copy of a skill read from another folder goes on the next update.
-  const removed = [
-    ...[...current].filter((id) => !desired.has(id)),
-    ...duplicates.filter((id) => desired.has(id)),
-  ];
-  return { members, excluded, desired, current, added, removed };
-}
+import { membership, pending as pendingFor, pendingText } from "./updates";
 
 export function AssignmentRow({
   assignment,
@@ -73,17 +50,8 @@ export function AssignmentRow({
   className?: string;
 }) {
   const { target, expires } = assignment;
-  const { added, removed, current } = membership(
-    memberships,
-    target.group,
-    assignment,
-  );
-  const pending = !!(
-    added.length ||
-    removed.length ||
-    assignment.updates?.length ||
-    assignment.changed?.length
-  );
+  const { current } = membership(memberships, target.group, assignment);
+  const pending = pendingFor(memberships, assignment);
   return (
     <button className={cn(option, className)} onClick={() => open(target)}>
       {pending ? (
@@ -102,15 +70,7 @@ export function AssignmentRow({
           {current.size} {current.size === 1 ? "resource" : "resources"}
           {expires ? ". Expires " + when(expires) : ""}
         </small>
-        {pending && (
-          <small className="mt-1 block text-purple">
-            {added.length} to add, {removed.length} to remove
-            {!!assignment.updates?.length &&
-              ", " + assignment.updates.length + " to update"}
-            {!!assignment.changed?.length &&
-              ", " + assignment.changed.length + " edited or deleted"}
-          </small>
-        )}
+        {pending && <small className="mt-1 block text-purple">{pending}</small>}
       </div>
       <ChevronRight className="ml-auto text-muted" />
     </button>
@@ -226,12 +186,13 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
     .sort((a, b) => name(a).localeCompare(name(b)));
   const updates = active?.updates?.filter((id) => desired.has(id)) ?? [];
   const edited = active?.changed ?? [];
-  const pending = !!(
-    added.length ||
-    removed.length ||
-    updates.length ||
-    edited.length
-  );
+  const pending = pendingText({
+    added,
+    removed,
+    updates,
+    changed: edited,
+    moved: active?.moved,
+  });
   const changedExclusions =
     active &&
     overrides &&
@@ -382,14 +343,18 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
           )}
           {active && (
             <p className="my-3 text-ink">
-              {pending
-                ? added.length + " to add, " + removed.length + " to remove"
-                : changedExclusions
+              {pending ||
+                (changedExclusions
                   ? "Only which resources are left out will change."
-                  : "Everything here is up to date. Change the selection below to leave resources out."}
+                  : "Everything here is up to date. Change the selection below to leave resources out.")}
+              {added.length > 0 && (
+                <small className="mt-1 block">
+                  Adding: {added.map(name).join(", ")}
+                </small>
+              )}
               {updates.length > 0 && (
                 <small className="mt-1 block">
-                  Copies to update: {updates.map(name).join(", ")}
+                  Updating: {updates.map(name).join(", ")}
                 </small>
               )}
               {edited.length > 0 && (

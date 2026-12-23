@@ -23,120 +23,172 @@ export function ReviewedPlan({
   choose: (decisions: Decisions) => void;
   applied?: boolean;
 }) {
-  const { station, payload, plan } = review;
+  const { station } = review;
   const { home } = station.data;
-  const n = plan.changes.length;
+  const sections = grouped(review);
+  const n = count(sections);
   return (
     <>
       {problems(review).map((text, i) => (
         <p key={i} role="alert" className={cn(alert, "my-2")}>
-          {text
-            .replaceAll(home + "/", "~/")
-            .replaceAll(" · " + home, " · Home")}
+          {compact(text, home).replaceAll(" · " + home, " · Home")}
         </p>
       ))}
       {!applied && <Conflicts review={review} choose={choose} />}
-      {n > 0 && (
+      {sections.length > 0 && (
         <details className="mt-3" open={!applied}>
           <summary className="w-fit text-purple">
-            {n} planned {n === 1 ? "change" : "changes"}
+            {n === 1 ? "1 change" : n + " changes"}
           </summary>
-          <PlannedChanges
-            changes={plan.changes}
-            home={home}
-            targets={
-              payload.action === "batch"
-                ? payload.rows.map((r) => r.target)
-                : []
-            }
-          />
+          <ul
+            aria-label="Planned changes"
+            className="mt-3 mb-0 min-w-0 list-none divide-y divide-line overflow-hidden rounded-lg border border-line p-0 text-sm leading-normal wrap-anywhere"
+          >
+            {sections.map((section, i) => (
+              <Destination key={i} section={section} home={home} />
+            ))}
+          </ul>
         </details>
       )}
     </>
   );
 }
 
+type Line = { kind: string; text: string };
+type Section = {
+  target?: Target;
+  action?: string;
+  changes: Line[];
+  /** What stays the same, and who else could read it. */
+  notes: Line[];
+};
+// A resource left out or reaching further than asked comes before the rest.
+const attention =
+  /^(Left out|Source missing|Loses skill|Duplicate skill|Not carried over|Tool limits removed|Wider match|Also visible|Check imports|Left in place)$/;
+const routine =
+  /^(Keep|Already there|Already read|Shared|Possible readers of .*)$/;
+
+const compact = (text: string, home: string) =>
+  text
+    .replaceAll(home + "/", "~/")
+    // Imports live in a folder named after their content.
+    .replace(/(\/bundles\/[0-9a-f]{8})[0-9a-f]{56}/g, "$1…");
+
+const count = (sections: Section[]) =>
+  sections.reduce((sum, s) => sum + s.changes.length, 0);
+export const changeCount = (review: Review) => count(grouped(review));
+
 /** The review's lines, grouped under the destination they belong to. */
-function PlannedChanges({
-  changes,
-  home,
-  targets,
-}: {
-  changes: string[];
-  home: string;
-  targets: Target[];
-}) {
+function grouped({ station, payload, plan }: Review) {
   // Match the entire batch heading. Collection names and paths can also contain dots.
   const destinations = new Map(
-    targets.map((target) => [
-      [target.group, target.harness, target.project ?? home].join(" · "),
+    (payload.action === "batch" ? payload.rows : []).map(({ target }) => [
+      [target.group, target.harness, target.project ?? station.data.home].join(
+        " · ",
+      ),
       target,
     ]),
   );
-  const compact = (text: string) => text.replaceAll(home + "/", "~/");
+  const sections: Section[] = [];
+  for (const message of plan.changes) {
+    const split = message.indexOf(" · ");
+    const kind = split < 0 ? "" : message.slice(0, split);
+    const detail = split < 0 ? message : message.slice(split + 3);
+    const target = destinations.get(detail);
+    if (target && actions[kind]) {
+      sections.push({ target, action: kind, changes: [], notes: [] });
+      continue;
+    }
+    if (!sections.length) sections.push({ changes: [], notes: [] });
+    const { changes, notes } = sections.at(-1)!;
+    // The source review reminder appears once above the plan.
+    const text =
+      kind === "MCP" || kind === "Hook"
+        ? detail.replace(/\. Review the source before enabling$/, "")
+        : detail;
+    (routine.test(kind) ? notes : changes).push({ kind, text });
+  }
+  for (const { changes } of sections)
+    changes.sort(
+      (a, b) => Number(attention.test(b.kind)) - Number(attention.test(a.kind)),
+    );
+  return sections;
+}
+
+function Destination({ section, home }: { section: Section; home: string }) {
+  const { target, action, changes, notes } = section;
+  const [name, tone] = actions[action ?? ""] ?? [];
   return (
-    <ul
-      aria-label="Planned changes"
-      className="mt-3 mb-0 min-w-0 list-none divide-y divide-line overflow-hidden rounded-lg border border-line p-0 text-sm leading-normal wrap-anywhere"
+    <>
+      {target && (
+        <li className="flex flex-wrap items-center gap-x-2.5 gap-y-1 bg-bg px-3 py-2.5">
+          <HarnessLogo name={target.harness} className="size-4.5" />
+          <strong>{target.harness}</strong>
+          <span>{target.group}</span>
+          <span className="text-muted" title={target.project ?? undefined}>
+            {target.project ? short(target.project, home) : "Home"}
+          </span>
+          <span className={cn("ml-auto text-xs font-semibold", tone)}>
+            {name}
+          </span>
+        </li>
+      )}
+      {changes.map((line, i) => (
+        <li key={i} className="px-3 py-1.5">
+          <PlannedLine line={line} home={home} />
+        </li>
+      ))}
+      {notes.length > 0 && (
+        <li>
+          <details>
+            <summary className="px-3 py-1.5 text-xs text-muted">
+              {notes.every((line) => line.kind === "Keep")
+                ? notes.length + " unchanged"
+                : notes.length === 1
+                  ? "1 note"
+                  : notes.length + " notes"}
+            </summary>
+            <div className="grid gap-2 px-3 pt-1 pb-2.5">
+              {notes.map((line, i) => (
+                <PlannedLine key={i} line={line} home={home} />
+              ))}
+            </div>
+          </details>
+        </li>
+      )}
+    </>
+  );
+}
+
+function PlannedLine({
+  line: { kind, text },
+  home,
+}: {
+  line: Line;
+  home: string;
+}) {
+  const warn = attention.test(kind);
+  const shown = compact(text, home);
+  return (
+    <div
+      className={cn(
+        kind && "grid grid-cols-[min(28%,9rem)_minmax(0,1fr)] gap-x-3",
+      )}
     >
-      {changes.map((message, i) => {
-        const split = message.indexOf(" · ");
-        const kind = split < 0 ? "" : message.slice(0, split);
-        const detail = split < 0 ? message : message.slice(split + 3);
-        const target = destinations.get(detail);
-        if (target && actions[kind]) {
-          const [action, tone] = actions[kind];
-          return (
-            <li
-              key={i}
-              className="flex flex-wrap items-center gap-x-2.5 gap-y-1 bg-bg px-3 py-2.5"
-            >
-              <HarnessLogo name={target.harness} className="size-4.5" />
-              <strong>{target.harness}</strong>
-              <span>{target.group}</span>
-              <span className="text-muted" title={target.project ?? undefined}>
-                {target.project ? short(target.project, home) : "Home"}
-              </span>
-              <span className={cn("ml-auto text-xs font-semibold", tone)}>
-                {action}
-              </span>
-            </li>
-          );
-        }
-        // The source review reminder appears once above the plan.
-        const text =
-          kind === "MCP" || kind === "Hook"
-            ? detail.replace(/\. Review the source before enabling$/, "")
-            : detail;
-        const warn = kind === "Left out";
-        return (
-          <li
-            key={i}
-            className={cn(
-              "px-3 py-1.5",
-              kind && "grid grid-cols-[min(28%,9rem)_minmax(0,1fr)] gap-x-3",
-            )}
-          >
-            {kind && (
-              <span
-                className={cn(
-                  "font-medium",
-                  warn && "flex items-start gap-1.5 text-warn",
-                )}
-              >
-                {warn && <CircleAlert className="mt-0.75 size-3.5" />}
-                {kind}
-              </span>
-            )}
-            <span
-              className="text-muted"
-              title={text.includes(home + "/") ? text : undefined}
-            >
-              {compact(text)}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
+      {kind && (
+        <span
+          className={cn(
+            "font-medium",
+            warn && "flex items-start gap-1.5 text-warn",
+          )}
+        >
+          {warn && <CircleAlert className="mt-0.75 size-3.5" />}
+          {kind}
+        </span>
+      )}
+      <span className="text-muted" title={shown === text ? undefined : text}>
+        {shown}
+      </span>
+    </div>
   );
 }

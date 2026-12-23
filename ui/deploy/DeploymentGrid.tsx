@@ -1,4 +1,4 @@
-import { LayoutGrid, Search, SlidersHorizontal } from "lucide-react";
+import { LayoutGrid, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { ScrollTable } from "../components/ScrollTable";
@@ -24,8 +24,10 @@ import { DeploymentMenu, useGridMenu } from "./DeploymentMenu";
 import { DeploymentReview } from "./DeploymentReview";
 import { buildDeploymentRows, GridLegend } from "./deploymentRows";
 import { StagedChanges } from "./StagedChanges";
-import { type Station } from "./stations";
+import { changeCount } from "./PlannedChanges";
+import { rowKey, type Row, type Station } from "./stations";
 import { firstHeadCell, headCell, matrix } from "./styles";
+import { refresh, waiting } from "./updates";
 import { useDeploymentDraft } from "./useDeploymentDraft";
 
 /** How to make the first collection. */
@@ -46,6 +48,7 @@ type Props = {
   open: (station: Station, target: Target) => void;
   setBusy: (v: boolean) => void;
   changed: (s: Station) => void;
+  setReceipt: (text: string) => void;
 };
 export function DeploymentGrid({
   stations,
@@ -58,6 +61,7 @@ export function DeploymentGrid({
   open,
   setBusy,
   changed,
+  setReceipt,
 }: Props) {
   const layout = useHarnesses(stations[0].data.harnesses);
   const { visible: columns, ordered: harnesses, enabled, compare } = layout;
@@ -126,6 +130,14 @@ export function DeploymentGrid({
         plans={plans}
         changed={changed}
         setBusy={setBusy}
+        applied={(reviews) => {
+          const n = reviews.reduce((sum, r) => sum + changeCount(r), 0);
+          setPlans(undefined);
+          setDraft({});
+          setReceipt(
+            `Applied ${n === 1 ? "1 change" : n + " changes"}${reviews.length > 1 ? ` on ${reviews.length} machines` : ""}. You can undo this in History.`,
+          );
+        }}
         back={() => {
           setPlans(undefined);
           if (plans.some((p) => !stations.includes(p.station))) setDraft({});
@@ -217,6 +229,10 @@ export function DeploymentGrid({
     ...listed,
   ].join("\n");
 
+  const review = (extra?: Row[]) => {
+    setReceipt("");
+    void preview(extra);
+  };
   function flip(key: string) {
     const row = stageable.get(key);
     setDraft((prev) => {
@@ -226,6 +242,10 @@ export function DeploymentGrid({
       return next;
     });
   }
+  // Updates count everywhere, also where the grid isn't looking.
+  const updates = stations
+    .flatMap((s) => waiting(s.data, enabled).map((a) => refresh(s, a)))
+    .filter((r) => !draft[rowKey(r.station.machine, r.target)]);
   // The button says when the grid leaves something out.
   const narrowed =
     onlyActive ||
@@ -260,6 +280,19 @@ export function DeploymentGrid({
             </button>
           )}
         </div>
+        {updates.length > 0 && (
+          <button
+            className={outline}
+            title={updates
+              .map((r) => `${r.target.group} for ${r.target.harness}`)
+              .join("\n")}
+            onClick={() => review(updates)}
+          >
+            <RefreshCw />
+            Review {updates.length}{" "}
+            {updates.length === 1 ? "update" : "updates"}
+          </button>
+        )}
         <ViewToggle
           view={view}
           onChange={setView}
@@ -404,7 +437,7 @@ export function DeploymentGrid({
           rows={rows}
           index={index}
           update={update}
-          preview={preview}
+          preview={() => review()}
           details={details}
           setDetails={setDetails}
           clear={() => setDraft({})}

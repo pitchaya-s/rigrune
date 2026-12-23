@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { startReview, type Review } from "./reviews";
-import { machineChoices, type Row, type Station } from "./stations";
+import { machineChoices, rowKey, type Row, type Station } from "./stations";
 
 export function useDeploymentDraft(
   stations: Station[],
@@ -39,7 +39,13 @@ export function useDeploymentDraft(
       setError("The library changed. Choose the destinations again.");
     }
   }, [stations, plans]);
-  async function preview() {
+  /** Review everything staged, together with any `extra` rows. */
+  async function preview(extra: Row[] = []) {
+    const next = { ...draft };
+    for (const row of extra)
+      next[rowKey(row.station.machine, row.target)] ??= row;
+    if (extra.length) setDraft(next);
+    const rows = Object.values(next);
     setBusy(true);
     setError("");
     try {

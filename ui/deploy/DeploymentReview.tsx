@@ -15,11 +15,14 @@ export const runsCode = ({ plan }: Review) =>
 export function DeploymentReview({
   plans,
   back,
+  applied,
   setBusy,
   changed,
 }: {
   plans: Review[];
   back: () => void;
+  /** Every machine applied its changes. */
+  applied: (reviews: Review[]) => void;
   setBusy: (v: boolean) => void;
   changed: (s: Station) => void;
 }) {
@@ -41,6 +44,7 @@ export function DeploymentReview({
     setStates((prev) => ({ ...prev, [id]: message }));
   async function commit() {
     setBusy(true);
+    let failed = 0;
     try {
       await Promise.all(
         reviews.map(async (review) => {
@@ -58,10 +62,12 @@ export function DeploymentReview({
             changed({ machine, data });
             status(id, "Applied");
           } catch (error) {
+            failed++;
             status(id, "Unconfirmed. " + String(error));
           }
         }),
       );
+      if (!failed) applied(going);
     } finally {
       setBusy(false);
     }
@@ -71,61 +77,78 @@ export function DeploymentReview({
       "Hooks and MCP servers can run code, so read their sources before you apply.",
     several && "Each machine applies its changes on its own.",
   ].filter(Boolean);
+  const outcomes = Object.values(states);
+  const finished =
+    started && !outcomes.some((state) => state.startsWith("Applying"));
+  const title = !started
+    ? "Review changes"
+    : !finished
+      ? "Applying changes…"
+      : "Some changes weren't confirmed";
   return (
     <>
-      <h2>Review changes</h2>
+      <h2 role={started ? "status" : undefined}>{title}</h2>
       {!started && notes.length > 0 && (
         <p className={lead}>{notes.join(" ")}</p>
       )}
       {reviews.map((review) => {
         const id = idOf(review);
         const state = states[id];
-        const name = label(review.station.machine);
-        const n =
-          review.payload.action === "batch" ? review.payload.rows.length : 1;
+        const { machine } = review.station;
+        const name = label(machine);
+        const plan = (
+          <ReviewedPlan
+            review={review}
+            choose={(decisions) => choose(review, decisions)}
+            applied={started}
+          />
+        );
+        const outcome = state && state !== "Applied" && (
+          <p
+            role="status"
+            className={cn(
+              state.startsWith("Unconfirmed") ? alert : change,
+              "my-2",
+            )}
+          >
+            {state}
+          </p>
+        );
+        // One machine needs no card of its own.
+        if (!several)
+          return (
+            <section key={id} aria-label={name}>
+              {machine.alias && <p className={lead}>On {name}</p>}
+              {outcome}
+              {plan}
+            </section>
+          );
         return (
           <section className={card} key={id} aria-label={name}>
             <div className="mt-0.5 mb-2.5 flex items-center gap-2.5 font-semibold">
-              {several ? (
-                <label className="m-0! flex! items-center gap-2.5 font-semibold!">
-                  <input
-                    type="checkbox"
-                    disabled={started || review.plan.blocked.length > 0}
-                    checked={going.includes(review)}
-                    onChange={() =>
-                      setSkipped(
-                        skipped.includes(id)
-                          ? skipped.filter((other) => other !== id)
-                          : [...skipped, id],
-                      )
-                    }
-                  />
-                  {name}
-                </label>
-              ) : (
-                name
+              <label className="m-0! flex! items-center gap-2.5 font-semibold!">
+                <input
+                  type="checkbox"
+                  disabled={started || review.plan.blocked.length > 0}
+                  checked={going.includes(review)}
+                  onChange={() =>
+                    setSkipped(
+                      skipped.includes(id)
+                        ? skipped.filter((other) => other !== id)
+                        : [...skipped, id],
+                    )
+                  }
+                />
+                {name}
+              </label>
+              {state === "Applied" && (
+                <span className="ml-auto text-sm font-medium text-green">
+                  Applied
+                </span>
               )}
-              <span className="ml-auto text-sm font-normal text-muted">
-                {n} {n === 1 ? "destination" : "destinations"}
-              </span>
             </div>
-            {state && (
-              <p
-                role="status"
-                className={cn(
-                  state.startsWith("Unconfirmed") ? alert : change,
-                  state === "Applied" && "bg-mint text-green",
-                  "my-2",
-                )}
-              >
-                {state}
-              </p>
-            )}
-            <ReviewedPlan
-              review={review}
-              choose={(decisions) => choose(review, decisions)}
-              applied={started}
-            />
+            {outcome}
+            {plan}
           </section>
         );
       })}
@@ -135,20 +158,30 @@ export function DeploymentReview({
           "sticky -bottom-10 z-1 mt-4.5 -mb-10 border-t border-line bg-surface py-3",
         )}
       >
-        <button className={cn(outline, "shrink-0")} onClick={back}>
-          {started ? "Done" : "Back to selection"}
-        </button>
         {!started && (
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
-            {(open > 0 || checking) && (
-              <span role="status" className="text-sm text-muted">
-                {open > 0
-                  ? open === 1
-                    ? "1 choice left to make"
-                    : open + " choices left to make"
-                  : "Checking your choices…"}
-              </span>
-            )}
+          <button className={cn(outline, "shrink-0")} onClick={back}>
+            Back to selection
+          </button>
+        )}
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-3">
+          {!started && (open > 0 || checking) && (
+            <span role="status" className="text-sm text-muted">
+              {open > 0
+                ? open === 1
+                  ? "1 choice left to make"
+                  : open + " choices left to make"
+                : "Checking your choices…"}
+            </span>
+          )}
+          {started ? (
+            <button
+              className={cn(primary, "shrink-0")}
+              onClick={back}
+              disabled={!finished}
+            >
+              Done
+            </button>
+          ) : (
             <button
               className={cn(primary, "shrink-0")}
               onClick={commit}
@@ -160,8 +193,8 @@ export function DeploymentReview({
                   (going.length === 1 ? " machine" : " machines")
                 : "Apply changes"}
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </>
   );

@@ -30,6 +30,7 @@ import { adoptable } from "./destinations";
 import { staging } from "./StagedChanges";
 import { label, rowKey, type Row, type Station } from "./stations";
 import { rowHead, tone as toneClass } from "./styles";
+import { membership, pending as pendingFor } from "./updates";
 
 // Resources by ID, built once per scan.
 const itemCache = new WeakMap<Station["data"], Map<string, Resource>>();
@@ -279,25 +280,10 @@ export function buildDeploymentRows({
           Unavailable
         </td>
       );
-    const members = data.memberships[group];
     const target = { group, project, harness };
     const key = rowKey(machine, target);
     const active = index.get(key);
-    const { current: claim, duplicates } = assignmentSkills(active);
-    const excluded =
-      active?.excluded ??
-      (active ? Object.keys(members).filter((id) => !claim.has(id)) : []);
-    const expected = Object.keys(members).filter(
-      (id) => !excluded.includes(id),
-    );
-    const pending =
-      active &&
-      (active.updates?.length ||
-        active.changed?.length ||
-        active.moved?.length ||
-        duplicates.length ||
-        expected.length !== claim.size ||
-        expected.some((id) => !claim.has(id)));
+    const pending = active && pendingFor(data.memberships, active);
     const staged = draft[key]?.action;
     const state = pending ? "Changed" : active ? "Enabled" : "Off";
     const name = [group, describe(p), harness];
@@ -377,7 +363,7 @@ export function buildDeploymentRows({
       target,
       action: active ? (pending ? "refresh" : "disable") : "enable",
       adopt: false,
-      exclude: excluded,
+      exclude: membership(data.memberships, group, active).excluded,
     });
     const status = staged ? staging[staged] : names[state];
     seen.add(staged ? "Staged" : via && state === "Off" ? "Partial" : state);
@@ -404,9 +390,7 @@ export function buildDeploymentRows({
               ? "Staged. Select again to undo"
               : active
                 ? pending
-                  ? active.changed?.length
-                    ? "Something deployed here was edited or deleted. Select to update"
-                    : "Update available. Select to update"
+                  ? `Update available: ${pending}. Select to update`
                   : "On. Select to remove"
                 : via
                   ? "Its skills are provided by " +

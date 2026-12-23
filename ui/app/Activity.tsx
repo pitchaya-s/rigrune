@@ -19,6 +19,10 @@ export function Activity({
   setModal: (m?: Modal) => void;
 }) {
   const undo = snapshot.history?.restore;
+  // The last change has its own section above the list.
+  const { events } = snapshot.history;
+  const last = events[0]?.id === undo?.id ? events[0] : undefined;
+  const earlier = last ? events.slice(1) : events;
   const {
     inventory: { warnings },
   } = snapshot;
@@ -36,7 +40,14 @@ export function Activity({
                   ? "Interrupted operation"
                   : "Last change"}
               </h3>
-              <p>{undo.title}</p>
+              <p className="text-ink">
+                {undo.title}
+                {last && (
+                  <small className="mt-0.5 block first-letter:uppercase">
+                    {when(last.time)}
+                  </small>
+                )}
+              </p>
               {undo.paths.map((path) => (
                 <code key={path} title={path}>
                   {short(path, snapshot.home)}
@@ -61,9 +72,11 @@ export function Activity({
           ) : (
             <p className={cn(change, placeholder)}>No changes to restore.</p>
           )}
-          {snapshot.history.events.length > 0 && <h3>Recent activity</h3>}
+          {earlier.length > 0 && (
+            <h3>{undo ? "Earlier" : "Recent activity"}</h3>
+          )}
           <ol className="m-0 list-none p-0">
-            {snapshot.history.events.map((e, i) => (
+            {earlier.map((e, i) => (
               <li
                 key={i}
                 className="flex items-start gap-2.5 border-t border-line py-2.25 text-sm leading-[1.45] wrap-anywhere"
