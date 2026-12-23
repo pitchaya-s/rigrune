@@ -9,6 +9,7 @@ import { oneDark } from "@codemirror/theme-one-dark";
 import { isDark } from "../lib/theme";
 import { markdown } from "@codemirror/lang-markdown";
 import { json } from "@codemirror/lang-json";
+import { yamlFrontmatter } from "@codemirror/lang-yaml";
 import { toml } from "@codemirror/legacy-modes/mode/toml";
 import { DiffLines, diffBlocks } from "../components/Diff";
 import type { Snapshot, Plan, Resource } from "../lib/types";
@@ -96,7 +97,7 @@ export default function Editor({ machine, item, done, lock }: Props) {
       ? StreamLanguage.define(toml)
       : /\.(jsonc?|hook)$/.test(doc.path)
         ? json()
-        : markdown();
+        : yamlFrontmatter({ content: markdown() });
     const theme = new Compartment();
     const colors = () => (isDark() ? oneDark : []);
     const view = new EditorView({
