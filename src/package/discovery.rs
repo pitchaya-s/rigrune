@@ -1057,6 +1057,16 @@ pub fn download(
     tree.package(paths)
 }
 
+/// The selected paths at `revision`, or at the latest commit.
+pub fn revision(
+    repo: &str,
+    revision: Option<String>,
+    paths: BTreeSet<String>,
+) -> Result<(String, Package)> {
+    let tree = selection_tree(repo, revision.as_deref().unwrap_or("HEAD"), &paths)?;
+    Ok((tree.revision.clone(), tree.package(paths)?))
+}
+
 pub fn browse(
     repo: &str,
     revision: Option<String>,

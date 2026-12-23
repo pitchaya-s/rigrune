@@ -7,7 +7,9 @@ import {
   RefreshCw,
   TriangleAlert,
 } from "lucide-react";
+import { FileDifferences } from "../components/FileDifferences";
 import { call, type Machine } from "../lib/hosts";
+import type { Difference } from "../lib/types";
 import { alert, change, cn, goBack, line, primary } from "../components/ui";
 import { ViewToggle } from "../components/ViewToggle";
 import { usePreferences } from "../settings/preferences";
@@ -26,7 +28,8 @@ export type Selection = {
   entry: Entry;
   matches: Entry[];
   paths?: string[];
-  update?: string;
+  /** The import this replaces, and what changes in it. */
+  update?: { source: string; differences: Difference[] };
   /** Agents and commands among the selected repository paths. */
   kinds?: Kinds;
 };
@@ -161,6 +164,17 @@ export function SkillReview({
           </button>
         </div>
       </div>
+      {update && (
+        <section className="my-5" aria-label="What changes">
+          <h3 className="mt-0">
+            What changes<em>{update.differences.length}</em>
+          </h3>
+          <FileDifferences
+            files={update.differences}
+            className="max-h-[55vh]"
+          />
+        </section>
+      )}
       {loading && (
         <p role="status" className={cn(change, "flex gap-2 items-center")}>
           <RefreshCw className="animate-spin" />
@@ -250,7 +264,7 @@ export function SkillReview({
           </div>
           <p className="text-sm text-muted">
             {update
-              ? "Updates keep local tags and memberships. Local edits or active assignments block replacement."
+              ? "Your tags, collections and deployments stay as they are. Deploy & sync then offers each deployment the update. Files you edited here can't be updated."
               : result.kind && !selected
                 ? `This saves the ${what} to your library. Deploying it to a harness that uses another format translates it.`
                 : `This saves every file of the ${selected || "skill"} to your library. Deploy from there to use ${selected ? "them" : "it"} in a harness.`}

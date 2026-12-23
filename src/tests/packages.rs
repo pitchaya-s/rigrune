@@ -249,6 +249,16 @@ fn an_import_updates_while_it_is_deployed() -> Result<()> {
     };
     assert!(holds("one")?);
 
+    let differs = |text| -> Result<Vec<String>> {
+        let files = package::differences(&first, &pack(text))?;
+        Ok(files.into_iter().map(|file| file.path).collect())
+    };
+    assert_eq!(differs("one")?, [""; 0]);
+    assert_eq!(
+        differs("two")?,
+        [".mcp.json", "agents/helper.md", "platform/SKILL.md"]
+    );
+
     let snap = f.lib.execute(Request::Scan)?;
     let snap = f.lib.execute(Request::Update {
         version: version(&snap),

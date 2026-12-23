@@ -87,3 +87,17 @@ rigrune install-mcp docs https://example.org/mcp --group Frontend
 ```
 
 To make the resource available to a harness, add it to a collection and [deploy the collection](deploy.md).
+
+## Update what you installed
+
+Resources installed from GitHub stay at the commit you installed. Open **Discover → Updates** and choose **Check for updates** to compare each one with the latest commit. Only changes to its own files count. Open one to read the lines that change, then choose **Update**.
+
+Its tags, collections and deployments stay as they are. Deployments keep the version they have until you [update them](deploy.md#update-a-deployment). RigRune doesn't replace files you edited in the library. Install the new version separately instead.
+
+```bash
+rigrune imports --check
+rigrune browse OWNER/REPO --path skills/example --source IMPORT_PATH
+rigrune install OWNER/REPO --path skills/example --source IMPORT_PATH
+```
+
+`IMPORT_PATH` is the `path` that `rigrune imports` lists.

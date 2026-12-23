@@ -159,7 +159,11 @@ pub(super) enum Workspace {
         version: u64,
     },
     /// Show imported packages, origins and paths
-    Imports,
+    Imports {
+        /// Look for newer files on GitHub
+        #[arg(long)]
+        check: bool,
+    },
     /// Show active deployments, exclusions and expiry
     Assignments,
     /// Review a JSON array of deployment rows from stdin. Repeat with --apply REVIEW
@@ -512,12 +516,46 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
     use Workspace::*;
     let req = match cmd {
         List { .. } => return list(c, cmd, &c.call(Request::Scan)?),
-        Collections | Catalog | Assignments | Imports | History => {
+        Imports { check } => {
+            let mut imports = c.call(Request::Scan)?["imports"].take();
+            for entry in imports
+                .as_array_mut()
+                .into_iter()
+                .flatten()
+                .filter(|_| check)
+            {
+                let Some((repo, _)) = text(&entry["origin"]).split_once('@') else {
+                    continue;
+                };
+                let result = c.call(Request::Browse {
+                    repo: repo.into(),
+                    revision: None,
+                    paths: serde_json::from_value(entry["paths"].clone())?,
+                    source: Some(text(&entry["path"]).into()),
+                    name: None,
+                    file: None,
+                });
+                match result {
+                    Ok(update) => {
+                        entry["latest"] = update["revision"].clone();
+                        entry["changed"] = update["differences"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .map(|file| file["path"].clone())
+                            .collect();
+                    }
+                    Err(e) => entry["error"] = json!(e.to_string()),
+                }
+            }
+            return c.print(&imports);
+        }
+        Collections | Catalog | Assignments | History => {
             let s = c.call(Request::Scan)?;
             return c.print(&match cmd{
                 Collections=>json!({"groups":s["catalog"]["groups"],"recipes":s["catalog"]["recipes"],"memberships":s["memberships"]}),
                 Catalog=>json!({"version":s["version"],"catalog":s["catalog"],"rootChoices":s["rootChoices"],"rootReaders":s["rootReaders"]}),
-                Assignments=>s["assignments"].clone(),Imports=>s["imports"].clone(),_=>s["history"].clone()
+                Assignments=>s["assignments"].clone(),_=>s["history"].clone()
             });
         }
         Filter { .. }

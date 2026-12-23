@@ -39,6 +39,9 @@ pub(super) enum Discover {
         name: Option<String>,
         #[arg(long)]
         file: Option<String>,
+        /// Show what would change in this import, as listed by `rigrune imports`
+        #[arg(long, requires = "path", conflicts_with_all = ["name", "file"])]
+        source: Option<PathBuf>,
     },
     /// Install skills, agents, commands or hooks, or update an imported source
     Install {
@@ -324,7 +327,9 @@ pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
             path,
             name,
             file,
+            source,
         } => Request::Browse {
+            source,
             repo,
             revision,
             paths: path.into_iter().collect(),

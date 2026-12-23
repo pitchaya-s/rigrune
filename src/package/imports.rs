@@ -1,6 +1,9 @@
 //! Track installed revisions and preserve local catalog metadata on update.
 use super::{Package, visit_files};
-use crate::{deploy, inventory::read_text};
+use crate::{
+    deploy::{self, difference::Difference},
+    inventory::read_text,
+};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -66,6 +69,32 @@ pub fn record(
         },
     );
     Ok(dir)
+}
+
+/// What `pack` would change in the files installed at `source`.
+pub fn differences(source: &Path, pack: &Package) -> Result<Vec<Difference>> {
+    let (old, new) = (manifest(source)?, pack.files()?);
+    let changed = old
+        .keys()
+        .chain(new.keys().filter(|path| !old.contains_key(*path)))
+        .filter(|path| new.get(*path).map(deploy::hash).as_ref() != old.get(*path));
+    let text = |bytes: &[u8]| {
+        String::from_utf8(bytes.to_vec())
+            .ok()
+            .filter(|text| !text.contains('\0'))
+    };
+    Ok(changed
+        .map(|path| {
+            let before = old
+                .contains_key(path)
+                .then(|| read_text(&source.join(path)).ok());
+            let after = new.get(path).map(|bytes| text(bytes));
+            match (before, after) {
+                (Some(None), _) | (_, Some(None)) => Difference::unreadable(path.clone()),
+                (before, after) => Difference::new(path.clone(), before.flatten(), after.flatten()),
+            }
+        })
+        .collect())
 }
 
 pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::State) -> Result<()> {

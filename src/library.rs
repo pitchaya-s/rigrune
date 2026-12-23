@@ -145,7 +145,28 @@ impl Library {
                 paths,
                 name,
                 file,
+                source: None,
             } => return discovery::browse(&repo, revision, paths, name, file),
+            Request::Browse {
+                repo,
+                revision,
+                paths,
+                source: Some(source),
+                ..
+            } => {
+                ensure!(
+                    LockedLibrary::open(&self.root)?
+                        .state
+                        .imported
+                        .contains_key(&source),
+                    "Unknown import"
+                );
+                let (revision, package) = discovery::revision(&repo, revision, paths)?;
+                return Ok(json!({
+                    "revision":revision,
+                    "differences":package::differences(&source, &package)?,
+                }));
+            }
             Request::Install {
                 version,
                 group,

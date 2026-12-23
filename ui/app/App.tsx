@@ -263,6 +263,7 @@ export function App() {
               ids={[]}
               sharing={false}
               setWorking={setBusy}
+              deployments={() => showSwitch()}
               done={(data, g, stay) => {
                 setSnapshot(checkSnapshot(data));
                 if (stay) return;

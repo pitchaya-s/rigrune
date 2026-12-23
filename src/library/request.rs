@@ -161,6 +161,8 @@ pub(crate) enum Request {
     Browse {
         name: Option<String>,
         file: Option<String>,
+        /// Compare the selected paths with this import instead.
+        source: Option<PathBuf>,
         repo: String,
         revision: Option<String>,
         #[serde(default)]

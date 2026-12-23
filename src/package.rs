@@ -7,7 +7,7 @@ mod merge;
 
 pub(crate) use comparison::digests;
 pub(crate) use create::{Draft, create};
-pub(crate) use imports::{Imported, record, update};
+pub(crate) use imports::{Imported, differences, record, update};
 pub(crate) use merge::merge;
 
 use crate::{
@@ -18,6 +18,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     fs,
     io::Write,
@@ -325,6 +326,43 @@ impl Package {
         Ok(pack)
     }
 
+    /// Every file as the library stores it, by its path in the import.
+    fn files(&self) -> Result<BTreeMap<String, Cow<'_, [u8]>>> {
+        fn text(text: &str) -> Cow<'_, [u8]> {
+            Cow::Borrowed(text.as_bytes())
+        }
+        let mut files = self
+            .assets
+            .iter()
+            .map(|(key, data)| (key.clone(), Cow::Borrowed(data.as_slice())))
+            .collect::<BTreeMap<_, _>>();
+        for (name, skill) in &self.skills {
+            files.extend(
+                skill
+                    .iter()
+                    .map(|(path, body)| (format!("{name}/{path}"), text(body))),
+            );
+        }
+        for ((folder, _), (_, documents)) in crate::native::LIBRARY.iter().zip(self.documents()) {
+            files.extend(
+                documents
+                    .iter()
+                    .map(|(name, body)| (format!("{folder}/{name}"), text(body))),
+            );
+        }
+        files.extend(
+            self.hooks
+                .iter()
+                .chain(&self.hook_files)
+                .map(|(path, body)| (format!("hooks/{path}"), text(body))),
+        );
+        if !self.servers.is_empty() {
+            let servers = serde_json::to_vec_pretty(&json!({"mcpServers":self.servers}))?;
+            files.insert(".mcp.json".into(), Cow::Owned(servers));
+        }
+        Ok(files)
+    }
+
     fn install(
         &self,
         root: &Path,
@@ -342,16 +380,9 @@ impl Package {
         ensure!(store.canonicalize()? == store, "Linked library folder");
         let dest = store.join(&digest);
         let temp = tempfile::tempdir_in(&store)?;
-        let mut output = self
-            .assets
-            .iter()
-            .map(|(key, data)| (key.clone(), data.as_slice()))
-            .collect::<BTreeMap<_, _>>();
+        let output = self.files()?;
         let mut tags = BTreeMap::new();
-        for (name, files) in &self.skills {
-            for (path, text) in files {
-                output.insert(format!("{name}/{path}"), text.as_bytes());
-            }
+        for name in self.skills.keys() {
             tags.insert(
                 dest.join(name).to_string_lossy().to_string(),
                 format!("Skill:{name}"),
@@ -359,37 +390,25 @@ impl Package {
         }
         for ((folder, kind), (_, documents)) in crate::native::LIBRARY.iter().zip(self.documents())
         {
-            for (name, text) in documents {
-                let key = format!("{folder}/{name}");
+            for name in documents.keys() {
                 tags.insert(
-                    format!("native:{}", dest.join(&key).display()),
+                    format!("native:{}", dest.join(folder).join(name).display()),
                     format!("{kind}:{name}"),
                 );
-                output.insert(key, text.as_bytes());
             }
         }
-        for (name, text) in &self.hooks {
-            let key = format!("hooks/{name}");
+        for name in self.hooks.keys() {
             let stem = name.trim_end_matches(".json");
             tags.insert(
-                format!("hook:{}#{stem}", dest.join(&key).display()),
+                format!("hook:{}#{stem}", dest.join("hooks").join(name).display()),
                 format!("Hook:{stem}"),
             );
-            output.insert(key, text.as_bytes());
         }
-        for (path, text) in &self.hook_files {
-            output.insert(format!("hooks/{path}"), text.as_bytes());
-        }
-        let servers;
-        if !self.servers.is_empty() {
-            servers = serde_json::to_vec_pretty(&json!({"mcpServers":self.servers}))?;
-            output.insert(".mcp.json".into(), &servers);
-            for name in self.servers.keys() {
-                tags.insert(
-                    format!("mcp:{}/.mcp.json#{name}", dest.display()),
-                    format!("MCP:{name}"),
-                );
-            }
+        for name in self.servers.keys() {
+            tags.insert(
+                format!("mcp:{}/.mcp.json#{name}", dest.display()),
+                format!("MCP:{name}"),
+            );
         }
         // Installing the same revision again brings back what was deleted from
         // it. Files that changed since are never replaced.

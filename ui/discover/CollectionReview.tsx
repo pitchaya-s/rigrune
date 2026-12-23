@@ -143,8 +143,9 @@ export function CollectionReview({
           )}
           {prior && (
             <p>
-              Tags and collections stay as they are. You can't update files that
-              have been edited here or are deployed. The old files stay on disk.
+              Tags, collections and deployments stay as they are, and Deploy &
+              sync offers each deployment the update. You can't update files
+              that have been edited here. The old files stay on disk.
             </p>
           )}
           {plan ? (

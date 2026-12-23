@@ -10,6 +10,10 @@
 - Add projects from a list of folders where you have used Claude Code or Codex.
 - Resources that a harness can't take are listed as **Left out** instead of blocking the rest of the collection.
 - Deployments survive changes made outside RigRune. Codex, Gemini CLI and other harnesses can rewrite their settings without blocking an update or removal. An edited copy, translation or MCP server can be kept or replaced, a deleted one is added again, and removing a deployment leaves edited files in place. The grid shows **Update available** when something changed.
+- Update what you installed from GitHub while it's deployed. RigRune refused before, so you had to remove every deployment first. The new version goes to the library, and each deployment offers it as an update.
+- **Review updates** in the grid goes through every waiting update in one review. The sidebar counts them.
+- Agents, commands, hooks and MCP servers show **Update available** when their source changes. Only copied skills did before.
+- The review puts what needs attention first and folds what stays the same. Applying it returns to the grid, and **History** names the change, as in **Update Review for Codex and Kiro in Home**.
 - Update a deployment after an MCP server's source changes, or after a source is deleted.
 - Rename or move a collection while it's deployed. Deployments and restore points follow.
 - The grid marks collections a harness already reads where they are as **Already there**.
@@ -30,6 +34,7 @@
 - **Test connection** estimates the size of an MCP server's tool definitions.
 - Searching no longer matches the path to your home directory. A search or saved filter that contained part of your user name used to match everything, including in collections built from filters.
 - Share resources with **Copy**. The dialog showed text to select by hand, and offered to save a copy to the same computer.
+- **Discover → Updates** checks everything you installed from GitHub at once and shows the lines that change before you update. The CLI has `rigrune imports --check` and `rigrune browse --source`.
 - Imported resources show where they came from, as in **From anthropics/skills**, instead of a path with a long digest.
 - **Import JSON** says when the pasted text is incomplete.
 - Suggested tags leave out ones a resource already has.

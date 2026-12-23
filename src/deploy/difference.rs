@@ -26,21 +26,32 @@ pub struct Difference {
 const FILES: usize = 50;
 const BYTES: usize = 200_000;
 
-fn difference(path: String, before: Option<String>, after: Option<String>) -> Difference {
-    let long = |text: &Option<String>| text.as_ref().is_some_and(|t| t.len() > BYTES);
-    if long(&before) || long(&after) {
-        return Difference {
+impl Difference {
+    pub fn new(path: String, before: Option<String>, after: Option<String>) -> Self {
+        let long = |text: &Option<String>| text.as_ref().is_some_and(|t| t.len() > BYTES);
+        if long(&before) || long(&after) {
+            return Self::noted(path, "Too long to show");
+        }
+        Self {
+            path,
+            before,
+            after,
+            note: None,
+        }
+    }
+
+    /// Binary files and other encodings have no text to compare.
+    pub fn unreadable(path: String) -> Self {
+        Self::noted(path, "Binary file")
+    }
+
+    fn noted(path: String, note: &'static str) -> Self {
+        Self {
             path,
             before: None,
             after: None,
-            note: Some("Too long to show"),
-        };
-    }
-    Difference {
-        path,
-        before,
-        after,
-        note: None,
+            note: Some(note),
+        }
     }
 }
 
@@ -48,7 +59,7 @@ pub fn texts(before: String, after: String) -> Vec<Difference> {
     if before == after {
         return vec![];
     }
-    vec![difference(String::new(), Some(before), Some(after))]
+    vec![Difference::new(String::new(), Some(before), Some(after))]
 }
 
 /// Files that differ between two skill folders.
@@ -61,17 +72,11 @@ pub fn skills(before: &Path, after: &Path) -> Result<Vec<Difference>> {
         .filter(|p| old.get(*p) != new.get(*p))
     {
         let name = path.display().to_string();
-        let note = |note| Difference {
-            path: name.clone(),
-            before: None,
-            after: None,
-            note: Some(note),
-        };
+        let note = |note| Difference::noted(name.clone(), note);
         if found.len() == FILES {
             found.push(note("More files differ"));
             break;
         }
-        // Binary files and other encodings have no text to compare.
         let read = |root: &Path, files: &BTreeMap<PathBuf, _>| {
             files
                 .contains_key(path)
@@ -80,10 +85,10 @@ pub fn skills(before: &Path, after: &Path) -> Result<Vec<Difference>> {
         };
         found.push(match (read(before, &old), read(after, &new)) {
             (Ok(a), Ok(b)) if a == b => note("Only the executable permission differs"),
-            (Ok(a), Ok(b)) => difference(name.clone(), a, b),
+            (Ok(a), Ok(b)) => Difference::new(name.clone(), a, b),
             _ if !old.contains_key(path) => note("Only in the new version"),
             _ if !new.contains_key(path) => note("Only in the existing version"),
-            _ => note("Binary file"),
+            _ => Difference::unreadable(name),
         });
     }
     Ok(found)

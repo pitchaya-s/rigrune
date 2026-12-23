@@ -6,15 +6,16 @@ import { CollectionReview } from "./CollectionReview";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
-  ArrowRight,
   Compass,
   FolderGit2,
   FileJson,
   RefreshCw,
 } from "lucide-react";
 import { SkillReview, type Selection } from "./SkillReview";
+import { latest, Updates, type Import, type Update } from "./Updates";
 import { ViewToggle } from "../components/ViewToggle";
-import { usePreferences } from "../settings/preferences";
+import { waiting } from "../deploy/updates";
+import { useHarnesses, usePreferences } from "../settings/preferences";
 import { Cards } from "./MarketplaceCards";
 import { Marketplace } from "./Marketplace";
 import {
@@ -32,8 +33,6 @@ import {
   cn,
   goBack,
   line,
-  option,
-  placeholder,
   primary,
   tab,
 } from "../components/ui";
@@ -63,6 +62,8 @@ type Input = {
   /** Closes the dialog this is shown in when sharing. */
   close?: () => void;
   done: (snapshot: Snapshot, group: string, stay?: boolean) => void;
+  /** Opens the deployments, for ones that an update left behind. */
+  deployments?: () => void;
 };
 function parse(text: string): Pack {
   try {
@@ -87,6 +88,7 @@ export function Exchange({
   setWorking,
   close = () => {},
   done,
+  deployments,
 }: Input) {
   const [source, setSource] = useState(sources[0]);
   const [query, setQuery] = useState("");
@@ -111,6 +113,11 @@ export function Exchange({
   const [prior, setPrior] = useState("");
   const [remoteSnapshot, setRemoteSnapshot] = useState<Snapshot>();
   const [sent, setSent] = useState("");
+  const { enabled } = useHarnesses(snapshot.harnesses);
+  const behind =
+    sent.startsWith("Updated ") && target === machine.alias && deployments
+      ? waiting(snapshot, enabled).length
+      : 0;
   const machines = [local, ...known];
   const label = (alias: string) => alias || "This computer";
   const withProgress = async (f: () => Promise<void>) => {
@@ -131,19 +138,19 @@ export function Exchange({
     setReview(JSON.stringify(pack, null, 2));
     setPrior("");
   };
-  const check = (entry: Snapshot["imports"][number]) =>
+  const check = (entry: Import, known?: Update) =>
     withProgress(async () => {
-      const repo = entry.origin!.split("@")[0];
-      const result = await call<Tree>(machine, { action: "browse", repo });
-      if (repo + "@" + result.revision === entry.origin) {
-        setSent("Already at the latest commit.");
+      const update = known ?? (await latest(machine, entry));
+      if (!update.differences.length) {
+        setSent("Already up to date.");
         return;
       }
+      const repo = entry.origin!.split("@")[0];
       openSkill(
-        repositoryEntries(repo, result.revision, entry.paths)[0],
+        repositoryEntries(repo, update.revision, entry.paths)[0],
         [],
         entry.paths,
-        entry.path,
+        { source: entry.path, differences: update.differences },
       );
       setGroup(entry.group);
     });
@@ -169,7 +176,7 @@ export function Exchange({
     entry: Entry,
     matches: Entry[] = [],
     paths?: string[],
-    update?: string,
+    update?: Selection["update"],
     kinds?: Kinds,
   ) => {
     if (!selection) {
@@ -197,7 +204,7 @@ export function Exchange({
                 name: entry.name,
                 revision: entry.revision,
                 paths: selected?.paths ?? (entry.path ? [entry.path] : []),
-                source: selected?.update,
+                source: selected?.update?.source,
                 version,
                 group: installGroup,
               }
@@ -340,7 +347,18 @@ export function Exchange({
       )}
       {sent && (
         <p role="status" className={cn(status, change, line)}>
-          {sent}
+          <span className="mr-auto">
+            {sent}
+            {behind > 0 &&
+              (behind === 1
+                ? " 1 deployment has an update waiting."
+                : ` ${behind} deployments have updates waiting.`)}
+          </span>
+          {behind > 0 && (
+            <button className="text-purple" onClick={deployments}>
+              Go to deployments
+            </button>
+          )}
           <button onClick={() => setSent("")}>Dismiss</button>
         </p>
       )}
@@ -501,34 +519,7 @@ export function Exchange({
       ) : (
         <div className={panel}>
           {source === sources[3] ? (
-            <>
-              <p>
-                Check an imported GitHub source for a newer revision. The new
-                files are shown for review before updating.
-              </p>
-              {!snapshot.imports.some((r) => r.paths.length > 0) && (
-                <p className={cn(change, placeholder)}>
-                  No pinned GitHub imports on this machine yet. Skills you
-                  import from GitHub appear here.
-                </p>
-              )}
-              {snapshot.imports
-                .filter((r) => r.paths.length && r.origin?.includes("@"))
-                .map((r) => (
-                  <button
-                    className={cn(option, panelButton)}
-                    key={r.path}
-                    onClick={() => check(r)}
-                  >
-                    <FolderGit2 />
-                    {r.origin?.slice(0, -32)}
-                    {r.group && (
-                      <span className="text-muted">in {r.group}</span>
-                    )}
-                    <ArrowRight className="ml-auto text-muted" />
-                  </button>
-                ))}
-            </>
+            <Updates machine={machine} snapshot={snapshot} review={check} />
           ) : source === sources[2] ? (
             <>
               <p>
