@@ -20,7 +20,7 @@ pub(super) struct Consent {
 }
 
 /// The app marks the same kinds in ui/deploy/PlannedChanges.tsx.
-const ATTENTION: [&str; 12] = [
+const ATTENTION: [&str; 13] = [
     "Left out",
     "Source missing",
     "Loses skill",
@@ -30,6 +30,7 @@ const ATTENTION: [&str; 12] = [
     "Wider match",
     "Also visible",
     "Check imports",
+    "Still applies",
     "Left in place",
     "Linked file",
     "Linked folder",

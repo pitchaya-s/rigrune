@@ -10,6 +10,7 @@ mod machines;
 mod mcp;
 mod names;
 mod pairing;
+mod permissions;
 mod preferences;
 mod remote;
 mod reports;
@@ -124,6 +125,11 @@ enum Command {
     /// Add, check and share MCP servers
     #[command(subcommand)]
     Mcp(mcp::Mcp),
+    /// Stop harnesses from running a command, or make them ask first
+    #[command(
+        after_help = "Examples:\n  rigrune permissions\n  rigrune permissions block \"git push\"\n  rigrune permissions ask \"npm publish\" claude codex\n  rigrune permissions copy claude\nA rule covers every command that starts with these words. It keeps a harness from doing something by accident. It isn't a wall: the same thing written another way, such as git -C . push, gets past it."
+    )]
+    Permissions(permissions::Command),
     /// Run a hook written for another harness
     #[command(subcommand)]
     Hook(HookCommand),
@@ -205,6 +211,7 @@ const TASKS: [(&str, &[&str]); 8] = [
             "undo",
             "expire",
             "deployment",
+            "permissions",
             "compat",
         ],
     ),
@@ -301,6 +308,7 @@ pub(crate) fn run() -> Result<()> {
         }
         Some(Command::Mcp(cmd)) => return mcp::run(&client()?, cmd),
         Some(Command::Sync(cmd)) => return sync::run(&client()?, cmd),
+        Some(Command::Permissions(cmd)) => return permissions::run(&client()?, cmd),
         Some(Command::LoginWorker) => return crate::library::accounts::signin::worker(),
         Some(Command::Limit {
             grace,

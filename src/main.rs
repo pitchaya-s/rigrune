@@ -8,6 +8,7 @@ mod library;
 mod mcp;
 mod native;
 mod package;
+mod permissions;
 mod secrets;
 mod system;
 

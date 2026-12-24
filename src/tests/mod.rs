@@ -132,6 +132,7 @@ mod links;
 mod mcp;
 mod merge;
 mod packages;
+mod permissions;
 mod recovery;
 mod refresh;
 mod sync;

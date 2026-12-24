@@ -88,6 +88,8 @@ pub(crate) enum Request {
     SignIn(super::accounts::signin::Request),
     /// Keep collections the same as in a Git repository.
     Sync(super::sync::Request),
+    /// Commands harnesses may not run, or have to ask about first.
+    Permissions(crate::permissions::Request),
     /// Add or remove a machine. Runs on this computer only.
     Machine(MachineSetup),
     AccountAction {

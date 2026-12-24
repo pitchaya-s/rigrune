@@ -420,6 +420,17 @@ impl Session<'_> {
                 let title = format!("Edit shared config of {}", self.resource_name(&id));
                 return self.review_or_apply(plan, review, title);
             }
+            Request::Permissions(request) => {
+                use crate::permissions;
+                let home = &self.library.home;
+                let (changes, review) = match request {
+                    permissions::Request::List => return Ok(permissions::list(home)),
+                    permissions::Request::Set { changes, review } => (changes, review),
+                };
+                let plan = permissions::plan(home, state, &changes)?;
+                let title = permissions::title(&changes);
+                return self.review_or_apply(plan, review, title);
+            }
             Request::Scan => return self.snapshot(),
             Request::Outcome { id } => return Ok(state.journal.outcome(&id)),
             Request::Restore { id } => {

@@ -50,7 +50,10 @@ impl Client {
             | Request::Refresh { review, .. }
             | Request::Compat { review, .. }
             | Request::DeleteResources { review, .. }
-            | Request::Edit { review, .. } => review.clone(),
+            | Request::Edit { review, .. }
+            | Request::Permissions(crate::permissions::Request::Set { review, .. }) => {
+                review.clone()
+            }
             _ => None,
         };
         let outcome = if let Request::Outcome { id } = &req {
