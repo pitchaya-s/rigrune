@@ -36,6 +36,8 @@ rigrune teach
 rigrune teach codex claude
 ```
 
+In the app, open **Settings → Agents** and select **Add skill**.
+
 You review it like any deployment. The skill goes into a collection called **RigRune**, so you can remove it or deploy it elsewhere like any other. Run `rigrune teach` again after you update RigRune to get the matching version.
 
 Then ask for things in your own words:

@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ArrowUpRight,
   ArrowLeft,
+  Bot,
   RotateCcw,
   CodeXml,
   Columns3,
@@ -43,6 +44,8 @@ import { type CatalogSettings, Paths } from "./Paths";
 import { HarnessSettings } from "./HarnessSettings";
 import { DeploymentSettings } from "./DeploymentSettings";
 import { DeploymentIsolation } from "./DeploymentIsolation";
+import { Agents } from "./Agents";
+import type { Row } from "../deploy/stations";
 import type { Snapshot } from "../lib/types";
 import { About } from "./About";
 import { RootMappings } from "./RootMappings";
@@ -59,6 +62,7 @@ const panels = {
   sources: ["Resource folders", FolderOpen],
   roots: ["Home directories", House],
   deployment: ["Deployment", Files],
+  agents: ["Agents", Bot],
   about: ["About", Info],
 } as const;
 type Panel = keyof typeof panels;
@@ -70,6 +74,7 @@ type Props = CatalogSettings &
     changed: (snapshot: Snapshot) => void;
     manage: () => void;
     clearError: () => void;
+    deploy: (rows: Row[]) => void;
   };
 
 export function Settings({
@@ -77,6 +82,7 @@ export function Settings({
   close,
   manage,
   clearError,
+  deploy,
   addMachine,
   problem,
   connect,
@@ -176,6 +182,7 @@ export function Settings({
           {link("projects")}
           {link("sources")}
           {link("roots")}
+          {link("agents")}
         </nav>
       </aside>
       <main
@@ -227,6 +234,8 @@ export function Settings({
                     "Choose how RigRune installs skills and other files at new destinations on " +
                     destination +
                     ".",
+                  agents:
+                    "Let your agents manage this setup, and hand work to each other.",
                   projects:
                     "RigRune reads each project's own configuration and can deploy to it.",
                   sources:
@@ -262,6 +271,16 @@ export function Settings({
                   changed={changed}
                 />
               </>
+            )}
+            {panel === "agents" && (
+              <Agents
+                machine={machine}
+                snapshot={snapshot}
+                busy={busy}
+                setBusy={setBusy}
+                changed={changed}
+                deploy={deploy}
+              />
             )}
             {panel === "appearance" && <Appearance />}
             {panel === "harnesses" && (

@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { RuneMark } from "../components/RuneMark";
 import { alert, cn, outline, workspacePage } from "../components/ui";
 import { Workspace, type Mode } from "../deploy/Workspace";
+import type { Row } from "../deploy/stations";
 import { Exchange } from "../discover/Exchange";
 import { checkSnapshot, type Machine } from "../lib/hosts";
 import { type Target } from "../lib/types";
@@ -68,6 +69,8 @@ export function App() {
   } = navigation;
   const [addingMachine, setAddingMachine] = useState(false);
   const [mode, setMode] = useState<Mode>("Deploy");
+  // Deployments chosen elsewhere, to review on the Deploy tab.
+  const [staged, setStaged] = useState<Row[]>();
   const [server, setServer] = useState<string>();
   // An MCP server from Discover that needs its variables filled in.
   const [setup, setSetup] = useState<Entry>();
@@ -331,6 +334,8 @@ export function App() {
                         discover: () => changePage("discover"),
                       },
                 }}
+                staged={staged}
+                setStaged={setStaged}
                 mode={mode}
                 setMode={(next) => {
                   setActivation(undefined);
@@ -392,6 +397,10 @@ export function App() {
           close={closeSettings}
           manage={manageMachines}
           clearError={() => setProblem("")}
+          deploy={(rows) => {
+            setStaged(rows);
+            showSwitch();
+          }}
           save={savePaths}
           setBusy={setBusy}
           changed={setSnapshot}

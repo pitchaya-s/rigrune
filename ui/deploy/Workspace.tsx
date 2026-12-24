@@ -42,6 +42,9 @@ type Props = {
   manageHarnesses: () => void;
   addProject: () => void;
   start: Start;
+  /** Deployments to review on the Deploy tab, chosen somewhere else. */
+  staged?: Row[];
+  setStaged: (rows?: Row[]) => void;
   mode: Mode;
   setMode: (next: Mode) => void;
   activation?: Target;
@@ -66,6 +69,8 @@ export function Workspace({
   manageHarnesses,
   addProject,
   start,
+  staged,
+  setStaged,
   busy,
   setBusy,
   changed,
@@ -86,8 +91,6 @@ export function Workspace({
   const [listed, setListed] = useState(false);
   // What the last sync suggests, kept while its deployments are reviewed.
   const [suggested, setSuggested] = useState<Suggested[]>();
-  // Deployments to review on the Deploy tab, chosen on another one.
-  const [staged, setStaged] = useState<Row[]>();
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
   const [generation, setGeneration] = useState(0);
