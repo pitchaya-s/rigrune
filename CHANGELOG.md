@@ -7,6 +7,8 @@
 - `rigrune list` says what the scan skipped even when nothing matches, such as a linked skills folder you haven't trusted yet.
 - A review counts only its changes. It used to count notices too.
 - RigRune has a new icon that stands out on light and dark backgrounds.
+- `cargo binstall rigrune` downloads the command line build for x86-64 Linux, so there is nothing to compile.
+- On a Mac, `rigrune` opens its window and gives the terminal back. The window used to close with the terminal.
 
 ## 0.1.0-beta.1
 
