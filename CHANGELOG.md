@@ -6,6 +6,7 @@
 - Turn a note into an instruction for all your harnesses with **Add to instructions**, or `rigrune memory use NOTE`. RigRune writes as few files as it can and names every harness that reads each one.
 - Sync those notes between computers through your Git repository. This is off until you choose it. A note goes only to computers that have its project, and one with a secret in it stays where it is.
 - **Last used** is right for Codex in sessions that last several days, and for skills that Codex opens in a loop or through another program. Some of them were shown as unused. Days now change at midnight in your time zone.
+- **Estimated cost** includes what writing to the cache costs, which it counted as ordinary input. Estimates for Claude Code go up. The list has prices for Claude Opus 5.6, Sonnet 5.6 and other new models, and `rigrune usage` no longer shows a model without a price as free.
 
 ## 0.1.0-beta.2
 

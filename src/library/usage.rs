@@ -19,8 +19,17 @@ struct Tokens {
     input: u64,
     output: u64,
     cached: u64,
+    /// Input written to the cache, and the part of it kept for an hour. Both
+    /// cost more than other input.
+    #[serde(skip_serializing_if = "is_zero")]
+    written: u64,
+    #[serde(skip_serializing_if = "is_zero")]
+    written_hour: u64,
     reasoning: u64,
     cost: f64,
+}
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 fn n(v: &Value) -> u64 {
     v.as_u64().unwrap_or(0)
@@ -34,6 +43,8 @@ impl Tokens {
             input: self.input - prev.input,
             output: self.output - prev.output,
             cached: self.cached.saturating_sub(prev.cached),
+            written: self.written.saturating_sub(prev.written),
+            written_hour: 0,
             reasoning: self.reasoning.saturating_sub(prev.reasoning),
             cost: 0.,
         }
@@ -124,6 +135,8 @@ impl Report {
         row.input += t.input;
         row.output += t.output;
         row.cached += t.cached;
+        row.written += t.written;
+        row.written_hour += t.written_hour;
         row.reasoning += t.reasoning;
         row.cost += t.cost;
     }
@@ -176,9 +189,10 @@ impl Report {
                     let total = Tokens {
                         input: n(&u["input_tokens"]),
                         cached: n(&u["cached_input_tokens"]),
+                        written: n(&u["cache_write_input_tokens"]),
                         output: n(&u["output_tokens"]),
                         reasoning: n(&u["reasoning_output_tokens"]),
-                        cost: 0.,
+                        ..Default::default()
                     };
                     self.add(
                         "Codex",
@@ -197,9 +211,13 @@ impl Report {
                         continue;
                     };
                     let cache = n(&u["cache_read_input_tokens"]);
+                    let written = n(&u["cache_creation_input_tokens"]);
+                    let hour = n(&u["cache_creation"]["ephemeral_1h_input_tokens"]);
                     let t = Tokens {
-                        input: n(&u["input_tokens"]) + cache + n(&u["cache_creation_input_tokens"]),
+                        input: n(&u["input_tokens"]) + cache + written,
                         cached: cache,
+                        written,
+                        written_hour: hour.min(written),
                         output: n(&u["output_tokens"]),
                         ..Default::default()
                     };
@@ -241,7 +259,7 @@ impl Report {
                     cached: n(&u["cached"]),
                     output: n(&u["output"]) + reasoning,
                     reasoning,
-                    cost: 0.,
+                    ..Default::default()
                 },
             );
         }
@@ -337,6 +355,8 @@ impl Report {
                     input: n(&u["input"]) + cached + n(&u["cache"]["write"]),
                     output: n(&u["output"]) + reasoning,
                     cached,
+                    written: n(&u["cache"]["write"]),
+                    written_hour: 0,
                     reasoning,
                     cost: r.get(5).unwrap_or(0.),
                 },
@@ -453,12 +473,13 @@ mod tests {
             .collect();
         assert_eq!(rows, [(40, 20, 10), (30, 0, 0)]);
         let event = |out| {
-            json!({"type":"assistant","timestamp":"2026-01-02","message":{"id":"same","usage":{"input_tokens":4,"cache_creation_input_tokens":2,"cache_read_input_tokens":10,"output_tokens":out}}}).to_string()
+            json!({"type":"assistant","timestamp":"2026-01-02","message":{"id":"same","usage":{"input_tokens":4,"cache_creation_input_tokens":2,"cache_creation":{"ephemeral_5m_input_tokens":1,"ephemeral_1h_input_tokens":1},"cache_read_input_tokens":10,"output_tokens":out}}}).to_string()
         };
         fs::write(&file, [event(5), event(8)].join("\n"))?;
         r.lines(&file, false)?;
         let t = r.rows.iter().find(|(k, _)| k.1 == "Claude Code").unwrap().1;
         assert_eq!((t.input, t.output, t.cached), (16, 8, 10));
+        assert_eq!((t.written, t.written_hour), (2, 1));
         Ok(())
     }
 

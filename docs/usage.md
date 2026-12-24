@@ -18,7 +18,7 @@ Choose **Daily** or **Weekly** on the chart for any date range. RigRune remember
 | Measure | What it tells you |
 | --- | --- |
 | Token usage | Activity RigRune can read from supported local harness records for the chosen period. |
-| Estimated cost | Cost the harness recorded, or tokens multiplied by the model's rate. Models without a rate are left out. Subscription plans are not measured. |
+| Estimated cost | Cost the harness recorded, or tokens multiplied by the model's rate. Writing to the cache costs more than other input, and Claude Code mostly pays the higher rate for keeping it an hour. Models without a rate are left out. Subscription plans are not measured. |
 | Account limit | A quota window and reset time reported by a provider, when available. |
 
 A successful sign-in does not guarantee access to quota data. A missing limit means the provider or integration did not return one. Token totals alone cannot establish a remaining subscription balance.
@@ -87,7 +87,7 @@ rigrune budget show
 
 RigRune ships list prices for Anthropic, OpenAI, Google and xAI models, taken from the [LiteLLM price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json) (MIT licence). **Budgets → Model rates** shows them in grey with the date they were taken. A model matches when its ID is the same, ignoring a provider prefix such as `openai/` and a release-date suffix such as `-20250929`.
 
-Set your own rate when you pay a negotiated price, use a reseller, or run a model the list does not include. Your rate replaces the list price for that model. Rates are USD per million tokens; the values below are illustrative.
+Set your own rate when you pay a negotiated price, use a reseller, or run a model the list does not include. Your rate replaces the list price for that model. If the list charges extra for writing to the cache, the same share is added to your rate. Rates are USD per million tokens; the values below are illustrative.
 
 ```bash
 rigrune budget price example-model --input 2 --output 8 --cached 0.5

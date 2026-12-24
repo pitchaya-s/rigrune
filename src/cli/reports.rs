@@ -260,7 +260,7 @@ struct Totals {
     session_count: usize,
 }
 impl Totals {
-    fn add(&mut self, row: &Value, price: &Value) {
+    fn add(&mut self, row: &Value, price: &Value, listed: &Value) {
         let t = &row["tokens"];
         let n = |key: &str| t[key].as_u64().unwrap_or_default();
         let (input, output, cached) = (n("input"), n("output"), n("cached"));
@@ -275,13 +275,23 @@ impl Totals {
             self.cost += cost;
             self.priced += input + output;
         } else {
+            let rate = |price: &Value, key: &str| price[key].as_f64().filter(|r| *r > 0.);
+            // Your own rate gets the same surcharge for cache writes as the list's.
+            let extra = |key: &str| {
+                let base = rate(listed, "input")?;
+                Some(rate(listed, key)? / base - 1.)
+            };
+            let hour = n("written_hour");
+            let short = extra("written").unwrap_or_default();
+            let written = n("written").saturating_sub(hour) as f64 * short
+                + hour as f64 * extra("written_hour").unwrap_or(short);
+            self.cost += written * rate(price, "input").unwrap_or_default() / 1e6;
             for (key, count) in [
                 ("input", input.saturating_sub(cached)),
                 ("cached", cached),
                 ("output", output),
             ] {
-                let rate = price[key].as_f64().unwrap_or_default();
-                if rate > 0. {
+                if let Some(rate) = rate(price, key) {
                     self.cost += rate * count as f64 / 1e6;
                     self.priced += count
                 }
@@ -340,7 +350,7 @@ fn usage(
             let listed = list_price(text(&row["model"]));
             let price = if custom.is_object() { custom } else { &listed };
             if day.starts_with(&end[..7]) {
-                monthly.add(&row, price)
+                monthly.add(&row, price, &listed)
             }
             if day < start.as_str() {
                 continue;
@@ -348,8 +358,8 @@ fn usage(
             groups
                 .entry(text(&row[field]).to_owned())
                 .or_default()
-                .add(&row, price);
-            total.add(&row, price);
+                .add(&row, price, &listed);
+            total.add(&row, price, &listed);
             if raw {
                 rows.push(row)
             }
@@ -389,15 +399,18 @@ fn usage(
         .map(|(k, v)| (k.as_str(), v))
         .chain([("Total", &total)])
     {
+        let cost = match v.priced {
+            0 => "–".into(),
+            _ => format!("{:.3}", v.cost),
+        };
         write_line(format!(
-            "{:wide$} {:>13} {:>11} {:>13} {:>11} {:>8} {:>10.3}",
+            "{:wide$} {:>13} {:>11} {:>13} {:>11} {:>8} {cost:>10}",
             label(name),
             thousands(v.input),
             thousands(v.output),
             thousands(v.cached),
             thousands(v.reasoning),
             thousands(v.session_count),
-            v.cost
         ))?;
     }
     if total.priced < total.input + total.output {
@@ -667,4 +680,22 @@ fn list_prices_match_exact_and_dated_model_ids() {
     assert_eq!(list_price("openai/GPT-5"), exact);
     assert_eq!(list_price("gpt-5-20250807"), exact);
     assert!(list_price("gpt-5-turbo-fake").is_null());
+}
+
+#[test]
+fn cache_writes_cost_more_than_other_input() {
+    let row = json!({"tokens":{"input":4_000_000,"cached":1_000_000,"written":2_000_000,"written_hour":1_000_000,"output":0}});
+    let cost = |price: &Value, listed: &Value| {
+        let mut total = Totals::default();
+        total.add(&row, price, listed);
+        assert!(price.is_null() || total.priced == 4_000_000);
+        total.cost
+    };
+    let listed = json!({"input":4,"output":20,"cached":1,"written":5,"written_hour":8});
+    // One million each of plain input, reads, short writes and hour-long ones.
+    assert_eq!(cost(&listed, &listed), 4. + 1. + 5. + 8.);
+    let own = json!({"input":2,"output":10,"cached":1});
+    assert_eq!(cost(&own, &listed), 2. + 1. + 2.5 + 4.);
+    assert_eq!(cost(&own, &Value::Null), 2. * 3. + 1.);
+    assert_eq!(cost(&Value::Null, &Value::Null), 0.);
 }

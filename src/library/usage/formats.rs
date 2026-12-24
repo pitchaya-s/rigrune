@@ -21,6 +21,7 @@ fn counts(input: u64, output: u64, cached: u64, reasoning: u64, cost: &Value) ->
         cached: cached.min(input),
         reasoning: reasoning.min(output),
         cost: cost.as_f64().filter(|x| *x >= 0.).unwrap_or_default(),
+        ..Default::default()
     }
 }
 fn standard(u: &Value) -> Tokens {
@@ -35,13 +36,17 @@ fn standard(u: &Value) -> Tokens {
 fn kiro(u: &Value) -> Tokens {
     let u = u.get("token_usage").unwrap_or(u);
     let cached = n(&u["cache_read_input_tokens"]);
-    counts(
-        n(&u["input_tokens"]) + cached + n(&u["cache_write_input_tokens"]),
-        n(&u["output_tokens"]),
-        cached,
-        n(&u["reasoning_tokens"]),
-        &Value::Null,
-    )
+    let written = n(&u["cache_write_input_tokens"]);
+    Tokens {
+        written,
+        ..counts(
+            n(&u["input_tokens"]) + cached + written,
+            n(&u["output_tokens"]),
+            cached,
+            n(&u["reasoning_tokens"]),
+            &Value::Null,
+        )
+    }
 }
 
 /// A Gemini CLI chat's session ID and messages. Older versions wrote one JSON
@@ -140,8 +145,9 @@ impl Report {
             for m in d["usageEventsDisplay"].as_array().into_iter().flatten() {
                 let u = &m["tokenUsage"];
                 let mut t = standard(u);
-                t.input += n(&u["cacheReadTokens"]) + n(&u["cacheWriteTokens"]);
                 t.cached = n(&u["cacheReadTokens"]);
+                t.written = n(&u["cacheWriteTokens"]);
+                t.input += t.cached + t.written;
                 self.add(
                     tool,
                     &date(&m["timestamp"]),

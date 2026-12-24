@@ -36,7 +36,16 @@ for (const [name, entry] of Object.entries(list)) {
   const output = perMillion(entry.output_cost_per_token);
   if (!input || !output) continue;
   const cached = perMillion(entry.cache_read_input_token_cost) ?? input;
-  models[id.toLowerCase()] = { input, output, cached };
+  // What it costs to write to the cache, and to keep it there for an hour.
+  const written = perMillion(entry.cache_creation_input_token_cost);
+  const hour = perMillion(entry.cache_creation_input_token_cost_above_1hr);
+  models[id.toLowerCase()] = {
+    input,
+    output,
+    cached,
+    ...(written && written !== input && { written }),
+    ...(hour && { written_hour: hour }),
+  };
 }
 const sorted = Object.fromEntries(
   Object.entries(models).sort(([a], [b]) => a.localeCompare(b)),

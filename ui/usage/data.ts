@@ -11,6 +11,9 @@ export type Counters = {
   input: number;
   output: number;
   cached: number;
+  /** Input written to the cache, and the part of it kept for an hour. */
+  written?: number;
+  written_hour?: number;
   reasoning: number;
   cost: number;
 };
@@ -59,17 +62,18 @@ export type Account = {
   }[];
   host: string;
 };
-export type Prices = Record<
-  string,
-  { input: number; output: number; cached: number }
->;
+type Rates = { input: number; output: number; cached: number };
+export type Prices = Record<string, Rates>;
 import defaults from "./model-prices.json";
 /** Where the built-in rates come from, for display. */
 export const defaultPrices = {
   source: defaults.source,
   updated: defaults.updated,
 };
-const builtIn = defaults.models as Prices;
+const builtIn = defaults.models as Record<
+  string,
+  Rates & { written?: number; written_hour?: number }
+>;
 /** The list price for a model as logs name it: exact ID, without a provider
  *  prefix, or without a release-date suffix. Never a fuzzy match. */
 export function listPrice(model: string) {
@@ -109,13 +113,21 @@ export function group(
     t.output += u.output;
     t.cached += u.cached;
     t.reasoning += u.reasoning;
-    const p = prices[r.model] ?? listPrice(r.model);
+    const listed = listPrice(r.model);
+    const p = prices[r.model] ?? listed;
     if (u.cost > 0) {
       t.cost += u.cost;
       t.priced += total(u);
     } else if (p && (p.input || p.output || p.cached)) {
+      // Your own rate gets the same surcharge for cache writes as the list's.
+      const extra = (rate?: number) =>
+        listed && rate ? rate / listed.input - 1 : 0;
+      const hour = u.written_hour ?? 0;
+      const written =
+        ((u.written ?? 0) - hour) * extra(listed?.written) +
+        hour * extra(listed?.written_hour ?? listed?.written);
       t.cost +=
-        (Math.max(0, u.input - u.cached) * p.input +
+        ((Math.max(0, u.input - u.cached) + written) * p.input +
           u.cached * p.cached +
           u.output * p.output) /
         1e6;
