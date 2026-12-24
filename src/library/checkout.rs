@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 /// The repository's main folder, and where `folder` is inside it. A home kept
 /// in Git, as some dotfiles are, doesn't make everything in it one project.
-fn find(home: &Path, folder: &Path) -> Option<(PathBuf, PathBuf)> {
+pub(super) fn find(home: &Path, folder: &Path) -> Option<(PathBuf, PathBuf)> {
     if !folder.is_absolute() {
         return None;
     }

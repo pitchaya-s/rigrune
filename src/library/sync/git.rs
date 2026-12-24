@@ -14,6 +14,16 @@ const THEIRS: &str = "refs/rigrune/theirs";
 const NEXT: &str = "refs/rigrune/next";
 const LARGEST: usize = 128 * 1024 * 1024;
 
+/// Variables that point Git at another repository, as inside a Git hook.
+const OUTSIDE: [&str; 6] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+];
+
 pub(super) struct Git {
     dir: PathBuf,
     url: String,
@@ -83,6 +93,45 @@ pub(super) fn shown(url: &str) -> String {
     text.strip_suffix(".git").unwrap_or(&text).to_owned()
 }
 
+/// What every computer calls the repository at this address, such as
+/// `github.com/owner/name`. None for a folder, which only this one has.
+pub(super) fn identity(url: &str) -> Option<String> {
+    let (host, path) = match url.split_once("://") {
+        Some(("file", _)) => return None,
+        Some((_, rest)) => rest.split_once('/')?,
+        // me@host:path
+        None => url
+            .split_once(':')
+            .filter(|(host, _)| !host.contains('/'))?,
+    };
+    let host = host.rsplit('@').next()?.split(':').next()?;
+    let path = path.trim_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let whole = !host.is_empty() && !path.is_empty();
+    whole.then(|| format!("{host}/{path}").to_lowercase())
+}
+
+/// The address someone's own repository came from.
+pub(super) fn origin(folder: &Path) -> Option<String> {
+    let mut git = Command::new(system::tool("git"));
+    for name in OUTSIDE {
+        git.env_remove(name);
+    }
+    let out = git
+        .arg("-C")
+        .arg(folder)
+        .args(["config", "--local", "--get-regexp", r"^remote\..*\.url$"])
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8(out.stdout).ok()?;
+    let mut all = text.lines().filter_map(|line| line.split_once(' '));
+    let origin = all.clone().find(|(name, _)| *name == "remote.origin.url");
+    // Or the only one it has.
+    let only = || all.next().filter(|_| all.next().is_none());
+    origin.or_else(only).map(|(_, url)| url.trim().to_owned())
+}
+
 /// What people call the repository at this address.
 pub(super) fn name(url: &str) -> &str {
     let last = url.rsplit(['/', ':']).next().unwrap_or(url);
@@ -117,14 +166,7 @@ impl Git {
 
     fn command(&self, args: &[&str], seconds: u64) -> Command {
         let mut git = system::limited(&system::tool("git"), 5, seconds);
-        for name in [
-            "GIT_DIR",
-            "GIT_WORK_TREE",
-            "GIT_INDEX_FILE",
-            "GIT_OBJECT_DIRECTORY",
-            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-            "GIT_NAMESPACE",
-        ] {
+        for name in OUTSIDE {
             git.env_remove(name);
         }
         git.env("GIT_TERMINAL_PROMPT", "0")

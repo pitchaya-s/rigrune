@@ -3,6 +3,7 @@
 //! reviewed first, whichever way it goes.
 mod git;
 mod here;
+mod notes;
 mod setup;
 
 use super::{Library, Session, storage::State};
@@ -15,6 +16,7 @@ use anyhow::{Context, Result, ensure};
 use git::Git;
 use here::Here;
 pub(super) use here::rename;
+use notes::Notes;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 pub(crate) use setup::Side;
@@ -37,6 +39,13 @@ pub(crate) struct Repository {
     send: bool,
     /// Whether to keep a list of the harnesses each collection is deployed to.
     deployments: bool,
+    /// Whether the notes Claude Code keeps in projects sync too. They can be
+    /// private, so someone has to choose this.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    memory: bool,
+    /// Projects whose notes both sides had last time.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    noted: BTreeSet<String>,
     /// The last commit both sides had.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     base: Option<String>,
@@ -71,6 +80,7 @@ impl Repository {
             "left": self.left,
             "send": self.send,
             "deployments": self.deployments,
+            "memory": self.memory,
             "synced": self.synced,
             // Whether anything went either way yet.
             "started": self.base.is_some(),
@@ -97,6 +107,9 @@ pub(crate) enum Request {
         send: bool,
         #[serde(default = "yes")]
         deployments: bool,
+        /// Left as it was when this is missing.
+        #[serde(default)]
+        memory: Option<bool>,
     },
     Disconnect {
         url: String,
@@ -122,6 +135,7 @@ struct Prepared {
     there: Snapshot,
     base: Setup,
     here: Here,
+    notes: Notes,
     next: Setup,
     conflicts: Vec<Key>,
     review: String,
@@ -141,15 +155,20 @@ fn blend(
     theirs: &Contents,
 ) -> Result<Option<Contents>> {
     let mut both = Contents::new();
+    let note = parts(key).0 == notes::KIND;
     for path in ours.keys().chain(theirs.keys()).collect::<BTreeSet<_>>() {
         let (b, o, t) = (base.get(path), ours.get(path), theirs.get(path));
         let result = if o == t || t == b {
             o.cloned()
         } else if o == b {
             t.cloned()
+        } else if note && !path.is_empty() {
+            // Two ways to describe it in the index. Either will do.
+            o.cloned()
         } else {
             // Lines from both don't always make a valid server or hook.
             let lines = !path.is_empty() || !matches!(parts(key).0, "MCP" | "Hook");
+            let lines = lines && !(note && parts(key).1.ends_with(crate::memory::INDEX));
             let (Some(b), Some(o), Some(t)) = (b, o, t) else {
                 return Ok(None);
             };
@@ -176,6 +195,7 @@ fn differences(key: &Key, before: Option<&Contents>, after: Option<&Contents>) -
     let paths = paths.into_iter().filter(|p| old.get(*p) != new.get(*p));
     let name = |path: &String| match (path.as_str(), parts(key)) {
         ("", ("Hook", name)) => format!("{name}.json"),
+        ("", (notes::KIND, _)) => notes::place(key).map_or("", |(_, file)| file).to_owned(),
         _ => path.clone(),
     };
     paths
@@ -187,6 +207,13 @@ fn differences(key: &Key, before: Option<&Contents>, after: Option<&Contents>) -
             }
         })
         .collect()
+}
+
+/// The kind of a resource, and what people call it.
+fn title(key: &Key) -> (&str, String) {
+    let (kind, name) = parts(key);
+    let note = notes::place(key).map(|(project, file)| notes::title(project, file));
+    (kind, note.unwrap_or_else(|| name.to_owned()))
 }
 
 /// What changes from one setup to another, one row for each resource and
@@ -265,7 +292,7 @@ fn rows(from: &Setup, to: &Setup, places: impl Fn(&Key) -> Vec<String>) -> Vec<V
         if change == "organize" && detail.is_empty() {
             continue;
         }
-        let (kind, name) = parts(key);
+        let (kind, name) = title(key);
         rows.push(json!({
             "key": key, "kind": kind, "name": name, "change": change, "detail": detail,
             "collections": if new.is_some() { is } else { was },
@@ -312,7 +339,7 @@ impl Prepared {
         let git = Git::new(&session.library.root, url);
         let commit = git.theirs();
         let read = |commit: &String| Snapshot::read(&git, commit, git::name(url));
-        let there = commit.as_ref().map(read).transpose()?.unwrap_or_default();
+        let mut there = commit.as_ref().map(read).transpose()?.unwrap_or_default();
         // Without a common commit, both sides are kept.
         let known = repo.base.as_ref().filter(|commit| git.has(commit));
         let mut base = known.map(read).transpose()?.unwrap_or_default().setup;
@@ -326,6 +353,22 @@ impl Prepared {
                 }
             }
         }
+        let mut notes = match repo.memory {
+            true => Notes::read(&session.library.home, state),
+            false => Notes::default(),
+        };
+        if repo.memory {
+            notes.wait(there.setup.resources.keys());
+        }
+        // Other projects' notes take no part.
+        there.skipped.retain(|(key, _)| notes.takes(key));
+        there.setup.resources.retain(|key, _| notes.takes(key));
+        // What this computer didn't have last time was never deleted here.
+        base.resources.retain(|key, _| {
+            let had =
+                |(project, _): (&str, &str)| repo.noted.contains(project) && notes.started(project);
+            parts(key).0 != notes::KIND || notes::place(key).is_some_and(had)
+        });
         let theirs = &there.setup;
         for (other, theirs) in state.repositories.iter().filter(|(other, _)| *other != url) {
             let taken = &theirs.collections - &theirs.left;
@@ -360,6 +403,7 @@ impl Prepared {
             state,
             inv,
             &names,
+            &notes,
             &base,
             [&base, theirs],
             session.library.hides_secrets()?,
@@ -411,6 +455,7 @@ impl Prepared {
             there,
             base,
             here,
+            notes,
             next,
             conflicts,
             review,
@@ -469,7 +514,7 @@ impl Prepared {
             vec![]
         };
         let conflicts = self.conflicts.iter().map(|key| {
-            let (kind, name) = parts(key);
+            let (kind, name) = title(key);
             let ours = self.here.setup.resources.get(key);
             let theirs = self.there.setup.resources.get(key);
             json!({
@@ -481,7 +526,7 @@ impl Prepared {
         let conflicts = conflicts.collect::<Vec<_>>();
         let reasons = |found: Vec<(&Key, &String)>| {
             let rows = found.into_iter().map(|(key, reason)| {
-                let (kind, name) = parts(key);
+                let (kind, name) = title(key);
                 json!({"key": key, "kind": kind, "name": name, "reason": reason})
             });
             rows.collect::<Vec<_>>()
@@ -499,6 +544,7 @@ impl Prepared {
             "conflicts": conflicts,
             "held": reasons(held.iter().collect()),
             "skipped": reasons(self.there.skipped.iter().map(|(k, r)| (k, r)).collect()),
+            "notes": self.notes.apart,
             "suggested": self.suggested(&session.library.home),
             // Both sides had these before they were connected.
             "joined": shared.collect::<Vec<_>>(),
@@ -519,6 +565,7 @@ impl Library {
                 collections,
                 send,
                 deployments,
+                memory,
             } => {
                 let url = git::address(&url, &self.home)?;
                 let known = self.session()?.store.state.repositories.contains_key(&url);
@@ -539,6 +586,11 @@ impl Library {
                         "All your collections already sync with {}. Choose the ones to sync here",
                         git::shown(other)
                     );
+                    ensure!(
+                        !(memory == Some(true) && repo.memory),
+                        "Your notes already sync with {}",
+                        git::shown(other)
+                    );
                     let taken = &repo.collections - &repo.left;
                     if let Some(name) = collections.iter().find(|n| here::covers(&taken, n)) {
                         anyhow::bail!("{name} already syncs with {}", git::shown(other));
@@ -548,6 +600,11 @@ impl Library {
                 repo.left.retain(|name| !all && !collections.contains(name));
                 repo.collections.extend(collections);
                 (repo.all, repo.send, repo.deployments) = (all, send, deployments);
+                repo.memory = memory.unwrap_or(repo.memory);
+                if !repo.memory {
+                    // Later on, neither side counts as the newer one.
+                    repo.noted.clear();
+                }
                 super::storage::save(&session.store.path, &mut session.store.state)?;
                 let mut result = session.repositories();
                 result["new"] = json!(Git::new(&self.root, &url).theirs().is_none());
@@ -605,14 +662,14 @@ impl Library {
                     found
                         .conflicts
                         .iter()
-                        .map(|key| parts(key).1)
+                        .map(|key| title(key).1)
                         .collect::<Vec<_>>()
                         .join(", ")
                 );
                 let send = session.store.state.repositories[&url].send;
                 let mut commit = None;
                 if send {
-                    let changes = found.there.changes(&found.next)?;
+                    let changes = found.there.changes(&found.next, &found.notes)?;
                     if !changes.is_empty() {
                         let rows = rows(&found.there.setup, &found.next, |_| vec![]);
                         commit = Some(found.git.commit(&changes, &message(&rows))?);
@@ -627,6 +684,7 @@ impl Library {
                         &inv,
                         &found.here,
                         &found.next,
+                        (&found.notes, &found.there.indexes),
                         (&url, at),
                     )?;
                     state.catalog.validate(&self.home, state)?;
@@ -708,6 +766,7 @@ impl Session<'_> {
         repo.behind = behind;
         repo.base = commit;
         repo.collections = found.next.collections.keys().cloned().collect();
+        repo.noted = found.notes.folders.keys().cloned().collect();
         repo.left.retain(|name| !repo.collections.contains(name));
         if done {
             repo.deployed = found.here.deployed.clone();

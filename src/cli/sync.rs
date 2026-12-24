@@ -44,7 +44,7 @@ enum Action {
     /// Everything in the repository comes to this computer. Name the
     /// collections to send. An empty repository gets all of them.
     #[command(
-        after_help = "Examples:\n  rigrune sync connect me/agent-setup\n  rigrune sync connect git@github.com:team/skills.git Frontend Review\n  rigrune sync connect team/skills --receive-only"
+        after_help = "Examples:\n  rigrune sync connect me/agent-setup\n  rigrune sync connect git@github.com:team/skills.git Frontend Review\n  rigrune sync connect team/skills --receive-only\n  rigrune sync connect me/agent-setup --memory"
     )]
     Connect {
         /// OWNER/NAME on GitHub, or any address Git can use
@@ -61,6 +61,13 @@ enum Action {
         /// Don't tell the other computers where collections are deployed
         #[arg(long)]
         no_deployments: bool,
+        /// Sync the notes Claude Code keeps in your projects too. They can say
+        /// private things
+        #[arg(long, overrides_with = "no_memory")]
+        memory: bool,
+        /// Stop syncing those notes
+        #[arg(long)]
+        no_memory: bool,
         #[command(flatten)]
         answers: Answers,
     },
@@ -135,6 +142,8 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
             all,
             receive_only,
             no_deployments,
+            memory,
+            no_memory,
             answers,
         }) => {
             let scan = c.call(Request::Scan)?;
@@ -151,6 +160,7 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
                         collections: collections.clone(),
                         send: !receive_only,
                         deployments: !no_deployments,
+                        memory: (memory || no_memory).then_some(memory),
                     },
                 )?;
                 // An address can be written in several ways. The new one is it.
@@ -197,10 +207,13 @@ fn list(all: &[Value]) -> Result<()> {
         let names = names.map(|n| safe(text(n))).collect::<Vec<_>>();
         [
             text(&r["name"]).to_owned(),
-            match r["all"] == true {
-                true => "All collections".into(),
-                false if names.is_empty() => String::new(),
-                false => listed(&names),
+            match (r["all"] == true, r["memory"] == true) {
+                (true, false) => "All collections".into(),
+                (true, true) => "All collections, with notes".into(),
+                (false, false) if names.is_empty() => String::new(),
+                (false, true) if names.is_empty() => "Only notes".into(),
+                (false, false) => listed(&names),
+                (false, true) => listed(&names) + ", with notes",
             },
             match r["send"] == true {
                 true => String::new(),
@@ -441,6 +454,9 @@ fn show(name: &str, plan: &Value) -> Result<()> {
         columns(&lines.collect::<Vec<_>>())?;
     }
     notes(plan)?;
+    for line in plan["notes"].as_array().into_iter().flatten() {
+        write_line(format!("\n{}.", safe(text(line))))?;
+    }
     write_line("")
 }
 

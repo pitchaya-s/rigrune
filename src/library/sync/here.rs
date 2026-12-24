@@ -2,6 +2,7 @@
 //! repository keeps, and the changes that arrive from there.
 use super::{
     git,
+    notes::{self, Notes},
     setup::{Collection, Key, Setup, checked, key, parts},
 };
 use crate::{
@@ -56,6 +57,12 @@ fn secret(files: &Contents) -> Option<String> {
     files.iter().find_map(|(path, bytes)| {
         let text = std::str::from_utf8(bytes).ok()?;
         let (line, what) = crate::secrets::take_out(text).1.into_iter().next()?;
+        let article = match what {
+            _ if what.starts_with("a ") => "",
+            _ if what.starts_with(['A', 'a', 'n', 'x']) => "an ",
+            _ => "a ",
+        };
+        let what = format!("{article}{what}");
         Some(if path.is_empty() {
             format!("It has {what} in it")
         } else {
@@ -74,11 +81,13 @@ pub(super) fn covers(names: &BTreeSet<String>, name: &str) -> bool {
 impl Here {
     /// Read the collections in `names`. `known` has what the repository holds
     /// already, and is not checked for secrets again.
+    #[allow(clippy::too_many_arguments)]
     pub fn read(
         home: &Path,
         state: &State,
         inv: &Inventory,
         names: &BTreeSet<String>,
+        notes: &Notes,
         base: &Setup,
         known: [&Setup; 2],
         hide_secrets: bool,
@@ -159,14 +168,28 @@ impl Here {
                 },
             );
         }
+        for (project, folders) in &notes.folders {
+            for folder in folders {
+                for (file, contents) in folder.units() {
+                    let at = folder.at(&file);
+                    let fits = crate::mcp::own_file(&at).map_err(|error| error.to_string());
+                    let copies = found.entry(key(notes::KIND, &format!("{project}/{file}")));
+                    let id = at.to_string_lossy().into_owned();
+                    copies.or_default().push((id, fits.map(|()| contents)));
+                }
+            }
+        }
         for (key, copies) in found {
             let ids = copies.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
             let mut versions = copies.iter().filter_map(|(_, c)| c.as_ref().ok());
             let reason = match versions.next() {
                 None => copies.into_iter().find_map(|(_, c)| c.err()),
                 Some(first) if versions.any(|other| other != first) => Some(
-                    "Two different versions of it are in your collections. Keep one of them there"
-                        .into(),
+                    match parts(&key).0 {
+                        notes::KIND => "This project is here twice, with different versions of it",
+                        _ => "Two different versions of it are in your collections. Keep one of them there",
+                    }
+                    .into(),
                 ),
                 Some(first) => {
                     let sent = known.iter().any(|s| s.resources.get(&key) == Some(first));
@@ -221,7 +244,7 @@ fn portable(key: &Key, item: &Resource, state: &State) -> Result<Contents, Strin
 
 /// Files to change where they are. One file can hold several MCP servers.
 #[derive(Default)]
-struct Edits(BTreeMap<PathBuf, (Body, Body)>);
+pub(super) struct Edits(BTreeMap<PathBuf, (Body, Body)>);
 
 /// What a file holds, if it's there.
 type Body = Option<Vec<u8>>;
@@ -279,7 +302,7 @@ impl Edits {
         Ok(true)
     }
 
-    fn put(&mut self, path: PathBuf, body: Option<Vec<u8>>) -> Result<()> {
+    pub fn put(&mut self, path: PathBuf, body: Option<Vec<u8>>) -> Result<()> {
         if let Some((_, after)) = self.0.get_mut(&path) {
             *after = body;
             return Ok(());
@@ -395,13 +418,14 @@ pub(super) struct Updated {
     pub renamed: Vec<(String, String)>,
 }
 
-/// Make this computer hold `next`.
+/// Make this computer hold `next`. `indexes` has the ones in the repository.
 pub(super) fn update(
     root: &Path,
     state: &mut State,
     inv: &Inventory,
     here: &Here,
     next: &Setup,
+    (notes, indexes): (&Notes, &BTreeMap<String, String>),
     (url, commit): (&str, &str),
 ) -> Result<Updated> {
     let mut edits = Edits::default();
@@ -409,7 +433,9 @@ pub(super) fn update(
     // Contents first. What can't change in place gets a new copy.
     let mut fresh = vec![];
     let mut moving = BTreeMap::<&Key, Vec<String>>::new();
-    for (key, wanted) in &next.resources {
+    notes.update(&here.setup, next, &here.held, indexes, &mut edits)?;
+    let rest = next.resources.iter();
+    for (key, wanted) in rest.filter(|(key, _)| parts(key).0 != notes::KIND) {
         if here.held.contains_key(key) || here.setup.resources.get(key) == Some(wanted) {
             continue;
         }

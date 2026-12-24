@@ -2,6 +2,8 @@
 //! about`. Claude Code writes it, and people do too, so anything else in it
 //! stays as it is.
 
+use std::ops::Range;
+
 /// How much of it Claude Code reads when a session starts. What comes after
 /// is as good as gone.
 pub const LINES: usize = 200;
@@ -31,46 +33,52 @@ pub fn line(text: &str) -> Option<Line<'_>> {
     })
 }
 
-/// The index without the line for `file`, and the rest of that item. Lines for
-/// other notes stay, also below it.
-pub fn without(text: &str, file: &str) -> String {
-    let mut kept = String::with_capacity(text.len());
-    // How far in the item is that is being left out.
-    let mut inside = None;
+/// Where the item for `file` is: its line, and what is indented below that.
+/// Lines for other notes are items of their own, also below it.
+pub fn item(text: &str, file: &str) -> Option<Range<usize>> {
+    let mut found: Option<(Range<usize>, usize)> = None;
+    let mut at = 0;
     for row in text.split_inclusive('\n') {
         let depth = row.len() - row.trim_start().len();
-        let of = line(row).map(|l| l.file);
-        let rest = of.is_none() && !row.trim().is_empty();
-        if rest && inside.is_some_and(|item| depth > item) {
-            continue;
-        }
-        inside = of.filter(|name| *name == file).map(|_| depth);
-        if inside.is_none() {
-            kept += row;
+        let (of, start) = (line(row).map(|l| l.file), at);
+        at += row.len();
+        match &mut found {
+            None if of == Some(file) => found = Some((start..at, depth)),
+            None => (),
+            Some((item, above)) if of.is_none() && !row.trim().is_empty() && depth > *above => {
+                item.end = at;
+            }
+            Some(_) => break,
         }
     }
-    kept
+    found.map(|(item, _)| item)
 }
 
-/// The index with this line for `file`: in place of the old one, or at the end.
-pub fn with(text: &str, file: &str, new: &str) -> String {
-    let mut out = String::with_capacity(text.len() + new.len() + 1);
-    let mut placed = false;
-    for row in text.split_inclusive('\n') {
-        if !placed && line(row).is_some_and(|l| l.file == file) {
-            placed = true;
-            out += new;
-            out += if row.ends_with('\n') { "\n" } else { "" };
-        } else {
-            out += row;
-        }
+/// The index without the item for `file`.
+pub fn without(text: &str, file: &str) -> String {
+    let mut text = text.to_owned();
+    while let Some(item) = item(&text, file) {
+        text.replace_range(item, "");
     }
-    if !placed {
-        if !out.is_empty() && !out.ends_with('\n') {
+    text
+}
+
+/// The index with this item for `file`: in place of the old one, or at the
+/// end.
+pub fn with(text: &str, file: &str, new: &str) -> String {
+    let mut out = text.to_owned();
+    match item(text, file) {
+        Some(item) => {
+            let end = item.end - usize::from(text[item.clone()].ends_with('\n'));
+            out.replace_range(item.start..end, new);
+        }
+        None => {
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+            out += new;
             out.push('\n');
         }
-        out += new;
-        out.push('\n');
     }
     out
 }

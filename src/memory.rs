@@ -2,7 +2,7 @@
 //! auto memory: one Markdown file for each note, and `MEMORY.md`, an index it
 //! reads when a session starts. The files are the only record. RigRune reads
 //! them, and plans an edit of a note together with its line in the index.
-mod index;
+pub(crate) mod index;
 mod promote;
 mod store;
 

@@ -1,10 +1,15 @@
 //! What a repository and this computer have in common: resources by kind and
 //! name, and the collections they are in. A repository keeps it in the layout
 //! of a Claude Code plugin, with the collections in `rigrune.json`.
-use super::git::{Changes, Git};
+use super::{
+    git::{Changes, Git},
+    notes::{self, Notes},
+    text,
+};
 use crate::{
     deploy::{hash, valid_name},
     inventory::{Resource, harnesses},
+    memory::INDEX,
     package::{
         Package,
         contents::{Contents, hook, server, tidy},
@@ -70,6 +75,8 @@ pub(super) struct Snapshot {
     paths: BTreeSet<String>,
     /// Where the manifest lists what was skipped.
     unread: BTreeMap<String, BTreeSet<Key>>,
+    /// The index of each project's notes.
+    pub indexes: BTreeMap<String, String>,
 }
 
 /// Which resource a file belongs to, and its path inside that resource.
@@ -84,12 +91,15 @@ fn place(path: &str) -> Option<(Key, String)> {
             Some((key("Hook", name), String::new()))
         }
         ("hooks", Some((name, inside))) => Some((key("Hook", name), inside.into())),
+        (notes::FOLDER, Some(_)) if rest.ends_with(".md") => {
+            Some((key(notes::KIND, rest), String::new()))
+        }
         _ => None,
     }
 }
 
 /// The file in the repository for a path inside a resource. MCP servers share
-/// one file.
+/// one file, and so do the lines about a project's notes.
 fn file(key: &Key, inside: &str) -> Option<String> {
     let (kind, name) = parts(key);
     Some(match (kind, inside) {
@@ -98,6 +108,9 @@ fn file(key: &Key, inside: &str) -> Option<String> {
         ("Command", _) => format!("commands/{name}"),
         ("Hook", "") => format!("hooks/{name}.json"),
         ("Hook", _) => format!("hooks/{name}/{inside}"),
+        (notes::KIND, "") if !name.ends_with(&format!("/{INDEX}")) => {
+            format!("{}/{name}", notes::FOLDER)
+        }
         _ => return None,
     })
 }
@@ -239,6 +252,10 @@ impl Snapshot {
                 found.skipped.push((key, reason));
             }
         }
+        let (notes, resources) = resources
+            .into_iter()
+            .partition::<Vec<_>, _>(|(key, _)| parts(key).0 == notes::KIND);
+        found.notes(notes);
         for (key, contents) in resources {
             match checked(&key, contents) {
                 Ok(contents) => {
@@ -251,6 +268,34 @@ impl Snapshot {
         Ok(found)
     }
 
+    /// Take in the notes, with the lines about them in each project's index.
+    fn notes(&mut self, files: Vec<(Key, Contents)>) {
+        let mut projects = BTreeMap::<String, BTreeMap<String, String>>::new();
+        for (key, mut contents) in files {
+            let place = notes::place(&key).filter(|(project, file)| notes::valid(project, file));
+            let words = contents.remove("").and_then(|bytes| text(&bytes));
+            match (place, words) {
+                (Some((project, file)), Some(words)) => {
+                    let files = projects.entry(project.into()).or_default();
+                    files.insert(file.into(), words);
+                }
+                (None, _) => {
+                    let reason = "RigRune can't use its name".into();
+                    self.skipped.push((key, reason));
+                }
+                (_, None) => self.skipped.push((key, "It isn't text".into())),
+            }
+        }
+        for (project, mut files) in projects {
+            let index = files.remove(INDEX).unwrap_or_default();
+            for (file, contents) in notes::units(&index, &files, []) {
+                let key = key(notes::KIND, &format!("{project}/{file}"));
+                self.setup.resources.insert(key, contents);
+            }
+            self.indexes.insert(project, index);
+        }
+    }
+
     /// Take in the collections. People also edit `rigrune.json` by hand.
     fn collect(&mut self, manifest: Manifest, fallback: &str) {
         let setup = &mut self.setup;
@@ -260,7 +305,7 @@ impl Snapshot {
             let keys = collection.resources.iter().filter(|k| skipped.contains(k));
             self.unread.insert(name.clone(), keys.cloned().collect());
         }
-        let known = |key: &Key| setup.resources.contains_key(key);
+        let known = |key: &Key| setup.resources.contains_key(key) && parts(key).0 != notes::KIND;
         let tools = harnesses().iter().map(|h| h.name).collect::<BTreeSet<_>>();
         setup.collections = manifest
             .collections
@@ -290,7 +335,8 @@ impl Snapshot {
         // Someone added these with Git.
         let listed = setup.collections.values().flat_map(|c| &c.resources);
         let listed = listed.cloned().collect::<BTreeSet<_>>();
-        let loose = setup.resources.keys().filter(|key| !listed.contains(*key));
+        let loose = setup.resources.keys();
+        let loose = loose.filter(|key| known(key) && !listed.contains(*key));
         let loose = loose.cloned().collect::<Vec<_>>();
         if !loose.is_empty() {
             let mut names = setup.collections.keys();
@@ -304,7 +350,7 @@ impl Snapshot {
     }
 
     /// The files to write so that the repository holds `next` instead.
-    pub fn changes(&self, next: &Setup) -> Result<Changes> {
+    pub fn changes(&self, next: &Setup, notes: &Notes) -> Result<Changes> {
         let now = &self.setup;
         let mut changes = Changes::new();
         for (key, contents) in &now.resources {
@@ -348,6 +394,23 @@ impl Snapshot {
                 }
             }
             changes.insert(SERVERS.into(), Some(tidy(&Value::Object(doc)).into_bytes()));
+        }
+        for project in notes.folders.keys() {
+            let wanted = notes::of(next, project);
+            if notes::of(now, project) == wanted {
+                continue;
+            }
+            let theirs = self.indexes.get(project).map(String::as_str);
+            let index = match wanted.is_empty() {
+                true => String::new(),
+                false => notes.index(project, theirs, now, next),
+            };
+            let path = format!("{}/{project}/{INDEX}", notes::FOLDER);
+            if !index.trim().is_empty() {
+                changes.insert(path, Some(index.into_bytes()));
+            } else if self.paths.contains(&path) {
+                changes.insert(path, None);
+            }
         }
         if now.collections != next.collections || now.tags != next.tags {
             let mut manifest = Manifest {
@@ -452,8 +515,13 @@ pub(super) fn merge(
             // Out of one collection, but someone put it in another.
             changed.or(b.filter(|_| listed.contains(key))).cloned()
         } else {
+            let empty = Contents::new();
             let both = match (b, o, t) {
                 (Some(b), Some(o), Some(t)) => blend(key, b, o, t)?,
+                // The same note can have another line in the index.
+                (None, Some(o), Some(t)) if parts(key).0 == notes::KIND => {
+                    blend(key, &empty, o, t)?
+                }
                 _ => None,
             };
             match (both, choices.get(key)) {
@@ -495,8 +563,10 @@ pub(super) fn merge(
     }
     let listed = next.collections.values().flat_map(|c| &c.resources);
     let listed = listed.cloned().collect::<BTreeSet<_>>();
-    next.resources
-        .retain(|key, _| listed.contains(key) || conflicts.contains(key));
+    // No collection has a note.
+    next.resources.retain(|key, _| {
+        listed.contains(key) || conflicts.contains(key) || parts(key).0 == notes::KIND
+    });
     let none = BTreeSet::new();
     for key in next.resources.keys() {
         let of = |setup: &Setup| setup.tags.get(key).unwrap_or(&none).clone();

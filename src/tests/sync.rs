@@ -4,6 +4,8 @@ use crate::library::sync::Request as Sync;
 use anyhow::Context;
 use std::{os::unix::fs::PermissionsExt, process::Command};
 
+mod notes;
+
 struct Desk {
     lib: Library,
     remote: PathBuf,
@@ -99,6 +101,7 @@ impl Desk {
             collections: collections.iter().map(|c| (*c).into()).collect(),
             send: true,
             deployments: true,
+            memory: None,
         })
     }
 
@@ -554,6 +557,7 @@ fn a_race_and_a_refused_push_keep_the_changes_here() -> Result<()> {
         collections: Default::default(),
         send: false,
         deployments: true,
+        memory: None,
     })?;
     assert_eq!(one.check(json!({}))?["upToDate"], true);
     Ok(())
@@ -665,6 +669,7 @@ fn addresses_hold_no_password() -> Result<()> {
             collections: Default::default(),
             send: true,
             deployments: true,
+            memory: None,
         });
         assert!(connected.is_err(), "{url}");
     }
@@ -675,6 +680,7 @@ fn addresses_hold_no_password() -> Result<()> {
         collections: Default::default(),
         send: true,
         deployments: true,
+        memory: None,
     });
     assert!(missing.unwrap_err().to_string().contains("no repository"));
     assert_eq!(desk.sync(Sync::List)?["repositories"], json!([]));

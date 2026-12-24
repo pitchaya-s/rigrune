@@ -51,6 +51,10 @@ pub struct Store {
     pub problems: Vec<String>,
     /// Whether Claude Code's settings turn its notes off.
     pub off: bool,
+    /// Projects that RigRune or Claude Code knows, with or without notes.
+    pub known: Vec<PathBuf>,
+    /// Whether one folder has the notes of every project.
+    pub single: bool,
 }
 
 /// `commit-rules.md` as a title, for a note that has none.
@@ -164,7 +168,7 @@ impl Folder {
     }
 
     /// Whether the project's own folder is gone.
-    fn gone(&self) -> bool {
+    pub fn gone(&self) -> bool {
         self.project.as_ref().is_some_and(|path| !path.is_dir())
     }
 
@@ -308,6 +312,7 @@ impl Store {
         let mut known = catalog.projects.iter().cloned().collect::<Vec<_>>();
         known.extend(listed.map(|(path, _)| PathBuf::from(path)));
         if let Some(path) = chosen(home, &settings) {
+            store.single = true;
             Folder::read(path, "All projects".into(), None, &mut store);
         }
         for path in &catalog.projects {
@@ -338,6 +343,7 @@ impl Store {
             };
             Folder::read(path, name, project, &mut store);
         }
+        store.known = known;
         store.folders.sort_by_cached_key(|folder| {
             (
                 folder.gone(),
@@ -346,6 +352,14 @@ impl Store {
             )
         });
         store
+    }
+
+    /// Where Claude Code would keep the notes of this project. None when the
+    /// path is so long that it adds something to the name.
+    pub fn place(home: &Path, catalog: &Catalog, project: &Path) -> Option<PathBuf> {
+        let name = encoded(&project.to_string_lossy());
+        let folders = catalog.resolve_path(home, false, ".claude/projects");
+        (name.len() <= NAME).then(|| folders.join(name).join("memory"))
     }
 
     /// The note in this file, or the index, and the folder it's in.
