@@ -9,6 +9,7 @@
 - RigRune has a new icon that stands out on light and dark backgrounds. A Cargo install updates it in the application menu the next time you open RigRune.
 - `cargo binstall rigrune` downloads the command line build for x86-64 Linux, so there is nothing to compile.
 - On a Mac, `rigrune` opens its window and gives the terminal back. The window used to close with the terminal.
+- Delete buttons are easy to read in the dark theme, and deleting a collection only mentions deployments when it has some.
 
 ## 0.1.0-beta.1
 

@@ -122,6 +122,8 @@
   --color-warn: var(--warn);
   --color-warn-bg: var(--warn-bg);
   --color-danger: var(--danger);
+  --color-danger-fill: var(--danger-fill);
+  --color-danger-hover: var(--danger-hover);
   --color-skill: var(--skill);
   --color-skill-bg: var(--skill-bg);
   --color-file: var(--file);
@@ -161,6 +163,9 @@
     --warn: #874703;
     --warn-bg: #fbefd8;
     --danger: #b3261e;
+    /* Behind white text, as --danger is only for text and marks. */
+    --danger-fill: #b3261e;
+    --danger-hover: #951d16;
     --skill: #34579c;
     --skill-bg: #e5ebf5;
     --file: #95501a;
@@ -201,6 +206,8 @@
     --warn: #f2c27c;
     --warn-bg: #3b2d17;
     --danger: #ff8b80;
+    --danger-fill: #b23a33;
+    --danger-hover: #c4473f;
     --skill: #9fb7ea;
     --skill-bg: #243048;
     --file: #e8b07b;

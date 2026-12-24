@@ -46,6 +46,10 @@ export function LibraryDialogs({
     actions: { save, update, navigate, organize, moveCollection },
   } = model;
   const c = snapshot.catalog;
+  const inside = c.groups.filter((g) => g !== group && belongs([g], group));
+  const deployed = source.assignments.some((a) =>
+    belongs([a.target.group], group),
+  );
   const shared = selected.length ? selected : subset.map((r) => r.id);
   const what = (list: string[]) => {
     const only =
@@ -167,13 +171,16 @@ export function LibraryDialogs({
       {modal === "remove" && (
         <>
           <p>
-            This also deletes the collections inside it. Your files stay where
-            they are. Remove its deployments first.
+            {deployed
+              ? "It is deployed. Remove its deployments before you delete it."
+              : (inside.length
+                  ? "This also deletes the collections inside it. "
+                  : "") + "Your files stay where they are."}
           </p>
           <DialogActions cancel={() => setModal(undefined)} busy={busy}>
             <button
               className={dangerous}
-              disabled={busy}
+              disabled={busy || deployed}
               onClick={() =>
                 save(
                   (d) => {

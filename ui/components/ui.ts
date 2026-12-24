@@ -14,7 +14,10 @@ export const outline = cn(
   action,
   "rounded-lg border border-line bg-surface hover:border-[color-mix(in_srgb,var(--line),var(--muted)_35%)] hover:bg-bg disabled:hover:bg-transparent",
 );
-export const dangerous = cn(primary, "bg-danger hover:bg-danger/90");
+export const dangerous = cn(
+  primary,
+  "bg-danger-fill hover:bg-danger-hover disabled:hover:bg-danger-fill",
+);
 export const danger = "hover:text-danger!";
 
 // A row of controls with space between its ends.
