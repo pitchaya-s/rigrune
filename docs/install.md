@@ -1,6 +1,6 @@
 # Installation
 
-RigRune runs on Linux. Use a prebuilt package to skip compilation. For other architectures or older systems, try [building with Cargo](#install-with-cargo).
+RigRune runs on Linux and macOS. On Linux, use a prebuilt package to skip compilation. For a [Mac](#macos), another architecture or an older system, [build it with Cargo](#install-with-cargo).
 
 ## Prebuilt Linux packages
 
@@ -43,7 +43,7 @@ Install a current stable Rust toolchain and a C compiler. The commands below sel
 
 === "Desktop"
 
-    Install the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/). The crate includes the built interface, so you can skip Node.js and npm.
+    Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system. The crate includes the built interface, so you can skip Node.js and npm.
 
     ```bash
     cargo install --locked --version 0.1.0-alpha.5 --features desktop rigrune
@@ -82,6 +82,17 @@ Install a current stable Rust toolchain and a C compiler. The commands below sel
     The script writes a desktop package and a CLI package for each format plus `SHA256SUMS`. Choose one variant. For example, on Ubuntu use `sudo apt install ./target/packages/rigrune-[0-9]*.deb` in a fresh checkout.
 
 Run `rigrune --version` to verify that it prints `rigrune 0.1.0-alpha.5`. If your shell cannot find a Cargo installation, check that `$HOME/.cargo/bin` is on your PATH.
+
+## macOS
+
+macOS support is new. Each change to RigRune is built on a Mac with Apple silicon, where the tests of the library and the command line pass. The desktop app builds there too, but it has had little use so far. If something looks wrong, [report it](https://github.com/pitchaya-s/rigrune/issues/new/choose).
+
+There is no package for macOS yet. Install the Xcode Command Line Tools with `xcode-select --install` and a current stable Rust toolchain, then follow [Install with Cargo](#install-with-cargo). Start the app by running `rigrune`.
+
+Two things differ from Linux:
+
+- Claude Code and Antigravity keep their sign-in in the macOS Keychain. RigRune shows those accounts, but can't save them or switch between them. Codex accounts work as they do on Linux.
+- To manage a Mac from another computer, turn on **System Settings → General → Sharing → Remote Login** on it first.
 
 ## Arch Linux
 

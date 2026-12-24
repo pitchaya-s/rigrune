@@ -7,7 +7,7 @@ Check the selected machine, clear search and scope filters, then press **F5**. I
 ![Scan notices reporting permission denied for a sample SKILL.md](assets/troubleshooting-light.png#only-light){ .preview loading=lazy }
 ![Scan notices reporting permission denied for a sample SKILL.md](assets/troubleshooting-dark.png#only-dark){ .preview loading=lazy }
 
-The example shows a file RigRune could not read. Check the path as the same Linux user who runs RigRune. Verify that the file is readable and that each parent directory permits access. Then rescan.
+The example shows a file RigRune could not read. Check the path as the same user who runs RigRune. Verify that the file is readable and that each parent directory permits access. Then rescan.
 
 ## A repository fails to import
 
@@ -65,4 +65,4 @@ If the message says that machine runs an older RigRune, update it there. Compare
 
 ## What should I include in a bug report?
 
-Include the RigRune version, Linux distribution, interface, affected harness version, steps and sanitized error text. Redact account names, private paths and hostnames. Keep login codes, browser session URLs, sign-in files and raw scan output private.
+Include the RigRune version, Linux distribution or macOS version, interface, affected harness version, steps and sanitized error text. Redact account names, private paths and hostnames. Keep login codes, browser session URLs, sign-in files and raw scan output private.

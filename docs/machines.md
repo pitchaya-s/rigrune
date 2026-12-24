@@ -1,6 +1,6 @@
 # Remote machines
 
-RigRune runs the CLI on another Linux machine through OpenSSH. The account you connect as owns the library, deployment paths and sign-ins there.
+RigRune runs the CLI on another Linux or macOS machine through OpenSSH. The account you connect as owns the library, deployment paths and sign-ins there.
 
 ## Add a machine
 

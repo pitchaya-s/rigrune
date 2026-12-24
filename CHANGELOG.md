@@ -20,6 +20,10 @@
 - A shared collection can hold a skill that several harnesses have the same copy of. **Share** used to stop with **Duplicate skill name**.
 - **Share** asks which machine to send a collection to. It used to offer the one it came from first.
 - Press Tab to complete commands and the names of your collections, resources, projects and harnesses. `rigrune completions` prints the script for bash, zsh, fish or elvish.
+- RigRune builds on macOS, and its tests pass there. There are no Mac packages yet, and saved sign-ins of Claude Code and Antigravity can't be switched on a Mac.
+- **Settings → About** links to the documentation, the release notes and the form for reporting a problem.
+- When a collection holds two identical copies of a resource, the review files that under notes. It used to look like something was left out.
+- `rigrune external` says so when no app opens the file.
 - **Remove all** in the **List** view clears a project or Home in one review.
 - MCP servers deploy to OpenCode and Kilo Code when you have both a `.json` and a `.jsonc` settings file. They read both, and RigRune asked you to merge them first.
 - Deploy into a repository your team shares. **Copy into projects** in **Settings → Deployment** puts copies into projects and keeps live links at home. Without it, the review warns that links into a Git repository only work on your machine.

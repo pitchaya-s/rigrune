@@ -4,7 +4,7 @@ This exercise creates a skill called `review-notes` and previews where Codex wou
 
 ## 1. Write a skill
 
-Run this in a Linux shell. The final command writes a new file inside a temporary directory under your home folder. Keep this shell open for the following steps.
+Run this in a terminal. The final command writes a new file inside a temporary directory under your home folder. Keep this shell open for the following steps.
 
 ```bash
 demo=$(mktemp -d "$HOME/rigrune-demo.XXXXXX")

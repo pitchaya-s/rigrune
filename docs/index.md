@@ -3,7 +3,7 @@ hide:
   - toc
 ---
 
-# RigRune for Linux
+# RigRune
 
 Keep skills and MCP servers in one library, choose which coding agents can use them, and review every deployment before it changes files. Track usage and switch accounts on this computer or an SSH machine.
 {: .intro }

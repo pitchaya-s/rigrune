@@ -1,6 +1,6 @@
 site_name: RigRune
 site_url: https://pitchaya-s.github.io/rigrune/
-site_description: Manage coding agent skills, MCP servers, accounts and deployments on Linux.
+site_description: Manage coding agent skills, MCP servers, accounts and deployments on Linux and macOS.
 repo_url: https://github.com/pitchaya-s/rigrune
 repo_name: pitchaya-s/rigrune
 edit_uri: edit/main/docs/

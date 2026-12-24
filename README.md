@@ -4,7 +4,7 @@
 
 <h1 align="center">RigRune</h1>
 
-<p align="center">One library of skills and MCP servers for every coding agent you use, on every Linux machine you use it on.</p>
+<p align="center">One library of skills and MCP servers for every coding agent you use, on every machine you use it on.</p>
 
 Claude Code reads skills from `.claude/skills`, Codex from `.codex/skills` and `.agents/skills`, OpenCode from `.config/opencode/skills`, and each keeps MCP servers in its own config format. Use two agents on two machines and you end up copying folders by hand and losing track of which copy is current.
 
@@ -32,6 +32,8 @@ Harnesses change their file layouts and log formats without notice. If one stops
 
 [Download a Linux package](https://github.com/pitchaya-s/rigrune/releases/tag/v0.1.0-alpha.5) for x86-64 with glibc 2.39 or newer. Choose desktop with CLI or CLI only. Both are available as `.deb`, `.rpm`, Arch `.pkg.tar.zst` and `.tar.gz` files. See the [installation guide](https://pitchaya-s.github.io/rigrune/install/) for commands and checksums.
 
+On a Mac, build it with Cargo as shown below. There are no Mac packages yet, and support is new. See [macOS](docs/install.md#macos) for what works.
+
 For Arch Linux and Cargo launcher registration, see [Arch Linux and desktop setup](docs/install.md#arch-linux).
 
 To build the [latest alpha](https://crates.io/crates/rigrune/0.1.0-alpha.5) locally, use a current stable Rust toolchain and a C compiler.
@@ -43,7 +45,7 @@ cargo install --locked --version 0.1.0-alpha.5 rigrune
 rigrune --version
 ```
 
-The **desktop and CLI** build requires the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/). The crate includes the built interface, so Node.js is optional.
+The **desktop and CLI** build requires the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). The crate includes the built interface, so Node.js is optional.
 
 ```sh
 cargo install --locked --version 0.1.0-alpha.5 --features desktop rigrune
