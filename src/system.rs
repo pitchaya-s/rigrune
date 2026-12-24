@@ -80,6 +80,17 @@ pub(crate) fn open_page(url: String) -> Result<(), String> {
     browse(&url).map_err(|e| e.to_string())
 }
 
+/// RigRune's own path. After an update replaced the running program, Linux
+/// adds a note to the path, and the new program is at the path without it.
+pub(crate) fn program() -> std::io::Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    let replaced = exe.to_str().and_then(|s| s.strip_suffix(" (deleted)"));
+    Ok(match replaced.map(PathBuf::from) {
+        Some(path) if path.exists() && !exe.exists() => path,
+        _ => exe,
+    })
+}
+
 /// Run `program` for at most `seconds`. It then has `grace` seconds to stop
 /// before it is killed, together with anything it started.
 pub(crate) fn limited(program: &Path, grace: u64, seconds: u64) -> Command {
@@ -90,7 +101,7 @@ pub(crate) fn limited(program: &Path, grace: u64, seconds: u64) -> Command {
         return command;
     }
     // Unit tests aren't the CLI, so there is nothing to run `limit` with.
-    let Some(rigrune) = std::env::current_exe().ok().filter(|_| !cfg!(test)) else {
+    let Some(rigrune) = self::program().ok().filter(|_| !cfg!(test)) else {
         return Command::new(program);
     };
     let mut command = Command::new(rigrune);

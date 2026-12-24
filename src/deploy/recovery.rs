@@ -152,7 +152,7 @@ impl Journal {
             .collect()
     }
     /// What was at `path` when RigRune last started to manage it. Libraries
-    /// from before 0.1.0-alpha.6 kept no other record of it.
+    /// from before 0.1.0-beta.1 kept no other record of it.
     pub(super) fn original(&self, path: &Path) -> Option<Original> {
         let step = self
             .past

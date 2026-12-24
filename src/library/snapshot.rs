@@ -33,6 +33,11 @@ impl Session<'_> {
             } else if !deploy::matches_receipt(path, receipt) {
                 "changed since it was deployed"
             } else {
+                if let Some(program) = crate::mcp::lost_program(path, receipt) {
+                    inventory.warnings.push(format!(
+                        "{known}starts RigRune from {program}, which is gone. Update the deployment, or review the shared server again"
+                    ));
+                }
                 continue;
             };
             inventory.warnings.push(known + problem);

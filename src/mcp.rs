@@ -588,15 +588,43 @@ pub(crate) fn outdated<'a>(
         .and_then(|text| crate::inventory::parse_text(path, &text))
         .unwrap_or_default();
     ids.iter().filter(move |id| {
-        // A shared server's entry only names its private config.
-        !registry.contains_key(*id)
-            && shared::lookup(registry, id).is_none()
-            && entries.and_then(|e| e.get(*id)).is_some_and(|name| {
-                let source = inventory.items.iter().find(|r| &r.id == *id);
-                let next = source.and_then(|item| translate(h, item).ok());
-                next.is_some() && entry(&doc, h, name) != next.as_ref()
-            })
+        entries.and_then(|e| e.get(*id)).is_some_and(|name| {
+            let current = entry(&doc, h, name);
+            // A shared server's entry only names its private config.
+            if registry.contains_key(*id) || shared::lookup(registry, id).is_some() {
+                return current.and_then(stranded).is_some();
+            }
+            let source = inventory.items.iter().find(|r| &r.id == *id);
+            let next = source.and_then(|item| translate(h, item).ok());
+            next.is_some() && current != next.as_ref()
+        })
     })
+}
+
+/// Where a settings file looks for RigRune, when nothing is there any more.
+pub(crate) fn lost_program(path: &Path, receipt: &Owned) -> Option<String> {
+    if !matches!(receipt, Owned::Patch { .. } | Owned::Native { .. }) {
+        return None;
+    }
+    let text = read_settings(path).ok()?;
+    let doc = crate::inventory::parse_text(path, &text).ok()?;
+    stranded(&doc).map(str::to_owned)
+}
+
+/// The program an entry connects to a shared server with, when it is gone.
+/// Moving from a Cargo install to a package leaves these behind.
+fn stranded(value: &Value) -> Option<&str> {
+    if let Some(command) = value.get("command")
+        && native::connects(value)
+    {
+        let program = command.get(0).unwrap_or(command).as_str()?;
+        let path = Path::new(program);
+        return (path.is_absolute() && !path.exists()).then_some(program);
+    }
+    match value {
+        Value::Object(map) => map.values().find_map(stranded),
+        _ => None,
+    }
 }
 
 pub struct Change {
@@ -697,12 +725,18 @@ pub fn reconcile(
                             let prior = entry(&doc, h, name).context("Missing owned entry")?;
                             // Keep the reviewed version while its source is
                             // offline or under someone else's review.
+                            let moved = stranded(prior).is_some();
                             if render.renewing.contains(id)
-                                && shared::lookup(render.registry, id).is_none()
+                                && (moved || shared::lookup(render.registry, id).is_none())
                                 && expected(id).is_some_and(|next| next != *prior)
                             {
+                                let why = if moved {
+                                    "start RigRune from where it is now"
+                                } else {
+                                    "match its source"
+                                };
                                 notes.push(format!(
-                                    "Update server · {name} in {} to match its source",
+                                    "Update server · {name} in {} to {why}",
                                     path.display()
                                 ));
                                 continue;

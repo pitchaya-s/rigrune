@@ -67,7 +67,7 @@ pub(super) fn explain(stderr: &str, host: &str, paired: bool) -> Option<String> 
     )
 }
 
-/// Versions before 0.1.0-alpha.6 exit with this error instead of replying.
+/// Versions before 0.1.0-beta.1 exit with this error instead of replying.
 fn unknown_request(error: &str) -> bool {
     error.contains("unknown variant `")
 }

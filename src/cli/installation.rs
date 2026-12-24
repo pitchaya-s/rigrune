@@ -42,7 +42,7 @@ fn latest(index: &str, current: &Version) -> Result<Version> {
 
 pub(super) fn update(apply: Option<Version>) -> Result<serde_json::Value> {
     let current = Version::parse(env!("CARGO_PKG_VERSION"))?;
-    let root = cargo_root(&env::current_exe()?, &Library::local()?.home);
+    let root = cargo_root(&crate::system::program()?, &Library::local()?.home);
     let bytes =
         crate::package::discovery::fetch("https://index.crates.io/ri/gr/rigrune", 2_000_000)?;
     let next = latest(std::str::from_utf8(&bytes)?, &current)?;
@@ -140,7 +140,7 @@ pub(super) mod launcher {
 
     pub(in crate::cli) fn install(automatic: bool) -> Result<Option<PathBuf>> {
         let library = Library::local()?;
-        let exe = env::current_exe()?;
+        let exe = crate::system::program()?;
         if automatic && cargo_root(&exe, &library.home).is_none() {
             return Ok(None);
         }

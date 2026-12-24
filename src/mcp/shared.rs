@@ -122,7 +122,7 @@ impl Shared {
     /// The harness entry that connects to this server. `keep` holds the
     /// entry's own harness settings, such as a timeout.
     pub(super) fn wrapper(&self, h: &str, keep: &Map<String, Value>) -> Result<Value> {
-        let exe = std::env::current_exe()?;
+        let exe = crate::system::program()?;
         let mut entry = convert(
             h,
             &json!({"command":exe,"args":["mcp","connect",&self.key,"--client",h]}),

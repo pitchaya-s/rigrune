@@ -358,7 +358,7 @@ fn ours(line: &str, id: &str) -> bool {
 
 /// An authorized_keys line that lets `key` run only this pairing's server.
 fn restricted(id: &str, key: &str) -> Result<String> {
-    let program = std::env::current_exe()?;
+    let program = crate::system::program()?;
     let program = program
         .to_str()
         .context("RigRune's path isn't valid UTF-8")?;

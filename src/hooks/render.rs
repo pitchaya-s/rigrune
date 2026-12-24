@@ -65,7 +65,7 @@ pub struct Rendered {
 
 /// The program that adapts one dialect to another.
 fn runner() -> Result<String> {
-    let exe = std::env::current_exe()?;
+    let exe = crate::system::program()?;
     if exe == Path::new("/usr/bin/rigrune") {
         return Ok("rigrune".into());
     }

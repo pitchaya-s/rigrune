@@ -107,7 +107,7 @@ fn pause(base: &str, h: &str, disabled: &BTreeSet<String>) -> Result<String> {
 }
 
 /// Whether an entry only connects to a server RigRune shares.
-fn connects(server: &Value) -> bool {
+pub(super) fn connects(server: &Value) -> bool {
     server.to_string().contains(r#""mcp","connect","#)
 }
 

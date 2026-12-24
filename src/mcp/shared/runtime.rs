@@ -127,7 +127,7 @@ pub fn connect(key: &str, client: &str) -> Result<()> {
     let mut stream = if let Ok(stream) = UnixStream::connect(&path) {
         stream
     } else {
-        let mut child = Command::new(env::current_exe()?)
+        let mut child = Command::new(crate::system::program()?)
             .args(["mcp", "worker", key])
             .env_clear()
             .envs(vars)

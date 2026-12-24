@@ -44,7 +44,7 @@ pub(crate) fn request(req: Request) -> Result<Value> {
             req.code.is_none() && req.session.is_none(),
             "Invalid login request"
         );
-        let mut worker = Command::new(std::env::current_exe()?)
+        let mut worker = Command::new(crate::system::program()?)
             .arg("login-worker")
             .process_group(0)
             .stdin(Stdio::piped())

@@ -23,6 +23,7 @@
 - RigRune builds on macOS, and its tests pass there. There are no Mac packages yet, and saved sign-ins of Claude Code and Antigravity can't be switched on a Mac.
 - **Settings → About** links to the documentation, the release notes and the form for reporting a problem.
 - When a collection holds two identical copies of a resource, the review files that under notes. It used to look like something was left out.
+- After you move RigRune, for example from a Cargo install to a package, **Deploy & sync** offers an update for the shared MCP servers that still start the old program. They used to stop working without a word.
 - `rigrune external` says so when no app opens the file.
 - **Remove all** in the **List** view clears a project or Home in one review.
 - MCP servers deploy to OpenCode and Kilo Code when you have both a `.json` and a `.jsonc` settings file. They read both, and RigRune asked you to merge them first.
