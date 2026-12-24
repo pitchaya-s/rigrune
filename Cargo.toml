@@ -19,6 +19,16 @@ default-run = "rigrune"
 [features]
 desktop = ["dep:tauri", "dep:tauri-build", "tauri/custom-protocol"]
 
+# `cargo binstall rigrune` downloads the CLI from the GitHub release. Other
+# systems compile it, because releases only have a build for this one.
+[package.metadata.binstall]
+disabled-strategies = ["quick-install"]
+
+[package.metadata.binstall.overrides.x86_64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-cli-{ version }-linux-x86_64.tar.gz"
+bin-dir = "{ name }-cli-{ version }-linux-x86_64/{ bin }"
+pkg-fmt = "tgz"
+
 [dependencies]
 anyhow = "1"
 base64 = { version = "0.23", default-features = false, features = ["std"] }

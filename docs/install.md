@@ -41,6 +41,12 @@ Install a current stable Rust toolchain and a C compiler. The commands below sel
     rigrune --version
     ```
 
+    From 0.1.0-beta.2, [cargo-binstall](https://github.com/cargo-bins/cargo-binstall#installation) can skip the compilation. On x86-64 Linux with glibc 2.39 or newer it downloads the CLI from the GitHub release. On other systems it compiles RigRune as above. To update, run it again with the newer version.
+
+    ```bash
+    cargo binstall --locked rigrune@0.1.0-beta.2
+    ```
+
 === "Desktop"
 
     Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system. The crate includes the built interface, so you can skip Node.js and npm.
@@ -87,7 +93,7 @@ Run `rigrune --version` to verify that it prints `rigrune 0.1.0-beta.1`. If your
 
 macOS support is new. Each change to RigRune is built on a Mac with Apple silicon, where the tests of the library and the command line pass. The desktop app builds there too, but it has had little use so far. If something looks wrong, [report it](https://github.com/pitchaya-s/rigrune/issues/new/choose).
 
-On a Mac, RigRune installs with Cargo. Install the Xcode Command Line Tools with `xcode-select --install` and a current stable Rust toolchain, then follow [Install with Cargo](#install-with-cargo). Start the app by running `rigrune`.
+On a Mac, RigRune installs with Cargo. Install the Xcode Command Line Tools with `xcode-select --install` and a current stable Rust toolchain, then follow [Install with Cargo](#install-with-cargo). Start the app by running `rigrune`. The window opens on its own, so you can keep using the terminal or close it.
 
 Two things differ from Linux:
 
