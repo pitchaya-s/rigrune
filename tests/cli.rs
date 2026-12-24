@@ -748,13 +748,18 @@ fn launcher_is_idempotent_and_respects_custom_entries() {
     let r = Rig::new();
     let root = r.0.path().join(".local/share");
     let file = root.join("applications/rigrune.desktop");
-    let icon = root.join("rigrune/icons/rigrune.png");
+    let icons = root.join("rigrune/icons");
+    // From an earlier version. Desktops would keep showing it.
+    fs::create_dir_all(&icons).unwrap();
+    fs::write(icons.join("rigrune.png"), "old").unwrap();
     let args = ["install-launcher"];
     let result = r.run(&args);
     assert_eq!(result["launcher"], json!(file));
     let text = fs::read_to_string(&file).unwrap();
-    assert!(text.contains(&format!("Icon={}", icon.display())));
-    assert!(icon.is_file());
+    let icon = text.lines().find_map(|l| l.strip_prefix("Icon=")).unwrap();
+    let left = fs::read_dir(&icons).unwrap().map(|f| f.unwrap().path());
+    assert_eq!(left.collect::<Vec<_>>(), [std::path::Path::new(icon)]);
+    assert_ne!(icon, icons.join("rigrune.png").to_str().unwrap());
     let modified = fs::metadata(&file).unwrap().modified().unwrap();
     assert_eq!(r.run(&args), result);
     assert_eq!(fs::metadata(&file).unwrap().modified().unwrap(), modified);

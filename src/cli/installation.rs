@@ -179,7 +179,9 @@ pub(super) mod launcher {
         }
         let data = library.root.parent().context("Missing data directory")?;
         let file = data.join("applications/rigrune.desktop");
-        let icon = library.root.join("icons/rigrune.png");
+        // Desktops remember an icon by its path, so a new one needs a new name.
+        let icons = library.root.join("icons");
+        let icon = icons.join(format!("rigrune-{}.png", &crate::deploy::hash(ICON)[..8]));
         if file.try_exists()? {
             let previous = fs::read_to_string(&file)?;
             if !previous.lines().any(|l| l == MARKER) {
@@ -192,6 +194,11 @@ pub(super) mod launcher {
         let content = entry(&exe, &icon)?;
         install_file(&icon, ICON)?;
         install_file(&file, content.as_bytes())?;
+        for old in fs::read_dir(&icons)?.flatten() {
+            if old.path() != icon && old.file_name().to_string_lossy().starts_with("rigrune") {
+                let _ = fs::remove_file(old.path());
+            }
+        }
         Ok(Some(file))
     }
     #[test]
