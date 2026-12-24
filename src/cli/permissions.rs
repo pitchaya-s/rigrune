@@ -213,9 +213,9 @@ fn ran(c: &Client, named: &[String], all: bool) -> Result<()> {
     super::deploy::columns(&rows)?;
     if let Some(command) = open {
         let command = super::names::typed(command);
-        write_line(format!(
+        write_line(c.hint(format!(
             "\nHave your harnesses ask before one with rigrune permissions ask {command}, or stop it with rigrune permissions block {command}"
-        ))?;
+        )))?;
     }
     Ok(())
 }
@@ -243,10 +243,10 @@ fn show(c: &Client, found: &Value) -> Result<()> {
         }
     }
     if rows.is_empty() {
-        write_line(format!(
+        write_line(c.hint(format!(
             "No rules on {}. Add one with rigrune permissions block \"git push\"",
             c.place()
-        ))?;
+        )))?;
     }
     super::deploy::columns(&rows)?;
     for host in found["harnesses"].as_array().into_iter().flatten() {

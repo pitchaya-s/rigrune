@@ -81,15 +81,15 @@ pub(super) fn counted(n: usize, noun: &str) -> String {
 pub(super) struct Names<'a> {
     scan: &'a Value,
     pub home: &'a str,
-    local: bool,
+    c: &'a Client,
 }
 
 impl<'a> Names<'a> {
-    pub fn new(c: &Client, scan: &'a Value) -> Self {
+    pub fn new(c: &'a Client, scan: &'a Value) -> Self {
         Self {
             scan,
             home: text(&scan["home"]),
-            local: c.host.is_none(),
+            c,
         }
     }
 
@@ -185,11 +185,14 @@ impl<'a> Names<'a> {
     fn path(&self, word: &str) -> String {
         let relative = word.starts_with('.') || word.contains('/') && !word.starts_with(['/', '~']);
         let absolute = match std::path::absolute(word) {
-            Ok(path) if self.local && relative => path,
+            Ok(path) if self.c.host.is_none() && relative => path,
             _ => word.into(),
         };
         // The scan lists resources where they really are.
-        let real = absolute.canonicalize().ok().filter(|_| self.local);
+        let real = absolute
+            .canonicalize()
+            .ok()
+            .filter(|_| self.c.host.is_none());
         let path = real.unwrap_or(absolute);
         short(&path.to_string_lossy(), self.home)
     }
@@ -208,10 +211,10 @@ impl<'a> Names<'a> {
         let mut close = groups.iter().filter(similar);
         match (close.next(), close.next()) {
             (Some(name), None) => Ok((*name).into()),
-            _ if groups.is_empty() => bail!(
+            _ if groups.is_empty() => bail!(self.c.hint(format!(
                 "No collection called {word}. Create it with rigrune collection create {}",
                 typed(word)
-            ),
+            ))),
             _ => {
                 let names = groups.iter().map(|s| safe(s)).collect::<Vec<_>>();
                 bail!("No collection called {word}. You have {}", listed(&names))
@@ -224,10 +227,10 @@ impl<'a> Names<'a> {
         let projects = self.scan["catalog"]["projects"].as_array();
         let projects = projects.into_iter().flatten().map(text).collect::<Vec<_>>();
         // A remote path can't be resolved here, and neither can a deleted one.
-        let real = path.canonicalize().ok().filter(|_| self.local);
+        let real = path.canonicalize().ok().filter(|_| self.c.host.is_none());
         let full = match &real {
             Some(real) => real.to_owned(),
-            None if self.local => std::path::absolute(path)?,
+            None if self.c.host.is_none() => std::path::absolute(path)?,
             None => path.to_owned(),
         };
         let full = full.to_string_lossy().into_owned();
@@ -242,11 +245,11 @@ impl<'a> Names<'a> {
             .collect::<Vec<_>>();
         match named.as_slice() {
             [project] => Ok((**project).into()),
-            [] => bail!(
+            [] => bail!(self.c.hint(format!(
                 "{} isn't one of your projects. Add it with rigrune path project {}",
                 short(&full, self.home),
                 typed(&full)
-            ),
+            ))),
             many => {
                 let paths = many.iter().map(|path| safe(&short(path, self.home)));
                 bail!(
@@ -298,10 +301,15 @@ fn names_paths_and_ids_find_the_same_resource() {
             {"id": "mcp:/home/me/.claude.json#web", "path": "/home/me/.claude.json", "name": "web", "kind": "MCP"},
         ]},
     });
+    let client = Client {
+        host: Some("lab".into()),
+        identity: None,
+        json: false,
+    };
     let names = Names {
         scan: &scan,
         home: "/home/me",
-        local: false,
+        c: &client,
     };
     let review = "/home/me/.claude/skills/review";
     for word in [

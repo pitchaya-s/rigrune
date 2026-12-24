@@ -13,6 +13,7 @@
 - See which commands your agents ran in the last 30 days, how often and in which harness, with the risky ones without a rule first. **Block** or **Ask first** next to a command makes the rule. Open **Deploy & sync → Permissions**, or run `rigrune permissions ran`. RigRune reads the session logs on your computer and saves nothing.
 - Adding an MCP server says when its package has no fixed version, because a new release can then change what runs.
 - One review can remove a collection and deploy another that has the same skill, agent or MCP server. RigRune used to stop at the file they share.
+- On another machine, the commands that RigRune suggests name it, as in `rigrune --ssh staging undo`.
 - Grok runs hooks whose command uses shell variables. It skipped them when it didn't know the variable. **If you deployed such a hook to Grok, run `rigrune deploy --update`.**
 
 ## 0.1.0-beta.3

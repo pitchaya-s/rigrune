@@ -229,7 +229,7 @@ fn list(c: &Client) -> Result<()> {
     let home = c.home()?;
     let rows = servers.as_array().context("Invalid server list")?;
     if rows.is_empty() {
-        return write_line("No MCP servers. Add one with rigrune mcp add -- COMMAND");
+        return write_line(c.hint("No MCP servers. Add one with rigrune mcp add -- COMMAND"));
     }
     let mut table = vec![];
     for server in rows {

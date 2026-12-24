@@ -81,8 +81,9 @@ fn call(c: &Client, request: impl Fn() -> sessions::Request) -> Result<Value> {
         let found = c.call(Request::Sessions(request()))?;
         if found["off"] == true {
             bail!(
-                "Session search is off on {}. Turn it on with rigrune settings set sessions:search on",
-                c.place()
+                "Session search is off on {}. Turn it on{} with rigrune settings set sessions:search on",
+                c.place(),
+                if c.host.is_some() { " there" } else { "" }
             );
         }
         let left = found["left"].as_u64().unwrap_or_default() as usize;
@@ -180,9 +181,9 @@ fn list(c: &Client, command: Command) -> Result<()> {
             list.len() * 4
         ))?;
     }
-    write_line(
+    write_line(c.hint(
         "\nRead one with rigrune sessions show ID, or open it again with rigrune sessions resume ID",
-    )
+    ))
 }
 
 fn show(c: &Client, id: &str, words: &[String], last: Option<usize>) -> Result<()> {
@@ -214,9 +215,8 @@ fn show(c: &Client, id: &str, words: &[String], last: Option<usize>) -> Result<(
             write_line(safe(line))?;
         }
     }
-    eprintln!(
-        "\nOpen it again with rigrune sessions resume {}",
-        safe(text(&found["short"]))
-    );
+    let id = safe(text(&found["short"]));
+    let again = c.hint(format!("Open it again with rigrune sessions resume {id}"));
+    eprintln!("\n{again}");
     Ok(())
 }

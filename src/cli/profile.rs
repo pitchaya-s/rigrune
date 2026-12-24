@@ -60,7 +60,7 @@ fn all(scan: &Value) -> Result<&Vec<Value>> {
     list.context("RigRune on that machine is too old for profiles. Update it first")
 }
 
-fn find<'a>(scan: &'a Value, name: &str) -> Result<&'a Value> {
+fn find<'a>(c: &Client, scan: &'a Value, name: &str) -> Result<&'a Value> {
     let list = all(scan)?;
     let same = |p: &&Value| text(&p["name"]).to_lowercase() == name.trim().to_lowercase();
     if let Some(found) = list.iter().find(same) {
@@ -69,7 +69,7 @@ fn find<'a>(scan: &'a Value, name: &str) -> Result<&'a Value> {
     let names = list.iter().map(|p| safe(text(&p["name"])));
     match names.collect::<Vec<_>>() {
         none if none.is_empty() => {
-            bail!("You have no profiles yet. Save one with rigrune profile save NAME")
+            bail!(c.hint("You have no profiles yet. Save one with rigrune profile save NAME"))
         }
         names => bail!(
             "There is no profile called {name}. You have {}",
@@ -134,9 +134,9 @@ fn list(c: &Client) -> Result<()> {
         return c.print(&scan["profiles"]);
     }
     if list.is_empty() {
-        return write_line(
+        return write_line(c.hint(
             "No profiles yet. Save what is deployed in Home now with rigrune profile save NAME",
-        );
+        ));
     }
     let mut table = vec![];
     for profile in list {
@@ -153,16 +153,16 @@ fn list(c: &Client) -> Result<()> {
     columns(&table)?;
     if let Some(changed) = list.iter().find(|p| p["changed"] == true) {
         let name = typed(text(&changed["name"]));
-        write_line(format!(
+        write_line(c.hint(format!(
             "\nKeep what changed with rigrune profile save {name}, or go back with rigrune profile {name}"
-        ))?;
+        )))?;
     }
     Ok(())
 }
 
 fn save(c: &Client, name: String, yes: bool) -> Result<()> {
     let scan = c.call(Request::Scan)?;
-    let known = find(&scan, &name).ok();
+    let known = find(c, &scan, &name).ok();
     if let Some(known) = known
         && known["current"] == false
     {
@@ -175,7 +175,7 @@ fn save(c: &Client, name: String, yes: bool) -> Result<()> {
     }
     let request = profiles::Request::Save { name: name.clone() };
     let after = c.call(Request::Profile(request))?;
-    let saved = find(&after, &name)?;
+    let saved = find(c, &after, &name)?;
     c.say(saved, || {
         format!("Saved {}: {}", safe(text(&saved["name"])), contents(saved))
     })
@@ -183,7 +183,7 @@ fn save(c: &Client, name: String, yes: bool) -> Result<()> {
 
 fn switch(c: &Client, name: &str, answers: &Answers, consent: Consent) -> Result<()> {
     let scan = c.call(Request::Scan)?;
-    let profile = find(&scan, name)?;
+    let profile = find(c, &scan, name)?;
     let name = safe(text(&profile["name"]));
     let rows: Vec<_> = serde_json::from_value(profile["rows"].clone())?;
     if rows.is_empty() {
@@ -199,9 +199,10 @@ fn switch(c: &Client, name: &str, answers: &Answers, consent: Consent) -> Result
         .filter(|a| a["target"]["project"].is_null())
         .count();
     if c.words() && !saved && home > 0 {
-        eprintln!(
-            "What is deployed now isn't in a profile. To come back to it, save it first with rigrune profile save NAME, or use rigrune undo afterwards."
+        let how = c.hint(
+            "To come back to it, save it first with rigrune profile save NAME, or use rigrune undo afterwards.",
         );
+        eprintln!("What is deployed now isn't in a profile. {how}");
     }
     rows::review(c, &scan, rows, answers, None, true, consent)
 }

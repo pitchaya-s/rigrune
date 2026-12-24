@@ -185,9 +185,9 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
         columns(&table.collect::<Vec<_>>())?;
         let topic = typed(text(&suggestions[0]["topic"]));
         let name = typed(text(&suggestions[0]["name"]));
-        return write_line(format!(
+        return write_line(c.hint(format!(
             "\nTo use one, run rigrune collection create {topic}, then rigrune collection add {topic} {name}"
-        ));
+        )));
     }
     let recommend = matches!(cmd, Discover::Recommend { .. });
     let (queries, specific, page, hide, similar, limit) = match cmd {
@@ -366,12 +366,12 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
         found.truncate(n)
     }
     if c.words() {
-        return show(&found, &errors, (more && !recommend).then_some(page + 2));
+        return show(c, &found, &errors, (more && !recommend).then_some(page + 2));
     }
     c.print(&json!({"results":found,"errors":errors,"more":more}))
 }
 
-fn show(found: &[Value], errors: &[String], next: Option<u32>) -> Result<()> {
+fn show(c: &Client, found: &[Value], errors: &[String], next: Option<u32>) -> Result<()> {
     for result in found {
         let repo = text(&result["repo"]);
         let from = if repo.is_empty() {
@@ -406,7 +406,7 @@ fn show(found: &[Value], errors: &[String], next: Option<u32>) -> Result<()> {
     match found.first() {
         None => write_line("Nothing found.")?,
         Some(first) => {
-            write_line(format!("\n{}", next_step(first)))?;
+            write_line(c.hint(format!("\n{}", next_step(first))))?;
         }
     }
     if let Some(page) = next {
@@ -495,12 +495,12 @@ fn browse(c: &Client, repo: &str, plugin: Option<&str>, preview: &Value) -> Resu
         let revision = plugin.and(preview["revision"].as_str());
         let revision = revision.map(|commit| format!(" --revision {commit}"));
         let revision = revision.unwrap_or_default();
-        write_line(format!(
+        write_line(c.hint(format!(
             "\nRead one with rigrune browse {repo} --path {path}{revision}\nInstall {what} with rigrune install {repo} {all}{revision}"
-        ))?;
+        )))?;
     }
     for server in &servers {
-        write_line(next_step(server).replace("Add one", "Add the server"))?;
+        write_line(c.hint(next_step(server).replace("Add one", "Add the server")))?;
     }
     Ok(())
 }
