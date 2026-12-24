@@ -12,6 +12,8 @@ export type ServerDraft = {
     cwd?: string;
   };
   notes: string[];
+  /** The package it starts, when no version is fixed. */
+  newest?: string;
   skip?: boolean;
 };
 

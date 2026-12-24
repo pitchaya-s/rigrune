@@ -1122,6 +1122,11 @@ pub(super) fn add_servers(
         serde_json::from_value(c.call(Request::McpRead { text })?["servers"].take())?;
     for server in &mut servers {
         server.skip_headers();
+        if let Some(package) = &server.newest {
+            server.notes.push(format!(
+                "{package} has no fixed version, so a new release can change what runs."
+            ));
+        }
     }
     if let Some(name) = name {
         let [server] = servers.as_mut_slice() else {

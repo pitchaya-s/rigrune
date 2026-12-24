@@ -183,18 +183,33 @@ impl Library {
                 source: Some(source),
                 ..
             } => {
-                ensure!(
-                    LockedLibrary::open(&self.root)?
-                        .state
-                        .imported
-                        .contains_key(&source),
-                    "Unknown import"
-                );
+                self.imported(&source)?;
                 let (revision, package) = discovery::revision(&repo, revision, paths)?;
                 return Ok(json!({
                     "revision":revision,
                     "differences":package::differences(&source, &package)?,
                 }));
+            }
+            Request::Abilities {
+                package: Some(package),
+                ..
+            } => {
+                let found = package.abilities(|_| false)?;
+                let groups = package::abilities::group(found, |file| (None, file.into()));
+                return Ok(json!({ "can": groups }));
+            }
+            Request::Abilities {
+                repo,
+                revision,
+                paths,
+                name,
+                source,
+                ..
+            } => {
+                if let Some(source) = &source {
+                    self.imported(source)?;
+                }
+                return discovery::abilities(&repo, revision, paths, name, source.as_deref());
             }
             Request::Install {
                 version,
@@ -233,6 +248,12 @@ impl Library {
             );
         }
         self.hold(store)?.dispatch(request)
+    }
+
+    fn imported(&self, source: &std::path::Path) -> Result<()> {
+        let store = LockedLibrary::open(&self.root)?;
+        ensure!(store.state.imported.contains_key(source), "Unknown import");
+        Ok(())
     }
 
     fn hold(&self, store: LockedLibrary) -> Result<Session<'_>> {
@@ -323,6 +344,7 @@ impl Session<'_> {
             | Request::Upgrade { .. }
             | Request::Install { .. }
             | Request::Browse { .. }
+            | Request::Abilities { .. }
             | Request::Search { .. } => {
                 unreachable!()
             }

@@ -132,7 +132,7 @@ export function AddServers({
         )
       )}
       <div className="divide-y divide-line">
-        {servers.map(({ name, config, notes, skip }, i) => {
+        {servers.map(({ name, config, notes, newest, skip }, i) => {
           const { env = {}, headers = {} } = config;
           const named = Object.entries(headers).flatMap(([header, value]) => {
             const [, scheme = "", variable] = value.match(reference) ?? [];
@@ -268,6 +268,13 @@ export function AddServers({
                 <p className="my-2 text-xs text-muted">
                   These values stay in a private file on this machine. Harness
                   settings get a connection to the server without them.
+                </p>
+              )}
+              {!skip && newest && (
+                <p className="my-2 text-xs text-muted">
+                  <code>{newest}</code> has no fixed version, so a new release
+                  can change what runs. Add a version to decide when that
+                  happens.
                 </p>
               )}
               {!skip &&

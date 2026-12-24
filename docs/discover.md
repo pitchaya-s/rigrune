@@ -39,11 +39,28 @@ Recommendations use broad topics derived from your library, including names, tag
 
 ## Review a repository
 
-1. Open a skill and read its `SKILL.md`. Inspect scripts and instructions that could change files or contact a service.
+1. Open a skill. **What this can do** lists the scripts, commands and web addresses in its files. Choose a line to read it in its file, then read the rest of `SKILL.md`.
 2. Check **From the same repo** for sibling skills. Expand the section for the full list. **Similar skills** helps find alternatives from other repositories.
 3. Choose **Install**. You can organize the resource into a collection later.
 
 Set **Related skills per section** in **Settings → Workspace** to change both preview lengths. The default is six.
+
+### What this can do
+
+RigRune reads every file you are about to install and lists what it finds. A warning sign marks what deserves a look first.
+
+| Marked | Also listed |
+| --- | --- |
+| Code that is downloaded or decoded and then run, as in `curl … \| sh` | Files an agent could run |
+| Places that hold passwords or keys, such as `~/.ssh`, `.env` or a browser's saved logins | Web addresses in scripts and commands |
+| Text you can't see, such as invisible characters that spell something | MCP servers, and packages that have no fixed version |
+| Sentences that tell the agent to hide something from you or ignore its rules | Commands that start with `sudo` |
+| Commands that run on their own, from hooks and `` !`…` `` lines | Tools the agent may use without asking |
+| Options that turn off permission prompts, and `allowed-tools` with any Bash command | |
+
+An update shows only what the new version adds. **Import JSON** shows the same list for what you paste. In a terminal, `rigrune browse` ends with it, and `rigrune install` prints it and asks before it installs. Pass `--yes` to skip the question. Scripts aren't asked, and `rigrune browse --json` has the list under `can`.
+
+The list comes from fixed rules on your computer. Nothing is sent anywhere, and no AI reads the files. A line can be harmless, such as a security guide that quotes a bad command, and a skill can do harm in a way the rules don't know. An empty list doesn't mean a skill is safe.
 
 For a repository with several skills, browse first. Replace `OWNER/REPO` and `skills/example` with the repository and one returned folder.
 
@@ -77,7 +94,7 @@ Use `--plugin .` when the plugin is the whole repository. Search results from An
 
 ## Install agents and commands
 
-An agent or command is one Markdown file in Claude Code's format. Open a result to read the whole file before installing. If a command runs shell commands with `` !`…` ``, the review warns you. Those lines run with your permissions each time someone uses the command.
+An agent or command is one Markdown file in Claude Code's format. Open a result to read the whole file before installing. If a command runs shell commands with `` !`…` ``, **What this can do** lists them. Those lines run with your permissions each time someone uses the command.
 
 Browsing a repository lists Markdown files in folders named `agents` or `commands`, or one folder below them. Files inside a skill folder belong to that skill and are not listed separately. Pass the file's path to install it.
 
@@ -90,7 +107,7 @@ The library keeps installed files in `agents/` and `commands/` folders, the same
 
 ## Install hooks
 
-A hook is a JSON file in Claude Code's format, plus any scripts it runs. Open a result to read the file, then choose each script under the warning to read it too. Harnesses run a hook's commands with your permissions on the events it lists, without asking.
+A hook is a JSON file in Claude Code's format, plus any scripts it runs. Open a result to read the file. **What this can do** lists each event with its command, and the scripts to read. Harnesses run a hook's commands with your permissions on the events it lists, without asking.
 
 ```bash
 rigrune search format --source aitmpl

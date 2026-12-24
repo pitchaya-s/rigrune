@@ -1,4 +1,5 @@
 //! Portable collection format, validation, export and installation.
+pub(crate) mod abilities;
 mod catalogs;
 mod comparison;
 pub(crate) mod contents;

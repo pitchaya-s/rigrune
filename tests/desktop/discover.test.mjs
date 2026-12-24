@@ -24,7 +24,10 @@ async function discover(t) {
     window.discoverRequests = [];
     window.__TAURI_INTERNALS__.invoke = (command, params) => {
       const r = params.request;
-      if (!["search", "browse", "install"].includes(r.action))
+      if (
+        !["search", "browse", "install"].includes(r.action) &&
+        !(r.action === "abilities" && r.repo)
+      )
         return invoke(command, params);
       window.discoverRequests.push(r);
       const revision = "a".repeat(40);
@@ -127,6 +130,29 @@ async function discover(t) {
           : path.startsWith("commands/")
             ? "Command"
             : undefined;
+      if (r.action === "abilities")
+        return Promise.resolve({
+          revision,
+          can: r.paths.some((path) => kindOf(path) === "Command")
+            ? [
+                {
+                  what: "Runs commands as soon as you use it",
+                  notable: true,
+                  brief: false,
+                  more: 0,
+                  found: [
+                    {
+                      path: "commands/ship-ui.md",
+                      file: "ship-ui.md",
+                      line: 1,
+                      text: "git status",
+                      notable: true,
+                    },
+                  ],
+                },
+              ]
+            : [],
+        });
       if (r.action === "browse" && kindOf(r.paths?.[0] ?? "")) {
         const path = r.paths[0];
         const file = path.split("/").pop();
@@ -140,7 +166,6 @@ async function discover(t) {
           path,
           kind: kindOf(path),
           files: [file],
-          code: kindOf(path) === "Command" ? [file] : [],
           document: "Instructions for " + path,
         });
       }
@@ -570,8 +595,11 @@ test("agents and commands are found, reviewed and installed as single files", as
 
   await click("Review Ship UI");
   await page.getByText("Instructions for commands/ship-ui.md").waitFor();
+  await page.getByText("Runs commands as soon as you use it").waitFor();
+  // A finding leads to its line.
+  await click("ship-ui.md:1");
   await page
-    .getByText("This command runs shell commands when you use it")
+    .locator("mark", { hasText: "Instructions for commands/ship-ui.md" })
     .waitFor();
   await page.getByRole("heading", { name: /From the same repo/ }).waitFor();
   await page.getByRole("button", { name: "Review ui-reviewer" }).waitFor();
@@ -584,7 +612,7 @@ test("agents and commands are found, reviewed and installed as single files", as
   await page.getByText("Instructions for agents/ui-reviewer.md").waitFor();
   await page.getByText(/This saves the agent to your library/).waitFor();
   assert.equal(
-    await page.getByText("This command runs shell commands").count(),
+    await page.getByText("Runs commands as soon as you use it").count(),
     0,
   );
   await click("Install");

@@ -1,10 +1,15 @@
-use crate::package::{Package, safe_path};
+use crate::package::{
+    Package,
+    abilities::{self, Ability},
+    safe_path,
+};
 use anyhow::{Context, Result, ensure};
 use flate2::read::GzDecoder;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::Read,
+    path::Path,
     process::{Command, Stdio},
     sync::{Arc, Mutex},
 };
@@ -278,7 +283,7 @@ struct Repository {
 
 /// Files an agent could run: executables, scripts and native binaries.
 /// Reviewers see these called out before installing a skill.
-fn runnable(path: &str, executable: bool) -> bool {
+pub(super) fn runnable(path: &str, executable: bool) -> bool {
     const EXTENSIONS: [&str; 24] = [
         "sh", "bash", "zsh", "fish", "py", "js", "mjs", "cjs", "ts", "mts", "rb", "pl", "php",
         "lua", "ps1", "bat", "cmd", "exe", "so", "dylib", "dll", "bin", "jar", "wasm",
@@ -855,6 +860,62 @@ impl Repository {
         }
         Ok(pack)
     }
+}
+
+impl Repository {
+    /// What the resources at `paths` can do, by their place in the repository.
+    fn abilities(&self, paths: &BTreeSet<String>) -> Result<Vec<Ability>> {
+        let mut found = Vec::new();
+        for path in paths {
+            let pack = self.package(BTreeSet::from([path.clone()]))?;
+            let executable = |file: &str| {
+                let inside = file.split_once('/').map_or(file, |(_, rest)| rest);
+                self.executables.contains(&within(path, inside))
+            };
+            for ability in pack.abilities(executable)? {
+                let file = self.place(path, &ability.file);
+                found.push(Ability {
+                    file: format!("{path}\0{file}"),
+                    ..ability
+                });
+            }
+        }
+        Ok(found)
+    }
+
+    /// What the review calls a file of the resource at `path`.
+    fn place(&self, path: &str, file: &str) -> String {
+        let (_, rest) = file.split_once('/').unwrap_or_default();
+        match self.document(path) {
+            Some("Hook") if rest.contains('/') => rest.split_once('/').unwrap().1.into(),
+            Some(_) => path.rsplit('/').next().unwrap_or(path).into(),
+            None => rest.into(),
+        }
+    }
+}
+
+/// What the selected paths can do. With `source`, only what the files
+/// installed there can't do yet.
+pub fn abilities(
+    repo: &str,
+    revision: Option<String>,
+    mut paths: BTreeSet<String>,
+    name: Option<String>,
+    source: Option<&Path>,
+) -> Result<Value> {
+    let tree = selection_tree(repo, revision.as_deref().unwrap_or("HEAD"), &paths)?;
+    if paths.is_empty() {
+        paths.insert(tree.resolve(&name.context("Choose a skill")?)?.0);
+    }
+    let mut found = tree.abilities(&paths)?;
+    if let Some(source) = source {
+        found = abilities::added(&abilities::installed(source)?, found);
+    }
+    let groups = abilities::group(found, |file| {
+        let (path, file) = file.split_once('\0').unwrap_or(("", file));
+        (Some(path.into()), file.into())
+    });
+    Ok(json!({"revision": tree.revision, "paths": paths, "can": groups}))
 }
 
 // Keep at most the most recent revision in this process. Never reuse HEAD

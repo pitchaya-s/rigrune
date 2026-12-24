@@ -1,18 +1,13 @@
 import { SelectField } from "../components/FilterMenu";
-import { useEffect, useState } from "react";
-import {
-  ArrowLeft,
-  Download,
-  FileText,
-  RefreshCw,
-  TriangleAlert,
-} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Download, FileText, RefreshCw } from "lucide-react";
 import { FileDifferences } from "../components/FileDifferences";
 import { call, type Machine } from "../lib/hosts";
 import type { Difference } from "../lib/types";
 import { alert, change, cn, goBack, line, primary } from "../components/ui";
 import { ViewToggle } from "../components/ViewToggle";
 import { usePreferences } from "../settings/preferences";
+import { Abilities } from "./Abilities";
 import { Cards, type CardActions } from "./MarketplaceCards";
 import {
   entryKind,
@@ -38,12 +33,14 @@ type Preview = {
   revision: string;
   paths: string[];
   files: string[];
-  code?: string[];
   document: string | null;
   /** Set when the selection is a single agent, command or hook file. */
   kind?: DocumentKind;
   kinds?: Kinds;
 };
+
+/** A line to show, counted from 1, or the file from its start. */
+type Spot = { at?: number; show?: boolean };
 
 export function SkillReview({
   machine,
@@ -67,8 +64,15 @@ export function SkillReview({
   } = usePreferences();
   const [expanded, setExpanded] = useState(false);
   const [path, setPath] = useState(entry.path);
-  const [chosen, setFile] = useState("SKILL.md");
+  const [chosen, setChosen] = useState("SKILL.md");
+  const [spot, setSpot] = useState<Spot>({});
+  const setFile = (file: string, spot: Spot = {}) => {
+    setChosen(file);
+    setSpot(spot);
+  };
   const [result, setResult] = useState<Preview>();
+  /** What Install takes, once the first file is here. */
+  const [commit, setCommit] = useState<{ revision: string; path: string }>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [attempt, retry] = useState(0);
@@ -90,7 +94,11 @@ export function SkillReview({
           throw new Error(
             "Update RigRune on the source machine to review individual skills.",
           );
-        if (current) setResult(data);
+        if (!current) return;
+        setResult(data);
+        setCommit(
+          (known) => known ?? { revision: data.revision, path: data.path },
+        );
       })
       .catch((e) => {
         if (current) setError(String(e).replace(/^(Error: )+/, ""));
@@ -175,6 +183,26 @@ export function SkillReview({
           />
         </section>
       )}
+      {commit && (
+        <Abilities
+          machine={machine}
+          request={{
+            repo,
+            revision: commit.revision,
+            paths: paths ?? [commit.path],
+            source: update?.source,
+          }}
+          updating={!!update}
+          several={(paths?.length ?? 1) > 1}
+          open={(found) => {
+            if (found.path !== result?.path) {
+              setPath(found.path);
+              setResult(undefined);
+            }
+            setFile(found.file, { at: found.line, show: true });
+          }}
+        />
+      )}
       {loading && (
         <p role="status" className={cn(change, "flex gap-2 items-center")}>
           <RefreshCw className="animate-spin" />
@@ -205,39 +233,6 @@ export function SkillReview({
       )}
       {result && (
         <>
-          {!!result.code?.length && (
-            <div role="note" className={cn(alert, "mt-5 text-sm")}>
-              <p className="m-0 flex items-center gap-2 font-medium">
-                <TriangleAlert className="shrink-0" />
-                {hook
-                  ? "This hook runs commands on its own"
-                  : result.kind
-                    ? "This command runs shell commands when you use it"
-                    : result.code.length === 1
-                      ? "This skill includes a file an agent could run"
-                      : `This skill includes ${result.code.length} files an agent could run`}
-              </p>
-              <p className="mt-1 mb-2">
-                {hook
-                  ? "Harnesses run its commands with your permissions on the events it lists, without asking. Read the file and its scripts before installing."
-                  : result.kind
-                    ? "Its !`…` lines run with your permissions before the agent reads the prompt. Read them before installing."
-                    : "Agents may execute scripts from a skill with your permissions. Read them before installing."}
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {result.code.map((name) => (
-                  <button
-                    key={name}
-                    className="rounded-md bg-surface px-2 py-0.5 font-mono text-xs text-ink aria-pressed:outline aria-pressed:outline-warn"
-                    aria-pressed={file === name}
-                    onClick={() => setFile(name)}
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           <div className="mt-5 overflow-hidden rounded-2xl border border-line">
             <div className="flex gap-2 items-center border-b border-line bg-bg px-4 py-2">
               <FileText className="shrink-0 text-muted" />
@@ -245,7 +240,7 @@ export function SkillReview({
                 label={result.kind ? result.kind + " file" : "Skill file"}
                 className="max-w-[560px] min-w-0"
                 value={file}
-                onChange={setFile}
+                onChange={(file) => setFile(file)}
                 options={result.files}
               />
               <small className="ml-auto whitespace-nowrap">
@@ -260,6 +255,7 @@ export function SkillReview({
               preview={result}
               file={file}
               main={main}
+              line={spot}
             />
           </div>
           <p className="text-sm text-muted">
@@ -312,12 +308,14 @@ function Document({
   preview,
   file,
   main,
+  line,
 }: {
   machine: Machine;
   entry: Entry;
   preview: Preview;
   file: string;
   main: string;
+  line: Spot;
 }) {
   const [text, setText] = useState<string | null>(
     file === main ? preview.document : "Loading file…",
@@ -343,13 +341,34 @@ function Document({
       current = false;
     };
   }, [machine, entry, preview, file, main]);
+  const page = useRef<HTMLPreElement>(null);
+  const mark = useRef<HTMLElement>(null);
+  const lines = text?.split("\n") ?? [];
+  const at = line.at && line.at <= lines.length ? line.at : 0;
+  useEffect(() => {
+    // Every press jumps there again, also after scrolling away.
+    if (line.show)
+      (mark.current ?? page.current)?.scrollIntoView({ block: "center" });
+  }, [line, text]);
   return (
     <pre
+      ref={page}
       tabIndex={0}
       className="m-0 max-h-[45vh] overflow-auto p-5 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere"
     >
-      {text ??
-        "Binary file. It can't be previewed here and will be installed as is."}
+      {text === null ? (
+        "Binary file. It can't be previewed here and will be installed as is."
+      ) : at ? (
+        <>
+          {lines.slice(0, at - 1).map((line) => line + "\n")}
+          <mark ref={mark} className="rounded-sm bg-warn-bg text-ink">
+            {lines[at - 1] || " "}
+          </mark>
+          {lines.slice(at).map((line) => "\n" + line)}
+        </>
+      ) : (
+        text
+      )}
     </pre>
   );
 }

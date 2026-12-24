@@ -1,8 +1,8 @@
 import { SelectField } from "../components/FilterMenu";
 import { CollectionField } from "../components/CollectionChoice";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Copy, Download } from "lucide-react";
-import { inSentence, type Machine } from "../lib/hosts";
+import { inSentence, local, type Machine } from "../lib/hosts";
 import type { Plan, Snapshot } from "../lib/types";
 import {
   alert,
@@ -13,6 +13,7 @@ import {
   outline,
   primary,
 } from "../components/ui";
+import { Abilities } from "./Abilities";
 /** Where RigRune took something out of what someone shares. */
 export type Secret = { path: string; line: number; what: string };
 export type Hidden = { secrets: Secret[]; text: string; original: string };
@@ -59,6 +60,18 @@ export function CollectionReview({
   // Sending goes to another machine, once one is chosen.
   const chosen = !sharing || target !== from;
   const where = inSentence(target);
+  const [request, setRequest] = useState<{ package: object }>();
+  useEffect(() => {
+    if (sharing) return;
+    const timer = window.setTimeout(() => {
+      try {
+        setRequest({ package: JSON.parse(review) });
+      } catch {
+        // Not whole while someone edits it. Saving it says what is wrong.
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [review, sharing]);
   const box = useRef<HTMLTextAreaElement>(null);
   async function copy() {
     try {
@@ -112,6 +125,7 @@ export function CollectionReview({
         readOnly={!!plan}
         onChange={(e) => setReview(e.target.value)}
       />
+      {request && <Abilities machine={local} request={request} />}
       {sharing && (
         <div className="mt-3 flex items-center justify-end">
           <button className={primary} onClick={() => void copy()}>

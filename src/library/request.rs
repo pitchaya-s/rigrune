@@ -221,6 +221,18 @@ pub(crate) enum Request {
         #[serde(default)]
         paths: BTreeSet<String>,
     },
+    /// What resources in a repository, or in a package, let an agent do.
+    Abilities {
+        package: Option<package::Package>,
+        #[serde(default)]
+        repo: String,
+        revision: Option<String>,
+        #[serde(default)]
+        paths: BTreeSet<String>,
+        name: Option<String>,
+        /// Only what this import can't do yet.
+        source: Option<PathBuf>,
+    },
     Pack {
         group: String,
     },

@@ -21,6 +21,9 @@ pub struct Draft {
     /// What the pasted text also said that isn't kept.
     #[serde(default)]
     pub notes: Vec<String>,
+    /// The package it starts, when no version is fixed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newest: Option<String>,
 }
 
 /// Where the tools that people copy from keep their servers.
@@ -501,10 +504,16 @@ fn draft(name: String, server: &Value, home: &Path) -> Result<Draft> {
             }
         ));
     }
+    let args = config["args"].as_array().into_iter().flatten();
+    let args = args.filter_map(Value::as_str).collect::<Vec<_>>();
+    let newest = config["command"]
+        .as_str()
+        .and_then(|command| crate::package::abilities::newest(command, &args));
     Ok(Draft {
         name: named(&name),
         config,
         notes,
+        newest,
     })
 }
 

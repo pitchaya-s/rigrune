@@ -85,6 +85,9 @@ pub(super) enum Discover {
         source: Option<PathBuf>,
         #[arg(long)]
         version: Option<u64>,
+        /// Install without asking
+        #[arg(long, short)]
+        yes: bool,
     },
     /// Add an MCP server by its address
     InstallMcp {
@@ -466,12 +469,7 @@ fn browse(c: &Client, repo: &str, plugin: Option<&str>, preview: &Value) -> Resu
     };
     if let Some(document) = preview["document"].as_str() {
         write_line(document.trim_end())?;
-        write_line(format!("\nFiles: {}", names(&preview["files"]).join(", ")))?;
-        let code = names(&preview["code"]);
-        if !code.is_empty() {
-            write_line(format!("It can run: {}", code.join(", ")))?;
-        }
-        return Ok(());
+        return write_line(format!("\nFiles: {}", names(&preview["files"]).join(", ")));
     }
     let paths = names(&preview["paths"]);
     let servers = preview["servers"].as_array().into_iter().flatten();
@@ -520,23 +518,57 @@ pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
             // A person reads the document. A script gets the whole package.
             let last = path.first().filter(|_| path.len() == 1 && c.words());
             let last = last.and_then(|path| path.trim_end_matches('/').rsplit('/').next());
+            let paths = path.iter().cloned().collect::<BTreeSet<_>>();
+            let one = file.is_none() && plugin.is_none() && (name.is_some() || !paths.is_empty());
+            let update = source.is_some();
             let name = match last.filter(|_| source.is_none()) {
                 Some(last) => name.or_else(|| Some(last.trim_end_matches(".md").to_owned())),
                 None => name,
             };
-            let found = c.call(Request::Browse {
-                source,
+            let mut found = c.call(Request::Browse {
+                source: source.clone(),
                 repo: repo.clone(),
-                revision,
-                paths: path.into_iter().collect(),
-                name,
+                revision: revision.clone(),
+                paths: paths.clone(),
+                name: name.clone(),
                 file,
                 plugin: plugin.clone(),
             })?;
-            if c.words() {
-                browse(c, &repo, plugin.as_deref(), &found)
+            let can = one.then(|| {
+                c.call(Request::Abilities {
+                    package: None,
+                    repo: repo.clone(),
+                    revision: found["revision"].as_str().map(str::to_owned).or(revision),
+                    paths,
+                    name,
+                    source,
+                })
+            });
+            if !c.words() {
+                match can {
+                    Some(Ok(mut can)) => found["can"] = can["can"].take(),
+                    // Installing it would fail the same way.
+                    Some(Err(error)) => found["problem"] = json!(error.to_string()),
+                    None => {}
+                }
+                return c.print(&found);
+            }
+            if update {
+                super::review::differences(&found["differences"]);
             } else {
-                c.print(&found)
+                browse(c, &repo, plugin.as_deref(), &found)?;
+            }
+            match can {
+                Some(can) => super::abilities::show(
+                    &can?,
+                    if update {
+                        "What this update adds"
+                    } else {
+                        "What this can do"
+                    },
+                    "Nothing here runs or goes online on its own.",
+                ),
+                None => Ok(()),
             }
         }
         Discover::Install {
@@ -548,6 +580,7 @@ pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
             source,
             version,
             group,
+            yes,
         } => {
             let before = c.call(Request::Scan)?;
             let update = source.is_some();
@@ -571,10 +604,24 @@ pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
                     "This plugin only has MCP servers. Add them with rigrune mcp add"
                 );
             }
+            let mut paths = path.into_iter().collect::<BTreeSet<_>>();
+            if c.words() {
+                let request = Request::Abilities {
+                    package: None,
+                    repo: repo.clone(),
+                    revision,
+                    paths,
+                    name: name.clone(),
+                    source: source.clone(),
+                };
+                let mut found = super::abilities::review(c, yes, update, request)?;
+                paths = serde_json::from_value(found["paths"].take())?;
+                revision = serde_json::from_value(found["revision"].take())?;
+            }
             let after = c.call(Request::Install {
                 repo: repo.clone(),
                 revision,
-                paths: path.into_iter().collect(),
+                paths,
                 name,
                 source,
                 group,
