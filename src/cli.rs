@@ -326,6 +326,10 @@ pub(crate) fn run() -> Result<()> {
                 eprintln!("Could not register RigRune in the application menu: {e}");
             }
             #[cfg(feature = "desktop")]
+            if crate::system::MACOS && installation::detach()? {
+                return Ok(());
+            }
+            #[cfg(feature = "desktop")]
             return tauri::Builder::default()
                 .invoke_handler(tauri::generate_handler![
                     library,

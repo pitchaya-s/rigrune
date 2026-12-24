@@ -86,6 +86,39 @@ pub(super) fn update(apply: Option<Version>) -> Result<serde_json::Value> {
     }))
 }
 
+/// Open the window from another process when a terminal started this one, so
+/// the terminal stays free and closing it leaves the window open. macOS has no
+/// menu entry to start RigRune from.
+#[cfg(feature = "desktop")]
+pub(super) fn detach() -> Result<bool> {
+    use std::{
+        io::{IsTerminal, Read, Seek},
+        os::unix::process::CommandExt,
+        process::Stdio,
+        time::Duration,
+    };
+    use wait_timeout::ChildExt;
+    if cfg!(debug_assertions) || !std::io::stdin().is_terminal() {
+        return Ok(false);
+    }
+    let mut log = tempfile::tempfile()?;
+    let mut child = Command::new(crate::system::program()?)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(log.try_clone()?)
+        .spawn()?;
+    if let Some(status) = child.wait_timeout(Duration::from_secs(1))?
+        && !status.success()
+    {
+        let mut text = String::new();
+        log.rewind()?;
+        log.read_to_string(&mut text)?;
+        anyhow::bail!("RigRune could not open its window\n{}", text.trim());
+    }
+    Ok(true)
+}
+
 #[cfg(all(feature = "desktop", not(target_os = "macos")))]
 pub(super) mod launcher {
     use super::*;

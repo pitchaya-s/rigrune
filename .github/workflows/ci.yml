@@ -54,7 +54,13 @@ jobs:
       - run: npm run build
       - run: cargo clippy --locked --all-targets --features desktop -- -D warnings
       - run: cargo test --locked
-      - run: cargo build --locked --features desktop
+      # Debug builds keep the terminal, so build it as people install it.
+      - run: cargo rustc --locked --features desktop --bin rigrune -- -C debug-assertions=off
+      - name: Open the window and get the terminal back
+        run: |
+          script -q /dev/null target/debug/rigrune
+          sleep 5
+          pgrep -lf target/debug/rigrune
 
   desktop-build:
     name: Desktop build
