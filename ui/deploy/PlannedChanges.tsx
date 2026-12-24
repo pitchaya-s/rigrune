@@ -79,7 +79,9 @@ const compact = (text: string, home: string) =>
     .replace(/(\/bundles\/[0-9a-f]{8})[0-9a-f]{56}/g, "$1…");
 
 const count = (sections: Section[]) =>
-  sections.reduce((sum, s) => sum + s.changes.length, 0);
+  sections
+    .flatMap((s) => s.changes)
+    .filter((line) => !attention.test(line.kind)).length;
 export const changeCount = (review: Review) => count(grouped(review));
 
 /** The review's lines, grouped under the destination they belong to. */
