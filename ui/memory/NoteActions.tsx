@@ -2,7 +2,7 @@ import { FileText, ListPlus, Trash2 } from "lucide-react";
 import { alert, cn, line, outline } from "../components/ui";
 import type { Note } from "./notes";
 
-const button = cn(outline, "min-h-8 px-2.5 text-xs");
+const button = cn(outline, "min-h-8 px-2 text-xs");
 const warning = cn(alert, "mt-2.5 mb-0 py-1.5 text-xs leading-normal");
 
 /** What to do with the note in the details pane, above its text. */

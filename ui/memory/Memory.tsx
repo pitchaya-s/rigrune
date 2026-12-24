@@ -181,36 +181,39 @@ export function Memory({
                   onChange={(e) => setQuery(e.target.value)}
                 />
               </div>
-              {folders.length > 1 && (
-                <SelectField
-                  className="w-auto max-w-45"
-                  label="Project"
-                  value={project}
-                  options={[
-                    { value: "", label: "All projects" },
-                    ...folders.map(({ path, name }) => ({
-                      value: path,
-                      label: name,
-                    })),
-                  ]}
-                  onChange={setProject}
-                />
-              )}
-              {kinds.length > 1 && (
-                <SelectField
-                  className="w-auto max-w-40"
-                  label="Type"
-                  value={type}
-                  options={[
-                    { value: "", label: "All types" },
-                    ...kinds.map((value) => ({
-                      value,
-                      label: typeName(value),
-                    })),
-                  ]}
-                  onChange={setType}
-                />
-              )}
+              {/* A row of their own once space is short. */}
+              <div className="contents @max-[680px]:order-last @max-[680px]:flex @max-[680px]:basis-full @max-[680px]:gap-2.5">
+                {folders.length > 1 && (
+                  <SelectField
+                    className="w-auto max-w-45"
+                    label="Project"
+                    value={project}
+                    options={[
+                      { value: "", label: "All projects" },
+                      ...folders.map(({ path, name }) => ({
+                        value: path,
+                        label: name,
+                      })),
+                    ]}
+                    onChange={setProject}
+                  />
+                )}
+                {kinds.length > 1 && (
+                  <SelectField
+                    className="w-auto max-w-40"
+                    label="Type"
+                    value={type}
+                    options={[
+                      { value: "", label: "All types" },
+                      ...kinds.map((value) => ({
+                        value,
+                        label: typeName(value),
+                      })),
+                    ]}
+                    onChange={setType}
+                  />
+                )}
+              </div>
             </>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-1">
