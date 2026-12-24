@@ -12,8 +12,8 @@ export type Entry = {
   reason?: string;
   path?: string;
   revision?: string;
-  /** Set for agents, commands and hooks. Skills have a repo and no kind. */
-  kind?: DocumentKind;
+  /** Set for all but skills and MCP servers. Skills have a repo and no kind. */
+  kind?: DocumentKind | "Plugin";
 };
 
 export type Setup = {
@@ -32,12 +32,13 @@ export type Setup = {
   }[];
 };
 export type DocumentKind = "Agent" | "Command" | "Hook";
-export type EntryKind = "Skill" | DocumentKind | "MCP";
+export type EntryKind = "Skill" | DocumentKind | "Plugin" | "MCP";
 export const kindNames: Record<EntryKind, string> = {
   Skill: "Skill",
   Agent: "Agent",
   Command: "Command",
   Hook: "Hook",
+  Plugin: "Plugin",
   MCP: "MCP server",
 };
 export function entryKind(entry: Entry): EntryKind {
@@ -58,9 +59,9 @@ export function libraryName(entry: Entry) {
   const kind = entryKind(entry);
   return kind === "MCP"
     ? serverName(entry)
-    : kind === "Skill" || kind === "Hook"
-      ? entry.name
-      : entry.name + ".md";
+    : kind === "Agent" || kind === "Command"
+      ? entry.name + ".md"
+      : entry.name;
 }
 
 export function serverName(entry: Entry) {
@@ -87,8 +88,12 @@ export function repositoryEntries(
   kinds: Kinds = {},
 ): Entry[] {
   return paths.map((path) => {
-    const name = (path === "." ? repo : path).split("/").at(-1)!;
     const kind = kinds[path];
+    // Every plugin names its hooks `hooks/hooks.json`. The library calls them
+    // after the plugin.
+    const owner =
+      kind === "Hook" ? path.replace(/\/?hooks\/hooks\.json$/, "") : path;
+    const name = (["", "."].includes(owner) ? repo : owner).split("/").at(-1)!;
     return {
       repo,
       revision,
@@ -158,6 +163,7 @@ export function mergeResults(previous: Entry[], pages: Entry[][]) {
     found.set(key, {
       ...old,
       path: old.path ?? entry.path,
+      setup: old.setup ?? entry.setup,
       description: old.description || entry.description,
       installs: old.installs ?? entry.installs,
       sources: [...new Set([...(old.sources ?? []), ...(entry.sources ?? [])])],

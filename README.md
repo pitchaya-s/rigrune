@@ -14,7 +14,7 @@ RigRune keeps one library and deploys it to each harness as links or copies, on 
 
 - **Library.** Scans the folders you already have and groups skills, MCP servers, agents, commands and hooks into collections. Paste a command, URL or config to add an MCP server, and see what you never use.
 - **Shared MCP.** [Reuse one local server](docs/shared-mcp.md) across agents in a project or across projects. Consolidate matching entries, test connections and inspect available tools.
-- **Discover.** Searches directories of skills, agents, commands and hooks, and the MCP Registry. Before you install, it shows every file and flags the ones that could run code.
+- **Discover.** Searches directories of skills, agents, commands and hooks, Claude Code plugins, and three registries of MCP servers. Before you install, it shows every file and flags the ones that could run code.
 - **Deploy.** A grid of collections against harnesses and projects. Stage changes, review the exact file operations, apply, and recover if something is interrupted. When a different version is already there, compare the two and choose. Subagents, slash commands and hooks are translated into each harness's own format, and one `CLAUDE.md` or `AGENTS.md` can serve them all.
 - **Machines.** The same grid for other machines over SSH. Compare two machines and copy what differs either way. Add one by address, or with a one-time code from `rigrune pair` when it has no SSH keys set up. The remote side needs only the CLI.
 - **Usage.** Token use and estimated cost from your harnesses' local logs, with a monthly budget alert. Estimate what each harness loads at the start of a session.

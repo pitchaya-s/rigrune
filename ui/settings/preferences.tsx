@@ -15,6 +15,7 @@ import type { Snapshot } from "../lib/types";
 import { isStrings, useStored } from "../lib/stored";
 import { useMotion } from "../lib/motion";
 import { useTheme } from "../lib/theme";
+import type { Source } from "../discover/sources";
 
 export const accents = ["Teal", "Violet", "Blue", "Rose"] as const;
 export const uiSizes = [80, 90, 100, 110, 125, 150] as const;
@@ -88,12 +89,18 @@ function useDevicePreferences() {
     (v): v is number =>
       typeof v === "number" && Number.isSafeInteger(v) && v > 0,
   );
-  const searchSkills = useFlag("discover:skills.sh", true);
-  const searchSkillsMp = useFlag("discover:skillsmp", true);
-  const searchAgentSkills = useFlag("discover:agentskills", true);
-  const searchTemplates = useFlag("discover:aitmpl", true);
-  const searchComponents = useFlag("discover:claudeskills", true);
-  const searchMcp = useFlag("discover:mcpRegistry", true);
+  const searchSources = {
+    skills: useFlag("discover:skills.sh", true),
+    skillsmp: useFlag("discover:skillsmp", true),
+    agentskills: useFlag("discover:agentskills", true),
+    copilot: useFlag("discover:copilot", true),
+    plugins: useFlag("discover:plugins", true),
+    aitmpl: useFlag("discover:aitmpl", true),
+    claudeskills: useFlag("discover:claudeskills", true),
+    mcp: useFlag("discover:mcpRegistry", true),
+    github: useFlag("discover:githubMcp", true),
+    docker: useFlag("discover:docker", true),
+  } satisfies Record<Source, unknown>;
   const accountSwitching = useFlag("accounts:switching", true);
   const [color] = accent;
   useLayoutEffect(() => {
@@ -110,12 +117,7 @@ function useDevicePreferences() {
       sort,
       hideOwned,
       relatedCount,
-      searchSkills,
-      searchSkillsMp,
-      searchAgentSkills,
-      searchTemplates,
-      searchComponents,
-      searchMcp,
+      ...Object.values(searchSources),
       deployView,
       grouping,
       accountSwitching,
@@ -148,12 +150,7 @@ function useDevicePreferences() {
     sort,
     hideOwned,
     relatedCount,
-    searchSkills,
-    searchSkillsMp,
-    searchAgentSkills,
-    searchTemplates,
-    searchComponents,
-    searchMcp,
+    searchSources,
     accountSwitching,
   };
 }

@@ -6,14 +6,17 @@ RigRune has no account, no telemetry and no crash reporting. It reads and writes
 
 | When | Host | What is sent |
 | --- | --- | --- |
-| Searching in **Discover** | `skills.sh`, `skillsmp.com`, `www.agentskills.in` | Your search text |
-| Searching MCP servers | `registry.modelcontextprotocol.io` | Your search text |
+| Searching in **Discover** | `skills.sh`, `skillsmp.com`, `www.agentskills.in`, `claudeskills.info` | Your search text |
+| Searching MCP servers | `registry.modelcontextprotocol.io`, `api.mcp.github.com` | Your search text |
+| Searching the lists that RigRune downloads whole | `raw.githubusercontent.com` for Claude Code plugins, `awesome-copilot.github.com`, `www.aitmpl.com`, `desktop.docker.com` | A request for the list. RigRune searches it on your machine, so your search text stays there. |
 | Opening or installing a skill from GitHub | `api.github.com`, `codeload.github.com`, `raw.githubusercontent.com` | The repository, path and revision. A GitHub token if one is available, see below. |
 | Choosing **Check for updates** in **Settings → About**, or running `rigrune self-update` | `index.crates.io` | A request for the RigRune version index. Applying an upgrade from the command line also runs Cargo to download and build the selected release. |
 | Checking harness versions | `registry.npmjs.org` | The npm package name of each harness |
 | Checking the Antigravity version | Google's Antigravity update manifest on `run.app` | Your CPU architecture |
 
-The three skill directories are run by third parties, not by RigRune. Their results reflect their own ranking and moderation. Turn any of them off in **Settings → Workspace → Discover search sources**.
+Opening **Discover** also asks these sources about up to two broad topics from your library, such as `frontend` or `testing`, to recommend something. The names of your resources stay on your machine.
+
+Others run these directories, not RigRune. Their results reflect their own ranking and moderation. Turn any of them off in **Settings → Workspace → Discover search sources**.
 
 Requests use `curl` with your system's proxy and certificate settings.
 

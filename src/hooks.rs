@@ -46,6 +46,79 @@ pub fn export(item: &crate::inventory::Resource) -> anyhow::Result<String> {
     Ok(serde_json::to_string_pretty(&serde_json::json!({ "hooks": events }))? + "\n")
 }
 
+/// Call `visit` with every command in a hooks object.
+pub(crate) fn each(value: &Value, visit: &mut impl FnMut(&str)) {
+    match value {
+        Value::Object(map) => {
+            for (key, value) in map {
+                match value.as_str() {
+                    Some(command) if key == "command" => visit(command),
+                    _ => each(value, visit),
+                }
+            }
+        }
+        Value::Array(list) => list.iter().for_each(|value| each(value, visit)),
+        _ => (),
+    }
+}
+
+/// Change every command in a hooks object.
+pub(crate) fn rewrite(value: &mut Value, change: &impl Fn(&str) -> String) {
+    match value {
+        Value::Object(map) => {
+            for (key, value) in map.iter_mut() {
+                match value.as_str() {
+                    Some(command) if key == "command" => *value = Value::String(change(command)),
+                    _ => rewrite(value, change),
+                }
+            }
+        }
+        Value::Array(list) => list.iter_mut().for_each(|value| rewrite(value, change)),
+        _ => (),
+    }
+}
+
+const PLUGIN_ROOT: &str = "CLAUDE_PLUGIN_ROOT";
+
+/// Where a command names a file in its plugin's folder, as in
+/// `"${CLAUDE_PLUGIN_ROOT}"/hooks/run.sh`: the slash after the folder.
+fn plugin_slashes(command: &str) -> impl Iterator<Item = usize> {
+    command.match_indices(PLUGIN_ROOT).filter_map(|(at, _)| {
+        let rest = &command[at + PLUGIN_ROOT.len()..];
+        let path = rest.trim_start_matches(['}', '"', '\'']);
+        path.starts_with('/').then(|| command.len() - path.len())
+    })
+}
+
+/// The files a plugin's command names, relative to the plugin's folder.
+pub(crate) fn plugin_files(command: &str) -> impl Iterator<Item = &str> {
+    plugin_slashes(command).filter_map(|slash| {
+        let path = &command[slash + 1..];
+        let end = path.find(|c: char| c.is_whitespace() || "\"'`;&|<>()$\\".contains(c));
+        let path = path[..end.unwrap_or(path.len())].trim_end_matches('/');
+        // `/*` and a folder on its own name no file.
+        (!path.is_empty() && !path.contains('*')).then_some(path)
+    })
+}
+
+/// Point a plugin's command at the scripts the library keeps in
+/// `hooks/NAME/`. A script that looks for the plugin itself finds that folder.
+pub(crate) fn replant(command: &str, name: &str, reads_root: bool) -> String {
+    let mut out = command.to_owned();
+    for slash in plugin_slashes(command)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
+        out.insert_str(slash, &format!("/hooks/{name}"));
+    }
+    let simple = !command.contains([';', '&', '|', '(', ')', '`', '\n']);
+    if reads_root && simple && out != command {
+        out = format!("{PLUGIN_ROOT}=\"${{{PLUGIN_ROOT}}}/hooks/{name}\" {out}");
+    }
+    out
+}
+
 /// Point a command at scripts moved into a library hook's folder. Each move
 /// is the path a hook catalog installs a script to, then its new path.
 pub(crate) fn relocate(command: &str, moves: &[(String, String)]) -> String {

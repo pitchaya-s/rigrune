@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Check, Moon, Sun, SunMoon } from "lucide-react";
 import { cn, line, seg, segButton } from "../components/ui";
 import { ViewToggle } from "../components/ViewToggle";
+import { allSources, sourceNames, type Source } from "../discover/sources";
 import { motionLevels, type Motion } from "../lib/motion";
 import { rescanKey, shortcut } from "../lib/shortcuts";
 import { themes, type Theme } from "../lib/theme";
@@ -295,6 +296,22 @@ export function PrivacySettings() {
   );
 }
 
+const sourceNotes: Record<Source, string> = {
+  skills: "Third-party directory of skills hosted on GitHub.",
+  skillsmp:
+    "Third-party index of skill folders on GitHub. Shares a small daily quota.",
+  agentskills: "Third-party directory of agent skills.",
+  copilot: "Skills that GitHub collects for Copilot. They work in any harness.",
+  plugins:
+    "The plugins in Anthropic's two marketplaces. Pick the skills, agents, commands, hooks and MCP servers you want.",
+  aitmpl:
+    "Third-party catalog of Claude Code agents, commands and hooks from one GitHub repository.",
+  claudeskills: "Third-party index of agents and commands across GitHub.",
+  mcp: "The official Model Context Protocol registry of servers.",
+  github: "GitHub's own registry of MCP servers. Also searches descriptions.",
+  docker: "MCP servers that run in Docker containers, and remote ones.",
+};
+
 export function WorkspaceSettings() {
   const [draft, setDraft] = useState<string>();
   const {
@@ -303,12 +320,7 @@ export function WorkspaceSettings() {
     sort: [sort, setSort],
     hideOwned,
     relatedCount: [count, setCount],
-    searchSkills,
-    searchSkillsMp,
-    searchAgentSkills,
-    searchTemplates,
-    searchComponents,
-    searchMcp,
+    searchSources,
     grouping: [group, setGroup],
     accountSwitching,
   } = usePreferences();
@@ -356,36 +368,14 @@ export function WorkspaceSettings() {
         setting={hideOwned}
       />
       <h3>Discover search sources</h3>
-      <Switch
-        title="skills.sh"
-        description="Third-party directory of skills hosted on GitHub."
-        setting={searchSkills}
-      />
-      <Switch
-        title="SkillsMP"
-        description="Third-party index of skill folders on GitHub. Shares a small daily quota."
-        setting={searchSkillsMp}
-      />
-      <Switch
-        title="AgentSkills.in"
-        description="Third-party directory of agent skills."
-        setting={searchAgentSkills}
-      />
-      <Switch
-        title="aitmpl.com"
-        description="Third-party catalog of Claude Code agents, commands and hooks from one GitHub repository."
-        setting={searchTemplates}
-      />
-      <Switch
-        title="claudeskills.info"
-        description="Third-party index of agents and commands across GitHub."
-        setting={searchComponents}
-      />
-      <Switch
-        title="MCP Registry"
-        description="The official Model Context Protocol registry of servers."
-        setting={searchMcp}
-      />
+      {allSources.map((source) => (
+        <Switch
+          key={source}
+          title={sourceNames[source]}
+          description={sourceNotes[source]}
+          setting={searchSources[source]}
+        />
+      ))}
       <h3>Deploy &amp; sync</h3>
       <Row title="Deployment layout">
         <ViewToggle

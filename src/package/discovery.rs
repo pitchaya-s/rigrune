@@ -140,241 +140,6 @@ pub(crate) fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-pub fn search(query: &str, mcp: bool, source: Option<&str>, page: u32) -> Result<Value> {
-    ensure!(
-        (2..=96).contains(&query.len()),
-        "Enter a search term between 2 and 96 bytes"
-    );
-    let q = query
-        .bytes()
-        .map(|c| format!("%{c:02X}"))
-        .collect::<String>();
-    if let Some(source) = source {
-        ensure!(!mcp && page <= 10_000, "Invalid search options");
-        match source {
-            "aitmpl" => return templates(query, page),
-            "claudeskills" => return components(&q, page),
-            _ => {}
-        }
-        let url = match source {
-            "skillsmp" => format!(
-                "https://skillsmp.com/api/v1/skills/search?q={q}&limit=50&page={}",
-                page + 1
-            ),
-            "agentskills" => format!(
-                "https://www.agentskills.in/api/skills?search={q}&limit=100&offset={}",
-                page * 100
-            ),
-            _ => anyhow::bail!("Unknown skill source"),
-        };
-        let doc: Value = serde_json::from_slice(&fetch(&url, 3_000_000)?)?;
-        return directory(source, page, &doc);
-    }
-    let url = if mcp {
-        format!(
-            "https://registry.modelcontextprotocol.io/v0.1/servers?search={q}&limit=100&version=latest"
-        )
-    } else {
-        format!("https://skills.sh/api/search?q={q}&limit=200")
-    };
-    let doc: Value = serde_json::from_slice(&fetch(&url, 3_000_000)?)?;
-    let mut results = Vec::new();
-    if mcp {
-        for item in doc["servers"]
-            .as_array()
-            .context("Invalid registry response")?
-        {
-            let server = &item["server"];
-            let remote = server["remotes"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|v| v["type"] == "streamable-http");
-            let url = remote.and_then(|v| v["url"].as_str());
-            if let Some(name) = server["name"].as_str() {
-                results.push(json!({
-                    "name": name,
-                    "description": server["description"].as_str().unwrap_or_default(),
-                    "url": url,
-                    "setup": match (url, remote) {
-                        (Some(url), Some(remote)) => super::registry::remote(name, url, remote),
-                        _ => super::registry::local(server),
-                    },
-                }));
-            }
-        }
-    } else {
-        for item in doc["skills"].as_array().context("Invalid skill index")? {
-            if let (Some(name), Some(repo)) = (item["skillId"].as_str(), item["source"].as_str())
-                && valid_repo(repo)
-            {
-                results.push(json!({"name":name,"repo":repo,"installs":item["installs"].as_u64().unwrap_or(0)}))
-            }
-        }
-    }
-    Ok(json!({"results":results}))
-}
-
-/// aitmpl.com publishes its catalog as static JSON with no search endpoint.
-/// Keep it for a while and match locally, so recommendations stay cheap.
-fn templates(query: &str, page: u32) -> Result<Value> {
-    type Catalog = Arc<Vec<(&'static str, Value)>>;
-    static CATALOG: Mutex<Option<(std::time::Instant, Catalog)>> = Mutex::new(None);
-    let cached = CATALOG
-        .lock()
-        .unwrap()
-        .as_ref()
-        .filter(|(at, _)| at.elapsed().as_secs() < 900)
-        .map(|(_, catalog)| catalog.clone());
-    let catalog = match cached {
-        Some(catalog) => catalog,
-        None => {
-            let mut items = Vec::new();
-            for (kind, file) in [
-                ("Agent", "agents"),
-                ("Command", "commands"),
-                ("Hook", "hooks"),
-            ] {
-                let url = format!("https://www.aitmpl.com/api/v1/catalog/{file}.json");
-                let mut doc: Value = serde_json::from_slice(&fetch(&url, 6_000_000)?)?;
-                let list = doc["components"]
-                    .as_array_mut()
-                    .context("Invalid catalog response")?;
-                items.extend(list.drain(..).map(|item| (kind, item)));
-            }
-            let catalog = Arc::new(items);
-            *CATALOG.lock().unwrap() = Some((std::time::Instant::now(), catalog.clone()));
-            catalog
-        }
-    };
-    let terms = query.to_lowercase();
-    let terms = terms.split_whitespace().collect::<Vec<_>>();
-    let mut found = catalog
-        .iter()
-        .filter(|(_, item)| {
-            let text = [&item["name"], &item["category"], &item["description"]]
-                .iter()
-                .filter_map(|v| v.as_str())
-                .chain(
-                    item["keywords"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str),
-                )
-                .collect::<Vec<_>>()
-                .join(" ")
-                .to_lowercase();
-            terms.iter().all(|term| text.contains(term))
-        })
-        .filter_map(|(kind, item)| {
-            let mut entry = github_document(item["urls"]["source"].as_str(), kind)?;
-            if let Some(text) = summary(item["description"].as_str()) {
-                entry["description"] = json!(text);
-            }
-            entry["installs"] = json!(item["downloads"].as_u64().unwrap_or(0));
-            Some(entry)
-        })
-        .collect::<Vec<_>>();
-    found.sort_by_key(|entry| std::cmp::Reverse(entry["installs"].as_u64()));
-    let start = page as usize * 100;
-    let more = found.len() > start + 100;
-    let results = found.into_iter().skip(start).take(100).collect::<Vec<_>>();
-    Ok(json!({"source":"aitmpl","results":results,"more":more}))
-}
-
-/// claudeskills.info searches one type at a time.
-fn components(q: &str, page: u32) -> Result<Value> {
-    let mut results = Vec::new();
-    let mut more = false;
-    for (kind, ty) in [("Agent", "subagent"), ("Command", "command")] {
-        let url = format!(
-            "https://claudeskills.info/api/v1/search?type={ty}&q={q}&limit=100&offset={}",
-            page * 100
-        );
-        let doc: Value = serde_json::from_slice(&fetch(&url, 3_000_000)?)?;
-        let items = doc["results"]
-            .as_array()
-            .context("Invalid directory response")?;
-        more |= !items.is_empty()
-            && doc["total"]
-                .as_u64()
-                .is_some_and(|n| n > u64::from(page) * 100 + items.len() as u64);
-        for item in items {
-            let Some(mut entry) = github_document(item["source"]["url"].as_str(), kind) else {
-                continue;
-            };
-            if let Some(title) = item["name"].as_str().map(str::trim)
-                && !title.is_empty()
-                && title.len() <= 200
-                && !title.chars().any(char::is_control)
-            {
-                entry["title"] = json!(title);
-            }
-            if let Some(text) = summary(item["description"].as_str()) {
-                entry["description"] = json!(text);
-            }
-            results.push(entry);
-        }
-    }
-    Ok(json!({"source":"claudeskills","results":results,"more":more}))
-}
-
-// Directory URLs identify folders only. Always read the actual files from
-// GitHub through the same revision and archive checks as manual browsing.
-fn indexed_skill(item: &Value) -> Option<Value> {
-    let name = item["name"].as_str()?.trim();
-    if name.is_empty() || name.len() > 256 || name.chars().any(char::is_control) {
-        return None;
-    }
-    let url = item["githubUrl"]
-        .as_str()?
-        .strip_prefix("https://github.com/")?
-        .trim_end_matches('/');
-    let (repo, location) = url.split_once("/tree/")?;
-    if !valid_repo(repo) {
-        return None;
-    }
-    let (branch, folder) = location.split_once('/').unwrap_or((location, "."));
-    if branch.is_empty() {
-        return None;
-    }
-    let decoded = percent_encoding::percent_decode_str(folder)
-        .decode_utf8()
-        .ok()?;
-    let path = decoded.strip_suffix("/SKILL.md").unwrap_or(&decoded);
-    if !valid_folder(path) {
-        return None;
-    }
-    let mut result = json!({"name":name,"repo":repo,"path":path});
-    if let Some(text) = item["description"].as_str() {
-        // AgentSkills.in cuts them in the middle of a word.
-        let cut = text.chars().count() == 120 && !text.ends_with(['.', '!', '?', '…']);
-        result["description"] = json!(if cut { whole(text) } else { clip(text) });
-    }
-    Some(result)
-}
-
-fn directory(source: &str, page: u32, doc: &Value) -> Result<Value> {
-    let data = if source == "skillsmp" {
-        &doc["data"]
-    } else {
-        doc
-    };
-    let skills = data["skills"]
-        .as_array()
-        .context("Invalid skill directory response")?;
-    let more = if source == "skillsmp" {
-        data["pagination"]["hasNext"] == true
-    } else {
-        data["total"]
-            .as_u64()
-            .is_some_and(|n| n > u64::from(page) * 100 + skills.len() as u64)
-    };
-    let results = skills.iter().filter_map(indexed_skill).collect::<Vec<_>>();
-    Ok(json!({"source":source,"results":results,"more":more && !skills.is_empty()}))
-}
-
 fn encode_path(key: &str) -> String {
     key.bytes()
         .map(|c| {
@@ -387,7 +152,7 @@ fn encode_path(key: &str) -> String {
         .collect::<String>()
 }
 
-fn valid_folder(path: &str) -> bool {
+pub(super) fn valid_folder(path: &str) -> bool {
     path == "."
         || (path.len() <= 4096
             && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
@@ -406,11 +171,11 @@ fn skill_text(text: Option<&str>) -> Result<&str> {
     Ok(text)
 }
 
-fn valid_repo(repo: &str) -> bool {
+pub(super) fn valid_repo(repo: &str) -> bool {
     repo.split('/').count() == 2 && repo.split('/').all(crate::deploy::valid_name)
 }
 
-fn valid_revision(rev: &str) -> bool {
+pub(super) fn valid_revision(rev: &str) -> bool {
     rev.len() == 40 && rev.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
@@ -423,7 +188,7 @@ fn folder(path: &str, repo: &str) -> String {
 /// `agents` or `commands`, or one category below it. This covers `.claude/`,
 /// Claude Code plugins and the larger collections. Hooks are JSON files in a
 /// `hooks` folder, as in a plugin's `hooks/hooks.json`.
-fn document_kind(path: &str) -> Option<&'static str> {
+pub(super) fn document_kind(path: &str) -> Option<&'static str> {
     let (dirs, file) = path.rsplit_once('/')?;
     if !crate::deploy::valid_name(file) {
         return None;
@@ -458,68 +223,44 @@ fn index_folder(path: &str) -> &str {
     }
 }
 
-/// Cut a long description after a whole word.
-fn clip(text: &str) -> String {
-    let Some((end, _)) = text.char_indices().nth(600) else {
-        return text.into();
-    };
-    whole(&text[..end])
+/// A script that comes with a hook.
+struct Script {
+    /// As the review lists it. The library keeps it at `hooks/NAME/` this.
+    name: String,
+    file: String,
+    /// Where a catalog expects the script, for commands that say so.
+    destination: String,
 }
 
-fn whole(cut: &str) -> String {
-    let cut = cut.rsplit_once(' ').map_or(cut, |(words, _)| words);
-    format!("{}…", cut.trim_end_matches([' ', ',', '.', ';', ':']))
+/// A path that needs no quotes and stays in its folder.
+fn plain(path: &str) -> bool {
+    safe_path(path) && crate::hooks::quote(path) == path
 }
 
-/// Keep the first paragraph of a directory's description. Some include long
-/// examples, and some escape their line breaks.
-fn summary(text: Option<&str>) -> Option<String> {
-    let text = text?.replace("\\n", "\n");
-    let end = [text.find("<example>"), text.find("\n\n")]
-        .into_iter()
-        .flatten()
-        .min()
-        .unwrap_or(text.len());
-    let text = text[..end].split_whitespace().collect::<Vec<_>>().join(" ");
-    (!text.is_empty()).then(|| clip(&text))
-}
-
-/// A directory entry for an agent or command file on GitHub. As with skill
-/// directories, the URL only locates the file. RigRune reads it from GitHub.
-fn github_document(url: Option<&str>, kind: &str) -> Option<Value> {
-    let (repo, location) = url?
-        .strip_prefix("https://github.com/")?
-        .split_once("/blob/")?;
-    let (_, path) = location.split_once('/')?;
-    let path = percent_encoding::percent_decode_str(path)
-        .decode_utf8()
-        .ok()?;
-    if !valid_repo(repo) || !valid_folder(&path) || document_kind(&path) != Some(kind) {
-        return None;
+fn within(folder: &str, path: &str) -> String {
+    match folder {
+        "." => path.into(),
+        _ => format!("{folder}/{path}"),
     }
-    let file = path.rsplit('/').next()?;
-    let name = file
-        .strip_suffix(".md")
-        .or_else(|| file.strip_suffix(".json"))?;
-    Some(json!({"name":name,"repo":repo,"path":path,"kind":kind}))
 }
 
-/// Point every command in a hooks object at scripts in the library.
-fn relocate(value: &mut Value, moves: &[(String, String)]) {
-    match value {
-        Value::Object(map) => {
-            for (key, v) in map.iter_mut() {
-                if key == "command"
-                    && let Some(command) = v.as_str()
-                {
-                    *v = json!(crate::hooks::relocate(command, moves));
-                } else {
-                    relocate(v, moves)
-                }
-            }
-        }
-        Value::Array(list) => list.iter_mut().for_each(|v| relocate(v, moves)),
-        _ => (),
+/// The plugin that a file in its `hooks` folder belongs to.
+fn plugin_root(path: &str) -> Option<&str> {
+    let (dir, _) = path.rsplit_once('/')?;
+    match dir {
+        "hooks" => Some("."),
+        _ => dir.strip_suffix("/hooks"),
+    }
+}
+
+/// What to call a hook. Every plugin names its file `hooks/hooks.json`, so
+/// that one takes the plugin's name.
+fn hook_name(path: &str, repo: &str) -> String {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    let stem = file.trim_end_matches(".json");
+    match plugin_root(path).filter(|_| stem == "hooks") {
+        Some(root) => folder(root, repo),
+        None => stem.into(),
     }
 }
 
@@ -700,6 +441,31 @@ impl Repository {
         )
     }
 
+    /// The MCP servers a plugin sets up, from `.mcp.json` or its manifest.
+    fn servers(&self, folder: &str) -> Vec<Value> {
+        let read = |file: &str| -> Option<Value> {
+            let known = self.files.get(&within(folder, file))?.is_some();
+            let bytes = known.then(|| self.read(folder, file).ok())??;
+            serde_json::from_slice(&bytes).ok()
+        };
+        let doc = read(".mcp.json").or_else(|| {
+            let manifest = read(".claude-plugin/plugin.json")?;
+            match &manifest["mcpServers"] {
+                Value::String(file) => read(file.trim_start_matches("./")),
+                Value::Object(servers) => Some(json!({"mcpServers": servers})),
+                _ => None,
+            }
+        });
+        let doc = doc.unwrap_or_default();
+        let servers = doc.get("mcpServers").unwrap_or(&doc).as_object();
+        servers
+            .into_iter()
+            .flatten()
+            .filter(|(name, config)| crate::deploy::valid_name(name) && config.is_object())
+            .map(|(name, config)| super::registry::bundled(name, config))
+            .collect()
+    }
+
     /// The kind of an agent or command file at this revision.
     fn document(&self, path: &str) -> Option<&'static str> {
         matches!(self.files.get(path), Some(Some(_)))
@@ -860,43 +626,109 @@ impl Repository {
         Ok(result)
     }
 
-    /// A hook file in a catalog's format: Claude Code's, with the scripts it
-    /// installs listed under `supportingFiles`, relative to the file.
-    fn hook(&self, path: &str) -> Result<(Value, Vec<(String, String)>)> {
+    /// A hook file and the scripts it runs. Catalogs list theirs under
+    /// `supportingFiles`, relative to the file. A plugin's hooks name them
+    /// from the plugin's own folder.
+    fn hook(&self, path: &str) -> Result<(Value, Vec<Script>)> {
         let text = String::from_utf8(self.read(".", path)?)
             .ok()
             .context("Hooks must be UTF-8 text")?;
         crate::hooks::parse_library(&text)?;
         let doc: Value = serde_json::from_str(&text)?;
+        let dir = path.rsplit_once('/').map_or(".", |(dir, _)| dir);
         let mut scripts = Vec::new();
         for item in doc["supportingFiles"].as_array().into_iter().flatten() {
             let source = item["source"].as_str().context("Missing script path")?;
-            ensure!(
-                safe_path(source) && crate::hooks::quote(source) == source,
-                "Unsupported script path: {source}"
-            );
+            ensure!(plain(source), "Unsupported script path: {source}");
             let destination = item["destination"].as_str().unwrap_or_default();
-            scripts.push((source.to_owned(), destination.to_owned()));
+            scripts.push(Script {
+                name: source.to_owned(),
+                file: within(dir, source),
+                destination: destination.to_owned(),
+            });
         }
+        scripts.extend(self.plugin_scripts(path, &doc["hooks"])?);
         ensure!(scripts.len() <= 64, "Too many hook scripts");
         Ok((doc, scripts))
     }
 
+    /// The scripts a plugin's hooks run, and the files beside them that they
+    /// may load.
+    fn plugin_scripts(&self, path: &str, hooks: &Value) -> Result<Vec<Script>> {
+        let mut named = BTreeSet::new();
+        crate::hooks::each(hooks, &mut |command| {
+            named.extend(crate::hooks::plugin_files(command).map(str::to_owned));
+        });
+        let Some(root) = plugin_root(path).filter(|_| !named.is_empty()) else {
+            return Ok(vec![]);
+        };
+        for name in &named {
+            ensure!(plain(name), "Unsupported script path: {name}");
+            ensure!(
+                self.files
+                    .get(&within(root, name))
+                    .is_some_and(Option::is_some),
+                "This hook runs {name}, which isn't a file in the repository"
+            );
+        }
+        let beside = |deep: bool| {
+            let folders = named.iter().filter_map(|name| name.rsplit_once('/'));
+            let folders = folders.map(|(dir, _)| dir).collect::<BTreeSet<_>>();
+            let mut found = named.clone();
+            for folder in folders {
+                let prefix = within(root, folder) + "/";
+                found.extend(
+                    self.files
+                        .iter()
+                        .filter(|(file, size)| {
+                            *file != path && size.is_some_and(|size| size <= 256 * 1024)
+                        })
+                        .filter_map(|(file, _)| Some((file, file.strip_prefix(&prefix)?)))
+                        .filter(|(_, rest)| deep || !rest.contains('/'))
+                        .filter(|(file, _)| self.loadable(file))
+                        .map(|(_, rest)| format!("{folder}/{rest}"))
+                        .filter(|name| plain(name)),
+                );
+            }
+            found
+        };
+        let few = |found: &BTreeSet<String>| found.len() <= 40;
+        let found = Some(beside(true))
+            .filter(few)
+            .or_else(|| Some(beside(false)).filter(few))
+            .unwrap_or_else(|| named.clone());
+        Ok(found
+            .into_iter()
+            .map(|name| Script {
+                file: within(root, &name),
+                destination: String::new(),
+                name,
+            })
+            .collect())
+    }
+
+    /// Whether a script could load this file from the folder it is in.
+    fn loadable(&self, file: &str) -> bool {
+        let data = [".json", ".yaml", ".yml", ".toml", ".txt", ".jq", ".awk"];
+        runnable(file, self.executables.contains(file))
+            || data.iter().any(|end| file.ends_with(end))
+    }
+
     fn hook_preview(&self, path: &str, file: Option<&str>, mut result: Value) -> Result<Value> {
         let file_name = path.rsplit('/').next().unwrap_or(path);
-        let dir = path.rsplit_once('/').map_or(".", |(dir, _)| dir);
         let (doc, scripts) = self.hook(path)?;
         let mut files = vec![file_name.to_owned()];
-        files.extend(scripts.iter().map(|(source, _)| source.clone()));
-        let document =
-            match file {
-                None => serde_json::to_string_pretty(&doc)?,
-                Some(f) if f == file_name => serde_json::to_string_pretty(&doc)?,
-                Some(f) if files.iter().any(|s| s == f) => String::from_utf8(self.read(dir, f)?)
+        files.extend(scripts.iter().map(|script| script.name.clone()));
+        let document = match file.filter(|f| *f != file_name) {
+            None => serde_json::to_string_pretty(&doc)?,
+            Some(f) => {
+                let script = scripts.iter().find(|script| script.name == f);
+                let script = script.context("Unknown hook file")?;
+                String::from_utf8(self.read(".", &script.file)?)
                     .ok()
-                    .context("Hook scripts must be UTF-8 text")?,
-                Some(_) => anyhow::bail!("Unknown hook file"),
-            };
+                    .context("Hook scripts must be UTF-8 text")?
+            }
+        };
         result["path"] = json!(path);
         result["kind"] = json!("Hook");
         result["code"] = json!(files);
@@ -925,37 +757,45 @@ impl Repository {
         let mut count = 0;
         for dir in &pack.paths {
             if self.document(dir) == Some("Hook") {
-                let file = dir.rsplit('/').next().unwrap_or(dir);
-                let stem = file.trim_end_matches(".json");
-                let folder = dir.rsplit_once('/').map_or(".", |(d, _)| d);
+                let stem = hook_name(dir, &self.repo);
                 let (mut doc, scripts) = self.hook(dir)?;
                 let mut moves = Vec::new();
-                for (source, destination) in scripts {
-                    let size = self
-                        .files
-                        .get(&format!("{folder}/{source}"))
-                        .copied()
-                        .flatten();
+                let mut reads_root = false;
+                for Script {
+                    name,
+                    file,
+                    destination,
+                } in scripts
+                {
+                    let size = self.files.get(&file).copied().flatten();
                     remaining = remaining
                         .checked_sub(size.unwrap_or_default())
                         .context("Selection exceeds 64 MiB")?;
-                    let body = String::from_utf8(self.read(folder, &source)?)
+                    let body = String::from_utf8(self.read(".", &file)?)
                         .ok()
                         .filter(|s| !s.contains('\0'))
                         .context("Hook scripts must be text")?;
-                    let target = format!("${{CLAUDE_PLUGIN_ROOT}}/hooks/{stem}/{source}");
+                    reads_root |= body.contains("CLAUDE_PLUGIN_ROOT");
                     if !destination.is_empty() {
+                        let target = format!("${{CLAUDE_PLUGIN_ROOT}}/hooks/{stem}/{name}");
                         moves.push((destination, target));
                     }
-                    pack.hook_files.insert(format!("{stem}/{source}"), body);
+                    pack.hook_files.insert(format!("{stem}/{name}"), body);
                 }
                 if let Some(map) = doc.as_object_mut() {
                     map.remove("supportingFiles");
                 }
-                relocate(&mut doc["hooks"], &moves);
+                if plugin_root(dir).is_some() {
+                    crate::hooks::rewrite(&mut doc["hooks"], &|command| {
+                        crate::hooks::replant(command, &stem, reads_root)
+                    });
+                }
+                crate::hooks::rewrite(&mut doc["hooks"], &|command| {
+                    crate::hooks::relocate(command, &moves)
+                });
                 let text = serde_json::to_string_pretty(&doc)? + "\n";
                 ensure!(
-                    pack.hooks.insert(file.to_owned(), text).is_none(),
+                    pack.hooks.insert(format!("{stem}.json"), text).is_none(),
                     "Two selected hooks are named {stem}"
                 );
                 continue;
@@ -1046,6 +886,14 @@ fn repository(repo: &str, rev: &str, full: bool) -> Result<Arc<Repository>> {
 
 // Path-only previews and installs should use the same bounded download.
 fn selection_tree(repo: &str, rev: &str, paths: &BTreeSet<String>) -> Result<Arc<Repository>> {
+    // A plugin's hooks can run scripts from anywhere in the plugin.
+    if paths.iter().all(|path| document_kind(path) == Some("Hook"))
+        && paths.len() <= 4
+        && !paths.is_empty()
+        && let Ok(tree) = repository(repo, rev, false)
+    {
+        return Ok(tree);
+    }
     // A small skill in a very large repository does not need a full archive.
     // Bound the number of raw requests for larger, asset-heavy skills.
     if paths.len() == 1
@@ -1088,6 +936,62 @@ pub fn revision(
 ) -> Result<(String, Package)> {
     let tree = selection_tree(repo, revision.as_deref().unwrap_or("HEAD"), &paths)?;
     Ok((tree.revision.clone(), tree.package(paths)?))
+}
+
+/// What a Claude Code plugin in `folder` has: what RigRune can install, and
+/// the MCP servers it sets up.
+pub fn plugin(repo: &str, revision: Option<String>, folder: &str) -> Result<Value> {
+    ensure!(valid_folder(folder), "Invalid plugin folder");
+    let rev = revision.as_deref().unwrap_or("HEAD");
+    let tree = repository(repo, rev, false)
+        .or_else(|error| match folder {
+            "." => Err(error),
+            _ => Repository::tree(repo, rev, Some(folder)).map(Arc::new),
+        })
+        .or_else(|_| repository(repo, rev, true))?;
+    let documents = tree.documents();
+    let inside = |path: &str| match folder {
+        "." => Some(path.to_owned()),
+        _ if path == folder => Some(".".into()),
+        _ => path
+            .strip_prefix(folder)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .map(str::to_owned),
+    };
+    let all = tree
+        .paths
+        .iter()
+        .map(String::as_str)
+        .chain(documents.keys().copied())
+        .filter_map(|path| Some((path, inside(path)?)))
+        .collect::<Vec<_>>();
+    // Claude Code reads these folders. Others hold tests and examples, unless
+    // the plugin says otherwise.
+    let usual = |path: &str| {
+        path == "."
+            || ["skills/", "agents/", "commands/", "hooks/"]
+                .iter()
+                .any(|dir| path.starts_with(dir))
+    };
+    let any = all.iter().any(|(_, path)| usual(path));
+    // Hook files beside this one are for other tools, in their own format.
+    let hooks = all.iter().any(|(_, path)| path == "hooks/hooks.json");
+    let other = |path: &str| hooks && path.starts_with("hooks/") && path != "hooks/hooks.json";
+    let paths = all
+        .iter()
+        .filter(|(_, path)| (!any || usual(path)) && !other(path))
+        .map(|(path, _)| *path)
+        .collect::<BTreeSet<_>>();
+    let kinds = documents
+        .iter()
+        .filter(|(path, _)| paths.contains(*path))
+        .collect::<BTreeMap<_, _>>();
+    Ok(json!({
+        "revision": tree.revision,
+        "paths": paths,
+        "kinds": kinds,
+        "servers": tree.servers(folder),
+    }))
 }
 
 pub fn browse(
@@ -1156,27 +1060,6 @@ mod tests {
                 assert!(!github_repository_move(&from, &invalid));
             }
         }
-    }
-
-    #[test]
-    fn directories_keep_github_paths_and_page_independently() -> Result<()> {
-        let item = json!({"name":"panel","description":"Make panels","githubUrl":"https://github.com/Org/Tools/tree/main/.agents/skills/panel%20ui"});
-        let items = json!([item,{"name":"unsafe","githubUrl":"https://github.com/org/tools/tree/main/%2E%2E/file"},{"name":"external","githubUrl":"https://github.com.example/org/tools/tree/main/folder"}]);
-        let mp = directory(
-            "skillsmp",
-            0,
-            &json!({"data":{"skills":items,"pagination":{"hasNext":true}}}),
-        )?;
-        let agent = directory("agentskills", 1, &json!({"skills":items,"total":103}))?;
-        assert_eq!(
-            mp["results"],
-            json!([{"name":"panel","repo":"Org/Tools","path":".agents/skills/panel ui","description":"Make panels"}])
-        );
-        assert_eq!(mp["results"], agent["results"]);
-        assert_eq!(mp["more"], true);
-        assert_eq!(agent["more"], false);
-        assert!(directory("skillsmp", 0, &json!({"success":false})).is_err());
-        Ok(())
     }
 
     #[test]
@@ -1260,6 +1143,50 @@ mod tests {
         assert_ne!(pack.check()?, changed.check()?);
         fs::write(dir.join("taste-skill/assets/image.png"), b"\xffedited")?;
         assert!(crate::package::update(root.path(), &dir, changed, &mut state).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_plugin_hook_brings_the_scripts_it_runs() -> Result<()> {
+        let hook = json!({"hooks": {"Stop": [{"hooks": [
+            {"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/stop.sh --all"},
+            {"type": "command", "command": "a=1; node ${CLAUDE_PLUGIN_ROOT}/scripts/note.mjs"},
+        ]}]}})
+        .to_string();
+        let files: [(&str, &[u8]); 6] = [
+            ("kit/hooks/hooks.json", hook.as_bytes()),
+            (
+                "kit/hooks/stop.sh",
+                b"#!/bin/sh\n. $CLAUDE_PLUGIN_ROOT/hooks/lib/log.sh\n",
+            ),
+            ("kit/hooks/lib/log.sh", b"echo\n"),
+            ("kit/hooks/README.md", b"About\n"),
+            ("kit/scripts/note.mjs", b"1\n"),
+            ("kit/other/run.sh", b"echo\n"),
+        ];
+        let pack = fixture(&files)?.package(["kit/hooks/hooks.json".into()].into())?;
+        pack.check()?;
+        assert_eq!(
+            pack.hook_files.keys().collect::<Vec<_>>(),
+            [
+                "kit/hooks/lib/log.sh",
+                "kit/hooks/stop.sh",
+                "kit/scripts/note.mjs"
+            ]
+        );
+        let doc: Value = serde_json::from_str(&pack.hooks["kit.json"])?;
+        let commands = &doc["hooks"]["Stop"][0]["hooks"];
+        assert_eq!(
+            commands[0]["command"],
+            "CLAUDE_PLUGIN_ROOT=\"${CLAUDE_PLUGIN_ROOT}/hooks/kit\" \"${CLAUDE_PLUGIN_ROOT}\"/hooks/kit/hooks/stop.sh --all"
+        );
+        assert_eq!(
+            commands[1]["command"],
+            "a=1; node ${CLAUDE_PLUGIN_ROOT}/hooks/kit/scripts/note.mjs"
+        );
+        // A script that isn't there would fail each time the hook runs.
+        let missing = fixture(&files[..1])?.package(["kit/hooks/hooks.json".into()].into());
+        assert!(missing.is_err());
         Ok(())
     }
 
@@ -1386,34 +1313,5 @@ mod tests {
                 .is_ok_and(|p| p.check().is_err())
         );
         Ok(())
-    }
-
-    #[test]
-    fn agent_directories_point_at_github_files_of_the_same_kind() {
-        let source =
-            Some("https://github.com/Org/Agents/blob/main/cli/agents/quality/code%20review.md");
-        assert!(github_document(source, "Agent").is_none());
-        let source = Some("https://github.com/Org/Agents/blob/main/cli/agents/quality/reviewer.md");
-        assert_eq!(
-            github_document(source, "Agent"),
-            Some(
-                json!({"name":"reviewer","repo":"Org/Agents","path":"cli/agents/quality/reviewer.md","kind":"Agent"})
-            )
-        );
-        assert!(github_document(source, "Command").is_none());
-        assert!(
-            github_document(
-                Some("https://github.com/Org/Agents/tree/main/agents"),
-                "Agent"
-            )
-            .is_none()
-        );
-        assert_eq!(
-            summary(Some(
-                "Use for reviews. Specifically:\\n\\n<example>user: hi</example>"
-            ))
-            .as_deref(),
-            Some("Use for reviews. Specifically:")
-        );
     }
 }

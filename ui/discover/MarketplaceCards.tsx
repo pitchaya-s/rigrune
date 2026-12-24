@@ -55,8 +55,10 @@ export function Cards({
         const skill = !!entry.repo;
         const kind = entryKind(entry);
         const same = owned(inventory, entry);
+        const art = kind === "Plugin" ? "Plugins" : kind;
         const guided = !skill && !!entry.setup && setUp;
         const unsupported = !skill && !entry.url && !guided;
+        const plugin = kind === "Plugin";
         return (
           <article
             key={JSON.stringify([
@@ -73,12 +75,12 @@ export function Cards({
           >
             <span className={list ? "contents" : line}>
               <ResourceIcon
-                kind={kind}
+                kind={art}
                 color={same ? catalog.labels[same.id]?.icon_color : undefined}
                 icon={resolveIcon(
                   same ?? {
                     ...entry,
-                    kind,
+                    kind: art,
                     publisher: publisher(entry),
                   },
                   catalog,
@@ -183,7 +185,20 @@ export function Cards({
                   Set up
                 </button>
               )}
-              {!unsupported && !guided && (
+              {plugin && (
+                <button
+                  className={cn(
+                    "relative rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-ink hover:border-accent hover:bg-accent hover:text-white",
+                    list && "justify-self-end [grid-area:action]",
+                  )}
+                  aria-label={"Open " + (entry.title ?? entry.name)}
+                  title="Choose what to install from this plugin"
+                  onClick={() => choose(entry)}
+                >
+                  Open
+                </button>
+              )}
+              {!unsupported && !guided && !plugin && (
                 <span
                   className={cn(
                     "relative flex",

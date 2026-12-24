@@ -1,6 +1,8 @@
 //! Portable collection format, validation, export and installation.
+mod catalogs;
 mod comparison;
 mod create;
+pub(crate) mod directories;
 pub(crate) mod discovery;
 mod imports;
 mod merge;
@@ -179,7 +181,9 @@ fn script(path: &str) -> bool {
 
 /// Packages don't record permissions, so tell from the file itself.
 pub(crate) fn executable(path: &str, body: &[u8]) -> bool {
-    script(path) || body.starts_with(b"#!")
+    // The second kind is one file that runs in both Windows and a shell, as
+    // several Claude Code plugins have.
+    script(path) || body.starts_with(b"#!") || path.ends_with(".cmd") && body.starts_with(b": <<")
 }
 
 /// An agent or command file: a valid name ending in `.md`.

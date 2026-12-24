@@ -2,6 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { chooseOption, desktop } from "./fixture.mjs";
 
+const sources = [
+  "skills.sh",
+  "SkillsMP",
+  "AgentSkills.in",
+  "Awesome Copilot",
+  "Claude Code plugins",
+  "aitmpl.com",
+  "claudeskills.info",
+  "MCP Registry",
+  "GitHub MCP Registry",
+  "Docker MCP Catalog",
+];
+
 // Stub public network responses. The CLI still owns the destination and
 // validates the version and package for every import.
 async function discover(t) {
@@ -43,6 +56,20 @@ async function discover(t) {
                   },
             ],
           });
+        if (r.source === "plugins")
+          return Promise.resolve({
+            source: r.source,
+            results: [
+              {
+                name: "ui-kit",
+                kind: "Plugin",
+                repo: "test/kits",
+                path: "kit",
+              },
+            ],
+          });
+        if (["copilot", "github", "docker"].includes(r.source))
+          return Promise.resolve({ source: r.source, results: [] });
         if (r.source === "skillsmp")
           return Promise.resolve({
             source: r.source,
@@ -117,6 +144,12 @@ async function discover(t) {
           document: "Instructions for " + path,
         });
       }
+      if (r.plugin)
+        return Promise.resolve({
+          revision,
+          paths: ["kit/skills/one", "kit/skills/two"],
+          servers: [{ name: "kit-docs", url: "https://docs.example/mcp" }],
+        });
       if (r.action === "browse") {
         const path = r.paths?.[0] ?? paths[0];
         return Promise.resolve({
@@ -258,22 +291,24 @@ test("Workspace source switches control online requests and persist until reset"
   await click("Back");
   await page.getByLabel("Search marketplace").press("Enter");
   await page.getByRole("button", { name: "Review frontend-one" }).waitFor();
-  const first = [false, "skillsmp", "agentskills", "aitmpl", "claudeskills"];
+  const first = [
+    false,
+    "skillsmp",
+    "agentskills",
+    "copilot",
+    "plugins",
+    "aitmpl",
+    "claudeskills",
+    "github",
+    "docker",
+  ];
   assert.deepEqual(await requests(), first);
 
   await settings();
-  for (const name of [
-    "skills.sh",
-    "SkillsMP",
-    "AgentSkills.in",
-    "aitmpl.com",
-    "claudeskills.info",
-    "MCP Registry",
-  ])
-    await source(name).click();
+  for (const name of sources) await source(name).click();
   await click("Back");
   await page.getByLabel("Search marketplace").press("Enter");
-  await page.getByText("0 servers from MCP Registry").waitFor();
+  await page.getByText("From MCP Registry").waitFor();
   assert.deepEqual(await requests(), [...first, true]);
 
   await settings();
@@ -290,18 +325,10 @@ test("Workspace source switches control online requests and persist until reset"
 
   await page.reload();
   await settings();
-  const all = [
-    "skills.sh",
-    "SkillsMP",
-    "AgentSkills.in",
-    "aitmpl.com",
-    "claudeskills.info",
-    "MCP Registry",
-  ];
-  for (const name of all)
+  for (const name of sources)
     assert.equal(await source(name).getAttribute("aria-checked"), "false");
   await click("Restore defaults");
-  for (const name of all)
+  for (const name of sources)
     assert.equal(await source(name).getAttribute("aria-checked"), "true");
 });
 
@@ -310,7 +337,7 @@ test("recommendations refresh only enabled sources and skip installed names", as
   await page.getByRole("button", { name: "Review react-testing" }).waitFor();
   await click("Settings");
   await click("Workspace");
-  await page.getByRole("switch", { name: "MCP Registry" }).click();
+  await page.getByRole("switch", { name: "MCP Registry", exact: true }).click();
   await click("Back");
   assert.equal(
     await page.getByRole("button", { name: "Review context7" }).count(),
@@ -321,16 +348,17 @@ test("recommendations refresh only enabled sources and skip installed names", as
   await page.getByRole("button", { name: "Review react-testing" }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.discoverRequests), [
     { action: "search", query: "skill", mcp: false },
-    {
+    ...[
+      ["agentskills", "skill"],
+      ["copilot", "skill"],
+      ["plugins", "review"],
+      ["aitmpl", "review"],
+      ["claudeskills", "review"],
+      ["github", "tools"],
+      ["docker", "tools"],
+    ].map(([source, query]) => ({
       action: "search",
-      query: "skill",
-      mcp: false,
-      source: "agentskills",
-      page: 0,
-    },
-    ...["aitmpl", "claudeskills"].map((source) => ({
-      action: "search",
-      query: "review",
+      query,
       mcp: false,
       source,
       page: 0,
@@ -468,13 +496,7 @@ test("an individual directory can search alone and a failed source leaves other 
     page.getByRole("switch", { name, exact: true }).click();
   await click("Settings");
   await click("Workspace");
-  for (const name of [
-    "skills.sh",
-    "MCP Registry",
-    "SkillsMP",
-    "aitmpl.com",
-    "claudeskills.info",
-  ])
+  for (const name of sources.filter((name) => name !== "AgentSkills.in"))
     await toggle(name);
   await click("Back");
   await page.getByLabel("Search marketplace").fill("frontend");
@@ -503,6 +525,24 @@ test("an individual directory can search alone and a failed source leaves other 
   await page.getByLabel("Search marketplace").press("Enter");
   await page.getByText("Couldn’t search SkillsMP: Rate limited").waitFor();
   await page.getByRole("button", { name: "Review new-panel" }).waitFor();
+});
+
+test("a plugin opens on what it has and installs what is selected", async (t) => {
+  const { page, click, left } = await discover(t);
+  await page.getByLabel("Search marketplace").fill("frontend");
+  await page.getByLabel("Search marketplace").press("Enter");
+  await click("Open ui-kit");
+  await page.getByRole("button", { name: "Install kit-docs" }).waitFor();
+  await page.getByLabel("Select kit/skills/two").uncheck();
+  await click("Review 1 skill");
+  await page.getByText("Instructions for kit/skills/one").waitFor();
+  await click("Install");
+  await page.getByText(/Installed one/).waitFor();
+  assert.deepEqual(left.execute({ action: "scan" }).imports[0].paths, [
+    "kit/skills/one",
+  ]);
+  await click("Back to results");
+  await page.getByRole("button", { name: "Open ui-kit" }).waitFor();
 });
 
 test("agents and commands are found, reviewed and installed as single files", async (t) => {

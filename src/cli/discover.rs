@@ -8,13 +8,29 @@ use anyhow::{Context, ensure};
 use serde_json::json;
 use std::collections::BTreeMap;
 
+/// Where to search, and the setting that turns each one on.
+const SOURCES: [(&str, &str); 10] = [
+    ("skills.sh", "discover:skills.sh"),
+    ("skillsmp", "discover:skillsmp"),
+    ("agentskills", "discover:agentskills"),
+    ("copilot", "discover:copilot"),
+    ("plugins", "discover:plugins"),
+    ("aitmpl", "discover:aitmpl"),
+    ("claudeskills", "discover:claudeskills"),
+    ("mcp", "discover:mcpRegistry"),
+    ("github", "discover:githubMcp"),
+    ("docker", "discover:docker"),
+];
+const SERVERS: [&str; 3] = ["mcp", "github", "docker"];
+
 #[derive(Subcommand)]
 pub(super) enum Discover {
-    /// Search directories of skills and agents, or the MCP registry
+    /// Search directories of skills, agents, plugins and MCP servers
     Search {
         query: String,
-        #[arg(long,value_parser=["skills.sh","skillsmp","agentskills","aitmpl","claudeskills","mcp"])]
+        #[arg(long,value_parser=SOURCES.map(|(name, _)| name))]
         source: Option<String>,
+        /// Search the directories of MCP servers
         #[arg(long, conflicts_with = "source")]
         mcp: bool,
         #[arg(long,default_value_t=1,value_parser=clap::value_parser!(u32).range(1..=10001))]
@@ -44,6 +60,9 @@ pub(super) enum Discover {
         name: Option<String>,
         #[arg(long)]
         file: Option<String>,
+        /// List what the Claude Code plugin in this folder has
+        #[arg(long, value_name = "FOLDER", conflicts_with_all = ["path", "name", "file"])]
+        plugin: Option<String>,
         /// Show what would change in this import, as listed by `rigrune imports`
         #[arg(long, requires = "path", conflicts_with_all = ["name", "file"])]
         source: Option<PathBuf>,
@@ -59,6 +78,9 @@ pub(super) enum Discover {
         path: Vec<String>,
         #[arg(long)]
         name: Option<String>,
+        /// Install everything the Claude Code plugin in this folder has
+        #[arg(long, value_name = "FOLDER", conflicts_with_all = ["path", "name", "source"])]
+        plugin: Option<String>,
         #[arg(long)]
         source: Option<PathBuf>,
         #[arg(long)]
@@ -177,7 +199,10 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
             limit,
         } => (
             vec![query],
-            if mcp { Some("mcp".into()) } else { source },
+            match source {
+                Some(source) => Some(vec![source]),
+                None => mcp.then(|| SERVERS.map(str::to_owned).to_vec()),
+            },
             page - 1,
             hide_owned || prefs["discover:hideOwned"] == true,
             similar,
@@ -198,28 +223,28 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
     let mut successes = 0;
     let jobs = std::thread::scope(|scope| {
         let mut handles = Vec::new();
-        for (source, pref) in [
-            ("skills.sh", "skills.sh"),
-            ("skillsmp", "skillsmp"),
-            ("agentskills", "agentskills"),
-            ("aitmpl", "aitmpl"),
-            ("claudeskills", "claudeskills"),
-            ("mcp", "mcpRegistry"),
-        ] {
+        for (source, setting) in SOURCES {
             let mcp = source == "mcp";
+            let servers = SERVERS.contains(&source);
             let directory = !matches!(source, "skills.sh" | "mcp");
-            if let Some(selected) = &specific {
-                if selected != source {
-                    continue;
-                }
-            } else if prefs[format!("discover:{pref}")] == false || mcp && !recommend {
-                continue;
-            }
-            if page > 0 && !directory {
+            let chosen = specific
+                .as_ref()
+                .map(|names| names.iter().any(|n| n == source));
+            // Only a search for one source alone looks at one that is off.
+            let alone = specific.as_ref().is_some_and(|names| names.len() == 1);
+            if chosen == Some(false)
+                || !alone && prefs[setting] == false
+                || chosen.is_none() && servers && !recommend
+                || page > 0 && matches!(source, "skills.sh" | "mcp" | "github")
+            {
                 continue;
             }
             let topics = if queries.is_empty() {
-                vec![if mcp { "tools".into() } else { "skill".into() }]
+                vec![if servers {
+                    "tools".into()
+                } else {
+                    "skill".into()
+                }]
             } else {
                 queries.clone()
             };
@@ -262,7 +287,7 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
             // Agents and commands are listed by file name in the library.
             let (kind, candidate) = match (text(&entry["kind"]), repo.is_empty()) {
                 (kind @ ("Agent" | "Command"), _) => (kind, format!("{name}.md")),
-                ("Hook", _) => ("Hook", name.into()),
+                (kind @ ("Hook" | "Plugin"), _) => (kind, name.into()),
                 (_, true) => ("MCP", name.rsplit('/').next().unwrap_or(name).into()),
                 _ => ("Skill", name.into()),
             };
@@ -318,8 +343,8 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
             } else {
                 repo.clone()
             };
-            seen.insert((repo, v["name"].to_string(), v["url"].to_string()))
-                && (!recommend || publishers.insert(publisher))
+            let key = ["kind", "name", "url"].map(|key| v[key].to_string());
+            seen.insert((repo, key)) && (!recommend || publishers.insert(publisher))
         })
         .collect::<Vec<_>>();
     if !recommend && similar.is_none() {
@@ -353,8 +378,18 @@ fn show(found: &[Value], errors: &[String], next: Option<u32>) -> Result<()> {
         };
         let installs = result["installs"].as_u64().filter(|n| *n > 0);
         let installs = installs.map(|n| format!("  {}", counted(n as usize, "install")));
+        let kind = match (result["kind"].as_str(), repo.is_empty()) {
+            (Some(kind), _) => format!("  {}", kind.to_lowercase()),
+            (None, true) => "  MCP server".into(),
+            (None, false) => String::new(),
+        };
+        let from = if from.is_empty() {
+            ""
+        } else {
+            &format!("  {from}")
+        };
         write_line(safe(&format!(
-            "{}  {from}{}",
+            "{}{kind}{from}{}",
             text(&result["name"]),
             installs.unwrap_or_default()
         )))?;
@@ -368,16 +403,7 @@ fn show(found: &[Value], errors: &[String], next: Option<u32>) -> Result<()> {
     match found.first() {
         None => write_line("Nothing found.")?,
         Some(first) => {
-            let name = typed(text(&first["name"]));
-            write_line(match first["repo"].as_str() {
-                Some(repo) => {
-                    format!("\nRead one first with rigrune browse {repo} --name {name}")
-                }
-                None => format!(
-                    "\nAdd one with rigrune install-mcp {name} {}",
-                    typed(text(&first["url"]))
-                ),
-            })?;
+            write_line(format!("\n{}", next_step(first)))?;
         }
     }
     if let Some(page) = next {
@@ -389,8 +415,48 @@ fn show(found: &[Value], errors: &[String], next: Option<u32>) -> Result<()> {
     Ok(())
 }
 
+/// The command that looks at a search result, or adds it.
+fn next_step(entry: &Value) -> String {
+    let name = typed(text(&entry["name"]));
+    if let Some(repo) = entry["repo"].as_str() {
+        let path = typed(text(&entry["path"]));
+        let revision = entry["revision"].as_str();
+        let revision = revision.map(|commit| format!(" --revision {commit}"));
+        return match entry["kind"].as_str() {
+            Some("Plugin") => format!(
+                "See what one has with rigrune browse {repo} --plugin {path}{}",
+                revision.unwrap_or_default()
+            ),
+            None if path == "''" => {
+                format!("Read one first with rigrune browse {repo} --name {name}")
+            }
+            _ => format!("Read one first with rigrune browse {repo} --path {path}"),
+        };
+    }
+    let config = &entry["setup"]["config"];
+    let Some(command) = config["command"].as_str() else {
+        return match entry["url"].as_str() {
+            Some(url) => format!("Add one with rigrune install-mcp {name} {}", typed(url)),
+            None => format!("{name} needs manual setup. Its page says how to start it."),
+        };
+    };
+    let args = config["args"].as_array().into_iter().flatten().map(text);
+    let line = std::iter::once(command).chain(args).map(typed);
+    let short = text(&entry["name"]).rsplit('/').next().map(typed);
+    let short = short.unwrap_or_default();
+    let needs = entry["setup"]["variables"].as_array().into_iter().flatten();
+    let needs = needs
+        .filter(|variable| variable["required"] == true)
+        .map(|variable| format!(" --env {}", typed(text(&variable["name"]))));
+    format!(
+        "Add one with rigrune mcp add --name {short}{} -- {}",
+        needs.collect::<String>(),
+        line.collect::<Vec<_>>().join(" ")
+    )
+}
+
 /// One skill, agent, command or hook, or what a repository has.
-fn browse(c: &Client, repo: &str, preview: &Value) -> Result<()> {
+fn browse(c: &Client, repo: &str, plugin: Option<&str>, preview: &Value) -> Result<()> {
     if let Some(file) = preview["text"].as_str() {
         return write_line(file);
     }
@@ -408,16 +474,37 @@ fn browse(c: &Client, repo: &str, preview: &Value) -> Result<()> {
         return Ok(());
     }
     let paths = names(&preview["paths"]);
-    if paths.is_empty() {
-        return c.print(preview);
+    let servers = preview["servers"].as_array().into_iter().flatten();
+    let servers = servers.collect::<Vec<_>>();
+    if paths.is_empty() && servers.is_empty() {
+        return match plugin {
+            Some(_) => write_line("This plugin has nothing RigRune can install."),
+            None => c.print(preview),
+        };
     }
     for path in &paths {
         write_line(path)?;
     }
-    write_line(format!(
-        "\nRead one with rigrune browse {repo} --path {0}\nInstall it with rigrune install {repo} --path {0}",
-        paths[0]
-    ))
+    for server in &servers {
+        write_line(format!("{}  MCP server", safe(text(&server["name"]))))?;
+    }
+    if let Some(path) = paths.first() {
+        let path = typed(path);
+        let (all, what) = match plugin {
+            Some(folder) => (format!("--plugin {}", typed(folder)), "all of it"),
+            None => (format!("--path {path}"), "it"),
+        };
+        let revision = plugin.and(preview["revision"].as_str());
+        let revision = revision.map(|commit| format!(" --revision {commit}"));
+        let revision = revision.unwrap_or_default();
+        write_line(format!(
+            "\nRead one with rigrune browse {repo} --path {path}{revision}\nInstall {what} with rigrune install {repo} {all}{revision}"
+        ))?;
+    }
+    for server in &servers {
+        write_line(next_step(server).replace("Add one", "Add the server"))?;
+    }
+    Ok(())
 }
 pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
     match cmd {
@@ -427,6 +514,7 @@ pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
             path,
             name,
             file,
+            plugin,
             source,
         } => {
             // A person reads the document. A script gets the whole package.
@@ -443,9 +531,10 @@ pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
                 paths: path.into_iter().collect(),
                 name,
                 file,
+                plugin: plugin.clone(),
             })?;
             if c.words() {
-                browse(c, &repo, &found)
+                browse(c, &repo, plugin.as_deref(), &found)
             } else {
                 c.print(&found)
             }
@@ -455,12 +544,33 @@ pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
             revision,
             path,
             name,
+            plugin,
             source,
             version,
             group,
         } => {
             let before = c.call(Request::Scan)?;
             let update = source.is_some();
+            let (mut revision, mut path) = (revision, path);
+            let mut servers = vec![];
+            if let Some(plugin) = plugin {
+                let mut found = c.call(Request::Browse {
+                    source: None,
+                    repo: repo.clone(),
+                    revision,
+                    paths: BTreeSet::new(),
+                    name: None,
+                    file: None,
+                    plugin: Some(plugin),
+                })?;
+                path = serde_json::from_value(found["paths"].take())?;
+                revision = serde_json::from_value(found["revision"].take())?;
+                servers = serde_json::from_value(found["servers"].take())?;
+                ensure!(
+                    !path.is_empty(),
+                    "This plugin only has MCP servers. Add them with rigrune mcp add"
+                );
+            }
             let after = c.call(Request::Install {
                 repo: repo.clone(),
                 revision,
@@ -485,14 +595,19 @@ pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
                     .iter()
                     .filter(|item| !had.contains(&text(&item["id"])));
                 let new = new
-                    .map(|item| safe(text(&item["name"])))
-                    .collect::<Vec<_>>();
+                    .map(|item| safe(super::names::title(item)))
+                    .collect::<BTreeSet<_>>();
+                let new = new.into_iter().collect::<Vec<_>>();
                 match (update, new.is_empty()) {
                     (true, _) => format!("Updated from {repo}."),
                     (false, true) => format!("You already have this from {repo}."),
                     (false, false) => format!("Installed {} from {repo}.", listed(&new)),
                 }
-            })
+            })?;
+            for server in servers.iter().filter(|_| c.words()) {
+                write_line(next_step(server).replace("Add one", "Add its MCP server"))?;
+            }
+            Ok(())
         }
         Discover::InstallMcp { name, url, group } => {
             let done = format!("Added {}.", safe(&name));

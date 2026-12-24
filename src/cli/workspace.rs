@@ -757,6 +757,7 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
                     source: Some(text(&entry["path"]).into()),
                     name: None,
                     file: None,
+                    plugin: None,
                 });
                 match result {
                     Ok(update) => {

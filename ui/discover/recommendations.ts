@@ -94,9 +94,7 @@ export function recommend(
           ? "Related to " + matches.slice(0, 2).join(" and ")
           : topic
             ? "More for " + topic
-            : entry.repo
-              ? "From " + (entry.sources?.[0] ?? "GitHub")
-              : "From the MCP Registry";
+            : "From " + (entry.sources?.[0] ?? "GitHub");
         return [{ entry: { ...entry, topic, reason }, score }];
       }),
     )

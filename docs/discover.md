@@ -1,6 +1,6 @@
 # Discover and install
 
-Open **Discover** to search for individual skills, agents, commands, hooks or MCP servers. Choose **Install** to add a resource to **All resources**. Use the arrow beside **Install** to choose a collection, or open the result to review its contents first.
+Open **Discover** to search for skills, agents, commands, hooks, MCP servers and Claude Code plugins. Choose **Install** to add a resource to **All resources**. Use the arrow beside **Install** to choose a collection, or open the result to review its contents first.
 
 ## Pick search sources
 
@@ -11,14 +11,19 @@ In **Settings → Workspace → Discover search sources**, enable the directorie
 | skills.sh | GitHub skills | `skills.sh` |
 | SkillsMP | Indexed skill folders | `skillsmp` |
 | AgentSkills.in | Agent Skills directory | `agentskills` |
+| Awesome Copilot | Skills that GitHub collects for Copilot. They work in any harness | `copilot` |
+| Claude Code plugins | Anthropic's official and community plugin marketplaces | `plugins` |
 | aitmpl.com | Claude Code agents, commands and hooks from one curated repository | `aitmpl` |
 | claudeskills.info | Agents and commands from many GitHub repositories | `claudeskills` |
-| MCP Registry | Public MCP servers | `mcp` |
+| MCP Registry | Public MCP servers. Searches names | `mcp` |
+| GitHub MCP Registry | GitHub's own registry. Searches names and descriptions | `github` |
+| Docker MCP Catalog | Servers that run in Docker containers, and remote ones | `docker` |
 
 ```bash
 rigrune search frontend --hide-owned
 rigrune search frontend --source skillsmp --page 2
 rigrune search reviewer --source claudeskills
+rigrune search review --source plugins
 rigrune search documentation --mcp
 rigrune recommend
 ```
@@ -26,7 +31,7 @@ rigrune recommend
 ![Discover showing six sample results for frontend with Install buttons](assets/discover-light.png#only-light){ .preview loading=lazy }
 ![Discover showing six sample results for frontend with Install buttons](assets/discover-dark.png#only-dark){ .preview loading=lazy }
 
-Type at least two characters. Discover searches online after half a second without typing. Press **Enter** to search immediately. To restrict the results, select one or more of **Skills**, **Agents**, **Commands**, **Hooks** and **MCP**. The result names and counts here are examples.
+Type at least two characters. Discover searches online after half a second without typing. Press **Enter** to search immediately. To restrict the results, select one or more of **Skills**, **MCP**, **Agents**, **Commands**, **Hooks** and **Plugins**. The result names and counts here are examples.
 
 Search results depend on enabled sources, their indexing and pagination. Duplicate matches and **Hide items in library** can reduce the total. Turn off that option to find skills that share a name with something you already have.
 
@@ -53,6 +58,23 @@ Use the same `--revision` on browse and install to select a specific commit. Omi
 
 Browsing and installing call the GitHub API. Sign in with `gh auth login` or set `GH_TOKEN` first, or GitHub stops answering after 60 requests an hour. See [Connect GitHub](install.md#connect-github-recommended).
 
+## Install from a Claude Code plugin
+
+A plugin is a repository folder with skills, agents, commands, hooks and MCP servers that belong together. RigRune installs its parts, so you can use them in every harness and leave out what you don't need.
+
+1. In **Discover**, select **Plugins**, search, then choose **Open** on a result.
+2. Everything in the plugin starts out selected. Clear what you don't want, or choose **Install** beside one item.
+3. Choose **Review**, read the files, then **Install**.
+4. Add its MCP servers one at a time with **Install** or **Set up**.
+
+```bash
+rigrune search review --source plugins
+rigrune browse OWNER/REPO --plugin plugins/example
+rigrune install OWNER/REPO --plugin plugins/example --group Review
+```
+
+Use `--plugin .` when the plugin is the whole repository. Search results from Anthropic's marketplaces open at the commit that Anthropic listed. RigRune doesn't show plugins that only have a language server, because other harnesses can't use them. For a plugin that needs its own files to run an MCP server, install the plugin in Claude Code instead.
+
 ## Install agents and commands
 
 An agent or command is one Markdown file in Claude Code's format. Open a result to read the whole file before installing. If a command runs shell commands with `` !`…` ``, the review warns you. Those lines run with your permissions each time someone uses the command.
@@ -77,6 +99,8 @@ rigrune install OWNER/REPO --path hooks/format.json --group Review
 ```
 
 The library keeps each hook as `hooks/NAME.json`, as a Claude Code plugin does, and its scripts in `hooks/NAME/`. Commands find those scripts through `${CLAUDE_PLUGIN_ROOT}`, which RigRune replaces with the library folder when it deploys the hook. [Deploying the collection](deploy.md#share-hooks-between-harnesses) adds the hook to each harness in its own format.
+
+A plugin's hooks come with the scripts they run and the files beside those scripts. RigRune names the hook after the plugin, because every plugin calls the file `hooks.json`. If a hook runs something that isn't in the repository, such as a program the plugin builds, RigRune says which file is missing and doesn't install the hook.
 
 ## Add an MCP server
 

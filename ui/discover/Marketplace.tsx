@@ -26,18 +26,28 @@ import {
 } from "./catalog";
 import { interests, owned, recommend } from "./recommendations";
 import {
-  documentSources,
+  allSources,
   searchPage,
+  sourceKinds,
   sourceNames,
+  unknownSource,
   type Source,
 } from "./sources";
-import { useRecommendations } from "./useRecommendations";
+import { useFeeds } from "./useRecommendations";
 import { kindLabels, kindOrder } from "../lib/kinds.ts";
 
 // Discover searches these types, in the order every type filter uses.
-const searchable = kindOrder.filter((k): k is EntryKind =>
-  ["Skill", "MCP", "Agent", "Command", "Hook"].includes(k),
-);
+const searchable = [
+  ...kindOrder.filter((k): k is EntryKind =>
+    ["Skill", "MCP", "Agent", "Command", "Hook"].includes(k),
+  ),
+  "Plugin" as const,
+];
+/** Names a few sources, or says how many there are. */
+const listed = (sources: Source[]) =>
+  sources.length > 3
+    ? sources.length + " sources"
+    : new Intl.ListFormat("en").format(sources.map((key) => sourceNames[key]));
 type NextPage = { source: Source; page: number };
 const searchDelayMs = 500;
 
@@ -86,105 +96,29 @@ export function Marketplace({
     discoverView: [view, setView],
     sort: [sort, setSort],
     hideOwned: [hideOwned, setHideOwned],
-    searchSkills: [skillsSh],
-    searchSkillsMp: [skillsMp],
-    searchAgentSkills: [agentSkills],
-    searchTemplates: [templates],
-    searchComponents: [components],
-    searchMcp: [mcpEnabled],
+    searchSources,
   } = usePreferences();
-  const enabled = {
-    skills: skillsSh,
-    skillsmp: skillsMp,
-    agentskills: agentSkills,
-    aitmpl: templates,
-    claudeskills: components,
-    mcp: mcpEnabled,
-  };
-  const sources = (Object.keys(sourceNames) as Source[]).filter(
-    (key) => enabled[key],
-  );
-  const skillsEnabled = skillsSh || skillsMp || agentSkills;
-  const documentsEnabled = templates || components;
+  const enabled = Object.fromEntries(
+    allSources.map((key) => [key, searchSources[key][0]]),
+  ) as Record<Source, boolean>;
+  const sources = allSources.filter((key) => enabled[key]);
+  const listing = (kind: EntryKind) =>
+    sources.filter((key) => sourceKinds[key].includes(kind));
   const online = sources.length > 0;
-  const searched: Record<EntryKind, boolean> = {
-    Skill: skillsEnabled,
-    Agent: documentsEnabled,
-    Command: documentsEnabled,
-    Hook: templates,
-    MCP: mcpEnabled,
-  };
   const topics = useMemo(
     () => interests(inventory, catalog),
     [inventory, catalog],
   );
-  const skills = useRecommendations(
-    machine,
-    skillsSh,
-    "skills",
-    topics,
-    refresh,
-  );
-  const mp = useRecommendations(machine, skillsMp, "skillsmp", topics, refresh);
-  const agent = useRecommendations(
-    machine,
-    agentSkills,
-    "agentskills",
-    topics,
-    refresh,
-  );
-  const template = useRecommendations(
-    machine,
-    templates,
-    "aitmpl",
-    topics,
-    refresh,
-  );
-  const component = useRecommendations(
-    machine,
-    components,
-    "claudeskills",
-    topics,
-    refresh,
-  );
-  const mcp = useRecommendations(machine, mcpEnabled, "mcp", topics, refresh);
-  const feeds = {
-    skills,
-    skillsmp: mp,
-    agentskills: agent,
-    aitmpl: template,
-    claudeskills: component,
-    mcp,
-  };
+  const feeds = useFeeds(machine, enabled, topics, refresh);
   const pending = sources.some((key) => feeds[key].loading);
   const failed = sources
     .filter((key) => feeds[key].failed)
     .map((key) => sourceNames[key])
     .join(", ");
+  const batches = allSources.map((key) => feeds[key].batches);
   const recommendations = useMemo(
-    () =>
-      recommend(
-        [
-          ...skills.batches,
-          ...mp.batches,
-          ...agent.batches,
-          ...template.batches,
-          ...component.batches,
-          ...mcp.batches,
-        ],
-        inventory,
-        topics,
-      ),
-    [
-      skills.batches,
-      mp.batches,
-      agent.batches,
-      template.batches,
-      component.batches,
-      mcp.batches,
-      inventory,
-      topics,
-    ],
+    () => recommend(batches.flat(), inventory, topics),
+    [...batches, inventory, topics],
   );
   const filters = topics.filter((t) =>
     recommendations.some((entry) => entry.topic === t),
@@ -195,7 +129,7 @@ export function Marketplace({
   const selectedTopics = chosen.length === filters.length ? [] : chosen;
   const sourceHint = topics.length
     ? "Based on " + topics.join(" and ") + " in your library"
-    : "From " + sources.map((key) => sourceNames[key]).join(", ");
+    : "From " + listed(sources);
   function scheduleSearch(input: HTMLInputElement) {
     window.clearTimeout(timer.current);
     if (composing.current || !online || input.value.trim().length < 2) return;
@@ -219,7 +153,7 @@ export function Marketplace({
     setTopic([]);
     reset();
     return () => window.clearTimeout(timer.current);
-  }, [skillsSh, skillsMp, agentSkills, templates, components, mcpEnabled]);
+  }, [sources.join()]);
   async function search(append = false) {
     window.clearTimeout(timer.current);
     const q = query.trim();
@@ -238,9 +172,14 @@ export function Marketplace({
     const next: NextPage[] = [];
     const pages: Entry[][] = [];
     const errors: string[] = [];
+    const unknown: Source[] = [];
     for (const [i, response] of responses.entries()) {
       const { source, page } = requests[i];
       if (response.status === "rejected") {
+        if (unknownSource(response.reason)) {
+          unknown.push(source);
+          continue;
+        }
         errors.push(
           "Couldn’t search " +
             sourceNames[source] +
@@ -253,6 +192,10 @@ export function Marketplace({
       pages.push(response.value.results);
       if (response.value.more) next.push({ source, page: page + 1 });
     }
+    if (unknown.length)
+      errors.push(
+        `Update RigRune on this machine to search ${listed(unknown)}.`,
+      );
     setResults(
       append || pages.length
         ? mergeResults(append ? (results ?? []) : [], pages)
@@ -298,33 +241,22 @@ export function Marketplace({
     const n = visible.filter((e) => entryKind(e) === k).length;
     return `${n} ${word}${n === 1 ? "" : "s"}`;
   };
-  const shown = (Object.keys(searched) as EntryKind[]).filter(
-    (k) => searched[k] && (!kinds.length || kinds.includes(k)),
+  const shown = searchable.filter(
+    (k) => listing(k).length && (!kinds.length || kinds.includes(k)),
   );
   // One kind needs no count beside the heading. Name its sources instead.
   const counts =
-    shown.length === 1 && shown[0] !== "MCP"
-      ? sources
-          .filter(
-            (key) =>
-              key !== "mcp" &&
-              documentSources.has(key) === (shown[0] !== "Skill"),
-          )
-          .map((key) => sourceNames[key])
-          .join(", ")
+    shown.length === 1
+      ? "From " + listed(listing(shown[0]))
       : shown
-          .filter(
-            (k) =>
-              shown.length === 1 || visible.some((e) => entryKind(e) === k),
-          )
-          // The heading already counts results that are all of one kind.
-          .filter((k, _, all) => all.length > 1 || k === "MCP")
-          .map((k) =>
-            k === "MCP"
-              ? tally(k, "server") + " from MCP Registry"
-              : tally(k, k.toLowerCase()),
-          )
+          .filter((k) => visible.some((e) => entryKind(e) === k))
+          .map((k) => tally(k, k === "MCP" ? "server" : k.toLowerCase()))
           .join(", ");
+
+  const further = more.filter(
+    ({ source }) =>
+      !kinds.length || sourceKinds[source].some((k) => kinds.includes(k)),
+  );
 
   return (
     <div>
@@ -353,7 +285,7 @@ export function Marketplace({
           enterKeyHint="search"
           placeholder={
             online
-              ? "Search online for skills, agents, commands, hooks and MCP servers…"
+              ? "Search online for skills, MCP servers, agents, commands, hooks and plugins…"
               : "Online search is off"
           }
           maxLength={96}
@@ -381,8 +313,8 @@ export function Marketplace({
           disabled={loading}
           options={searchable.map((value) => ({
             value,
-            label: kindLabels[value],
-            disabled: !searched[value],
+            label: value === "Plugin" ? "Plugins" : kindLabels[value],
+            disabled: !listing(value).length,
           }))}
           selected={kinds}
           onChange={(next) => setKinds(next as EntryKind[])}
@@ -491,7 +423,7 @@ export function Marketplace({
         setUp={setUp}
         installTarget={installTarget}
       />
-      {more.length > 0 && !(kinds.length === 1 && kinds[0] === "MCP") && (
+      {further.length > 0 && (
         <button
           type="button"
           className="mx-auto mt-5 text-purple"
@@ -499,12 +431,7 @@ export function Marketplace({
           onClick={() => void search(true)}
         >
           {loading ? "Loading…" : "Load more results"}{" "}
-          <small>
-            from{" "}
-            {new Intl.ListFormat("en").format(
-              more.map(({ source }) => sourceNames[source]),
-            )}
-          </small>
+          <small>from {listed(further.map(({ source }) => source))}</small>
         </button>
       )}
     </div>

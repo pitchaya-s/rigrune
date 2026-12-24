@@ -1,13 +1,38 @@
 import { useEffect, useState } from "react";
 import { type Machine } from "../lib/hosts";
-import { documentSources, searchPage, type Source } from "./sources";
+import { allSources, searchPage, sourceKinds, type Source } from "./sources";
+import type { EntryKind } from "./catalog";
 import type { Candidates } from "./recommendations";
 
 type Feed = { batches: Candidates[]; loading: boolean; failed: boolean };
 const empty: Feed = { batches: [], loading: false, failed: false };
 
+/** What to look for before the library suggests a topic. */
+const starters: Record<EntryKind, string> = {
+  Skill: "skill",
+  MCP: "tools",
+  Plugin: "review",
+  Agent: "review",
+  Command: "review",
+  Hook: "review",
+};
+
+/** Suggestions from every enabled source. */
+export function useFeeds(
+  machine: Machine,
+  enabled: Record<Source, boolean>,
+  topics: string[],
+  refresh: number,
+) {
+  const feeds = {} as Record<Source, Feed>;
+  // The list never changes, so the hooks keep their order.
+  for (const source of allSources)
+    feeds[source] = useFeed(machine, enabled[source], source, topics, refresh);
+  return feeds;
+}
+
 // Each source loads independently. Changing one switch doesn't requery the others.
-export function useRecommendations(
+function useFeed(
   machine: Machine,
   enabled: boolean,
   source: Source,
@@ -29,17 +54,11 @@ export function useRecommendations(
       await Promise.all(
         terms.map(async (topic) => {
           try {
-            const query =
-              topic ??
-              (source === "mcp"
-                ? "tools"
-                : documentSources.has(source)
-                  ? "review"
-                  : "skill");
+            const query = topic ?? starters[sourceKinds[source][0]];
             const { results } = await searchPage(machine, source, query);
             batches.push({ topic, entries: results });
           } catch {
-            // Other topics and the other registry can still return matches.
+            // Other topics and the other sources can still return matches.
           }
         }),
       );

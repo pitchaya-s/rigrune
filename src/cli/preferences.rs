@@ -95,9 +95,13 @@ const PANELS: [(&str, &[Setting]); 5] = [
             setting("discover:skills.sh", ON, "Search skills.sh"),
             setting("discover:skillsmp", ON, "Search SkillsMP"),
             setting("discover:agentskills", ON, "Search AgentSkills.in"),
+            setting("discover:copilot", ON, "Search Awesome Copilot"),
+            setting("discover:plugins", ON, "Search Claude Code plugins"),
             setting("discover:aitmpl", ON, "Search aitmpl.com"),
             setting("discover:claudeskills", ON, "Search claudeskills.info"),
             setting("discover:mcpRegistry", ON, "Search the MCP Registry"),
+            setting("discover:githubMcp", ON, "Search GitHub's MCP Registry"),
+            setting("discover:docker", ON, "Search Docker's MCP catalog"),
             setting("deploy:view", &["grid", "list"], "Deployment layout"),
             setting(
                 "deploy:group",

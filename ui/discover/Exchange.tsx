@@ -4,19 +4,12 @@ import { CollectionField } from "../components/CollectionChoice";
 import { DialogActions } from "../components/Dialog";
 import { CollectionReview, type Hidden, type Secret } from "./CollectionReview";
 import { useLayoutEffect, useRef, useState } from "react";
-import {
-  ArrowLeft,
-  Compass,
-  FolderGit2,
-  FileJson,
-  RefreshCw,
-} from "lucide-react";
+import { Compass, FolderGit2, FileJson, RefreshCw } from "lucide-react";
+import { RepositoryContents, type Tree } from "./RepositoryContents";
 import { SkillReview, type Selection } from "./SkillReview";
 import { latest, Updates, type Import, type Update } from "./Updates";
-import { ViewToggle } from "../components/ViewToggle";
 import { waiting } from "../deploy/updates";
-import { useHarnesses, usePreferences } from "../settings/preferences";
-import { Cards } from "./MarketplaceCards";
+import { useHarnesses } from "../settings/preferences";
 import { Marketplace } from "./Marketplace";
 import {
   pathsNoun,
@@ -32,23 +25,14 @@ import {
   local,
   type Machine,
 } from "../lib/hosts";
-import { toggle, type Snapshot } from "../lib/types";
-import {
-  alert,
-  change,
-  cn,
-  goBack,
-  line,
-  primary,
-  tab,
-} from "../components/ui";
+import type { Snapshot } from "../lib/types";
+import { alert, change, cn, line, primary, tab } from "../components/ui";
 
 // Each source shows a narrow panel below the tabs.
 const panel = "max-w-[850px] [&>h2+p]:mx-0 [&>h2+p]:mt-1 [&>h2+p]:mb-3";
 const status = "sticky top-2 z-10 shadow-xs";
 const panelButton = "flex-none whitespace-nowrap";
 
-type Tree = { paths: string[]; revision: string; kinds?: Kinds };
 type Pack = {
   format: number;
   origin?: string;
@@ -105,21 +89,20 @@ export function Exchange({
   const [repo, setRepo] = useState("");
   const [tree, setTree] = useState<Tree>();
   const [paths, setPaths] = useState<string[]>([]);
+  /** The plugin whose folder `tree` lists. */
+  const [plugin, setPlugin] = useState<Entry>();
   const [review, setReview] = useState("");
   const [hidden, setHidden] = useState<Hidden>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [target, setTarget] = useState(machine.alias);
   const [selection, setSelection] = useState<Selection>();
-  const {
-    discoverView: [view, setView],
-  } = usePreferences();
   const panelRef = useRef<HTMLFieldSetElement>(null);
   const scroll = useRef(0);
   useLayoutEffect(() => {
     const main = panelRef.current?.closest("main");
-    if (main) main.scrollTop = selection ? 0 : scroll.current;
-  }, [selection]);
+    if (main) main.scrollTop = selection || tree ? 0 : scroll.current;
+  }, [selection, tree]);
   const [prior, setPrior] = useState("");
   const [remoteSnapshot, setRemoteSnapshot] = useState<Snapshot>();
   const [sent, setSent] = useState("");
@@ -187,7 +170,7 @@ export function Exchange({
 
   const remote = (entry: Entry): Pack => ({
     format: 1,
-    origin: "MCP registry / " + entry.name,
+    origin: (entry.sources?.[0] ?? "MCP Registry") + " / " + entry.name,
     skills: {},
     servers: { [serverName(entry)]: { type: "http", url: entry.url } },
   });
@@ -199,7 +182,8 @@ export function Exchange({
     kinds?: Kinds,
   ) => {
     if (!selection) {
-      scroll.current = panelRef.current?.closest("main")?.scrollTop ?? 0;
+      if (!tree)
+        scroll.current = panelRef.current?.closest("main")?.scrollTop ?? 0;
       setTarget(machine.alias);
       setGroup(collection);
     }
@@ -272,6 +256,21 @@ export function Exchange({
       setTree(tree);
       setRepo(repo);
       setPaths([]);
+      setPlugin(undefined);
+    });
+  const openPlugin = (entry: Entry) =>
+    withProgress(async () => {
+      const tree = await call<Tree>(machine, {
+        action: "browse",
+        repo: entry.repo,
+        revision: entry.revision,
+        plugin: entry.path,
+      });
+      scroll.current = panelRef.current?.closest("main")?.scrollTop ?? 0;
+      setTree(tree);
+      setRepo(entry.repo!);
+      setPaths(tree.paths);
+      setPlugin(entry);
     });
   const preview = (save: (plan: import("../lib/types").Plan) => void) =>
     withProgress(async () => {
@@ -392,7 +391,11 @@ export function Exchange({
             catalog={snapshot.catalog}
             setUp={setUp}
             choose={(entry, matches) =>
-              entry.repo ? openSkill(entry, matches) : stage(remote(entry))
+              entry.kind === "Plugin"
+                ? openPlugin(entry)
+                : entry.repo
+                  ? openSkill(entry, matches)
+                  : stage(remote(entry))
             }
           />
         </div>
@@ -492,53 +495,24 @@ export function Exchange({
           </DialogActions>
         </>
       ) : tree ? (
-        <div>
-          <button className={goBack} onClick={() => setTree(undefined)}>
-            <ArrowLeft /> Back to GitHub
-          </button>
-          <div className={cn(line, "my-4 flex-wrap")}>
-            <h2>
-              {repo}
-              <em>{tree.paths.length}</em>
-            </h2>
-            <small>Commit {tree.revision.slice(0, 10)}</small>
-            <ViewToggle view={view} onChange={setView} className="ml-auto" />
-            <button
-              className={primary}
-              disabled={!paths.length}
-              onClick={() =>
-                openSkill(
-                  repositoryEntries(repo, tree.revision, paths, tree.kinds)[0],
-                  [],
-                  paths,
-                  undefined,
-                  tree.kinds,
-                )
-              }
-            >
-              Review {paths.length}{" "}
-              {paths.length ? pathsNoun(paths, tree.kinds) : "skills"}
-            </button>
-          </div>
-          {!tree.paths.length && (
-            <p className={change}>
-              No skills, agents or commands found in this repository.
-            </p>
-          )}
-          <Cards
-            {...actions}
-            entries={repositoryEntries(
-              repo,
-              tree.revision,
-              tree.paths,
-              tree.kinds,
-            )}
-            selection={{
+        <RepositoryContents
+          repo={repo}
+          tree={tree}
+          plugin={plugin}
+          paths={paths}
+          setPaths={setPaths}
+          back={() => setTree(undefined)}
+          review={() =>
+            openSkill(
+              repositoryEntries(repo, tree.revision, paths, tree.kinds)[0],
+              [],
               paths,
-              toggle: (path) => setPaths(toggle(paths, path)),
-            }}
-          />
-        </div>
+              undefined,
+              tree.kinds,
+            )
+          }
+          actions={{ ...actions, setUp }}
+        />
       ) : (
         <div className={panel}>
           {source === sources[3] ? (

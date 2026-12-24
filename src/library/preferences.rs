@@ -34,6 +34,10 @@ fn valid(key: &str, v: &Value) -> bool {
         | "discover:aitmpl"
         | "discover:claudeskills"
         | "discover:mcpRegistry"
+        | "discover:copilot"
+        | "discover:plugins"
+        | "discover:githubMcp"
+        | "discover:docker"
         | "accounts:details"
         | "accounts:switching" => v.is_boolean(),
         "usage:interval" => choice(&["Daily", "Weekly"]),

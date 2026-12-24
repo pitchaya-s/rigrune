@@ -192,6 +192,8 @@ pub(crate) enum Request {
     Browse {
         name: Option<String>,
         file: Option<String>,
+        /// List what the Claude Code plugin in this folder has instead.
+        plugin: Option<String>,
         /// Compare the selected paths with this import instead.
         source: Option<PathBuf>,
         repo: String,

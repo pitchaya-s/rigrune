@@ -13,7 +13,7 @@ mod usage;
 use crate::{
     deploy::{self, recovery},
     inventory, native,
-    package::{self, discovery},
+    package::{self, directories, discovery},
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -150,7 +150,13 @@ impl Library {
                 mcp,
                 source,
                 page,
-            } => return discovery::search(&query, mcp, source.as_deref(), page),
+            } => return directories::search(&query, mcp, source.as_deref(), page),
+            Request::Browse {
+                repo,
+                revision,
+                plugin: Some(folder),
+                ..
+            } => return discovery::plugin(&repo, revision, &folder),
             Request::Browse {
                 repo,
                 revision,
@@ -158,6 +164,7 @@ impl Library {
                 name,
                 file,
                 source: None,
+                ..
             } => return discovery::browse(&repo, revision, paths, name, file),
             Request::Browse {
                 repo,
