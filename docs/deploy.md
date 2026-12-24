@@ -84,6 +84,26 @@ Removing a deployment leaves the harness as it was before:
 
 Resources that you handed over with **Also manage what is already here** are different. Their skill folders now live in RigRune's library, so removing the deployment removes only the link. To move them back, undo that deployment in **History**, or copy the folder out of the library.
 
+## Switch between profiles
+
+A profile is a name for what is deployed in Home: which collections, in which harnesses, and what you left out. Make one for each kind of work, so a harness doesn't load skills and MCP servers you aren't using.
+
+1. Deploy what you want for one kind of work. In the Deploy toolbar, open **Profiles** and choose **Save as new profile…**.
+2. Change your deployments for the next kind of work, and save that too.
+3. Choose a profile from the same menu to switch to it. The review shows what it removes and what it deploys.
+
+```bash
+rigrune profile save Frontend
+rigrune profile Writing
+rigrune profile
+```
+
+What both profiles have stays where it is. One undo takes the whole switch back. Projects keep their own deployments, and a deployment with a time limit stays until it ends.
+
+If you deploy or remove something afterwards, the menu says that the profile changed. Save the changes to it, or choose it again to go back to what it had. Sessions that are open may need a restart.
+
+For a collection you need only once, [start a harness with it](run.md) instead.
+
 ## Share instructions between harnesses
 
 `CLAUDE.md`, `AGENTS.md` and other instruction files deploy like any other resource, under the name each harness reads.

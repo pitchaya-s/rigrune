@@ -107,7 +107,7 @@ pub fn renamed_keys<T>(map: &mut BTreeMap<String, T>, ids: &Ids) {
     }
 }
 
-fn renamed_ids(set: &mut BTreeSet<String>, ids: &Ids) {
+pub(crate) fn renamed_ids(set: &mut BTreeSet<String>, ids: &Ids) {
     for (old, new) in ids {
         if set.remove(old) {
             set.insert(new.clone());

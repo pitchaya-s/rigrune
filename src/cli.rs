@@ -13,9 +13,11 @@ mod names;
 mod pairing;
 mod permissions;
 mod preferences;
+mod profile;
 mod remote;
 mod reports;
 mod review;
+mod rows;
 mod run;
 mod settings;
 mod sync;
@@ -132,6 +134,11 @@ enum Command {
         after_help = "Examples:\n  rigrune permissions\n  rigrune permissions block \"git push\"\n  rigrune permissions ask \"npm publish\" claude codex\n  rigrune permissions copy claude\nA rule covers every command that starts with these words. It keeps a harness from doing something by accident. It isn't a wall: the same thing written another way, such as git -C . push, gets past it.\nSome harnesses skip ask when you start them with everything approved. Block always holds."
     )]
     Permissions(permissions::Command),
+    /// Switch between sets of deployments that you saved under a name
+    #[command(
+        after_help = "Examples:\n  rigrune profile save Frontend\n  rigrune profile Writing\n  rigrune profile\nA profile is what is deployed in Home: which collections, in which harnesses. Switching removes and deploys what differs, after one review, and rigrune undo takes it back. Projects keep what they have. Sessions that are open may need a restart."
+    )]
+    Profile(profile::Command),
     /// Start a harness with a collection it has for this run only
     #[command(
         after_help = "Examples:\n  rigrune run codex --with Research\n  rigrune run claude --with Research -p \"Which papers cite this one?\"\n  rigrune run codex --with Review --with docs -p \"Review my last commit\" -- --model gpt-5.5\nThe harness keeps its own settings, sign-in and permissions, and nothing is deployed. A sandboxed or headless harness may refuse to use a tool. Pass its own options after -- to allow it."
@@ -219,6 +226,7 @@ const TASKS: [(&str, &[&str]); 8] = [
         "Deploy",
         &[
             "deploy",
+            "profile",
             "run",
             "teach",
             "deployments",
@@ -323,6 +331,7 @@ pub(crate) fn run() -> Result<()> {
         }
         Some(Command::Mcp(cmd)) => return mcp::run(&client()?, cmd),
         Some(Command::Sync(cmd)) => return sync::run(&client()?, cmd),
+        Some(Command::Profile(cmd)) => return profile::run(&client()?, cmd),
         Some(Command::Run(cmd)) => return run::run(&client()?, cmd),
         Some(Command::Memory(cmd)) => return memory::run(&client()?, cmd),
         Some(Command::Permissions(cmd)) => return permissions::run(&client()?, cmd),

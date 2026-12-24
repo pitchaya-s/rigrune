@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Start a harness with a collection that it has for one run, as with `rigrune run codex --with Research`. Nothing is deployed, and the harness keeps your settings and sign-in. Add `-p "PROMPT"` to get an answer and exit, which also lets one agent use another as a subagent. It works with all ten harnesses. See [Runs and subagents](https://pitchaya-s.github.io/rigrune/run/).
-- `rigrune teach` gives your agents a skill about RigRune, so they can find, install and deploy resources for you and hand work to another harness. The permissions of each harness decide what an agent may do without asking.
+- `rigrune teach` gives your agents a skill about RigRune, so they can find, install and deploy resources for you and hand work to another harness. The permissions of each harness decide what an agent may do without asking. In the app, open **Settings → Agents**.
+- Save what is deployed in Home as a **profile**, and switch between profiles with one review and one undo. Use the menu in **Deploy & sync**, or `rigrune profile save Frontend` and `rigrune profile Frontend`. Projects keep what they have.
 - One review can remove a collection and deploy another that has the same skill, agent or MCP server. RigRune used to stop at the file they share.
 - Grok runs hooks whose command uses shell variables. It skipped them when it didn't know the variable. **If you deployed such a hook to Grok, run `rigrune deploy --update`.**
 

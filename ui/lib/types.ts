@@ -55,8 +55,28 @@ export type Assignment = {
   target: Target;
   claims: Record<string, string[]>;
 };
+/** A named set of deployments in Home. */
+export type Profile = {
+  name: string;
+  current: boolean;
+  /** Used last, but something was deployed or removed since. */
+  changed: boolean;
+  deployments: { group: string; harness: string; exclude?: string[] }[];
+  /** What switching to it changes. */
+  rows: import("../deploy/stations").Choice[];
+};
 export type Snapshot = {
   now: number;
+  /** Missing on machines with an older RigRune. */
+  profiles?: Profile[];
+  /** The skill that teaches agents to use RigRune. */
+  guide?: {
+    status: "missing" | "current" | "outdated";
+    /** The collection that has it. */
+    group: string | null;
+    /** Harnesses that are set up here. */
+    ready: string[];
+  };
   identity?: string;
   /** Folders other agent apps have opened that aren't registered here. */
   suggestedProjects?: string[];

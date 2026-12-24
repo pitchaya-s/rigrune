@@ -48,6 +48,8 @@ rigrune deploy --update                            # everything that is behind
 rigrune deploy Research codex --remove
 ```
 
+`rigrune profile` lists named sets of deployments, and `rigrune profile NAME` switches to one with the same review.
+
 New sessions have what you deployed. A session that is already open may need a restart, and that includes yours.
 
 To write a new skill, run `rigrune create skill NAME --description "When to use it"` and edit the file it names.

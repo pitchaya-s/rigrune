@@ -34,6 +34,9 @@ pub(crate) struct State {
     /// switch is on and follows each deployment.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub(crate) skill_sharing_off: std::collections::BTreeSet<String>,
+    /// Named sets of what is deployed in Home.
+    #[serde(default, skip_serializing_if = "super::profiles::Profiles::is_empty")]
+    pub(crate) profiles: super::profiles::Profiles,
     /// Git repositories that collections sync with, by address.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) repositories: BTreeMap<String, super::sync::Repository>,
@@ -51,6 +54,7 @@ impl State {
         }
         crate::mcp::shared::rekey(&mut self.sharing, ids);
         self.journal.rekey(ids);
+        self.profiles.rekey(ids);
     }
 }
 

@@ -5,6 +5,7 @@ mod assignments;
 mod checkout;
 mod guide;
 mod preferences;
+pub(crate) mod profiles;
 mod projects;
 mod request;
 mod run;
@@ -684,6 +685,7 @@ impl Session<'_> {
                 package::create(root, draft, &inv, &mut self.store.state)?;
             }
             Request::Teach => self.teach()?,
+            Request::Profile(request) => self.profile(request)?,
             Request::McpAdd {
                 version,
                 group,
@@ -711,6 +713,8 @@ impl Session<'_> {
                 );
                 catalog.validate(&self.library.home, state)?;
                 self.store.state.catalog = catalog;
+                let state = &mut self.store.state;
+                state.profiles.prune(&state.catalog);
             }
             Request::Rename { version, from, to } => {
                 ensure!(

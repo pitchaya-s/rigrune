@@ -1,5 +1,5 @@
 //! Assignment requests share the journal and the request timestamp.
-use super::Session;
+use super::{Session, profiles};
 use crate::{
     Target,
     deploy::{self, Action, Choices, Options, batch, recovery},
@@ -80,16 +80,18 @@ impl Session<'_> {
             version == self.store.state.version,
             "Library changed. Review this machine again."
         );
-        let plan = batch::plan(
-            &self.library.home,
-            &self.store.state,
-            &self.scan(),
-            rows,
-            self.now,
-        )?;
-        let title = match rows {
-            [row] => title(row.action, &row.target, &self.library.home),
-            _ => batch_title(rows, &self.library.home),
+        let (inv, state) = (self.scan(), &self.store.state);
+        let plan = batch::plan(&self.library.home, state, &inv, rows, self.now)?;
+        let title = if let Some(review) = &review
+            && let members = state.catalog.resolve(&inv, &self.library.home)?
+            && let Some(name) = profiles::switching(state, &members, rows)
+        {
+            self.chose(&name, review);
+            format!("Switch to {name}")
+        } else if let [row] = rows {
+            title(row.action, &row.target, &self.library.home)
+        } else {
+            batch_title(rows, &self.library.home)
         };
         self.review_or_apply(plan, review, title)
     }

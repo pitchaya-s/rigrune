@@ -100,8 +100,8 @@ pub fn plan(
     now: u64,
 ) -> Result<Plan> {
     ensure!(
-        (1..=64).contains(&rows.len()),
-        "Select 1 to 64 destinations"
+        (1..=256).contains(&rows.len()),
+        "Select 1 to 256 destinations"
     );
     let mut combined = Plan {
         next: state.assignments.clone(),
@@ -258,6 +258,13 @@ pub fn plan(
         match settings.render(path, state, inv, &combined.next) {
             Ok(change) => {
                 digests.extend(change.fingerprints);
+                // A row that leaves the file empty doesn't know what others add.
+                let removal = format!("Remove · {}", path.display());
+                if let Some(message) = change.message.filter(|message| *message != removal) {
+                    for line in combined.changes.iter_mut().filter(|line| **line == removal) {
+                        line.clone_from(&message);
+                    }
+                }
                 operations.extend(change.op.map(|op| (path.clone(), op)));
             }
             Err(e) => combined.blocked.push(format!("{} · {e}", path.display())),

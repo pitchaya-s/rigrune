@@ -39,9 +39,10 @@ export function useDeploymentDraft(
       setError("The library changed. Choose the destinations again.");
     }
   }, [stations, plans]);
-  /** Review everything staged, together with any `extra` rows. */
-  async function preview(extra: Row[] = []) {
-    const next = { ...draft };
+  /** Review everything staged, together with any `extra` rows. With `only`,
+   * they take the place of what was staged. */
+  async function preview(extra: Row[] = [], only = false) {
+    const next: Record<string, Row> = only ? {} : { ...draft };
     for (const row of extra)
       next[rowKey(row.station.machine, row.target)] ??= row;
     if (extra.length) setDraft(next);

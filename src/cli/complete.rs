@@ -49,6 +49,7 @@ fn completed(command: clap::Command, parent: &str) -> clap::Command {
                 ("ssh", _) => machines,
                 (_, Some("SETTING")) => settings,
                 (_, Some("NOTE")) => notes,
+                (_, Some("PROFILE")) => profiles,
                 (_, Some("REPOSITORY")) if name == "disconnect" => repositories,
                 ("filter", _) => filters,
                 _ => return arg,
@@ -78,6 +79,14 @@ fn settings() -> Vec<Candidate> {
 
 fn collections() -> Vec<Candidate> {
     strings(&scan()["catalog"]["groups"])
+}
+
+fn profiles() -> Vec<Candidate> {
+    let scan = scan();
+    let profiles = scan["profiles"].as_array().into_iter().flatten();
+    profiles
+        .map(|profile| Candidate::new(safe(text(&profile["name"]))))
+        .collect()
 }
 
 fn filters() -> Vec<Candidate> {

@@ -147,6 +147,7 @@ impl Session<'_> {
             "variants": variants(&inventory),
             "missingProjects": missing,
             "guide": self.guide(),
+            "profiles": super::profiles::list(state, &memberships),
             "suggestedProjects": projects::suggested(&self.library.home, &state.catalog),
         }))
     }

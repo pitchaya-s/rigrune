@@ -24,6 +24,7 @@ import {
 import { DeploymentMenu, useGridMenu } from "./DeploymentMenu";
 import { DeploymentReview } from "./DeploymentReview";
 import { buildDeploymentRows, GridLegend } from "./deploymentRows";
+import { Profiles } from "./Profiles";
 import { StagedChanges } from "./StagedChanges";
 import { changeCount } from "./PlannedChanges";
 import { rowKey, type Row, type Station } from "./stations";
@@ -100,10 +101,13 @@ export function DeploymentGrid({
     };
   }, []);
   useEffect(() => {
-    if (!staged) return;
+    // They may have been chosen from a scan that is still on its way here.
+    const scanned = (row: Row) =>
+      stations.some((s) => s.data.version === row.station.data.version);
+    if (!staged?.every(scanned)) return;
     reviewed();
     void preview(staged);
-  }, [staged]);
+  }, [staged, stations]);
   useEffect(() => {
     current.current?.scrollIntoView({ block: "nearest" });
   }, [initial]);
@@ -240,9 +244,9 @@ export function DeploymentGrid({
     ...listed,
   ].join("\n");
 
-  const review = (extra?: Row[]) => {
+  const review = (extra?: Row[], only?: boolean) => {
     setReceipt("");
-    void preview(extra);
+    void preview(extra, only);
   };
   function flip(key: string) {
     const row = stageable.get(key);
@@ -304,6 +308,25 @@ export function DeploymentGrid({
             {updates.length === 1 ? "update" : "updates"}
           </button>
         )}
+        <Profiles
+          station={stations[0]}
+          named={all.length > 1}
+          switchTo={(profile, rows) => {
+            const shown = rows.filter((r) => enabled(r.target.harness));
+            const hidden = new Set(
+              rows
+                .filter((r) => !shown.includes(r))
+                .map((r) => r.target.harness),
+            );
+            review(shown, true);
+            if (hidden.size)
+              setReceipt(
+                `${new Intl.ListFormat("en").format(hidden)} ${hidden.size === 1 ? "is" : "are"} hidden, so ${profile.name} changes nothing there.`,
+              );
+          }}
+          changed={changed}
+          setBusy={setBusy}
+        />
         <ViewToggle
           view={view}
           onChange={setView}

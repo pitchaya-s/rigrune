@@ -528,6 +528,7 @@ pub(super) fn update(
             catalog.groups.remove(name);
         }
     }
+    state.profiles.prune(&state.catalog);
     let empty = Collection::default();
     for (name, collection) in &next.collections {
         let before = now.get(name).unwrap_or(&empty);
@@ -604,6 +605,7 @@ pub(crate) fn rename(state: &mut State, from: &str, to: &str) -> Result<()> {
         *group = crate::catalog::renamed(group, from, to);
     }
     state.journal.rename(from, to);
+    state.profiles.rename_group(from, to);
     for repository in state.repositories.values_mut() {
         repository.rename(from, to);
     }

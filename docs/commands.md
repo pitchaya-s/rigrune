@@ -44,6 +44,7 @@ Tab then completes commands, options and the names on this machine: collections,
 | Manage scan paths and catalog | `path`, `root`, `catalog`, `save`, `scan` |
 | [Read and change a document](library.md#inspect-and-edit) | `inspect`, `configure`, `edit`, `external` |
 | [Deploy collections](deploy.md) | `deploy`, `deployments`, `deployment`, `batch`, `expire`, `compat` |
+| [Switch between sets of deployments](deploy.md#switch-between-profiles) | `profile`, `profile save`, `profile rename`, `profile delete` |
 | [Start a harness with a collection](run.md) | `run` |
 | [Let agents use RigRune](run.md#let-agents-use-rigrune) | `teach` |
 | [Block commands, or have harnesses ask first](permissions.md) | `permissions`, `permissions block`, `permissions ask`, `permissions copy`, `permissions remove` |
