@@ -1,4 +1,11 @@
-import { Copy, ExternalLink, LayoutGrid, Pencil, Trash2 } from "lucide-react";
+import {
+  Copy,
+  ExternalLink,
+  FlaskConical,
+  LayoutGrid,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import type { MenuItem } from "../components/ContextMenu";
 import { cn, outline } from "../components/ui";
 import type { Machine } from "../lib/hosts";
@@ -41,6 +48,12 @@ export const deleteItem = (remove: () => void): MenuItem => ({
   onSelect: remove,
 });
 
+export const testItem = (test: () => void): MenuItem => ({
+  label: "Test with prompts…",
+  icon: <FlaskConical />,
+  onSelect: test,
+});
+
 /** Less frequent actions, behind the button beside a resource's name. */
 export function fileMenu({
   id,
@@ -49,6 +62,7 @@ export function fileMenu({
   request,
   setProblem,
   remove,
+  test,
 }: {
   id: string;
   path: string;
@@ -56,8 +70,11 @@ export function fileMenu({
   request: (payload: object) => Promise<unknown>;
   setProblem: (message: string) => void;
   remove?: () => void;
+  /** Only for a skill. */
+  test?: () => void;
 }): MenuItem[] {
   return [
+    ...(test ? [testItem(test)] : []),
     ...(machine.alias
       ? []
       : [

@@ -94,6 +94,13 @@ export function Inspector({
               request,
               setProblem,
               remove: remove && (() => remove([item.id])),
+              test:
+                item.kind === "Skill"
+                  ? () => {
+                      setSelected([]);
+                      open("test");
+                    }
+                  : undefined,
             }),
             children: <IconPicker item={item} catalog={c} update={update} />,
           })}

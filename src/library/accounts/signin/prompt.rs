@@ -43,16 +43,7 @@ fn device_code(s: &str) -> bool {
 
 pub(super) fn parse(tool: &str, bytes: &[u8]) -> Option<Value> {
     let raw = std::str::from_utf8(bytes).ok()?;
-    // Some CLIs emit SGR and cursor escapes even in a pipe.
-    let mut chars = raw.chars();
-    let mut clean = String::new();
-    while let Some(c) = chars.next() {
-        if c == '\x1b' && chars.next() == Some('[') {
-            chars.find(|c| ('@'..='~').contains(c))?;
-        } else {
-            clean.push(c);
-        }
-    }
+    let clean = crate::system::uncolored(raw);
     // A URL can span several pipe reads. Wait for the line terminator.
     let (lines, _) = clean.rsplit_once(['\r', '\n'])?;
     let url = lines

@@ -199,7 +199,10 @@ pub(super) fn handshake(
         super::machines::shell_word(&program)
     ));
     let timeout = Duration::from_secs(
-        if matches!(request, Request::Upgrade { .. } | Request::Sync(_)) {
+        if matches!(
+            request,
+            Request::Upgrade { .. } | Request::Sync(_) | Request::Trial(_)
+        ) {
             300
         } else {
             45

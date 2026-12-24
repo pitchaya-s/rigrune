@@ -2,6 +2,7 @@
 //! fills a private folder as if it were an empty home, and each harness is told
 //! to read that folder as well. Nothing in the user's own setup changes.
 mod overlay;
+pub(crate) mod trial;
 mod wiring;
 
 use super::{Library, State, storage::LockedLibrary};
@@ -29,6 +30,8 @@ pub(crate) struct Run {
     program: PathBuf,
     /// Arguments that make the harness read the private folder.
     pub args: Vec<OsString>,
+    /// Arguments that take tools away from a harness that answers a prompt.
+    limits: Vec<OsString>,
     pub env: BTreeMap<&'static str, OsString>,
     /// What the harness gets, by kind, and what it had already.
     pub added: Vec<(&'static str, String)>,
@@ -36,18 +39,40 @@ pub(crate) struct Run {
     /// Lines of the plan someone should know about.
     pub notes: Vec<String>,
     overlay: Option<overlay::Overlay>,
+    /// Where the harness starts.
+    cwd: PathBuf,
     // Fields drop in this order, so the folder goes before its lock.
-    _area: tempfile::TempDir,
+    area: tempfile::TempDir,
     _lock: fs::File,
 }
 
+/// Arguments that make a harness answer one prompt and exit.
+pub(crate) fn headless(harness: &str, args: Vec<OsString>, prompt: &str) -> Vec<OsString> {
+    // A prompt that starts with a dash would look like an option.
+    let dash = if prompt.starts_with('-') { " " } else { "" };
+    let prompt = OsString::from(format!("{dash}{prompt}"));
+    let (before, flag): (&[&str], Option<&str>) = match harness {
+        "Codex" => (&["exec"], None),
+        "Kiro" => (&["chat", "--no-interactive"], None),
+        "OpenCode" | "Kilo Code" => (&["run"], None),
+        _ => (&[], Some("-p")),
+    };
+    let mut all = before.iter().map(OsString::from).collect::<Vec<_>>();
+    all.extend(args);
+    all.extend(flag.map(OsString::from));
+    all.push(prompt);
+    all
+}
+
 impl Library {
-    /// Prepare a run of `harness` with these resources.
+    /// Prepare a run of `harness` with these resources. One that is `limited`
+    /// starts in an empty folder and can only read.
     pub(crate) fn prepare(
         &self,
         harness: &'static str,
         ids: &BTreeSet<String>,
         name: &str,
+        limited: bool,
     ) -> Result<Run> {
         let binary = super::accounts::TOOLS
             .iter()
@@ -56,13 +81,19 @@ impl Library {
             .context("Unknown harness")?;
         let program = super::accounts::binary(&self.home, binary)
             .with_context(|| format!("{harness} isn't installed here. There is no {binary}"))?;
-        let cwd = std::env::current_dir()?;
         let store = LockedLibrary::open(&self.root)?;
         ensure!(
             !store.state.journal.pending(),
             "An interrupted operation needs review in History."
         );
         let (area, lock) = private_folder(&self.root)?;
+        let cwd = if limited {
+            let empty = area.path().join(trial::FOLDER);
+            overlay::folder(&empty)?;
+            empty.canonicalize()?
+        } else {
+            std::env::current_dir()?
+        };
         let inv = inventory::scan_state(&self.home, &store.state);
         let state = &store.state;
         let (had, new): (Vec<&Resource>, Vec<&Resource>) = inv
@@ -131,19 +162,25 @@ impl Library {
             recovery::apply(&file, &mut private, plan, &review, GROUP.into())?;
         }
         let mut wiring = wiring::Wiring::new(&self.home, &state.catalog, area.path(), name);
-        if !added.is_empty() {
+        if limited {
+            wiring.limit(harness, &cwd)?;
+        }
+        // Kiro reads its limits from the private folder.
+        if !added.is_empty() || limited && harness == "Kiro" {
             wiring.connect(harness, &cwd)?;
         }
         notes.extend(wiring.notes);
         Ok(Run {
             program,
             args: wiring.args,
+            limits: wiring.limits,
             env: wiring.env,
             added,
             had: had.len(),
             notes,
             overlay: wiring.overlay,
-            _area: area,
+            cwd,
+            area,
             _lock: lock,
         })
     }

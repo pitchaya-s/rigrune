@@ -28,6 +28,8 @@ pub(super) struct Wiring<'a> {
     /// Skills from a plugin show up under its name.
     name: String,
     pub args: Vec<OsString>,
+    /// Arguments for a harness that answers a prompt and may only read.
+    pub limits: Vec<OsString>,
     pub env: BTreeMap<&'static str, OsString>,
     pub notes: Vec<String>,
     pub overlay: Option<Overlay>,
@@ -51,6 +53,7 @@ impl<'a> Wiring<'a> {
             base: area.join("home"),
             name,
             args: vec![],
+            limits: vec![],
             env: BTreeMap::new(),
             notes: vec![],
             overlay: None,
@@ -94,6 +97,104 @@ impl<'a> Wiring<'a> {
                 Ok(())
             }
             _ => Ok(()),
+        }
+    }
+
+    /// Leave only what it takes to read files and open skills: no commands, no
+    /// changes to files and no MCP tools. Each of these was tried with settings
+    /// that allow everything. Modes such as `plan` didn't hold there.
+    pub fn limit(&mut self, harness: &str, cwd: &Path) -> Result<()> {
+        let mut limits = vec![];
+        match harness {
+            "Claude Code" => {
+                limits.extend(["--strict-mcp-config", "--tools=Skill,Read,Glob,Grep"]);
+            }
+            "Codex" => {
+                limits.extend(["--sandbox", "read-only", "--skip-git-repo-check"]);
+                limits.extend([
+                    "-c",
+                    "approval_policy=\"never\"",
+                    "-c",
+                    "features.apps=false",
+                ]);
+                let own = settings(&self.codex_home().join("config.toml")).unwrap_or_default();
+                let names = own["mcp_servers"].as_object();
+                let names = names.into_iter().flatten().map(|(name, _)| name);
+                for name in names.filter(|name| **name == key(name)) {
+                    self.limits.extend([
+                        "-c".into(),
+                        format!("mcp_servers.{name}.enabled=false").into(),
+                    ]);
+                }
+            }
+            "OpenCode" | "Kilo Code" => {
+                // The rules of an agent come after all the others.
+                let agent = json!({"agent": {"rigrune-test": {"mode": "primary", "permission": {
+                    "*": "deny", "skill": "allow", "read": "allow", "glob": "allow",
+                    "grep": "allow", "list": "allow",
+                }}}});
+                let variable = match harness {
+                    "OpenCode" => "OPENCODE_CONFIG_CONTENT",
+                    _ => "KILO_CONFIG_CONTENT",
+                };
+                self.env.insert(variable, agent.to_string().into());
+                limits.extend(["--agent", "rigrune-test"]);
+            }
+            "Cursor" => {
+                // It reads these rules from the folder it starts in.
+                let rules = json!({"permissions": {"allow": [], "deny": [
+                    "Shell(*)", "Write(**)", "Mcp(*:*)", "WebFetch(*)",
+                ]}});
+                write(&cwd.join(".cursor/cli.json"), &rules.to_string())?;
+                limits.extend(["--trust", "--output-format", "stream-json"]);
+            }
+            "GitHub Copilot" => limits.extend([
+                "--available-tools=skill,view,glob,grep",
+                "--disable-builtin-mcps",
+                "--no-ask-user",
+            ]),
+            "Antigravity" => limits.extend([
+                "--no-server",
+                "--settings",
+                r#"{"permissions":{"deny":["command(*)","mcp(*)","write_file(*)"]}}"#,
+            ]),
+            "Gemini CLI" => {
+                let file = self.area.join("limits.toml");
+                write(
+                    &file,
+                    "[[rule]]\ntoolName = \"*\"\ndecision = \"deny\"\npriority = 998\n\n\
+                     [[rule]]\ntoolName = [\"activate_skill\", \"read_file\", \"list_directory\", \
+                     \"glob\", \"grep_search\"]\ndecision = \"allow\"\npriority = 999\n",
+                )?;
+                self.env.insert("GEMINI_CLI_TRUST_WORKSPACE", "true".into());
+                self.limits.extend(["--policy".into(), file.into()]);
+                limits.push("--allowed-mcp-server-names=rigrune-none");
+            }
+            "Kiro" => {
+                let rules = ["shell", "fs_write", "mcp", "web_fetch", "subagent"].map(|name| {
+                    format!("  - capability: {name}\n    effect: deny\n    match: [\"**\"]\n")
+                });
+                let file = self.base.join(".kiro/settings/permissions.yaml");
+                write(&file, &format!("rules:\n{}", rules.concat()))?;
+                // An agent of the user's can allow more.
+                limits.extend(["--agent", "kiro_default"]);
+                limits.push("--trust-tools=read,glob,grep,disclose_context");
+            }
+            "Grok" => {
+                limits.extend(["--tools", "read_file,grep,list_dir"]);
+                limits.extend(["--disallowed-tools", "use_tool,search_tool"]);
+                limits.extend(["--disable-web-search", "--no-subagents"]);
+            }
+            _ => anyhow::bail!("{harness} can't be tested"),
+        }
+        self.limits.extend(limits.into_iter().map(OsString::from));
+        Ok(())
+    }
+
+    fn codex_home(&self) -> PathBuf {
+        match std::env::var_os("CODEX_HOME") {
+            Some(path) if !path.is_empty() => PathBuf::from(path),
+            _ => self.catalog.at_home(self.home, ".codex"),
         }
     }
 
@@ -235,11 +336,7 @@ impl<'a> Wiring<'a> {
 
     fn codex(&mut self, cwd: &Path) -> Result<()> {
         let root = self.base.join(".codex");
-        let own = match std::env::var_os("CODEX_HOME") {
-            Some(path) if !path.is_empty() => PathBuf::from(path),
-            _ => self.catalog.at_home(self.home, ".codex"),
-        };
-        let own = settings(&own.join("config.toml")).unwrap_or_default();
+        let own = settings(&self.codex_home().join("config.toml")).unwrap_or_default();
         let deployed = settings(&root.join("config.toml"))?;
         let servers = deployed["mcp_servers"].as_object();
         for (name, server) in servers.into_iter().flatten() {

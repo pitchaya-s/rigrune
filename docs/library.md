@@ -137,6 +137,8 @@ Files that also hold sign-in and account details, such as `~/.claude.json`, stay
 
 Potential readers follow the applied **Deployment isolation** settings for each resource and location. A harness that skips a Claude hook can still appear if you deploy a separate copy to it. Pending switches, manual Cursor preferences and individual shell overrides cannot be inferred from the switch alone.
 
+To see whether harnesses open a skill when they should, [test it with prompts](skill-test.md).
+
 From the terminal, `rigrune external review` opens a resource in your editor. To review an edit that a script prepared, inspect the resource, copy its revision and pass the new text.
 
 ```bash

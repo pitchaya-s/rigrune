@@ -9,7 +9,7 @@ mod preferences;
 pub(crate) mod profiles;
 mod projects;
 mod request;
-mod run;
+pub(crate) mod run;
 pub(crate) mod sessions;
 mod snapshot;
 mod storage;
@@ -137,6 +137,7 @@ impl Library {
                 );
             }
             Request::Sessions(request) => return self.sessions(request),
+            Request::Trial(request) => return self.trial(request),
             Request::Accounts { harnesses } => {
                 return accounts::report(&self.root, &self.home, harnesses.as_deref());
             }
@@ -344,6 +345,7 @@ impl Session<'_> {
             | Request::Activity { .. }
             | Request::Commands { .. }
             | Request::Sessions(_)
+            | Request::Trial(_)
             | Request::Filter { .. }
             | Request::Preferences
             | Request::SetPreferences { .. }

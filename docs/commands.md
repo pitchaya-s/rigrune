@@ -43,6 +43,7 @@ Tab then completes commands, options and the names on this machine: collections,
 | [Find and group resources](library.md) | `list`, `filter`, `label`, `organize`, `collections`, `collection` |
 | Manage scan paths and catalog | `path`, `root`, `catalog`, `save`, `scan` |
 | [Read and change a document](library.md#inspect-and-edit) | `inspect`, `configure`, `edit`, `external` |
+| [See which harnesses open a skill](skill-test.md) | `test` |
 | [Deploy collections](deploy.md) | `deploy`, `deployments`, `deployment`, `batch`, `expire`, `compat` |
 | [Switch between sets of deployments](deploy.md#switch-between-profiles) | `profile`, `profile save`, `profile rename`, `profile delete` |
 | [Start a harness with a collection](run.md) | `run` |

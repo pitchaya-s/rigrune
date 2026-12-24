@@ -490,6 +490,53 @@ try {
   await page.getByText("Checkout coupon bug").click();
   await page.getByText("All 42 checkout tests pass").waitFor();
   await capture("sessions", page.locator("main:visible"));
+
+  // Real tests need sign-ins and use quota.
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    const opens = {
+      "Write the notes for version 2.4": [1, 1, 1, 1, 1, 1],
+      "What changed since the last release?": [1, 1, 1, 0, 1, 1],
+      "Why does the build fail on main?": [0, 0, 0, 0, 0, 0],
+    };
+    const names = [
+      ["Codex", true],
+      ["Claude Code", true],
+      ["OpenCode", true],
+      ["Cursor", true],
+      ["GitHub Copilot", true],
+      ["Gemini CLI", true],
+    ];
+    window.__TAURI_INTERNALS__.invoke = async (cmd, params) => {
+      const { action, operation, harness, prompt } = params.request ?? {};
+      if (action !== "trial") return invoke(cmd, params);
+      if (operation === "harnesses")
+        return { harnesses: names.map(([name, has]) => ({ name, has })) };
+      const at = names.findIndex(([name]) => name === harness);
+      return opens[prompt][at]
+        ? { opened: true, seconds: 4 + at }
+        : {
+            opened: false,
+            seconds: 9 + at,
+            said: "This folder has no Git history, so I can’t compare it with the last release. Open the project folder and ask again, or tell me the two versions.",
+          };
+    };
+  });
+  await page.getByRole("button", { name: /^All resources/ }).click();
+  await page.getByText("release-notes", { exact: true }).first().click();
+  await page.getByRole("button", { name: "More actions" }).first().click();
+  await page.getByRole("menuitem", { name: "Test with prompts…" }).click();
+  await page
+    .getByLabel("Prompts")
+    .fill(
+      "Write the notes for version 2.4\nWhat changed since the last release?\nWhy does the build fail on main?",
+    );
+  await click("Start");
+  await page
+    .getByRole("button", { name: "Cursor: Didn’t open the skill" })
+    .first()
+    .click();
+  await capture("skill-test", page.getByRole("dialog"));
 } finally {
   for (const f of cleanup) await f();
 }

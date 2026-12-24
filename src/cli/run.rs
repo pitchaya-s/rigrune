@@ -3,7 +3,7 @@ use super::{
     client::*,
     names::{Names, compact, counted, listed},
 };
-use crate::{Library, Request};
+use crate::{Library, Request, library::run::headless};
 use anyhow::{Result, ensure};
 use std::{collections::BTreeSet, ffi::OsString, io::Read};
 
@@ -21,24 +21,6 @@ pub(super) struct Start {
     /// Options for the harness itself, after --
     #[arg(last = true)]
     args: Vec<OsString>,
-}
-
-/// Arguments that make a harness answer one prompt and exit.
-fn headless(harness: &str, args: Vec<OsString>, prompt: &str) -> Vec<OsString> {
-    // A prompt that starts with a dash would look like an option.
-    let dash = if prompt.starts_with('-') { " " } else { "" };
-    let prompt = OsString::from(format!("{dash}{prompt}"));
-    let (before, flag): (&[&str], Option<&str>) = match harness {
-        "Codex" => (&["exec"], None),
-        "Kiro" => (&["chat", "--no-interactive"], None),
-        "OpenCode" | "Kilo Code" => (&["run"], None),
-        _ => (&[], Some("-p")),
-    };
-    let mut all = before.iter().map(OsString::from).collect::<Vec<_>>();
-    all.extend(args);
-    all.extend(flag.map(OsString::from));
-    all.push(prompt);
-    all
 }
 
 pub(super) fn run(c: &Client, start: Start) -> Result<()> {
@@ -78,7 +60,7 @@ pub(super) fn run(c: &Client, start: Start) -> Result<()> {
         prompt.as_ref().is_none_or(|text| !text.trim().is_empty()),
         "The prompt is empty"
     );
-    let run = Library::local()?.prepare(harness, &ids, &titles[0])?;
+    let run = Library::local()?.prepare(harness, &ids, &titles[0], false)?;
     eprintln!("{}", summary(harness, &titles, &run.added, run.had));
     for note in &run.notes {
         eprintln!("  {}", safe(&compact(note, text(&scan["home"]))));

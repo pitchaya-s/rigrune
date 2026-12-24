@@ -1,3 +1,4 @@
+import { testItem } from "./FileActions";
 import { inspectLabel } from "./inspection";
 import { usePreferences } from "../settings/preferences";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -217,6 +218,7 @@ export function ResourceTable({
         ? []
         : ([
             "separator",
+            ...(r.kind === "Skill" ? [testItem(act("test"))] : []),
             {
               label: "Copy path",
               icon: <Copy />,

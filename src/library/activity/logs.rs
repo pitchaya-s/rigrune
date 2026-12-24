@@ -3,7 +3,10 @@ pub(super) mod ran;
 mod sessions;
 pub(in crate::library) mod talk;
 
-use crate::{Catalog, library::usage};
+use crate::{
+    Catalog,
+    library::{run::trial, usage},
+};
 use anyhow::Result;
 use memchr::memmem;
 use serde_json::Value;
@@ -133,22 +136,49 @@ pub(super) fn read(
         servers,
         logs: &logs,
     };
-    let files = files(home, catalog, harnesses, super::DAYS, now);
-    each(&files, |&(ref path, harness)| {
-        // One unreadable log says nothing about the others.
-        let _ = match harness {
-            "Claude Code" => reader.claude(path),
-            "Codex" => reader.codex(path),
-            "Gemini CLI" => reader.gemini(path),
-            "GitHub Copilot" => reader.copilot(path),
-            "Grok" => reader.grok(path),
-            "Kiro" => reader.kiro(path),
-            "Antigravity" => reader.antigravity(path),
-            "Cursor" => reader.cursor(path),
-            harness => reader.opencode(path, harness),
-        };
+    let mut files = files(home, catalog, harnesses, super::DAYS, now);
+    // Trying a skill isn't using it.
+    files.retain(|(path, _)| !trial::is_trial(path));
+    each(&files, |file| reader.read(file));
+    let mut logs = logs.into_inner().unwrap_or_default();
+    logs.calls
+        .retain(|call, _| !trial::is_trial(call.cwd.as_ref()));
+    logs
+}
+
+/// Skills that sessions of this harness opened in `folder` since `start`.
+pub(in crate::library) fn opened_in(
+    home: &Path,
+    catalog: &Catalog,
+    harness: &str,
+    folder: &Path,
+    start: SystemTime,
+) -> BTreeSet<String> {
+    let logs = Mutex::new(Logs::default());
+    let day = time::OffsetDateTime::from(start).date() - time::Duration::days(1);
+    let reader = Reader {
+        since: &day.to_string(),
+        servers: &BTreeSet::new(),
+        logs: &logs,
+    };
+    let only = [harness.to_owned()];
+    let mut files = files(home, catalog, Some(&only), 2, SystemTime::now());
+    files.retain(|(path, harness)| {
+        // A database can keep what is new in a file next to it.
+        DATABASES.iter().any(|(_, name)| name == harness)
+            || fs::metadata(path)
+                .and_then(|m| m.modified())
+                .is_ok_and(|changed| changed + std::time::Duration::from_secs(2) >= start)
     });
-    logs.into_inner().unwrap_or_default()
+    each(&files, |file| reader.read(file));
+    let logs = logs.into_inner().unwrap_or_default();
+    let here = |call: &Call| {
+        matches!(call.kind, Kind::Skill | Kind::Command)
+            // Some only note the folder when the session ends.
+            && (call.cwd.is_empty() || Path::new(&call.cwd) == folder)
+    };
+    let calls = logs.calls.into_keys().filter(here);
+    calls.map(|call| call.name).collect()
 }
 
 fn open(path: &Path) -> Result<rusqlite::Connection> {
@@ -191,7 +221,7 @@ fn server(tool: &str) -> Option<&str> {
 }
 
 /// Folders whose `SKILL.md` a command names.
-fn opened(command: &str) -> BTreeSet<&str> {
+pub(in crate::library) fn opened(command: &str) -> BTreeSet<&str> {
     // Writing a skill isn't using it.
     if command.contains("*** Begin Patch") {
         return BTreeSet::new();
@@ -245,6 +275,21 @@ fn printed(output: &Value) -> BTreeSet<&str> {
 }
 
 impl Reader<'_> {
+    fn read(&self, (path, harness): &File) {
+        // One unreadable log says nothing about the others.
+        let _ = match *harness {
+            "Claude Code" => self.claude(path),
+            "Codex" => self.codex(path),
+            "Gemini CLI" => self.gemini(path),
+            "GitHub Copilot" => self.copilot(path),
+            "Grok" => self.grok(path),
+            "Kiro" => self.kiro(path),
+            "Antigravity" => self.antigravity(path),
+            "Cursor" => self.cursor(path),
+            harness => self.opencode(path, harness),
+        };
+    }
+
     fn session(&self, harness: &'static str) {
         if let Ok(mut logs) = self.logs.lock() {
             logs.sessions.insert(harness);

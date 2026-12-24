@@ -52,7 +52,13 @@ rigrune deploy Research codex --remove
 
 New sessions have what you deployed. A session that is already open may need a restart, and that includes yours.
 
-To write a new skill, run `rigrune create skill NAME --description "When to use it"` and edit the file it names.
+To write a new skill, run `rigrune create skill NAME --description "When to use it"` and edit the file it names. Then see which harnesses open it for prompts that don't name it:
+
+```bash
+rigrune test NAME "What a user would ask" "Something it should stay out of" --harness codex,claude --yes
+```
+
+Every prompt starts one session in every harness and uses the user's quota, so ask first and keep it to a few. `opened` says whether the skill opened. If it didn't, change the description, not the prompt.
 
 ## Hand work to another harness
 

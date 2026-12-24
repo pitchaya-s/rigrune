@@ -11,6 +11,7 @@ import { DeployDialog } from "../library/DeployDialog";
 import { InboxReview } from "../library/InboxReview";
 import { organizeDraft } from "../library/organization";
 import { OrganizeDialogs } from "../library/OrganizeDialogs";
+import { SkillTest } from "../library/SkillTest";
 import { Activity } from "./Activity";
 import { Notices } from "./Notices";
 import { all, type Modal } from "./navigation";
@@ -75,6 +76,7 @@ export function LibraryDialogs({
           remove: "Delete " + group + "?",
           deploy: "Deploy " + what(ids),
           issues: "Scan notices",
+          test: "Test " + what(ids),
         }[modal]
       }
       close={close}
@@ -82,6 +84,7 @@ export function LibraryDialogs({
         dialogScope,
         {
           collectionIcon: "w-[420px]",
+          test: "w-[min(680px,calc(94vw/var(--ui-scale)))]",
           share: "w-[min(670px,calc(90vw/var(--ui-scale)))]",
           suggest:
             "max-h-[calc(92vh/var(--ui-scale))] w-[min(680px,calc(94vw/var(--ui-scale)))]",
@@ -143,6 +146,9 @@ export function LibraryDialogs({
         />
       )}
       {modal === "deploy" && <DeployDialog model={model} />}
+      {modal === "test" && ids[0] && (
+        <SkillTest machine={machine} id={ids[0]} close={close} />
+      )}
       <OrganizeDialogs
         key={modal}
         snapshot={snapshot}

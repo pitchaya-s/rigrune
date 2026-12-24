@@ -24,6 +24,7 @@ mod run;
 mod sessions;
 mod settings;
 mod sync;
+mod trial;
 mod workspace;
 use client::Client;
 
@@ -152,6 +153,11 @@ enum Command {
         after_help = "Examples:\n  rigrune run codex --with Research\n  rigrune run claude --with Research -p \"Which papers cite this one?\"\n  rigrune run codex --with Review --with docs -p \"Review my last commit\" -- --model gpt-5.5\nThe harness keeps its own settings, sign-in and permissions, and nothing is deployed. A sandboxed or headless harness may refuse to use a tool. Pass its own options after -- to allow it."
     )]
     Run(run::Start),
+    /// Try prompts and see which harnesses open a skill
+    #[command(
+        after_help = "Examples:\n  rigrune test pdf-forms \"Fill in this form\"\n  rigrune test pdf-forms \"Fill in this form\" \"Merge two files\" --harness codex,claude\nEach prompt starts one session in each harness, which uses your quota there. A harness starts in an empty folder with the skills it has in Home, can read files but not change them or run commands, and stops once the skill is open. A skill it doesn't have is there for the test only."
+    )]
+    Test(trial::Command),
     /// Read, edit and delete the notes that Claude Code keeps for itself
     #[command(
         after_help = "Examples:\n  rigrune memory\n  rigrune memory list ports\n  rigrune memory show commit-rules\n  rigrune memory use commit-rules\n  rigrune memory use commit-rules codex,gemini --delete\n  rigrune memory delete shop/ports\nClaude Code calls this auto memory. It's on unless its settings turn it off. rigrune undo takes back a change."
@@ -213,6 +219,7 @@ const TASKS: [(&str, &[&str]); 8] = [
             "create",
             "inspect",
             "edit",
+            "test",
             "external",
             "label",
             "filter",
@@ -349,6 +356,7 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::Profile(cmd)) => return profile::run(&client()?, cmd),
         Some(Command::Cleanup(cmd)) => return cleanup::run(&client()?, cmd),
         Some(Command::Run(cmd)) => return run::run(&client()?, cmd),
+        Some(Command::Test(cmd)) => return trial::run(&client()?, cmd),
         Some(Command::Memory(cmd)) => return memory::run(&client()?, cmd),
         Some(Command::Sessions(cmd)) => return sessions::run(&client()?, cmd),
         Some(Command::Permissions(cmd)) => return permissions::run(&client()?, cmd),

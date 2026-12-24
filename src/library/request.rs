@@ -99,6 +99,8 @@ pub(crate) enum Request {
     },
     /// Search and resume the sessions of every harness.
     Sessions(super::sessions::Request),
+    /// Try prompts and see which harnesses open a skill.
+    Trial(super::run::trial::Request),
     /// Save, rename or delete a named set of deployments.
     Profile(super::profiles::Request),
     /// Notes that Claude Code keeps for itself in each project.

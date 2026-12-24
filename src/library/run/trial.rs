@@ -1,0 +1,287 @@
+//! Try a prompt in a harness and see whether it opens a skill. The harness
+//! starts in an empty folder where it can only read, and stops as soon as the
+//! skill is open.
+use super::{Run, headless};
+use crate::{
+    Catalog,
+    inventory::{self, Resource},
+    library::{Library, accounts, activity::logs, storage::LockedLibrary},
+    secrets, system,
+};
+use anyhow::{Context, Result, ensure};
+use rustix::process::{Pid, Signal, kill_process};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::Read,
+    path::Path,
+    process::Stdio,
+    sync::{Arc, Mutex},
+    thread,
+    time::{Duration, Instant, SystemTime},
+};
+use wait_timeout::ChildExt;
+
+/// The folder each trial runs in. Harnesses file its session under this name.
+pub(super) const FOLDER: &str = "rigrune-skill-test";
+/// Seconds until a harness has to be done.
+const LIMIT: u64 = 180;
+/// The most to keep of what a harness prints.
+const KEEP: usize = 1 << 20;
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(tag = "operation", rename_all = "lowercase")]
+pub(crate) enum Request {
+    /// The harnesses that are installed, and which of them have the skill.
+    Harnesses {
+        id: String,
+    },
+    /// Start one session with this prompt.
+    Start {
+        /// The skill.
+        id: String,
+        harness: String,
+        prompt: String,
+        /// What to stop them all by.
+        batch: String,
+    },
+    Stop {
+        batch: String,
+    },
+}
+
+/// Whether a session or its log is from a trial.
+pub(crate) fn is_trial(path: &Path) -> bool {
+    // Some harnesses make one name out of a whole path.
+    path.to_string_lossy().contains(FOLDER)
+}
+
+impl Library {
+    pub(crate) fn trial(&self, request: Request) -> Result<Value> {
+        let (id, harness, prompt, batch) = match request {
+            Request::Harnesses { id } => {
+                let (skill, _) = self.skill(&id)?;
+                let mut found = vec![];
+                for (name, binary) in accounts::TOOLS {
+                    if accounts::binary(&self.home, binary).is_some() {
+                        let home = skill.locations.get("Home");
+                        let has = home.is_some_and(|names| names.contains(&name));
+                        found.push(json!({"name": name, "has": has}));
+                    }
+                }
+                return Ok(json!({ "harnesses": found }));
+            }
+            Request::Stop { batch } => return self.stop_trials(&batch),
+            Request::Start {
+                id,
+                harness,
+                prompt,
+                batch,
+            } => (id, harness, prompt, batch),
+        };
+        ensure!(!prompt.trim().is_empty(), "The prompt is empty");
+        let harness = accounts::TOOLS
+            .iter()
+            .find_map(|(name, _)| (*name == harness).then_some(*name))
+            .context("Unknown harness")?;
+        let (skill, catalog) = self.skill(&id)?;
+        let folder = skill.path.file_name().unwrap_or_default();
+        let names = [skill.name.clone(), folder.to_string_lossy().into_owned()];
+        let run = self.prepare(harness, &[id].into(), &skill.name, true)?;
+        fs::write(run.area.path().join("batch"), batch)?;
+        run.attempt(harness, prompt.trim(), |run, start, printed| {
+            opened(self, &catalog, harness, run, start, printed)
+                .iter()
+                // A plugin's skill comes with the name of the plugin.
+                .any(|name| names.iter().any(|n| name.rsplit(':').next() == Some(n)))
+        })
+    }
+
+    fn skill(&self, id: &str) -> Result<(Resource, Catalog)> {
+        let state = LockedLibrary::open(&self.root)?.state;
+        let inv = inventory::scan_state(&self.home, &state);
+        let item = inv.items.into_iter().find(|item| item.id == id);
+        let item = item.context("This skill is gone. Refresh and try again")?;
+        ensure!(item.kind == "Skill", "Only skills can be tested");
+        Ok((item, state.catalog))
+    }
+
+    fn stop_trials(&self, batch: &str) -> Result<Value> {
+        for run in fs::read_dir(self.root.join("runs")).into_iter().flatten() {
+            let run = run?.path();
+            if fs::read_to_string(run.join("batch")).is_ok_and(|text| text == batch) {
+                fs::write(run.join("stop"), "").ok();
+            }
+        }
+        Ok(json!({}))
+    }
+}
+
+/// The skills it has opened so far.
+fn opened(
+    library: &Library,
+    catalog: &Catalog,
+    harness: &str,
+    run: &Run,
+    start: SystemTime,
+    printed: &str,
+) -> Vec<String> {
+    if harness != "Cursor" {
+        let found = logs::opened_in(&library.home, catalog, harness, &run.cwd, start);
+        return found.into_iter().collect();
+    }
+    // Its log leaves out how skills are read, but it prints every tool call.
+    let events = printed.lines().filter(|line| line.contains("SKILL.md"));
+    let events = events.filter_map(|line| serde_json::from_str::<Value>(line).ok());
+    let calls = events.filter(|event| event["type"] == "tool_call");
+    let mut names = vec![];
+    for call in calls {
+        let tools = call["tool_call"].as_object().into_iter().flatten();
+        for (_, tool) in tools {
+            for key in ["path", "command"] {
+                let text = tool["args"][key].as_str().unwrap_or_default();
+                names.extend(logs::opened(text).into_iter().map(str::to_owned));
+            }
+        }
+    }
+    names
+}
+
+impl Run {
+    fn attempt(
+        mut self,
+        harness: &str,
+        prompt: &str,
+        opened: impl Fn(&Self, SystemTime, &str) -> bool,
+    ) -> Result<Value> {
+        let mut args = self.args.clone();
+        args.extend(headless(harness, std::mem::take(&mut self.limits), prompt));
+        let start = (SystemTime::now(), Instant::now());
+        let mut child = system::limited(&self.program, 2, LIMIT)
+            .args(args)
+            .envs(&self.env)
+            .current_dir(&self.cwd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .with_context(|| format!("Could not start {}", self.program.display()))?;
+        let mut printed = Tail::of(child.stdout.take());
+        let mut complaints = Tail::of(child.stderr.take());
+        let mut found = false;
+        let mut stopped = false;
+        let status = loop {
+            if let Some(status) = child.wait_timeout(Duration::from_millis(700))? {
+                break status;
+            }
+            if let Some(overlay) = &mut self.overlay {
+                overlay.keep_up();
+            }
+            stopped = self.area.path().join("stop").exists();
+            found = !stopped && opened(&self, start.0, &printed.text());
+            if (found || stopped)
+                && let Some(pid) = Pid::from_raw(child.id() as i32)
+            {
+                // It passes this on to everything the harness started.
+                let _ = kill_process(pid, Signal::TERM);
+                break child.wait()?;
+            }
+        };
+        if let Some(overlay) = &mut self.overlay {
+            overlay.finish();
+        }
+        let seconds = start.1.elapsed().as_secs();
+        printed.finish();
+        complaints.finish();
+        if stopped {
+            return Ok(json!({"stopped": true, "seconds": seconds}));
+        }
+        // Some write their log at the end.
+        found = found || opened(&self, start.0, &printed.text());
+        let said = match harness {
+            "Cursor" => printed
+                .text()
+                .lines()
+                .rev()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .find_map(|event| Some(event["result"].as_str()?.to_owned()))
+                .unwrap_or_default(),
+            _ => printed.text(),
+        };
+        let said = plain(&said);
+        if !found && (!status.success() || said.is_empty()) {
+            let why = plain(&complaints.text());
+            let why = if why.is_empty() { said } else { why };
+            // The reason is most often at the end.
+            let lines = why.lines().filter(|line| !line.trim().is_empty());
+            let short = |line: &str| line.chars().take(300).collect::<String>();
+            let mut last = lines.rev().take(6).map(short).collect::<Vec<_>>();
+            last.reverse();
+            let problem = match status.code() {
+                Some(124) => format!("{harness} wasn't done after {} minutes", LIMIT / 60),
+                _ if last.is_empty() => format!("{harness} stopped without an answer"),
+                _ => last.join("\n"),
+            };
+            return Ok(json!({"problem": problem, "seconds": seconds}));
+        }
+        let mut result = json!({"opened": found, "seconds": seconds});
+        if !found {
+            result["said"] = said.into();
+        }
+        Ok(result)
+    }
+}
+
+/// Without colors and secrets, and not longer than someone would read here.
+fn plain(text: &str) -> String {
+    let text = system::uncolored(text);
+    let text = secrets::take_out(text.trim()).0;
+    match text.char_indices().nth(2000) {
+        Some((at, _)) => format!("{}…", &text[..at]),
+        None => text,
+    }
+}
+
+/// What a program prints, read while it runs so that it never has to wait.
+#[derive(Default)]
+struct Tail {
+    kept: Arc<Mutex<Vec<u8>>>,
+    reader: Option<thread::JoinHandle<()>>,
+}
+
+impl Tail {
+    fn of(pipe: Option<impl Read + Send + 'static>) -> Self {
+        let mut tail = Self::default();
+        let Some(mut pipe) = pipe else {
+            return tail;
+        };
+        let into = tail.kept.clone();
+        tail.reader = Some(thread::spawn(move || {
+            let mut part = [0; 8192];
+            while let Ok(n @ 1..) = pipe.read(&mut part) {
+                let Ok(mut all) = into.lock() else { return };
+                all.extend(&part[..n]);
+                let over = all.len().saturating_sub(KEEP);
+                all.drain(..over);
+            }
+        }));
+        tail
+    }
+
+    /// Wait for the rest. Something the program left running can keep the
+    /// pipe open, so don't wait long.
+    fn finish(&mut self) {
+        for _ in 0..20 {
+            if self.reader.as_ref().is_none_or(|r| r.is_finished()) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn text(&self) -> String {
+        let all = self.kept.lock().map(|all| all.clone()).unwrap_or_default();
+        String::from_utf8_lossy(&all).into_owned()
+    }
+}

@@ -91,6 +91,20 @@ pub(crate) fn program() -> std::io::Result<PathBuf> {
     })
 }
 
+/// Text without the SGR and cursor escapes some programs emit even in a pipe.
+pub(crate) fn uncolored(text: &str) -> String {
+    let mut chars = text.chars();
+    let mut clean = String::new();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' && chars.next() == Some('[') {
+            chars.find(|c| ('@'..='~').contains(c));
+        } else if c != '\x1b' {
+            clean.push(c);
+        }
+    }
+    clean
+}
+
 /// Run `program` for at most `seconds`. It then has `grace` seconds to stop
 /// before it is killed, together with anything it started.
 pub(crate) fn limited(program: &Path, grace: u64, seconds: u64) -> Command {

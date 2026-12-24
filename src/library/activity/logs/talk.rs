@@ -5,7 +5,10 @@ use super::{
     sessions::{above, changed, clock, conversation, folder, json, prompted, stamp, summaries},
     text,
 };
-use crate::{Catalog, library::usage};
+use crate::{
+    Catalog,
+    library::{run::trial, usage},
+};
 use anyhow::Result;
 use serde_json::Value;
 use std::{
@@ -158,7 +161,10 @@ pub(in crate::library) fn read(
 
 fn one(source: &Source) -> Result<Option<Session>> {
     let path = &source.path;
-    match source.harness {
+    if trial::is_trial(path) {
+        return Ok(None);
+    }
+    let found = match source.harness {
         "Claude Code" => claude(path),
         "Codex" => codex(path),
         "Gemini CLI" => gemini(path),
@@ -169,7 +175,8 @@ fn one(source: &Source) -> Result<Option<Session>> {
         "Antigravity" => antigravity(path),
         "Cursor" => cursor(path),
         _ => opencode(path, source.row.as_deref().unwrap_or_default()),
-    }
+    };
+    Ok(found?.filter(|session| !trial::is_trial(session.cwd.as_ref())))
 }
 
 /// A message without the parts Claude Code puts in, which start with a tag.
