@@ -111,11 +111,12 @@ pub(super) fn report(
 
     let mut named = BTreeMap::<(Kind, String), Vec<usize>>::new();
     let mut items = Vec::with_capacity(inv.items.len());
+    let off = weight::Off::read(home);
     for (i, item) in inv.items.iter().enumerate() {
         let text = weight::text(item);
         let fields = weight::fields(item, &text);
         items.push(Item {
-            tokens: weight::tokens(home, item, &text, &fields),
+            tokens: weight::tokens(home, item, &text, &fields, &off),
             ..Default::default()
         });
         let Some(kind) = kind(item) else { continue };
@@ -186,6 +187,8 @@ pub(super) fn report(
                 .copied()
                 .filter(|h| {
                     logs.sessions.contains(h)
+                        // One that isn't listed costs nothing until someone starts it.
+                        && (kind == Kind::Mcp || entry.tokens.contains_key(h))
                         && item.locations.get("Home").is_some_and(|r| r.contains(h))
                 })
                 .collect();

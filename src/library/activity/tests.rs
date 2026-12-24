@@ -130,6 +130,62 @@ fn unused_needs_a_recent_session_from_a_harness_that_records_use() -> Result<()>
 }
 
 #[test]
+fn skills_that_are_off_or_manual_are_not_unused() -> Result<()> {
+    let h = Home::new()?;
+    for name in ["on", "manual", "named", "found"] {
+        h.skill(&format!(".codex/skills/{name}"), "Example")?;
+    }
+    h.put(
+        ".codex/skills/manual/agents/openai.yaml",
+        "policy:\n  allow_implicit_invocation: false\n",
+    )?;
+    h.put(
+        ".codex/config.toml",
+        format!(
+            "[[skills.config]]\nname = \"named\"\nenabled = false\n\
+             [[skills.config]]\nname = \"on\"\nenabled = false\n\
+             [[skills.config]]\nname = \"on\"\nenabled = true\n\
+             [[skills.config]]\npath = \"{}/.codex/skills/found/SKILL.md\"\nenabled = false\n",
+            h.path().display()
+        ),
+    )?;
+    for name in ["on", "off", "typed", "short"] {
+        h.skill(&format!(".claude/skills/{name}"), "Example")?;
+    }
+    h.put(
+        ".claude/settings.json",
+        r#"{"skillOverrides":{"off":"off","typed":"user-invocable-only","short":"name-only"}}"#,
+    )?;
+    for log in [
+        ".codex/sessions/2026/01/01/rollout-a.jsonl",
+        ".claude/projects/a/one.jsonl",
+    ] {
+        h.log(log, &[json!({"type":"user"})])?;
+        let file = fs::File::options().append(true).open(h.path().join(log))?;
+        file.set_modified(SystemTime::now() + Duration::from_secs(39 * 86400))?;
+    }
+    let report = h.report(40)?;
+    let unused = report["items"].as_object().context("No items")?.iter();
+    let unused = unused.filter(|(_, v)| !v["unused"].is_null());
+    let ids = unused.map(|(id, _)| id.as_str()).collect::<Vec<_>>();
+    assert_eq!(
+        ids,
+        [
+            ".claude/skills/on",
+            ".claude/skills/short",
+            ".codex/skills/on"
+        ],
+        "{report:#}"
+    );
+    assert_eq!(
+        report["items"][".claude/skills/short"]["tokens"]["Claude Code"],
+        2
+    );
+    assert!(report["items"][".codex/skills/found"]["tokens"]["Codex"].is_null());
+    Ok(())
+}
+
+#[test]
 fn codex_reads_count_once_a_day_and_edits_do_not() -> Result<()> {
     let h = Home::new()?;
     for name in ["read", "named", "edited"] {

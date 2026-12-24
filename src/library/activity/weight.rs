@@ -14,6 +14,45 @@ use std::{
 /// Claude Code cuts a skill's listing here.
 const CLAUDE_LISTING: usize = 1536;
 
+/// Skills that a harness doesn't list, because someone turned them off there
+/// or kept them for people to start.
+pub(super) struct Off {
+    /// Codex applies these in order, so the last match counts.
+    codex: Vec<Value>,
+    claude: Value,
+}
+
+impl Off {
+    pub(super) fn read(home: &Path) -> Self {
+        let text = |path: &str| read_text(&home.join(path)).unwrap_or_default();
+        let codex = toml::from_str::<Value>(&text(".codex/config.toml")).unwrap_or_default();
+        let claude =
+            serde_json::from_str::<Value>(&text(".claude/settings.json")).unwrap_or_default();
+        Self {
+            codex: codex["skills"]["config"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default(),
+            claude: claude["skillOverrides"].clone(),
+        }
+    }
+    fn codex(&self, item: &Resource, name: &str) -> bool {
+        let file = document(item).canonicalize().ok();
+        let rule = self.codex.iter().rfind(|rule| {
+            rule["name"] == name
+                || rule["path"].as_str().is_some_and(|path| {
+                    file.is_some() && Path::new(path).canonicalize().ok() == file
+                })
+        });
+        let policy = || {
+            let text = read_text(&item.path.join("agents/openai.yaml")).ok()?;
+            let value = serde_saphyr::from_str::<Value>(&text).ok()?;
+            value["policy"]["allow_implicit_invocation"].as_bool()
+        };
+        rule.is_some_and(|rule| rule["enabled"] == false) || policy() == Some(false)
+    }
+}
+
 pub(super) fn document(item: &Resource) -> PathBuf {
     match item.kind {
         "Skill" => item.path.join("SKILL.md"),
@@ -71,6 +110,7 @@ pub(super) fn tokens(
     item: &Resource,
     text: &str,
     fields: &Map<String, Value>,
+    off: &Off,
 ) -> BTreeMap<&'static str, u64> {
     if text.is_empty() {
         return BTreeMap::new();
@@ -100,8 +140,15 @@ pub(super) fn tokens(
         .filter_map(|&harness| {
             let count = match (item.kind, harness) {
                 ("Skill" | "Command", "Claude Code") => {
-                    if on("disable-model-invocation") {
+                    let folder = item.path.file_stem().and_then(|n| n.to_str());
+                    let setting = &off.claude[folder.unwrap_or(name)];
+                    if on("disable-model-invocation")
+                        || matches!(setting.as_str(), Some("off" | "user-invocable-only"))
+                    {
                         return None;
+                    }
+                    if setting == "name-only" {
+                        return Some((harness, estimate(name.chars())));
                     }
                     let when = field("description")
                         .chars()
@@ -109,6 +156,7 @@ pub(super) fn tokens(
                     estimate(name.chars().chain(when.take(CLAUDE_LISTING)))
                 }
                 // Codex lists names and locations since 0.176.
+                ("Skill", "Codex") if off.codex(item, name) => return None,
                 ("Skill", "Codex") => listing(&place),
                 ("Skill", _) => listing(field("description")),
                 ("Agent", _) => listing(field("description")),

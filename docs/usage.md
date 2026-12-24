@@ -47,9 +47,11 @@ The numbers are estimates at about four characters per token.
 
 | Resource | What counts |
 | --- | --- |
-| Skills, agents and Claude Code commands | The name and description. Codex lists skills by name and location only. A skill with `disable-model-invocation: true` adds nothing to Claude Code. |
+| Skills, agents and Claude Code commands | The name and description. Codex lists skills by name and location only. If two folders have a skill by the same name, only Codex counts both. |
 | `CLAUDE.md`, `AGENTS.md` and rules that always apply | The full text, with files a `CLAUDE.md` imports |
 | MCP servers | Not counted, because each server decides what its tools add. **Test connection** on the **MCP servers** page shows an estimate. |
+
+Skills that you turned off in Codex or Claude Code, or that only you can start, count nothing there.
 
 The harness's own prompt isn't included.
 

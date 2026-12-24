@@ -92,6 +92,12 @@ export function loadedAt(
   harness: string,
   project: string,
 ): Loaded[] {
+  const skills = new Set<string>();
+  // Only Codex lists a skill again when another folder has the same name.
+  const repeated = ({ kind, name }: Resource) => {
+    if (kind !== "Skill" || harness === "Codex") return false;
+    return skills.size === skills.add(name).size;
+  };
   return snapshot.inventory.items
     .flatMap((item): Loaded[] => {
       const places = project ? ["Home", project] : ["Home"];
@@ -99,7 +105,8 @@ export function loadedAt(
         return [];
       const use = activity.items[item.id];
       const tokens = use?.tokens?.[harness];
-      return tokens || item.kind === "MCP" ? [{ item, tokens, use }] : [];
+      if (!tokens && item.kind !== "MCP") return [];
+      return repeated(item) ? [] : [{ item, tokens, use }];
     })
     .sort(
       (a, b) =>

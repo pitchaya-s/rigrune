@@ -458,6 +458,7 @@ fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: b
     })?;
     let days = report["days"].as_u64().unwrap_or(30);
     let mut rows = vec![];
+    let mut skills = BTreeSet::new();
     for item in scan["inventory"]["items"].as_array().into_iter().flatten() {
         let found = &report["items"][text(&item["id"])];
         if unused {
@@ -478,7 +479,12 @@ fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: b
         };
         for harness in tools.iter().filter(|h| read(h)) {
             let tokens = &found["tokens"][harness.as_str()];
-            if tokens.is_u64() || item["kind"] == "MCP" {
+            // Only Codex lists a skill again when another folder has the same name.
+            let repeated = tokens.is_u64()
+                && item["kind"] == "Skill"
+                && harness != "Codex"
+                && !skills.insert((harness, text(&item["name"])));
+            if !repeated && (tokens.is_u64() || item["kind"] == "MCP") {
                 rows.push(json!({
                     "harness": harness, "id": item["id"], "name": item["name"],
                     "kind": item["kind"], "path": item["path"],
