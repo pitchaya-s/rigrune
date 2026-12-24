@@ -1,0 +1,14 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <!-- A tile of 824 with room around it. icon.png is this at 128 pixels. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#36a18c"/>
+      <stop offset="1" stop-color="#1f7768"/>
+    </linearGradient>
+    <clipPath id="rune"><rect x="14" width="36" height="64"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#tile)"/>
+  <g transform="translate(512 512) scale(12.4) translate(-32 -33.2)">
+    <path clip-path="url(#rune)" fill="none" stroke="#fff" stroke-width="5" stroke-miterlimit="4" d="M16.5 52V16L47.5 34L32 48L16.5 34L47.5 16V52"/>
+  </g>
+</svg>
