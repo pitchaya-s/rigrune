@@ -3,12 +3,14 @@ mod client;
 mod complete;
 mod deploy;
 mod discover;
+mod help;
 mod identities;
 mod installation;
 mod machines;
 mod mcp;
 mod names;
 mod pairing;
+mod preferences;
 mod remote;
 mod reports;
 mod review;
@@ -59,13 +61,13 @@ async fn library(
 )]
 struct Args {
     /// Run on another machine, added with rigrune machine add
-    #[arg(long, global = true)]
+    #[arg(long, global = true, display_order = 100, value_name = "MACHINE")]
     ssh: Option<String>,
     /// The installation ID to expect there, if you haven't added it
-    #[arg(long, global = true, requires = "ssh")]
+    #[arg(long, global = true, display_order = 101, requires = "ssh")]
     identity: Option<String>,
     /// Print compact JSON for scripts
-    #[arg(long, global = true)]
+    #[arg(long, global = true, display_order = 102)]
     json: bool,
     #[command(subcommand)]
     cmd: Option<Command>,
@@ -242,7 +244,7 @@ const TASKS: [(&str, &[&str]); 8] = [
 
 fn command() -> clap::Command {
     use clap::CommandFactory;
-    let command = Args::command();
+    let command = help::explained(Args::command(), "");
     let mut tasks = String::new();
     for (title, names) in TASKS {
         tasks += &format!("{title}:\n");

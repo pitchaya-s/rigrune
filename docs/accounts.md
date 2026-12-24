@@ -75,7 +75,7 @@ When no keyring is reachable, for example over SSH or on a server without a desk
 Saved account switching is on by default. To stop RigRune from saving and swapping sign-ins on a machine, turn off **Settings → Workspace → Saved account switching**, or run:
 
 ```bash
-rigrune settings set accounts:switching false
+rigrune settings set accounts:switching off
 ```
 
 Sign-in, sign-out and usage still work. Existing saved sign-ins stay where they are until you forget them. Set `RIGRUNE_KEYRING=0` to keep saved sign-ins in files even when a keyring is available.

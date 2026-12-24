@@ -58,14 +58,30 @@ pub fn external(file: PathBuf) -> Result<Value> {
     // Without -t, macOS has no app for some of these files.
     let as_text = crate::system::MACOS && chosen.is_none();
     let editor = chosen.unwrap_or_else(|| crate::system::opener().into());
-    let mut child = std::process::Command::new(editor)
+    let mut child = std::process::Command::new(&editor)
         .args(as_text.then_some("-t"))
         // Some editors replace a link instead of the file it leads to.
         .arg(links::resolve(&file)?)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .spawn()
-        .context("Set RIGRUNE_EDITOR to a GUI editor executable")?;
+        .with_context(|| {
+            format!(
+                "Can't run {}. Set RIGRUNE_EDITOR to the program of an editor with a window",
+                editor.display()
+            )
+        })?;
+    // It fails right away without an app for the file. An editor may stay.
+    for _ in 0..50 {
+        if let Some(status) = child.try_wait()? {
+            ensure!(
+                status.success(),
+                "No app opened it. Set RIGRUNE_EDITOR to the program of an editor with a window"
+            );
+            return Ok(json!({}));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     std::thread::spawn(move || child.wait());
     Ok(json!({}))
 }

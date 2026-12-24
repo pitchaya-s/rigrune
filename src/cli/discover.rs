@@ -157,7 +157,12 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
         let table = suggestions
             .iter()
             .map(|s| [text(&s["topic"]).to_owned(), text(&s["name"]).to_owned()]);
-        return columns(&table.collect::<Vec<_>>());
+        columns(&table.collect::<Vec<_>>())?;
+        let topic = typed(text(&suggestions[0]["topic"]));
+        let name = typed(text(&suggestions[0]["name"]));
+        return write_line(format!(
+            "\nTo use one, run rigrune collection create {topic}, then rigrune collection add {topic} {name}"
+        ));
     }
     let recommend = matches!(cmd, Discover::Recommend { .. });
     let (queries, specific, page, hide, similar, limit) = match cmd {

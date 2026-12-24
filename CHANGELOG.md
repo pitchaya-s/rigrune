@@ -16,6 +16,9 @@
 - When an MCP server fails its test, RigRune shows what the server wrote, says whether it stopped, with its exit code, or wrote logs where its answers belong. All of this used to read as a closed connection. A project's server starts in its project instead of your home folder.
 - Secrets stay out of what you see and share. RigRune takes passwords, keys and tokens out of a server's error output, and out of a collection when you share it. It lists what it took out, and you can put it back. Turn this off with **Hide secrets** in the new **Settings → Privacy**, which now also has **Show private files**.
 - `rigrune collections Frontend` lists what is in a collection.
+- `rigrune settings` lists every setting with its value and choices, and takes `on` and `off`. Every command explains each of its arguments in `--help`.
+- A shared collection can hold a skill that several harnesses have the same copy of. **Share** used to stop with **Duplicate skill name**.
+- **Share** asks which machine to send a collection to. It used to offer the one it came from first.
 - Press Tab to complete commands and the names of your collections, resources, projects and harnesses. `rigrune completions` prints the script for bash, zsh, fish or elvish.
 - **Remove all** in the **List** view clears a project or Home in one review.
 - MCP servers deploy to OpenCode and Kilo Code when you have both a `.json` and a `.jsonc` settings file. They read both, and RigRune asked you to merge them first.

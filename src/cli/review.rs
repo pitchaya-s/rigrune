@@ -73,10 +73,11 @@ pub(super) fn finish(
         .map(|line| safe(&compact(text(line), home)))
         .collect::<Vec<_>>();
     ensure!(blocked.is_empty(), "{}", blocked.join("\n"));
+    let empty = plan["changes"].as_array().is_some_and(Vec::is_empty);
     if c.words() {
-        write_line("")?;
+        write_line(if empty { "  No files change.\n" } else { "" })?;
     }
-    confirm("Apply this?", yes)?;
+    confirm("Apply this?", yes || empty)?;
     let after = c.call(request(text(&plan["review"]).into())?)?;
     let done = &after["history"]["restore"];
     let title = done["title"]

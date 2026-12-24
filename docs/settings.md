@@ -57,6 +57,14 @@ rigrune harness order codex claude opencode
 
 RigRune's tests cover the file locations and formats of all ten harnesses. A harness can still change them in an update. [Report it](https://github.com/pitchaya-s/rigrune/issues/new?template=harness.yml) if one stops working.
 
+Change the settings in these panels from a terminal too. `rigrune settings` lists them with what each one takes:
+
+```bash
+rigrune settings
+rigrune settings set theme dark
+rigrune settings reset theme
+```
+
 Shared preferences usually live in `~/.local/share/rigrune/preferences.json`. Open the updated GUI once to import existing choices. Reload the GUI after changing a shared setting from the CLI.
 
 ## Keyboard shortcuts

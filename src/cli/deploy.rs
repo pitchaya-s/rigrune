@@ -132,7 +132,10 @@ pub(super) fn run(c: &Client, cmd: Changes) -> Result<()> {
         Changes::Undo { id, yes } => undo(c, id, yes),
         Changes::Outcome { id } => {
             let outcome = c.call(Request::Outcome { id })?;
-            c.say(&outcome, || safe(text(&outcome["status"])))
+            c.say(&outcome, || match text(&outcome["status"]) {
+                "Unknown" => "No recent change on this machine has this token.".into(),
+                status => safe(status),
+            })
         }
         Changes::Expire => {
             let after = c.call(Request::Expire)?;

@@ -29,6 +29,10 @@ impl Client {
     pub fn name(&self) -> &str {
         self.host.as_deref().unwrap_or("local")
     }
+    /// The machine, in a sentence.
+    pub fn place(&self) -> &str {
+        self.host.as_deref().unwrap_or("this computer")
+    }
     pub fn key(&self) -> String {
         json!([
             self.host.as_deref().unwrap_or(""),
@@ -135,10 +139,6 @@ pub(super) fn text(v: &Value) -> &str {
 pub(super) fn safe(s: &str) -> String {
     s.chars().filter(|c| !c.is_control()).collect()
 }
-pub(super) fn preferences() -> Result<Value> {
-    Library::local()?.preferences(None)
-}
-pub(super) fn set(key: &str, value: Value) -> Result<()> {
 /// Print a package for someone else, without what looks like a secret.
 pub(super) fn share(c: &Client, package: Value) -> Result<()> {
     let package = serde_json::from_value(package)?;
@@ -154,6 +154,10 @@ pub(super) fn share(c: &Client, package: Value) -> Result<()> {
     }
     c.print(&result["package"])
 }
+pub(super) fn preferences() -> Result<Value> {
+    Library::local()?.preferences(None)
+}
+pub(super) fn set(key: &str, value: Value) -> Result<()> {
     Library::local()?.preferences(Some([(key.to_owned(), value)].into_iter().collect()))?;
     Ok(())
 }
@@ -192,7 +196,7 @@ pub(super) fn input() -> Result<String> {
 pub(super) fn read_json<T: serde::de::DeserializeOwned>() -> Result<T> {
     let data = input()?;
     crate::mcp::unique_json(&data)?;
-    Ok(serde_json::from_str(&data)?)
+    serde_json::from_str(&data).context("Standard input isn't the JSON this command reads")
 }
 /// Ask in the terminal, also when standard input holds a file.
 pub(super) fn prompt(question: &str) -> Result<String> {

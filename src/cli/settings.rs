@@ -5,9 +5,12 @@ use serde_json::json;
 
 #[derive(Subcommand)]
 pub(super) enum DeviceCommand {
-    /// Read and change preferences, which the app shares
-    #[command(subcommand)]
-    Settings(Preference),
+    /// Show and change settings, which the app shares
+    #[command(args_conflicts_with_subcommands = true)]
+    Settings {
+        #[command(subcommand)]
+        action: Option<Preference>,
+    },
     /// List harnesses and their short names
     Harnesses,
     /// Show, hide or order harnesses
@@ -44,14 +47,24 @@ pub(super) enum DeviceCommand {
 }
 #[derive(Subcommand)]
 pub(super) enum Preference {
-    /// Print every saved preference
+    /// Show every setting
     List,
-    /// Print one preference
-    Get { key: String },
-    /// Save a JSON value or plain text
-    Set { key: String, value: String },
+    /// Show one setting
+    Get {
+        #[arg(value_name = "SETTING")]
+        key: String,
+    },
+    /// Change a setting, such as `theme dark` or `secrets:hide off`
+    Set {
+        #[arg(value_name = "SETTING")]
+        key: String,
+        value: String,
+    },
     /// Go back to the default
-    Reset { key: String },
+    Reset {
+        #[arg(value_name = "SETTING")]
+        key: String,
+    },
 }
 #[derive(Subcommand)]
 pub(super) enum Harness {
@@ -134,17 +147,28 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
     );
     let prefs = preferences()?;
     let display = match cmd {
-        DeviceCommand::Settings(action) => match action {
+        DeviceCommand::Settings { action } => match action.unwrap_or(Preference::List) {
+            Preference::List if c.words() => return preferences::list(&prefs),
             Preference::List => prefs,
-            Preference::Get { key } => prefs[&key].clone(),
+            Preference::Get { key } => {
+                let value = &prefs[&key];
+                ensure!(
+                    !c.words() || !value.is_null() || preferences::keys().any(|(k, _)| k == key),
+                    "No setting is called {key}. Run rigrune settings to see them."
+                );
+                return c.say(value, || preferences::describe(&key, value));
+            }
             Preference::Set { key, value } => {
-                let v = serde_json::from_str(&value).unwrap_or(Value::String(value));
-                set(&key, v.clone())?;
-                json!({key:v})
+                let (key, value) = preferences::change(&key, &value)?;
+                return c.say(&json!({&key: value}), || {
+                    preferences::describe(&key, &value)
+                });
             }
             Preference::Reset { key } => {
                 set(&key, Value::Null)?;
-                json!({"reset":key})
+                return c.say(&json!({"reset": key}), || {
+                    preferences::describe(&key, &Value::Null)
+                });
             }
         },
         DeviceCommand::Harnesses | DeviceCommand::Harness(_) => {
@@ -235,12 +259,13 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
                     "No monthly limit.".into()
                 })?;
                 for (model, price) in prices.as_object().into_iter().flatten() {
+                    let price = |field: &str| price[field].as_f64().unwrap_or(0.);
                     write_line(format!(
                         "{}  ${} in, ${} out and ${} cached for a million tokens",
                         safe(model),
-                        price["input"],
-                        price["output"],
-                        price["cached"]
+                        price("input"),
+                        price("output"),
+                        price("cached")
                     ))?;
                 }
                 return Ok(());
@@ -264,7 +289,7 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
                     Machine::Update { alias } => {
                         ensure!(
                             machines.iter().any(|m| m["alias"] == alias),
-                            "Unknown machine"
+                            "No machine is called {alias}. Run rigrune machines to see them."
                         );
                         eprintln!(
                             "Running {} on {alias}. This can take several minutes.",
@@ -275,7 +300,7 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
                     Machine::Remove { alias } => {
                         ensure!(
                             machines.iter().any(|m| m["alias"] == alias),
-                            "Unknown machine"
+                            "No machine is called {alias}. Run rigrune machines to see them."
                         );
                         let id = Client::new(Some(alias.clone()), None, c.json)?.key();
                         for key in prefs.as_object().unwrap().keys() {
@@ -308,7 +333,7 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
                             Client::new((alias != "local").then(|| alias.clone()), None, c.json)?;
                         ensure!(
                             machine.host.is_none() || machine.identity.is_some(),
-                            "Unknown machine"
+                            "No machine is called {alias}. Run rigrune machines to see them."
                         );
                         let id = machine.key();
                         let key = format!("offline:{id}");
@@ -381,7 +406,28 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
         } => {
             let library = Library::local()?;
             if list {
-                pairing::list(&library)?
+                let paired = pairing::list(&library)?;
+                if !c.words() {
+                    return c.print(&paired);
+                }
+                let paired = paired.as_array().into_iter().flatten().map(|p| {
+                    let since = p["since"].as_i64().unwrap_or(0);
+                    let since = time::OffsetDateTime::from_unix_timestamp(since);
+                    [
+                        text(&p["name"]).to_owned(),
+                        text(&p["state"]).to_owned(),
+                        since.map_or(String::new(), |t| format!("since {}", t.date())),
+                        text(&p["id"]).to_owned(),
+                    ]
+                });
+                let paired = paired.collect::<Vec<_>>();
+                if paired.is_empty() {
+                    return write_line(
+                        "No other computer manages this one. Pair one with rigrune pair",
+                    );
+                }
+                super::deploy::columns(&paired)?;
+                return write_line("\nEnd a pairing with rigrune pair --revoke ID");
             } else if let Some(id) = revoke {
                 pairing::revoke(&library, &id)?;
                 json!({"revoked":id})

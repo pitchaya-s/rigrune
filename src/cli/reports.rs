@@ -159,8 +159,19 @@ pub(super) fn accounts(
         };
         let machines = a["machines"]
             .as_array()
-            .map(|list| list.iter().map(text).collect::<Vec<_>>().join(", "))
-            .unwrap_or_else(|| text(&a["machine"]).into());
+            .map(|list| list.iter().map(text).collect::<Vec<_>>())
+            .unwrap_or_else(|| vec![text(&a["machine"])]);
+        // Only worth saying next to other machines.
+        let machines = match machines.as_slice() {
+            ["local"] if !all => String::new(),
+            names => {
+                let names = names.iter().map(|name| match *name {
+                    "local" => "This computer",
+                    name => name,
+                });
+                names.collect::<Vec<_>>().join(", ")
+            }
+        };
         let fields = [
             &machines,
             text(&a["tool"]),
@@ -353,43 +364,74 @@ fn usage(
         }
         return c.print(&out);
     }
+    if groups.is_empty() && skipped == 0 {
+        return write_line(format!("No usage from {start} to {end}."));
+    }
     write_line(format!("{start} – {end} UTC"))?;
+    let heading = match by {
+        Group::Day => "Day",
+        Group::Harness => "Harness",
+        Group::Model => "Model",
+        Group::Session => "Session",
+        Group::Machine => "Machine",
+        Group::Project => "Project",
+    };
+    let home = c.home()?;
+    let label = |label: &str| safe(&super::names::short(label, &home));
+    let wide = groups.keys().map(|key| label(key).chars().count()).max();
+    let wide = wide.unwrap_or(0).max(heading.len());
     write_line(format!(
-        "{field:24} {:>12} {:>12} {:>12} {:>12} {:>8} {:>10}",
+        "{heading:wide$} {:>13} {:>11} {:>13} {:>11} {:>8} {:>10}",
         "Input", "Output", "Cached", "Reasoning", "Sessions", "USD"
     ))?;
-    for (label, v) in groups
+    for (name, v) in groups
         .iter()
         .map(|(k, v)| (k.as_str(), v))
         .chain([("Total", &total)])
     {
         write_line(format!(
-            "{:24} {:12} {:12} {:12} {:12} {:8} {:10.3}",
-            safe(label),
-            v.input,
-            v.output,
-            v.cached,
-            v.reasoning,
-            v.session_count,
+            "{:wide$} {:>13} {:>11} {:>13} {:>11} {:>8} {:>10.3}",
+            label(name),
+            thousands(v.input),
+            thousands(v.output),
+            thousands(v.cached),
+            thousands(v.reasoning),
+            thousands(v.session_count),
             v.cost
         ))?;
     }
     if total.priced < total.input + total.output {
         write_line(format!(
-            "{} tokens without pricing",
-            total.input + total.output - total.priced
+            "{} tokens have no price. Set one with rigrune budget price MODEL",
+            thousands(total.input + total.output - total.priced)
         ))?
     }
     if budget > 0. {
         write_line(format!(
-            "Month to date  ${:.2} / ${budget:.2} for this selection",
+            "This month so far: ${:.2} of ${budget:.2}",
             monthly.cost
         ))?
     }
     if skipped > 0 {
-        eprintln!("{skipped} unreadable usage sources")
+        eprintln!(
+            "RigRune couldn't read {}.",
+            super::names::counted(skipped as usize, "usage file")
+        )
     }
     Ok(())
+}
+
+/// 1234567 as 1,234,567.
+fn thousands(n: impl ToString) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
 }
 
 fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: bool) -> Result<()> {
@@ -440,16 +482,19 @@ fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: b
         if rows.is_empty() {
             return write_line(format!("Nothing went unused in the last {days} days."));
         }
-        for r in &rows {
-            write_line(format!(
-                "{:8} {:28} {}",
-                text(&r["kind"]),
-                safe(super::names::title(r)),
-                safe(text(&r["path"]))
-            ))?
-        }
-        return Ok(());
+        let home = c.home()?;
+        let table = rows.iter().map(|r| {
+            [
+                text(&r["kind"]).to_owned(),
+                super::names::title(r).to_owned(),
+                super::names::short(text(&r["path"]), &home),
+            ]
+        });
+        return super::deploy::columns(&table.collect::<Vec<_>>());
     }
+    let names = rows.iter().map(|r| super::names::title(r).chars().count());
+    let wide = names.max().unwrap_or(0);
+    let mut first = true;
     for harness in &tools {
         let mut own = rows
             .iter()
@@ -461,17 +506,22 @@ fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: b
         let tokens = |r: &Value| r["tokens"].as_u64().unwrap_or(0);
         own.sort_by_key(|r| std::cmp::Reverse(tokens(r)));
         let total = own.iter().map(|r| tokens(r)).sum::<u64>();
+        if !std::mem::take(&mut first) {
+            write_line("")?;
+        }
         write_line(format!("{harness}: about {total} tokens"))?;
         for r in own {
             let count = r["tokens"]
                 .as_u64()
                 .map_or("not counted".into(), |n| n.to_string());
-            write_line(format!(
-                "  {count:>11}  {:12} {:28} {}",
+            let last = r["last"].as_str().map(|day| format!("last used {day}"));
+            let line = format!(
+                "  {count:>11}  {:12}  {:wide$}  {}",
                 text(&r["kind"]),
                 safe(super::names::title(r)),
-                r["last"].as_str().unwrap_or("–")
-            ))?
+                last.unwrap_or_default()
+            );
+            write_line(line.trim_end())?
         }
     }
     Ok(())
@@ -560,7 +610,7 @@ pub(super) fn run(c: &Client, cmd: Reports) -> Result<()> {
             confirm(
                 &format!(
                     "Upgrade {label} on {} from {installed} to {latest} using {command}?",
-                    c.name()
+                    c.place()
                 ),
                 yes,
             )?;

@@ -159,7 +159,7 @@ impl Catalog {
                 color.len() == 7
                     && color.starts_with('#')
                     && color[1..].bytes().all(|b| b.is_ascii_hexdigit()),
-                "Invalid icon color"
+                "Use a color such as #335577"
             );
         }
         for label in self.labels.values() {

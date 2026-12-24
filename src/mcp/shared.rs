@@ -357,7 +357,7 @@ pub fn plan(
         changes.push("No harness uses this server yet. This applies when you deploy it".into());
     }
     if !matches!(item.scope.as_str(), "Source" | "Missing") && !paths.contains_key(&item.path) {
-        changes.push("The original unmanaged entry stays dedicated.".into());
+        changes.push("The entry you wrote yourself stays as it is".into());
     }
     let review = hash(serde_json::to_vec(&(
         "mcp",

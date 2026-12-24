@@ -297,8 +297,13 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
 }
 
 /// `.mcp.json` sorts under M, so a settings file doesn't start every list.
+/// Agents and commands are shown without the ending of their file.
 fn alphabetical(item: &Resource) -> String {
-    item.name.trim_start_matches('.').to_lowercase()
+    let name = item.name.trim_start_matches('.').to_lowercase();
+    match item.kind {
+        "Agent" | "Command" => name.split('.').next().unwrap_or_default().into(),
+        _ => name,
+    }
 }
 
 fn add_assignment_readers(inv: &mut Inventory, home: &Path, state: &State) {

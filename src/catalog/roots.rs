@@ -61,12 +61,14 @@ impl Catalog {
         for (key, path) in &self.roots {
             ensure!(
                 CHOICES.contains(&key.as_str()),
-                "Unknown home directory mapping"
+                "{key} isn't a folder that harnesses use. Choose one of {}",
+                CHOICES.join(", ")
             );
             if state.catalog.roots.get(key) != Some(path) {
                 ensure!(
                     path.is_absolute() && path != home && path != Path::new("/") && available(path),
-                    "Choose an existing physical directory"
+                    "{} has to be a folder that exists, without links in its path, and not Home itself",
+                    path.display()
                 );
             }
         }

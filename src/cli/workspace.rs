@@ -505,6 +505,7 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
                     catalog.recipes.insert(name, read_json()?);
                 }
                 Icon { name, icon } => {
+                    done = format!("Changed the icon of {name}.");
                     if let Some(icon) = icon {
                         catalog.folder_icons.insert(name, icon);
                     } else {
@@ -512,6 +513,7 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
                     }
                 }
                 Color { name, color } => {
+                    done = format!("Changed the color of {name}.");
                     catalog.folder_colors.remove(&name);
                     if let Some(color) = color {
                         catalog.folder_colors.insert(name, color);
@@ -935,7 +937,21 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
                 &json!({
                     "id": created["id"], "name": created["name"], "path": created["path"],
                 }),
-                || safe(text(&created["path"])),
+                || {
+                    let home = text(&after["home"]);
+                    let items = after["inventory"]["items"].as_array();
+                    let same = |r: &&Value| title(r).eq_ignore_ascii_case(title(created));
+                    let alone = items.into_iter().flatten().filter(same).count() == 1;
+                    let word = match alone {
+                        true => title(created).to_owned(),
+                        false => short(text(&created["id"]), home),
+                    };
+                    format!(
+                        "Created {}\nOpen it with rigrune external {}",
+                        safe(&short(text(&created["path"]), home)),
+                        typed(&word)
+                    )
+                },
             );
         }
         External { id } => {
@@ -1128,7 +1144,17 @@ pub(super) fn add_servers(
                 *value = json!(if value == "" { "(needed)" } else { "(hidden)" });
             }
         }
-        return c.print(&json!({ "servers": servers }));
+        return c.say(&json!({ "servers": servers }), || {
+            let shown = servers.iter().map(|server| {
+                let runs = serde_json::to_string_pretty(&server.config).unwrap_or_default();
+                let notes = server.notes.iter().map(|note| format!("\n{}", safe(note)));
+                format!("{} {runs}{}", safe(&server.name), notes.collect::<String>())
+            });
+            format!(
+                "This would be added:\n\n{}",
+                shown.collect::<Vec<_>>().join("\n\n")
+            )
+        });
     }
     let empty = servers
         .iter()

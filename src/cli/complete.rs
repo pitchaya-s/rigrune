@@ -47,6 +47,7 @@ fn completed(command: clap::Command, parent: &str) -> clap::Command {
                 ("harness" | "harnesses" | "reader", _) => harnesses,
                 ("project" | "location", _) => projects,
                 ("ssh", _) => machines,
+                (_, Some("SETTING")) => settings,
                 ("filter", _) => filters,
                 _ => return arg,
             };
@@ -64,6 +65,13 @@ fn scan() -> Value {
 fn strings(list: &Value) -> Vec<Candidate> {
     let list = list.as_array().into_iter().flatten();
     list.map(|name| Candidate::new(safe(text(name)))).collect()
+}
+
+fn settings() -> Vec<Candidate> {
+    let settings = super::preferences::keys();
+    settings
+        .map(|(key, about)| Candidate::new(key).help(Some(about.into())))
+        .collect()
 }
 
 fn collections() -> Vec<Candidate> {

@@ -105,21 +105,31 @@ impl<'a> Names<'a> {
 
     /// The ID of one resource, from its ID, its path or its name.
     pub fn resource(&self, word: &str) -> Result<String> {
-        self.among(word, "", &|_| true)
+        self.among(word, "resource", "", "list", &|_| true)
     }
 
     pub fn server(&self, word: &str) -> Result<String> {
-        self.among(word, " is an MCP server", &|item| item["kind"] == "MCP")
+        let server = |item: &Value| item["kind"] == "MCP";
+        self.among(word, "MCP server", "", "mcp list", &server)
     }
 
     pub fn member(&self, word: &str, group: &str) -> Result<String> {
         let members = &self.scan["memberships"][group];
-        self.among(word, &format!(" is in {group}"), &|item| {
+        let list = format!("collections {}", typed(group));
+        self.among(word, "resource", &format!(" in {group}"), &list, &|item| {
             members.get(text(&item["id"])).is_some()
         })
     }
 
-    fn among(&self, word: &str, limit: &str, fits: &dyn Fn(&Value) -> bool) -> Result<String> {
+    /// `noun` and `place` say what was looked for, and `list` shows it.
+    fn among(
+        &self,
+        word: &str,
+        noun: &str,
+        place: &str,
+        list: &str,
+        fits: &dyn Fn(&Value) -> bool,
+    ) -> Result<String> {
         if let Some(item) = self.items().find(|item| item["id"] == word) {
             return Ok(text(&item["id"]).into());
         }
@@ -150,8 +160,8 @@ impl<'a> Names<'a> {
                     .map(title)
                     .find(|name| name.to_lowercase().contains(&close));
                 match close {
-                    Some(name) => bail!("No resource called {word}{limit}. Did you mean {name}?"),
-                    None => bail!("No resource called {word}{limit}. See rigrune list"),
+                    Some(name) => bail!("No {noun} called {word}{place}. Did you mean {name}?"),
+                    None => bail!("No {noun} called {word}{place}. See rigrune {list}"),
                 }
             }
             many => {
@@ -160,7 +170,7 @@ impl<'a> Names<'a> {
                     format!("\n  {:12} {}", text(&item["kind"]), safe(&id))
                 });
                 bail!(
-                    "{} resources are called {word}. Use the path of the one you mean:{}",
+                    "{} {noun}s are called {word}. Use the path of the one you mean:{}",
                     many.len(),
                     choices.collect::<String>()
                 )

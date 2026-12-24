@@ -72,7 +72,7 @@ fn require_switching() -> Result<()> {
     ensure!(
         preferences()?[SWITCHING] != false,
         "Saved account switching is off on this device. \
-         To turn it on, run: rigrune settings set {SWITCHING} true"
+         To turn it on, run: rigrune settings set {SWITCHING} on"
     );
     Ok(())
 }
@@ -180,7 +180,7 @@ impl Login<'_> {
                             && !url.chars().any(|c| c.is_control() || c.is_whitespace()),
                         "Unexpected authorization link"
                     );
-                    eprintln!("Approve {} on {}\n{url}", self.label, self.client.name());
+                    eprintln!("Approve {} on {}\n{url}", self.label, self.client.place());
                     if open && let Err(e) = signin::open_login(self.label.into(), url.to_owned()) {
                         eprintln!("{e}")
                     }
@@ -253,9 +253,9 @@ pub(super) fn run(c: &Client, cmd: Account) -> Result<()> {
         Recover { .. } => action(c, label, "recover", None)?,
         Switch { name, .. } => {
             require_switching()?;
-            action(c, label, "activate", Some(name)).context(
-                "Switch requires a saved login. For a remembered name use account login.",
-            )?
+            action(c, label, "activate", Some(name)).with_context(|| {
+                format!("Can't switch. rigrune accounts {bin} shows which sign-ins are saved")
+            })?
         }
         Label {
             name,
@@ -367,7 +367,7 @@ pub(super) fn run(c: &Client, cmd: Account) -> Result<()> {
                 Ok(result) => result,
                 Err(error) => {
                     if let Err(cleanup) = login.cancel() {
-                        eprintln!("Check sign-in status on {}. {cleanup}", c.name())
+                        eprintln!("Check sign-in status on {}. {cleanup}", c.place())
                     }
                     return Err(error);
                 }
@@ -375,10 +375,10 @@ pub(super) fn run(c: &Client, cmd: Account) -> Result<()> {
         }
     };
     if !c.json && result["state"] == "done" {
-        return write_line(format!("{label} sign-in complete on {}.", c.name()));
+        return write_line(format!("{label} sign-in complete on {}.", c.place()));
     }
     if !c.json && result == json!({}) {
-        write_line(format!("{label} account updated on {}.", c.name()))
+        write_line(format!("{label} account updated on {}.", c.place()))
     } else {
         c.print(&result)
     }
