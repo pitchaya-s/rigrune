@@ -127,7 +127,7 @@ enum Command {
     Mcp(mcp::Mcp),
     /// Stop harnesses from running a command, or make them ask first
     #[command(
-        after_help = "Examples:\n  rigrune permissions\n  rigrune permissions block \"git push\"\n  rigrune permissions ask \"npm publish\" claude codex\n  rigrune permissions copy claude\nA rule covers every command that starts with these words. It keeps a harness from doing something by accident. It isn't a wall: the same thing written another way, such as git -C . push, gets past it."
+        after_help = "Examples:\n  rigrune permissions\n  rigrune permissions block \"git push\"\n  rigrune permissions ask \"npm publish\" claude codex\n  rigrune permissions copy claude\nA rule covers every command that starts with these words. It keeps a harness from doing something by accident. It isn't a wall: the same thing written another way, such as git -C . push, gets past it.\nSome harnesses skip ask when you start them with everything approved. Block always holds."
     )]
     Permissions(permissions::Command),
     /// Run a hook written for another harness

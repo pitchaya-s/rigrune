@@ -113,6 +113,11 @@ export function AddRule({
             </button>
           ))}
         </div>
+        {decision === "ask" && (
+          <p className="mt-2 mb-0 text-sm text-muted">
+            Some harnesses don't ask if you start them with everything approved.
+          </p>
+        )}
         <h3 className="mt-4 mb-1.5 text-sm font-medium text-ink">Harnesses</h3>
         <div
           className={cn(
@@ -125,7 +130,7 @@ export function AddRule({
               key={host.harness}
               className={cn(
                 member,
-                "py-1.5",
+                "py-1",
                 !able(host) && "cursor-default text-muted",
               )}
               title={able(host) ? undefined : (host.note ?? undefined)}

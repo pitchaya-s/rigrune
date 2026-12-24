@@ -27,6 +27,14 @@ Rules you wrote yourself are in the table too, as long as they are about the sta
 
     A harness compares the start of a command with the rule. An agent that writes the same thing another way, such as `git -C . push`, or puts it in a script, gets past it. For anything that must not happen, take away the access itself: protect the branch, or use a token that can't publish.
 
+## If you start a harness with everything approved
+
+Most harnesses have an option that approves every command, such as `--dangerously-skip-permissions` in Claude Code. Commands you block stay blocked in all of them. **Ask first** depends on the harness:
+
+- Claude Code and Gemini CLI still ask.
+- Codex refuses the command.
+- Antigravity, Grok, Kilo Code, Kiro and OpenCode run it without asking. Use **Block** if that matters.
+
 ## Change, copy or remove a rule
 
 Select a cell to change one harness. The menu next to a command changes every harness at once, or removes the rule.
