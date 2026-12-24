@@ -171,27 +171,73 @@ fn switches_wait_for_a_deployment_and_untouched_ones_only_remember() -> Result<(
 #[test]
 fn skills_in_a_retired_folder_are_flagged_and_moved_by_an_update() -> Result<()> {
     let f = Fixture::new()?;
-    apply(&f, rows(&f, &["Codex"], "enable", &json!(1)))?;
-    // Earlier versions deployed Codex skills to .agents/skills.
-    let (new, old) = (
-        f.project.join(".codex/skills/review"),
-        f.project.join(".agents/skills/review"),
-    );
+    let hosts = ["Codex", "Antigravity"];
+    apply(&f, rows(&f, &hosts, "enable", &json!(1)))?;
+    // Earlier versions deployed both harnesses' skills to .agents/skills.
+    let old = f.project.join(".agents/skills/review");
+    let new = [".codex/skills/review", "_agents/skills/review"].map(|p| f.project.join(p));
     fs::create_dir_all(old.parent().unwrap())?;
-    fs::rename(&new, &old)?;
     let state = f.lib.root.join("library-v1.json");
-    let text = fs::read_to_string(&state)?;
-    let moved_text = text.replace(&new.display().to_string(), &old.display().to_string());
-    assert_ne!(text, moved_text);
-    fs::write(&state, moved_text)?;
+    let mut doc: Value = serde_json::from_str(&fs::read_to_string(&state)?)?;
+    let key = |path: &std::path::Path| path.display().to_string();
+    for assignment in doc["assignments"].as_array_mut().unwrap() {
+        let claims = assignment["claims"].as_object_mut().unwrap();
+        let ids = new.iter().find_map(|path| claims.remove(&key(path)));
+        claims.insert(key(&old), ids.unwrap());
+    }
+    let owned = doc["owned"].as_object_mut().unwrap();
+    for path in &new {
+        let entry = owned.remove(&key(path)).unwrap();
+        owned.insert(key(&old), entry);
+    }
+    fs::write(&state, doc.to_string())?;
+    fs::rename(&new[0], &old)?;
+    fs::remove_file(&new[1])?;
 
     let snap = f.lib.execute(Request::Scan)?;
-    let codex = &snap["assignments"][0];
-    assert_eq!(codex["moved"].as_array().map(Vec::len), Some(1), "{codex}");
-    apply(&f, rows(&f, &["Codex"], "refresh", &snap["version"]))?;
-    assert!(new.is_symlink() && !old.exists());
+    for assignment in snap["assignments"].as_array().unwrap() {
+        assert_eq!(
+            assignment["moved"].as_array().map(Vec::len),
+            Some(1),
+            "{assignment}"
+        );
+    }
+    // Neither takes the other's leaving copy for its own.
+    let (_, snap) = apply(&f, rows(&f, &hosts[..1], "refresh", &snap["version"]))?;
+    apply(&f, rows(&f, &hosts[1..], "refresh", &snap["version"]))?;
+    assert!(new.iter().all(|path| path.is_symlink()) && !old.exists());
     let snap = f.lib.execute(Request::Scan)?;
-    assert!(snap["assignments"][0].get("moved").is_none());
+    for assignment in snap["assignments"].as_array().unwrap() {
+        assert!(assignment.get("moved").is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn isolation_keeps_skills_a_harness_already_had() -> Result<()> {
+    let f = Fixture::new()?;
+    let home = &f.lib.home;
+    for dir in [".config/opencode/skills", ".config/kilo", ".agents/skills"] {
+        fs::create_dir_all(home.join(dir))?;
+    }
+    let write = |dir: &str| -> Result<()> {
+        fs::create_dir_all(home.join(dir))?;
+        fs::write(home.join(dir).join("SKILL.md"), "Mine")?;
+        Ok(())
+    };
+    // OpenCode's own "review" goes by the same name as the one deployed.
+    write(".config/opencode/skills/review")?;
+    let (plan, _) = apply(&f, rows(&f, &["Claude Code"], "enable", &json!(1)))?;
+    let text = changes(&plan);
+    assert!(!text.contains("OpenCode hides"), "{text}");
+    assert!(text.contains("Kilo Code hides review"), "{text}");
+
+    // Kilo Code reads this folder, so the next deployment lifts its rule.
+    write(".agents/skills/review")?;
+    let snap = f.lib.execute(Request::Scan)?;
+    let (plan, _) = apply(&f, rows(&f, &["Cursor"], "enable", &snap["version"]))?;
+    let text = changes(&plan);
+    assert!(text.contains("Kilo Code reads review again"), "{text}");
     Ok(())
 }
 

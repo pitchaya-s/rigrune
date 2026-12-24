@@ -2,7 +2,7 @@
 //! All changes use the normal deployment journal.
 mod grok;
 use crate::{
-    Catalog, State,
+    State,
     deploy::{Assignment, Operation, Owned, Plan, hash},
     hooks::Entry,
     inventory::{Inventory, links, read_settings, skill_folders},
@@ -97,7 +97,7 @@ fn leaks(home: &Path, state: &State, inv: &Inventory, next: &[Assignment], harne
     if harness == "Grok" {
         return grok_needed(next);
     }
-    !hidden(home, &state.catalog, inv, next, harness).is_empty()
+    !hidden(home, state, inv, next, harness).is_empty()
 }
 
 fn grok_needed(next: &[Assignment]) -> bool {
@@ -131,7 +131,7 @@ pub fn switches(home: &Path, state: &State, inv: &Inventory) -> Vec<Switch> {
                         .into_iter()
                         .filter(blocked)
                         .collect::<Vec<_>>();
-                    let required = hidden(home, &state.catalog, inv, &state.assignments, harness);
+                    let required = hidden(home, state, inv, &state.assignments, harness);
                     let applied =
                         (!required.is_empty() || !names.is_empty()) && required.iter().all(blocked);
                     (applied, names)
@@ -403,14 +403,22 @@ fn write(
 }
 
 /// Permission names of skills RigRune deploys to other harnesses in folders
-/// `harness` reads, less the skills `harness` is meant to have.
+/// `harness` reads, less the skills `harness` is meant to have or had already.
 fn hidden(
     home: &Path,
-    catalog: &Catalog,
+    state: &State,
     inv: &Inventory,
     next: &[Assignment],
     harness: &str,
 ) -> BTreeSet<String> {
+    let catalog = &state.catalog;
+    let read = |base: &Path, project: bool| {
+        skill_folders(project)
+            .into_iter()
+            .filter(|(_, names)| names.contains(&harness))
+            .map(|(dir, _)| links::folder(catalog, &catalog.resolve_path(base, project, dir)))
+            .collect::<Vec<_>>()
+    };
     let claim_name = |(path, ids): (&PathBuf, &BTreeSet<String>)| {
         ids.iter()
             .find_map(|id| inv.declared_names.get(id))
@@ -434,11 +442,7 @@ fn hidden(
             );
             continue;
         }
-        let folders = skill_folders(project)
-            .into_iter()
-            .filter(|(_, names)| names.contains(&harness))
-            .map(|(dir, _)| links::folder(catalog, &catalog.resolve_path(base, project, dir)))
-            .collect::<Vec<_>>();
+        let folders = read(base, project);
         for (path, ids) in &a.claims {
             if path
                 .parent()
@@ -448,7 +452,28 @@ fn hidden(
             }
         }
     }
-    &hide - &keep
+    let mut hide = &hide - &keep;
+    if hide.is_empty() {
+        return hide;
+    }
+    // People keep skills in the harness's own folder and in shared ones. A
+    // rule goes by name, so it would take those away too.
+    let mut folders = read(home, false);
+    folders.extend(catalog.projects.iter().flat_map(|base| read(base, true)));
+    // What a deployment put there or took over is no one's own.
+    let own = |path: &PathBuf| {
+        !state.owned.contains_key(path)
+            && !next.iter().any(|a| a.claims.contains_key(path))
+            && path
+                .parent()
+                .is_some_and(|p| folders.iter().any(|f| f == p))
+    };
+    for item in inv.items.iter().filter(|i| i.kind == "Skill") {
+        if std::iter::once(&item.path).chain(&item.links).any(own) {
+            hide.remove(inv.declared_names.get(&item.id).unwrap_or(&item.name));
+        }
+    }
+    hide
 }
 
 /// The deny-rule edit that matches `next`, if the switch is on and its rules
@@ -508,7 +533,7 @@ fn deny_rules(
                 .map(|(_, f)| *f),
         );
         let elsewhere = hand_written(home, harness, &skip);
-        names = hidden(home, &state.catalog, inv, next, harness)
+        names = hidden(home, state, inv, next, harness)
             .into_iter()
             // A literal name must never turn into a wildcard deny rule.
             .filter(|n| !n.contains(['*', '?']))
@@ -660,7 +685,7 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
         let found = if folders.is_empty() {
             let force = (start
                 && denied(state, &home.join(file)).is_none()
-                && !hidden(home, &state.catalog, inv, &plan.next, harness).is_empty())
+                && !hidden(home, state, inv, &plan.next, harness).is_empty())
             .then_some(true);
             deny_ops(home, state, inv, &plan.next, harness, file, force)
         } else if start && !applied {
@@ -879,7 +904,7 @@ pub fn plan(home: &Path, state: &State, inv: &Inventory, harness: &str, on: bool
         }
         _ if on
             && (denied(state, &home.join(file)).is_some()
-                || hidden(home, &state.catalog, inv, &state.assignments, harness).is_empty()) =>
+                || hidden(home, state, inv, &state.assignments, harness).is_empty()) =>
         {
             vec![]
         }

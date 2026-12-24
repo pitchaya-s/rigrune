@@ -84,6 +84,9 @@ impl Planner<'_> {
             .iter()
             .map(|c| c.id.clone())
             .collect::<BTreeSet<_>>();
+        // Still there, in a new place or read from another folder.
+        let mut kept = self.covered.clone();
+        kept.extend(assignment.claims.values().flatten().cloned());
         for path in paths {
             let prior = before.and_then(|claims| claims.get(path));
             if prior.is_some_and(|ids| !ids.is_disjoint(&undecided)) {
@@ -101,10 +104,7 @@ impl Planner<'_> {
             if action == Action::Refresh
                 && let Some(old_ids) = prior
             {
-                for id in old_ids
-                    .iter()
-                    .filter(|id| !desired.is_some_and(|next| next.contains(*id)))
-                {
+                for id in old_ids.iter().filter(|id| !kept.contains(*id)) {
                     self.plan
                         .changes
                         .push(format!("Remove from deployment · {}", readable(id)));

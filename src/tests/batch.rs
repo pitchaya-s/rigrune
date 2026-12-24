@@ -80,6 +80,34 @@ fn copies_are_shared_until_the_last_assignment_is_disabled() -> Result<()> {
 }
 
 #[test]
+fn a_skill_kept_in_the_shared_folder_gets_no_second_copy() -> Result<()> {
+    let f = Fixture::new()?;
+    let kept = f.lib.home.join(".agents/skills/personal");
+    fs::create_dir_all(&kept)?;
+    fs::write(kept.join("SKILL.md"), "---\ndescription: Mine\n---")?;
+    let snap = f.lib.execute(Request::Scan)?;
+    let mut catalog: Catalog = serde_json::from_value(snap["catalog"].clone())?;
+    let items = snap["inventory"]["items"].as_array().unwrap();
+    let item = items.iter().find(|i| i["name"] == "personal").unwrap();
+    let mut labels = Labels::default();
+    labels.groups.insert("Mine".into());
+    catalog
+        .labels
+        .insert(item["id"].as_str().unwrap().into(), labels);
+    catalog.groups.insert("Mine".into());
+    let version = snap["version"].as_u64().unwrap();
+    f.lib.execute(Request::Save { version, catalog })?;
+
+    let hosts = ["Mine:Codex", "Mine:Claude Code"];
+    let plan = batch(&f, &hosts, "enable", version + 1, None)?;
+    batch(&f, &hosts, "enable", version + 1, plan["review"].as_str())?;
+    assert!(!f.project.join(".codex/skills/personal").exists());
+    // Claude Code doesn't read that folder.
+    assert!(f.project.join(".claude/skills/personal").is_symlink());
+    Ok(())
+}
+
+#[test]
 fn a_harness_reading_a_shared_folder_gets_no_second_copy() -> Result<()> {
     let f = Fixture::new()?;
     let changes =

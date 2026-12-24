@@ -236,7 +236,10 @@ export function buildDeploymentRows({
         return (
           readers.includes(target.harness) &&
           !deployed.has(id) &&
-          (!skips || readers[0] === target.harness)
+          (!skips ||
+            readers[0] === target.harness ||
+            // Isolation leaves the shared folder alone.
+            item!.path.includes("/.agents/skills/"))
         );
       })
     );

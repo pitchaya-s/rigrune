@@ -65,12 +65,13 @@ const servers = {
   },
 };
 const everywhere = {
-  ...skills(".claude/skills", { "db-migrations": "", "incident-notes": "" }),
-  ...skills(".agents/skills", {
+  ...skills(".claude/skills", {
     "api-errors": "",
     "browser-testing": "",
-    "commit-messages": "",
+    "db-migrations": "",
+    "incident-notes": "",
   }),
+  ...skills(".agents/skills", { "commit-messages": "" }),
   ".claude/agents/log-reader.md": doc(
     "log-reader",
     "Read the log from the top and stop at the first error.",

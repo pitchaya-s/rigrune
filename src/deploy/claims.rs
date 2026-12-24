@@ -114,7 +114,9 @@ impl Planner<'_> {
         assignment.excluded = Some(exclusions);
         // Never turn a destination with nothing to install into an empty
         // assignment. A batch goes on without it.
-        Ok(!assignment.claims.is_empty() || self.covered > 0 || !self.plan.blocked.is_empty())
+        Ok(!assignment.claims.is_empty()
+            || !self.covered.is_empty()
+            || !self.plan.blocked.is_empty())
     }
 
     /// A copy or an entry still works after its source has gone. A link
@@ -598,13 +600,17 @@ impl Planner<'_> {
             &self.target,
             item,
         ) {
-            self.covered += 1;
-            self.plan.changes.push(format!(
-                "Already read · {} reads {} from {} ({by})",
+            self.covered.insert(item.id.clone());
+            let mut line = format!(
+                "Already read · {} reads {} from {}",
                 self.harness,
                 item.name,
                 found.parent().unwrap_or(&found).display()
-            ));
+            );
+            if by != super::coverage::AGENTS {
+                line += &format!(" ({by})");
+            }
+            self.plan.changes.push(line);
             return Ok(None);
         }
         if path == item.path && !item.links.is_empty() {

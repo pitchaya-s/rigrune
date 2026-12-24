@@ -12,6 +12,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// The folder most harnesses read.
+pub(super) const AGENTS: &str = ".agents/skills";
+
 /// Skill folders other harnesses write that this target's harness also reads,
 /// each with the harness that writes it. Home folders reach every project.
 pub(crate) fn shared_folders(
@@ -34,19 +37,22 @@ pub(crate) fn shared_folders(
     };
     let mut folders: Vec<(PathBuf, &'static str)> = vec![];
     // A harness's own home folder is the Home destination, not another writer.
-    for h in all.iter().filter(|h| h.name != own.name) {
+    let others = all.iter().filter(|h| h.name != own.name);
+    let others = others.map(|h| (h.user, h.project, h.name));
+    // Nobody's own, and people and installers put skills there.
+    for (user, project, by) in others.chain([(AGENTS, AGENTS, AGENTS)]) {
         let mut reached = vec![];
-        if inv.readers(h.user, false).contains(&own.name) {
-            reached.push(folder(home, false, h.user));
+        if inv.readers(user, false).contains(&own.name) {
+            reached.push(folder(home, false, user));
         }
         if let Some(base) = base
-            && inv.readers(h.project, true).contains(&own.name)
+            && inv.readers(project, true).contains(&own.name)
         {
-            reached.push(folder(base, true, h.project));
+            reached.push(folder(base, true, project));
         }
         for path in reached {
             if path != own_folder && !folders.iter().any(|(f, _)| *f == path) {
-                folders.push((path, h.name));
+                folders.push((path, by));
             }
         }
     }
@@ -67,11 +73,16 @@ pub(crate) fn provider(
         return None;
     }
     let links = item.links.iter().filter(|l| !owned.contains_key(*l));
+    // Early versions deployed to `.agents/skills`. Those move out on an update.
+    let leaving = |path: &Path| {
+        let mut agents = folders.iter().filter(|(_, by)| *by == AGENTS);
+        agents.any(|(f, _)| path.parent() == Some(f))
+    };
     let claimed = others
         .iter()
         .filter(|a| a.target != *target)
         .flat_map(|a| &a.claims)
-        .filter(|(_, ids)| ids.contains(&item.id))
+        .filter(|(path, ids)| ids.contains(&item.id) && !leaving(path))
         .map(|(path, _)| path);
     std::iter::once(&item.path)
         .chain(links)

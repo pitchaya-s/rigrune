@@ -465,7 +465,7 @@ pub(crate) fn plan_among(
         shared,
         isolating_grok,
         target: target.clone(),
-        covered: 0,
+        covered: BTreeSet::new(),
         base,
         project,
         harness: h.name,
@@ -577,7 +577,7 @@ struct Planner<'a> {
     isolating_grok: bool,
     target: Target,
     /// Skills skipped because the harness already reads them.
-    covered: usize,
+    covered: BTreeSet<String>,
     base: &'a Path,
     project: bool,
     harness: &'static str,

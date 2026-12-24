@@ -84,14 +84,22 @@ pub(super) struct Choice {
     consent: Consent,
 }
 
-/// Resources a deployment holds, or that its harness reads from elsewhere.
-fn current(assignment: &Value) -> BTreeSet<&str> {
+/// Resources a deployment put in place.
+fn claimed(assignment: &Value) -> BTreeSet<&str> {
     let claims = assignment["claims"].as_object().into_iter().flatten();
-    let claims = claims.flat_map(|(_, ids)| ids.as_array().into_iter().flatten().map(text));
-    let provided = assignment["provided"].as_object().into_iter().flatten();
     claims
-        .chain(provided.map(|(id, _)| id.as_str()))
-        .collect::<BTreeSet<_>>()
+        .flat_map(|(_, ids)| ids.as_array().into_iter().flatten().map(text))
+        .collect()
+}
+
+/// Resources its harness reads from elsewhere.
+fn provided(assignment: &Value) -> BTreeSet<&str> {
+    let provided = assignment["provided"].as_object().into_iter().flatten();
+    provided.map(|(id, _)| id.as_str()).collect()
+}
+
+fn current(assignment: &Value) -> BTreeSet<&str> {
+    &claimed(assignment) | &provided(assignment)
 }
 
 fn excluded(assignment: &Value, scan: &Value) -> BTreeSet<String> {
@@ -119,6 +127,8 @@ fn outdated(assignment: &Value, scan: &Value) -> bool {
         .filter(|id| !left_out.contains(*id))
         .collect::<BTreeSet<_>>();
     held != wanted
+        // A second copy of a skill read elsewhere goes.
+        || !claimed(assignment).is_disjoint(&provided(assignment))
         || ["updates", "changed", "moved"]
             .iter()
             .any(|list| assignment[list].is_array())
