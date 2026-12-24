@@ -369,7 +369,7 @@ pub(crate) fn fields(path: &Path, text: &str) -> Map<String, Value> {
 
 /// Split Markdown into its YAML frontmatter and body. A file without
 /// frontmatter has no fields.
-fn frontmatter(text: &str) -> Result<(Map<String, Value>, &str)> {
+pub(crate) fn frontmatter(text: &str) -> Result<(Map<String, Value>, &str)> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let Some(rest) = text
         .strip_prefix("---")

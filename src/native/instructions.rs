@@ -91,22 +91,33 @@ pub(crate) fn readers(
 ) -> Vec<&'static str> {
     let at = |rel: &str| links::place(catalog, &catalog.resolve_path(root, project, rel));
     let path = links::place(catalog, path);
-    let Some((rel, names)) = files(project).iter().find(|(rel, _)| at(rel) == path) else {
+    let Some((_, names)) = files(project).iter().find(|(rel, _)| at(rel) == path) else {
         return vec![];
     };
+    let mut names = names.to_vec();
+    names.extend(borrowers(catalog, root, project, &path));
+    names
+}
+
+/// The ones among them that read it only for lack of a file of their own.
+pub(crate) fn borrowers(
+    catalog: &Catalog,
+    root: &Path,
+    project: bool,
+    path: &Path,
+) -> Vec<&'static str> {
+    let at = |rel: &str| links::place(catalog, &catalog.resolve_path(root, project, rel));
+    let path = links::place(catalog, path);
     let fallbacks = if project {
         PROJECT_FALLBACKS
     } else {
         HOME_FALLBACKS
     };
-    let mut names = names.to_vec();
-    names.extend(
-        fallbacks
-            .iter()
-            .filter(|(file, _, own)| file == rel && !own.iter().any(|own| at(own).exists()))
-            .map(|(_, reader, _)| reader),
-    );
-    names
+    fallbacks
+        .iter()
+        .filter(|(rel, _, own)| at(rel) == path && !own.iter().any(|own| at(own).exists()))
+        .map(|(_, reader, _)| *reader)
+        .collect()
 }
 
 /// The one file to write for a tool. Project tools that share `AGENTS.md`

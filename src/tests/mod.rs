@@ -130,6 +130,7 @@ mod hooks;
 mod inventory;
 mod links;
 mod mcp;
+mod memory;
 mod merge;
 mod packages;
 mod permissions;

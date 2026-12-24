@@ -90,6 +90,8 @@ pub(crate) enum Request {
     Sync(super::sync::Request),
     /// Commands harnesses may not run, or have to ask about first.
     Permissions(crate::permissions::Request),
+    /// Notes that Claude Code keeps for itself in each project.
+    Memory(crate::memory::Request),
     /// Add or remove a machine. Runs on this computer only.
     Machine(MachineSetup),
     AccountAction {

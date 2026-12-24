@@ -303,6 +303,11 @@ impl Host {
     }
 }
 
+/// Whether someone uses this harness here.
+pub(crate) fn ready(home: &Path, harness: &str) -> bool {
+    Host::find(harness).is_ok_and(|host| host.ready(home))
+}
+
 /// A command as the rules hold it: its words with one space between them.
 /// Every harness takes these words literally, so nothing in them may mean
 /// something else to one of them.

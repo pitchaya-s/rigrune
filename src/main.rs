@@ -6,6 +6,7 @@ mod hooks;
 mod inventory;
 mod library;
 mod mcp;
+mod memory;
 mod native;
 mod package;
 mod permissions;

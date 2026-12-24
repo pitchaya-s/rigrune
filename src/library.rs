@@ -431,6 +431,15 @@ impl Session<'_> {
                 let title = permissions::title(&changes);
                 return self.review_or_apply(plan, review, title);
             }
+            Request::Memory(request) => {
+                use crate::memory;
+                let home = &self.library.home;
+                if let memory::Request::List = request {
+                    return Ok(memory::list(home, state));
+                }
+                let (plan, title) = memory::plan(home, state, &request)?;
+                return self.review_or_apply(plan, request.review().clone(), title);
+            }
             Request::Scan => return self.snapshot(),
             Request::Outcome { id } => return Ok(state.journal.outcome(&id)),
             Request::Restore { id } => {
