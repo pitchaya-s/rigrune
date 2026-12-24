@@ -17,7 +17,7 @@ import {
 } from "../components/ui";
 import { CollectionNameInput } from "../library/CollectionNameInput";
 import { CollectionFolder } from "../components/CollectionFolder";
-import { listNames, type Activity } from "../library/activity";
+import type { Activity } from "../library/activity";
 import { DetailPane } from "../library/DetailPane";
 import { Inspector } from "../library/Inspector";
 import {
@@ -240,14 +240,9 @@ export function LibraryPage({
         )}
         {view === "Unused" && activity && subset.length > 0 && (
           <p className="mx-6.5 mt-0 mb-3 text-sm text-muted max-[1150px]:mx-3.5">
-            Loaded in every session by{" "}
-            {listNames([
-              ...new Set(
-                subset.flatMap((r) => activity.items[r.id]?.unused ?? []),
-              ),
-            ])}
-            , with no recorded use in the last {activity.days} days. Other
-            harnesses may still use them.
+            These load in every session and have no recorded use in the last{" "}
+            {activity.days} days. Select one to see which harnesses don't use
+            it.
           </p>
         )}
         {deletion.notice}

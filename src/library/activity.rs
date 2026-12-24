@@ -37,19 +37,14 @@ struct Item {
     unused: Vec<&'static str>,
 }
 
-/// Harnesses whose logs name this kind of resource when it's used.
-fn recorded(kind: Kind) -> &'static [&'static str] {
+/// Harnesses whose logs name this kind of resource each time it's used, so one
+/// that isn't there is unused. Cursor's transcripts aren't known well enough
+/// for that, and OpenCode doesn't name commands.
+fn recorded(kind: Kind, harness: &str) -> bool {
     match kind {
-        Kind::Skill => &[
-            "Claude Code",
-            "Codex",
-            "Gemini CLI",
-            "OpenCode",
-            "Kilo Code",
-        ],
-        Kind::Agent => &["Claude Code", "OpenCode", "Kilo Code"],
-        Kind::Command => &["Claude Code"],
-        Kind::Mcp => &["Claude Code", "Codex", "OpenCode", "Kilo Code"],
+        Kind::Skill | Kind::Agent | Kind::Mcp => harness != "Cursor",
+        // The others don't tell the model about commands.
+        Kind::Command => matches!(harness, "Claude Code" | "Grok"),
     }
 }
 
@@ -122,12 +117,10 @@ pub(super) fn report(
         let Some(kind) = kind(item) else { continue };
         let mut names = BTreeSet::from([plain(kind, &item.name)]);
         if matches!(kind, Kind::Agent | Kind::Command) {
-            names = BTreeSet::from([item
-                .path
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned()]);
+            let stem = item.path.file_stem().unwrap_or_default();
+            let stem = stem.to_string_lossy();
+            // Copilot's agents are in files such as `review.agent.md`.
+            names = BTreeSet::from([stem.trim_end_matches(".agent").to_owned()]);
         }
         if matches!(kind, Kind::Agent | Kind::Skill)
             && let Some(name) = fields.get("name").and_then(Value::as_str)
@@ -182,11 +175,12 @@ pub(super) fn report(
             // A settings file changes for reasons unrelated to one server.
             && (kind == Kind::Mcp || settled(&weight::document(item), now))
         {
-            entry.unused = recorded(kind)
+            entry.unused = logs
+                .sessions
                 .iter()
                 .copied()
                 .filter(|h| {
-                    logs.sessions.contains(h)
+                    recorded(kind, h)
                         // One that isn't listed costs nothing until someone starts it.
                         && (kind == Kind::Mcp || entry.tokens.contains_key(h))
                         && item.locations.get("Home").is_some_and(|r| r.contains(h))

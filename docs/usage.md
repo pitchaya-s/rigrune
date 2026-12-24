@@ -47,11 +47,11 @@ The numbers are estimates at about four characters per token.
 
 | Resource | What counts |
 | --- | --- |
-| Skills, agents and Claude Code commands | The name and description. Codex lists skills by name and location only. If two folders have a skill by the same name, only Codex counts both. |
+| Skills, agents, and commands in Claude Code and Grok | The name and description. Codex lists skills by name and location only. If two folders have a skill by the same name, only Codex counts both. |
 | `CLAUDE.md`, `AGENTS.md` and rules that always apply | The full text, with files a `CLAUDE.md` imports |
 | MCP servers | Not counted, because each server decides what its tools add. **Test connection** on the **MCP servers** page shows an estimate. |
 
-Skills that you turned off in Codex or Claude Code, or that only you can start, count nothing there.
+Skills that you turned off in Codex or Claude Code, or that only you can start there, count nothing. A skill with `disable-model-invocation: true` counts nothing in Claude Code, Cursor, GitHub Copilot, Grok and Antigravity. The other harnesses ignore that line and list the skill anyway.
 
 The harness's own prompt isn't included.
 
@@ -69,12 +69,15 @@ RigRune reads this from the session logs harnesses already keep on that machine.
 
 | Used by | Recorded |
 | --- | --- |
-| Claude Code | Skills, agents, commands and MCP servers |
-| Codex | Skills and MCP servers. Codex opens a skill's `SKILL.md` to use it, so reading the file counts, once a day in each session. |
-| OpenCode and Kilo Code | Skills, agents and MCP servers |
-| Gemini CLI | Skills |
+| Claude Code, Gemini CLI, Grok and Kilo Code | Skills, agents, commands and MCP servers |
+| Antigravity, Codex, Cursor, GitHub Copilot, Kiro and OpenCode | Skills, agents and MCP servers |
 
-RigRune doesn't read the logs of other harnesses for this yet, so check with those before you delete something they read. Skills, agents and commands that changed in the last 30 days are never listed as unused.
+- Antigravity, Codex, Cursor and Grok open a skill's `SKILL.md` to use it, so reading the file counts, once a day in each session.
+- An agent counts each time another agent starts it, and once for a session that runs as that agent.
+- OpenCode doesn't record the names of commands you type, and `kiro-cli --v2` doesn't record the names of skills you type.
+- RigRune shows the uses it finds in Cursor's transcripts, but never lists anything as unused in Cursor, because not everything about their format is known.
+
+Skills, agents and commands that changed in the last 30 days are never listed as unused.
 
 ## Set a spending alert
 

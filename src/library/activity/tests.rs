@@ -89,13 +89,21 @@ fn claude_calls_match_library_items_once() -> Result<()> {
     let mut resumed = calls.to_vec();
     resumed.push(claude("Skill", json!({"skill":"review"}), "8"));
     h.log(".claude/projects/a/two.jsonl", &resumed)?;
+    // A whole session as an agent. That line has no time of its own.
+    h.log(
+        ".claude/projects/a/three.jsonl",
+        &[
+            json!({"type":"agent-setting","agentSetting":"checker","sessionId":"s"}),
+            json!({"type":"user","uuid":"9","sessionId":"s","timestamp":today(),"cwd":"/work","message":{"content":"Hi"}}),
+        ],
+    )?;
 
     let report = h.report(0)?;
     let uses = |id: &str| report["items"][id]["uses"]["Claude Code"].as_u64();
     assert_eq!(uses(".claude/skills/review"), Some(2), "{report:#}");
     assert_eq!(uses(".claude/skills/typed"), Some(1));
     assert_eq!(uses(".claude/skills/idle"), None);
-    assert_eq!(uses("native:.claude/agents/file.md"), Some(1));
+    assert_eq!(uses("native:.claude/agents/file.md"), Some(2));
     assert_eq!(uses("native:.claude/commands/ship.md"), Some(1));
     assert_eq!(uses("mcp:.claude.json#my docs"), Some(1));
     assert_eq!(
@@ -192,6 +200,14 @@ fn codex_reads_count_once_a_day_and_edits_do_not() -> Result<()> {
         h.skill(&format!(".codex/skills/{name}"), "Example")?;
     }
     h.put(
+        ".codex/agents/lead.toml",
+        "name = \"lead\"\ndescription = \"Leads\"\ndeveloper_instructions = \"Lead\"",
+    )?;
+    h.log(
+        ".codex/sessions/2026/01/01/rollout-sub.jsonl",
+        &[json!({"type":"session_meta","timestamp":today(),"payload":{"id":"b","cwd":"/work","agent_role":"lead"}})],
+    )?;
+    h.put(
         ".codex/config.toml",
         "[mcp_servers.docs]\ncommand=\"a\"\n[mcp_servers.old]\ncommand=\"b\"",
     )?;
@@ -214,6 +230,7 @@ fn codex_reads_count_once_a_day_and_edits_do_not() -> Result<()> {
     assert_eq!(uses(".codex/skills/read"), Some(1), "{report:#}");
     assert_eq!(uses(".codex/skills/named"), Some(1));
     assert_eq!(uses(".codex/skills/edited"), None);
+    assert_eq!(uses("native:.codex/agents/lead.toml"), Some(1));
     assert_eq!(uses("mcp:.codex/config.toml#docs"), Some(2));
     assert_eq!(
         report["items"]["mcp:.codex/config.toml#old"]["unused"],
@@ -303,12 +320,21 @@ fn opencode_databases_of_both_versions_record_calls() -> Result<()> {
     )?;
     h.put(".local/share/opencode/opencode.db", "")?;
     let db = rusqlite::Connection::open(h.path().join(".local/share/opencode/opencode.db"))?;
-    db.execute_batch(r#"CREATE TABLE session(id,directory); INSERT INTO session VALUES('a','/work');
-        CREATE TABLE part(message_id,session_id,time_created,data);
-        INSERT INTO part VALUES
+    h.put(
+        ".config/opencode/agents/lead.md",
+        "---\ndescription: Leads\n---\nLead",
+    )?;
+    h.skill(".config/opencode/skills/typed", "Example")?;
+    db.execute_batch(r#"CREATE TABLE session(id,directory,parent_id); INSERT INTO session VALUES('a','/work',NULL);
+        CREATE TABLE message(id,session_id,time_created,data);
+        INSERT INTO message VALUES('1','a',unixepoch()*1000,'{"role":"user","agent":"lead"}'),
+          ('5','a',unixepoch()*1000,'{"role":"user","agent":"lead"}');
+        CREATE TABLE part(id INTEGER PRIMARY KEY,message_id,session_id,time_created,data);
+        INSERT INTO part(message_id,session_id,time_created,data) VALUES
           ('1','a',unixepoch()*1000,'{"type":"tool","tool":"skill","state":{"input":{"name":"old"}}}'),
           ('2','a',unixepoch()*1000,'{"type":"tool","tool":"my-docs_find","state":{"input":{}}}'),
           ('3','a',unixepoch()*1000,'{"type":"text","text":"\"tool\":\"skill\""}'),
+          ('5','a',unixepoch()*1000,'{"type":"text","text":"Body\n\nBase directory for this skill: /h/.config/opencode/skills/typed\nRelative paths"}'),
           ('4','a',(unixepoch()-90*86400)*1000,'{"type":"tool","tool":"skill","state":{"input":{"name":"new"}}}');"#)?;
     let uses = |report: &Value, id: &str| report["items"][id]["uses"]["OpenCode"].as_u64();
     let report = h.report(0)?;
@@ -318,6 +344,11 @@ fn opencode_databases_of_both_versions_record_calls() -> Result<()> {
         "{report:#}"
     );
     assert_eq!(uses(&report, ".config/opencode/skills/new"), None);
+    assert_eq!(uses(&report, ".config/opencode/skills/typed"), Some(1));
+    assert_eq!(
+        uses(&report, "native:.config/opencode/agents/lead.md"),
+        Some(1)
+    );
     assert_eq!(
         uses(&report, "mcp:.config/opencode/opencode.json#my-docs"),
         Some(1)
@@ -327,6 +358,265 @@ fn opencode_databases_of_both_versions_record_calls() -> Result<()> {
         INSERT INTO session_part VALUES
           ('5','b',unixepoch()*1000,'{"type":"tool","id":"c","name":"skill","state":{"status":"completed","input":{"id":"new"}}}');"#)?;
     assert_eq!(uses(&h.report(0)?, ".config/opencode/skills/new"), Some(1));
+    Ok(())
+}
+
+/// Each log has the shape that the harness writes, cut down to what counts.
+#[test]
+fn every_other_harness_records_skills_agents_and_servers() -> Result<()> {
+    let h = Home::new()?;
+    for (folder, agent, config) in [
+        (
+            ".copilot",
+            "agents/lead.agent.md",
+            ".copilot/mcp-config.json",
+        ),
+        (".grok", "agents/lead.md", ".grok/config.toml"),
+        (".kiro", "agents/lead.json", ".kiro/settings/mcp.json"),
+        (
+            ".gemini/config",
+            "agents/lead.md",
+            ".gemini/config/mcp_config.json",
+        ),
+        (".gemini", "agents/lead.md", ".gemini/settings.json"),
+        (".cursor", "agents/lead.md", ".cursor/mcp.json"),
+    ] {
+        for name in ["read", "typed", "idle"] {
+            h.skill(&format!("{folder}/skills/{name}"), "Example")?;
+        }
+        h.put(
+            &format!("{folder}/{agent}"),
+            if agent.ends_with("json") {
+                r#"{"name":"lead","description":"Leads"}"#
+            } else {
+                "---\nname: lead\ndescription: Leads\n---\nLead"
+            },
+        )?;
+        h.put(
+            config,
+            if config.ends_with("toml") {
+                "[mcp_servers.my-docs]\ncommand=\"a\""
+            } else {
+                r#"{"mcpServers":{"my-docs":{"command":"a"}}}"#
+            },
+        )?;
+    }
+    let home = h.path();
+    let at = |folder: &str| format!("{}/{folder}/SKILL.md", home.display());
+    let now = today();
+
+    let event = |kind: &str, id: &str, data: Value| json!({"type":kind,"id":id,"timestamp":now,"data":data});
+    let copilot = [
+        event("session.start", "1", json!({"context":{"cwd":"/work"}})),
+        event("user.message", "2", json!({"content":"Hi"})),
+        event(
+            "skill.invoked",
+            "3",
+            json!({"name":"read","trigger":"agent-invoked"}),
+        ),
+        event(
+            "skill.invoked",
+            "4",
+            json!({"name":"typed","trigger":"user-invoked"}),
+        ),
+        event("subagent.started", "5", json!({"agentName":"lead"})),
+        event("subagent.selected", "6", json!({"agentName":"lead"})),
+        event(
+            "tool.execution_start",
+            "7",
+            json!({"toolName":"my-docs-find","mcpServerName":"my-docs"}),
+        ),
+    ];
+    h.log(".copilot/session-state/s/events.jsonl", &copilot)?;
+    // A copy of the session repeats its events.
+    h.log(".copilot/session-state/copy/events.jsonl", &copilot)?;
+
+    let ten = OffsetDateTime::now_utc()
+        .replace_time(time::Time::from_hms(10, 0, 0)?)
+        .unix_timestamp();
+    let update = |update: Value| json!({"timestamp":ten,"params":{"update":update}});
+    let tool = |name: &str, input: Value| {
+        update(json!({"sessionUpdate":"tool_call","title":name,"rawInput":input}))
+    };
+    let said = |message: &str| {
+        update(json!({"sessionUpdate":"user_message_chunk","content":{"text":message}}))
+    };
+    let session = ".grok/sessions/%2Fwork/s";
+    h.put(
+        &format!("{session}/summary.json"),
+        json!({"info":{"cwd":"/work"},"agent_name":"lead","updated_at":now}).to_string(),
+    )?;
+    h.log(
+        &format!("{session}/updates.jsonl"),
+        &[
+            said("/typed now"),
+            said("/home/ana/idle is a path"),
+            tool("read_file", json!({"target_file":at(".grok/skills/read")})),
+            tool(
+                "read_file",
+                json!({"target_file":at(".grok/skills/read"),"offset":80}),
+            ),
+            tool(
+                "search_replace",
+                json!({"file_path":at(".grok/skills/idle")}),
+            ),
+        ],
+    )?;
+    h.log(
+        &format!("{session}/events.jsonl"),
+        &[json!({"ts":now,"type":"mcp_tool_call_started","server_name":"my-docs"})],
+    )?;
+
+    let entry = |id: &str, payload: Value| json!({"id":id,"timestamp":now,"payload":payload});
+    h.put(
+        ".kiro/sessions/a/s/session.json",
+        r#"{"workspacePaths":["/work"]}"#,
+    )?;
+    h.log(
+        ".kiro/sessions/a/s/messages.jsonl",
+        &[
+            entry("1", json!({"type":"user","content":"/typed"})),
+            entry("2", json!({"type":"tool_call","toolName":"load_resource","args":{"id":"skill::read"}})),
+            entry("3", json!({"type":"tool_call","toolName":"load_resource","args":{"id":"tool::my-docs::find"}})),
+            entry("4", json!({"type":"tool_result","_meta":{"kiro":{"serverName":"my-docs"}}})),
+            entry("5", json!({"type":"sub_agent_start","subAgentName":"lead"})),
+        ],
+    )?;
+    let results = |id: &str, kind: Value| json!({"kind":"ToolResults","data":{"results":{id:{"tool":{"kind":kind}}}}});
+    h.put(
+        ".kiro/sessions/cli/old.json",
+        json!({"session_id":"old","cwd":"/work","updated_at":now}).to_string(),
+    )?;
+    h.log(
+        ".kiro/sessions/cli/old.jsonl",
+        &[
+            results(
+                "1",
+                json!({"BuiltIn":{"FileRead":{"operations":[{"path":at(".kiro/skills/typed")}]}}}),
+            ),
+            results("2", json!({"Mcp":{"serverName":"my-docs"}})),
+            results(
+                "3",
+                json!({"BuiltIn":{"AgentCrew":{"stages":[{"role":"lead"}]}}}),
+            ),
+        ],
+    )?;
+
+    let step = |calls: Value| json!({"type":"PLANNER_RESPONSE","step_index":1,"created_at":now,"tool_calls":calls});
+    h.log(
+        ".gemini/antigravity-cli/brain/s/.system_generated/logs/transcript.jsonl",
+        &[
+            json!({"type":"USER_INPUT","created_at":now,"content":"<USER_REQUEST>\n/typed\n</USER_REQUEST>\n<SKILL>The user has explicitly invoked the (typed) skill."}),
+            step(json!([
+                // Arguments are JSON in a string.
+                {"name":"read_file","args":{"Path":json!(at(".gemini/config/skills/read")).to_string()}},
+                {"name":"edit_file","args":{"Path":json!(at(".gemini/config/skills/idle")).to_string()}},
+                {"name":"call_mcp_tool","args":{"ServerName":"\"my-docs\"","ToolName":"\"find\""}},
+            ])),
+        ],
+    )?;
+    let db = rusqlite::Connection::open(
+        h.path()
+            .join(".gemini/antigravity-cli/conversation_summaries.db"),
+    )?;
+    db.execute_batch(
+        "CREATE TABLE conversation_summaries(conversation_id,workspace_uris,agent_name,last_modified_time);
+         INSERT INTO conversation_summaries VALUES('s','[\"file:///work\"]','lead',strftime('%Y-%m-%d %H:%M:%f','now')||'123+00:00');",
+    )?;
+
+    h.log(
+        ".gemini/tmp/work/chats/session-1.jsonl",
+        &[
+            json!({"sessionId":"s"}),
+            json!({"id":"1","timestamp":now,"type":"gemini","toolCalls":[
+                {"id":"1","name":"activate_skill","args":{"name":"read"}},
+                {"id":"2","name":"activate_skill","args":{"name":"typed"}},
+                {"id":"3","name":"invoke_agent","args":{"agent_name":"lead"}},
+                {"id":"4","name":"mcp_my-docs_find","displayName":"find (my-docs MCP Server)"}]}),
+            // Typing a name activates the skill, which is one use.
+            json!({"id":"2","timestamp":now,"type":"user","displayContent":[{"text":"/typed now"}]}),
+        ],
+    )?;
+
+    let role = |role: &str, content: Value| json!({"role":role,"message":{"content":content}});
+    let call = |name: &str, input: Value| {
+        role(
+            "assistant",
+            json!([{"type":"tool_use","name":name,"input":input}]),
+        )
+    };
+    let day = OffsetDateTime::now_utc().date();
+    let month = &day.month().to_string()[..3];
+    let prompt = format!(
+        "<timestamp>Monday, {month} {}, {}, 10:00 AM (UTC)</timestamp>\n<manually_attached_skills>\nSkill Name: typed\nPath: {}\nSKILL.md content:\nPath: {}\n</manually_attached_skills>",
+        day.day(),
+        day.year(),
+        at(".cursor/skills/typed"),
+        at(".cursor/skills/idle"),
+    );
+    h.log(
+        ".cursor/projects/gone-work/agent-transcripts/s/s.jsonl",
+        &[
+            role("user", json!([{"type":"text","text":prompt}])),
+            call("Read", json!({"path":at(".cursor/skills/read")})),
+            call("Write", json!({"path":at(".cursor/skills/idle")})),
+            call("Task", json!({"subagent_type":"lead"})),
+            call(
+                "CallMcpTool",
+                json!({"server":"user-my-docs","toolName":"find"}),
+            ),
+        ],
+    )?;
+
+    let report = h.report(0)?;
+    let items = report["items"].as_object().context("No items")?;
+    for (harness, folder, agent, server, count) in [
+        (
+            "GitHub Copilot",
+            ".copilot",
+            "lead.agent.md",
+            ".copilot/mcp-config.json",
+            1,
+        ),
+        ("Grok", ".grok", "lead.md", ".grok/config.toml", 1),
+        ("Kiro", ".kiro", "lead.json", ".kiro/settings/mcp.json", 2),
+        (
+            "Antigravity",
+            ".gemini/config",
+            "lead.md",
+            ".gemini/config/mcp_config.json",
+            1,
+        ),
+        (
+            "Gemini CLI",
+            ".gemini",
+            "lead.md",
+            ".gemini/settings.json",
+            1,
+        ),
+        ("Cursor", ".cursor", "lead.md", ".cursor/mcp.json", 1),
+    ] {
+        let used = |id: String| {
+            let item = items.get(&id);
+            let uses = item.and_then(|i| i["uses"][harness].as_u64());
+            // Antigravity's agent has the time of the whole conversation.
+            if uses.is_some() && harness != "Antigravity" {
+                assert_eq!(item.unwrap()["last"], now, "{harness} {id}");
+            }
+            uses
+        };
+        let skill = |name: &str| used(format!("{folder}/skills/{name}"));
+        assert_eq!(skill("read"), Some(1), "{harness}");
+        assert_eq!(skill("typed"), Some(1), "{harness}");
+        assert_eq!(skill("idle"), None, "{harness}");
+        let agents = used(format!("native:{folder}/agents/{agent}"));
+        assert_eq!(agents, Some(count), "{harness}");
+        assert_eq!(
+            used(format!("mcp:{server}#my-docs")),
+            Some(count),
+            "{harness}"
+        );
+    }
     Ok(())
 }
 

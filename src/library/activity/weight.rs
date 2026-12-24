@@ -138,13 +138,23 @@ pub(super) fn tokens(
     item.readers
         .iter()
         .filter_map(|&harness| {
+            // Only people start these. Copilot has the same for agents.
+            let manual = match item.kind {
+                "Skill" | "Command" => matches!(
+                    harness,
+                    "Claude Code" | "GitHub Copilot" | "Cursor" | "Grok" | "Antigravity"
+                ),
+                "Agent" => harness == "GitHub Copilot",
+                _ => false,
+            };
+            if manual && on("disable-model-invocation") {
+                return None;
+            }
             let count = match (item.kind, harness) {
                 ("Skill" | "Command", "Claude Code") => {
                     let folder = item.path.file_stem().and_then(|n| n.to_str());
                     let setting = &off.claude[folder.unwrap_or(name)];
-                    if on("disable-model-invocation")
-                        || matches!(setting.as_str(), Some("off" | "user-invocable-only"))
-                    {
+                    if matches!(setting.as_str(), Some("off" | "user-invocable-only")) {
                         return None;
                     }
                     if setting == "name-only" {
@@ -160,6 +170,7 @@ pub(super) fn tokens(
                 ("Skill", "Codex") => listing(&place),
                 ("Skill", _) => listing(field("description")),
                 ("Agent", _) => listing(field("description")),
+                ("Command", "Grok") => listing(field("description")),
                 // People start commands in the other harnesses.
                 ("Command", _) => return None,
                 ("Rule", "Codex") => return None,

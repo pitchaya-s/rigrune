@@ -1,4 +1,6 @@
 //! Find calls to skills, agents, commands and MCP servers in session logs.
+mod sessions;
+
 use crate::library::usage;
 use anyhow::Result;
 use memchr::memmem;
@@ -48,11 +50,16 @@ struct Reader<'a> {
     logs: &'a Mutex<Logs>,
 }
 
-const FOLDERS: [(&str, &str); 4] = [
+const FOLDERS: [(&str, &str); 9] = [
     (".claude/projects", "Claude Code"),
     (".codex/sessions", "Codex"),
     (".codex/archived_sessions", "Codex"),
     (".gemini/tmp", "Gemini CLI"),
+    (".copilot/session-state", "GitHub Copilot"),
+    (".grok/sessions", "Grok"),
+    (".kiro/sessions", "Kiro"),
+    (".gemini/antigravity-cli/brain", "Antigravity"),
+    (".cursor/projects", "Cursor"),
 ];
 const DATABASES: [(&str, &str); 2] = [
     (".local/share/opencode/opencode.db", "OpenCode"),
@@ -71,10 +78,12 @@ pub(super) fn read(
     for (dir, harness) in FOLDERS {
         if enabled(harness) {
             usage::recent(&home.join(dir), 6, super::DAYS, now, &mut |path| {
-                if path
-                    .extension()
-                    .is_some_and(|e| e == "jsonl" || e == "json" && harness == "Gemini CLI")
-                {
+                let extension = path.extension().unwrap_or_default();
+                if match harness {
+                    "Claude Code" | "Codex" => extension == "jsonl",
+                    "Gemini CLI" => extension == "jsonl" || extension == "json",
+                    _ => sessions::accepts(harness, &path),
+                } {
                     files.push((path, harness));
                 }
             });
@@ -104,6 +113,11 @@ pub(super) fn read(
                         "Claude Code" => reader.claude(path),
                         "Codex" => reader.codex(path),
                         "Gemini CLI" => reader.gemini(path),
+                        "GitHub Copilot" => reader.copilot(path),
+                        "Grok" => reader.grok(path),
+                        "Kiro" => reader.kiro(path),
+                        "Antigravity" => reader.antigravity(path),
+                        "Cursor" => reader.cursor(path),
                         harness => reader.opencode(path, harness),
                     };
                 }
@@ -237,9 +251,12 @@ impl Reader<'_> {
     fn claude(&self, path: &Path) -> Result<()> {
         const TOOL: &str = "Claude Code";
         self.session(TOOL);
+        // The agent of a whole session, from `--agent` or a setting.
+        let mut agent = None;
         lines(
             path,
             &[
+                "\"agent-setting\"",
                 "\"name\":\"Skill\"",
                 "\"name\":\"Agent\"",
                 "\"name\":\"Task\"",
@@ -249,6 +266,9 @@ impl Reader<'_> {
             |d| {
                 let (cwd, time) = (text(&d["cwd"]), text(&d["timestamp"]));
                 let content = &d["message"]["content"];
+                if d["type"] == "agent-setting" {
+                    agent = Some(text(&d["agentSetting"]).to_owned());
+                }
                 if d["type"] == "user" {
                     // Only a typed command starts the message with its tags.
                     let typed = content
@@ -277,7 +297,16 @@ impl Reader<'_> {
                     self.call(TOOL, kind, name, cwd, time, text(&part["id"]));
                 }
             },
-        )
+        )?;
+        if let Some(agent) = agent {
+            // That line has no time or folder, so take those of the last message.
+            let mut last = Value::Null;
+            lines(path, &["\"cwd\""], |d| last = d)?;
+            let session = text(&last["sessionId"]);
+            let (cwd, time) = (text(&last["cwd"]), text(&last["timestamp"]));
+            self.call(TOOL, Kind::Agent, &agent, cwd, time, session);
+        }
+        Ok(())
     }
 
     fn codex(&self, path: &Path) -> Result<()> {
@@ -304,10 +333,13 @@ impl Reader<'_> {
             ],
             |d| {
                 let p = &d["payload"];
+                let time = text(&d["timestamp"]);
                 if d["type"] == "session_meta" {
                     cwd = text(&p["cwd"]).to_owned();
+                    // Subagents have sessions of their own.
+                    let agent = text(&p["agent_role"]);
+                    self.call(TOOL, Kind::Agent, agent, &cwd, time, text(&p["id"]));
                 }
-                let time = text(&d["timestamp"]);
                 let item = &p["item"];
                 if p["type"] == "item_completed" && item["type"] == "McpToolCall" {
                     let name = text(&item["server"]);
@@ -384,18 +416,39 @@ impl Reader<'_> {
         } else {
             ""
         };
+        let mut skills = BTreeSet::new();
+        let mut commands = Vec::new();
         for m in &messages {
+            let time = text(&m["timestamp"]);
             for call in m["toolCalls"].as_array().into_iter().flatten() {
-                if call["name"] == "activate_skill" {
-                    self.call(
-                        TOOL,
-                        Kind::Skill,
-                        text(&call["args"]["name"]),
-                        folder,
-                        text(&m["timestamp"]),
-                        text(&call["id"]),
-                    );
+                let args = &call["args"];
+                let (kind, name) = match text(&call["name"]) {
+                    "activate_skill" => (Kind::Skill, text(&args["name"])),
+                    "invoke_agent" | "delegate_to_agent" => {
+                        (Kind::Agent, text(&args["agent_name"]))
+                    }
+                    // Shown as "find (docs MCP Server)".
+                    _ => {
+                        let shown = text(&call["displayName"]).strip_suffix(" MCP Server)");
+                        let name = shown.and_then(|s| s.rsplit_once(" ("));
+                        (Kind::Mcp, name.map_or("", |(_, server)| server))
+                    }
+                };
+                if kind == Kind::Skill {
+                    skills.insert(name);
                 }
+                self.call(TOOL, kind, name, folder, time, text(&call["id"]));
+            }
+            // What people typed, when a command replaced it with its text.
+            let shown = text(&m["displayContent"][0]["text"]);
+            commands.extend(sessions::typed(shown).map(|name| (name, time, text(&m["id"]))));
+        }
+        for (name, time, id) in commands {
+            // Typing the name of a skill activates it too. Folders of commands
+            // are part of the name, as in `git:commit`.
+            if !skills.contains(name) {
+                let name = name.rsplit(':').next().unwrap_or(name);
+                self.call(TOOL, Kind::Command, name, folder, time, id);
             }
         }
         Ok(())
@@ -463,6 +516,46 @@ impl Reader<'_> {
                     &r.get::<_, String>(2).unwrap_or_default(),
                     &r.get::<_, String>(4).unwrap_or_default(),
                 );
+            }
+        }
+        // The agent of a whole session, once a session. Subagents are tasks.
+        let sql = "SELECT json_extract(m.data,'$.agent'),s.directory,\
+             strftime('%Y-%m-%dT%H:%M:%SZ',max(m.time_created)/1000,'unixepoch'),s.id \
+             FROM message m JOIN session s ON s.id=m.session_id \
+             WHERE m.time_created>=unixepoch(?1)*1000 AND s.parent_id IS NULL \
+             AND json_extract(m.data,'$.role')='user' GROUP BY s.id,1";
+        if let Ok(mut stmt) = db.prepare(sql) {
+            let mut rows = stmt.query([self.since])?;
+            while let Some(r) = rows.next()? {
+                let field = |i| r.get::<_, String>(i).unwrap_or_default();
+                let (agent, cwd, time, id) = (field(0), field(1), field(2), field(3));
+                self.call(harness, Kind::Agent, &agent, &cwd, &time, &id);
+            }
+        }
+        // A skill or command that someone typed leaves only its text. Skills
+        // end with their folder, and Kilo Code keeps what was typed.
+        const FOLDER: &str = "Base directory for this skill: ";
+        let sql = "SELECT json_extract(p.data,'$.text'),\
+             json_extract(p.data,'$.metadata.kilo.injected.title'),s.directory,\
+             strftime('%Y-%m-%dT%H:%M:%SZ',p.time_created/1000,'unixepoch'),p.id \
+             FROM part p JOIN session s ON s.id=p.session_id \
+             JOIN message m ON m.id=p.message_id \
+             WHERE p.time_created>=unixepoch(?1)*1000 AND json_extract(m.data,'$.role')='user' \
+             AND substr(p.data,1,40) LIKE '%\"text\"%' \
+             AND (instr(p.data,?2) OR instr(p.data,'\"injected\"'))";
+        if let Ok(mut stmt) = db.prepare(sql) {
+            let mut rows = stmt.query([self.since, FOLDER])?;
+            while let Some(r) = rows.next()? {
+                let field = |i| r.get::<_, String>(i).unwrap_or_default();
+                let (body, title, cwd, time, id) =
+                    (field(0), field(1), field(2), field(3), field(4));
+                let folder = body.rsplit_once(FOLDER);
+                let folder = folder.and_then(|(_, rest)| rest.lines().next()?.rsplit('/').next());
+                if let Some(name) = sessions::typed(&title) {
+                    self.call(harness, Kind::Command, name, &cwd, &time, &id);
+                } else if let Some(name) = folder {
+                    self.call(harness, Kind::Skill, name, &cwd, &time, &id);
+                }
             }
         }
         Ok(())
