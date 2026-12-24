@@ -178,8 +178,15 @@ fn receive(listener: &UnixListener, tool: &str) -> Result<Option<(UnixStream, Re
         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(None),
         Err(e) => return Err(e.into()),
     };
-    stream.set_read_timeout(Some(TIMEOUT))?;
-    stream.set_write_timeout(Some(TIMEOUT))?;
+    // On macOS it doesn't wait either, like the listener, and can't be set up
+    // once the other side has left.
+    let ready = stream
+        .set_nonblocking(false)
+        .and_then(|()| stream.set_read_timeout(Some(TIMEOUT)))
+        .and_then(|()| stream.set_write_timeout(Some(TIMEOUT)));
+    if ready.is_err() {
+        return Ok(None);
+    }
     if let Ok(req) = serde_json::from_reader::<_, Request>((&stream).take(16384))
         && req.tool().ok() == Some(tool)
     {

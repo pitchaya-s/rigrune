@@ -416,8 +416,15 @@ impl Worker<'_> {
         let mut initializing = None;
         loop {
             if let Ok((mut socket, _)) = self.listener.accept() {
-                socket.set_read_timeout(Some(SECOND))?;
-                socket.set_write_timeout(Some(SECOND))?;
+                // On macOS it doesn't wait either, like the listener, and
+                // can't be set up once its client has left.
+                let ready = socket
+                    .set_nonblocking(false)
+                    .and_then(|()| socket.set_read_timeout(Some(SECOND)))
+                    .and_then(|()| socket.set_write_timeout(Some(SECOND)));
+                if ready.is_err() {
+                    continue;
+                }
                 let Ok(hello) = read(&mut BufReader::new(&socket)) else {
                     continue;
                 };
@@ -447,10 +454,12 @@ impl Worker<'_> {
                         else {
                             continue;
                         };
-                        if clients.active.len() >= 64 || socket.write_all(&[1]).is_err() {
+                        if clients.active.len() >= 64
+                            || socket.write_all(&[1]).is_err()
+                            || socket.set_read_timeout(None).is_err()
+                        {
                             continue;
                         }
-                        socket.set_read_timeout(None)?;
                         clients.next += 1;
                         reader(socket.try_clone()?, Some(clients.next), tx.clone());
                         clients.active.insert(clients.next, (client.into(), socket));
