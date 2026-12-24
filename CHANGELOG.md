@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Deploy skills, agents and commands into harness folders that are links, as dotfiles managers make them. They go into the folder the link leads to, and the review names that folder and its Git repository. RigRune used to stop at such a folder. Links in a project are followed only when they stay inside it.
+- Harnesses whose skill folders lead to the same place share one copy, which stays until you remove it from each of them.
+- `rigrune list` says what the scan skipped even when nothing matches, such as a linked skills folder you haven't trusted yet.
+- A review counts only its changes. It used to count notices too.
+- RigRune has a new icon that stands out on light and dark backgrounds.
+
 ## 0.1.0-beta.1
 
 The first beta. The command line shows each change in plain words before it applies it, secrets stay out of what you share, and Discover installs any part of a Claude Code plugin for any harness.
