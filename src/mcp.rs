@@ -86,8 +86,7 @@ pub(crate) fn toml_table(text: &str) -> Result<toml::Table> {
 
 /// Whether a JSON file holds nothing yet, or only comments.
 pub(crate) fn blank_json(text: &str) -> bool {
-    jsonc_parser::parse_to_ast(text, &Default::default(), &Default::default())
-        .is_ok_and(|doc| doc.value.is_none())
+    crate::jsonc::ast(text, &Default::default()).is_ok_and(|doc| doc.value.is_none())
 }
 
 pub fn unique_json(text: &str) -> Result<jsonc_parser::ast::Value<'_>> {
@@ -111,7 +110,7 @@ pub fn unique_json(text: &str) -> Result<jsonc_parser::ast::Value<'_>> {
         &Default::default(),
         &jsonc_parser::ParseOptions {
             allow_loose_object_property_names: false,
-            ..Default::default()
+            ..crate::jsonc::OPTIONS
         },
     )
     .map_err(|error| anyhow::anyhow!("Invalid JSON on line {}", error.line_display()))?
@@ -202,10 +201,7 @@ fn insert(
     let value = unique_json(text)?;
     let root = value.as_object().context("Expected an object")?;
     // OpenCode 2 files keep servers in mcp.servers. Add new ones beside them.
-    let doc: Value = jsonc_parser::parse_to_serde_value(text, &Default::default())
-        .ok()
-        .flatten()
-        .unwrap_or_default();
+    let doc: Value = crate::jsonc::value(text).ok().flatten().unwrap_or_default();
     let nested = root
         .get_object(key)
         .and_then(|mcp| mcp.get_object("servers"))
@@ -572,7 +568,8 @@ pub(crate) fn edit_unmanaged(
         let written = hooks.values().flatten().cloned().collect::<Vec<_>>();
         ensure!(
             crate::hooks::contains(&body, &written),
-            "Cannot preserve deployed hooks"
+            "Update the deployment that uses {} first. Its hooks changed since",
+            path.display()
         );
     }
     Ok(body)

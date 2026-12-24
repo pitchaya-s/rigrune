@@ -54,7 +54,7 @@ tempfile = "3"
 toml = "0.9"
 toml_edit = "0.25"
 serde-saphyr = { version = "3.1", default-features = false, features = ["deserialize"] }
-jsonc-parser = { version = "0.26", features = ["serde", "cst"] }
+jsonc-parser = { version = "0.34", features = ["serde", "cst"] }
 zeroize = "1"
 tauri = { version = "2", optional = true }
 

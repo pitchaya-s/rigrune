@@ -8,6 +8,7 @@
 - **Last used** is right for Codex in sessions that last several days, and for skills that Codex opens in a loop or through another program. Some of them were shown as unused. Days now change at midnight in your time zone.
 - **Estimated cost** includes what writing to the cache costs, which it counted as ordinary input. Estimates for Claude Code go up. The list has prices for Claude Opus 5.6, Sonnet 5.6 and other new models, and `rigrune usage` no longer shows a model without a price as free.
 - **Context** and **Unused** leave out skills that you turned off in Codex or Claude Code, or that only you can start. A skill in two folders counts once, except in Codex, which lists both.
+- Hooks with a backslash or a line break in their command deploy correctly to Claude Code, Codex, Gemini CLI and Antigravity. RigRune used to refuse them, write another command, or leave the settings file unreadable for the harness. **If you deployed such a hook, look for Update available in Deploy & sync, or run `rigrune deploy --update`.** The update replaces what was wrong.
 
 ## 0.1.0-beta.2
 

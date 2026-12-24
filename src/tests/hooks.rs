@@ -69,7 +69,7 @@ fn write(path: &Path, text: &str) -> Result<()> {
 }
 
 fn json_file(path: &Path) -> Value {
-    jsonc_parser::parse_to_serde_value(&fs::read_to_string(path).unwrap(), &Default::default())
+    crate::jsonc::value(&fs::read_to_string(path).unwrap())
         .unwrap()
         .unwrap()
 }

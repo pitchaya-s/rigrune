@@ -4,6 +4,7 @@ mod compat;
 mod deploy;
 mod hooks;
 mod inventory;
+mod jsonc;
 mod library;
 mod mcp;
 mod memory;

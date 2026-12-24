@@ -43,7 +43,7 @@ pub fn read(text: &str, home: &Path) -> Result<Vec<Draft>> {
         } else {
             &text
         };
-        let value = jsonc_parser::parse_to_serde_value(source, &Default::default())
+        let value = crate::jsonc::value(source)
             .map_err(|e| anyhow::anyhow!("This JSON isn't complete. {e}"))?
             .unwrap_or_default();
         servers(&value)?

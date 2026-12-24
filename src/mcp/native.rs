@@ -46,17 +46,16 @@ fn pause(base: &str, h: &str, disabled: &BTreeSet<String>) -> Result<String> {
     };
     let mut result = base.to_string();
     for name in disabled {
-        let parsed = jsonc_parser::parse_to_ast(
+        let parsed = crate::jsonc::ast(
             &result,
             &jsonc_parser::CollectOptions {
                 tokens: true,
                 ..Default::default()
             },
-            &Default::default(),
         )
         .ok()
         .context("Invalid JSON")?;
-        let doc: Value = jsonc_parser::parse_to_serde_value(&result, &Default::default())
+        let doc: Value = crate::jsonc::value(&result)
             .ok()
             .flatten()
             .unwrap_or_default();

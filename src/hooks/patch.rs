@@ -2,7 +2,11 @@
 //! the entries it wrote, not the file, so a harness may keep editing the
 //! rest of it. Edits keep the file's comments, order and indentation.
 use anyhow::{Context, Result, ensure};
-use jsonc_parser::cst::{CstInputValue, CstNode, CstObject, CstRootNode};
+use jsonc_parser::{
+    CollectOptions,
+    cst::{CstInputValue, CstNode, CstObject, CstRootNode},
+    tokens::Token,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -32,15 +36,13 @@ fn input(value: &Value) -> CstInputValue {
 
 fn parse(text: &str) -> Result<CstRootNode> {
     crate::mcp::unique_json(text)?;
-    CstRootNode::parse(text, &Default::default())
+    crate::jsonc::root(text)
         .ok()
         .context("Invalid JSON or JSONC")
 }
 
 fn value_of(node: &CstNode) -> Option<Value> {
-    jsonc_parser::parse_to_serde_value(&node.to_string(), &Default::default())
-        .ok()
-        .flatten()
+    crate::jsonc::value(&node.to_string()).ok().flatten()
 }
 
 fn object_at(root: &CstRootNode, path: &[String]) -> Option<CstObject> {
@@ -98,6 +100,40 @@ pub fn insert(text: &str, entries: &[Entry]) -> Result<String> {
     Ok(result)
 }
 
+/// How 0.1.0-beta.2 and earlier wrote a value. They left backslashes as they
+/// were, so the file says something else.
+fn garbled(value: &Value) -> Option<Value> {
+    Some(match value {
+        Value::String(s) => {
+            let text = format!("\"{}\"", s.replace('"', "\\\""));
+            crate::jsonc::value(&text).ok()??
+        }
+        Value::Array(list) => list.iter().map(garbled).collect::<Option<_>>()?,
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, value)| Some((key.clone(), garbled(value)?)))
+            .collect::<Option<_>>()
+            .map(Value::Object)?,
+        other => other.clone(),
+    })
+}
+
+/// Whether a string has a line break or tab in it as it is. Those versions
+/// wrote them that way, and harnesses can't read such a file.
+fn unescaped(text: &str) -> bool {
+    let collect = CollectOptions {
+        tokens: true,
+        ..Default::default()
+    };
+    let tokens = crate::jsonc::ast(text, &collect)
+        .ok()
+        .and_then(|p| p.tokens);
+    tokens.into_iter().flatten().any(|t| {
+        matches!(t.token, Token::String(_))
+            && text[t.range.start..t.range.end].contains(char::is_control)
+    })
+}
+
 /// Remove entries where they still are. Lists and objects that RigRune's
 /// entries leave empty go too.
 pub fn remove(text: &str, entries: &[Entry]) -> Result<String> {
@@ -109,21 +145,24 @@ pub fn remove(text: &str, entries: &[Entry]) -> Result<String> {
         let Some(prop) = object.get(&entry.key) else {
             continue;
         };
+        let wrong = garbled(&entry.value).filter(|value| *value != entry.value);
+        let wrote = std::iter::once(&entry.value).chain(&wrong);
         if entry.append {
             let Some(list) = prop.array_value() else {
                 continue;
             };
-            if let Some(node) = list
-                .elements()
-                .into_iter()
-                .find(|node| value_of(node).as_ref() == Some(&entry.value))
-            {
-                node.remove();
+            for value in wrote {
+                let mut nodes = list.elements().into_iter();
+                if let Some(node) = nodes.find(|node| value_of(node).as_ref() == Some(value)) {
+                    node.remove();
+                }
             }
             if list.elements().is_empty() {
                 prop.remove();
             }
-        } else if prop.value().and_then(|v| value_of(&v)).as_ref() == Some(&entry.value) {
+        } else if let Some(value) = prop.value().and_then(|node| value_of(&node))
+            && wrote.into_iter().any(|v| *v == value)
+        {
             prop.remove();
         }
         for depth in (1..=entry.parent.len()).rev() {
@@ -146,9 +185,12 @@ pub fn remove(text: &str, entries: &[Entry]) -> Result<String> {
 
 /// Whether every entry is still in the document.
 pub fn contains(text: &str, entries: &[Entry]) -> bool {
-    let Ok(Some(doc)) = jsonc_parser::parse_to_serde_value(text, &Default::default()) else {
+    let Ok(Some(doc)) = crate::jsonc::value(text) else {
         return false;
     };
+    if unescaped(text) {
+        return false;
+    }
     entries.iter().all(|entry| {
         let mut object = &doc;
         for key in &entry.parent {
@@ -168,7 +210,7 @@ pub fn contains(text: &str, entries: &[Entry]) -> bool {
 /// emptied does.
 pub fn empty(text: &str) -> bool {
     matches!(
-        jsonc_parser::parse_to_serde_value(text, &Default::default()),
+        crate::jsonc::value(text),
         Ok(Some(Value::Object(map))) if map.is_empty()
     )
 }
@@ -204,6 +246,40 @@ mod tests {
     }
 
     #[test]
+    fn commands_keep_backslashes_and_line_breaks() -> Result<()> {
+        let command =
+            "case \"$1\" in *\\!*) printf '{}\\n' ;; esac\n\tgrep -E '\\d+\\.ts' C:\\temp";
+        let mut entries = [entry("Stop", command), entry("PreToolUse", command)];
+        entries[1].key = "Bash(a\\b)".into();
+        let written = insert("{\"hooks\": {\"Stop\": []}}", &entries)?;
+        // As any JSON parser reads it, not only this one.
+        let doc: Value = serde_json::from_str(&written)?;
+        assert_eq!(doc["hooks"]["Stop"][0], entries[0].value);
+        assert_eq!(doc["hooks"]["Bash(a\\b)"][0], entries[1].value);
+        assert!(contains(&written, &entries));
+        assert!(!contains(&remove(&written, &entries)?, &entries[..1]));
+        Ok(())
+    }
+
+    #[test]
+    fn entries_that_earlier_versions_wrote_wrong_are_replaced() -> Result<()> {
+        // Those versions escaped quotes and nothing else.
+        for command in [
+            "printf '{}\\n' \"$1\"",
+            "if true; then\n\techo \"done\"\nfi",
+        ] {
+            let wrote = command.replace('"', "\\\"");
+            let text = format!(
+                "{{\"hooks\": {{\"Stop\": [{{\"hooks\": [{{\"type\": \"command\", \"command\": \"{wrote}\"}}]}}]}}}}"
+            );
+            let entries = [entry("Stop", command)];
+            assert!(!contains(&text, &entries), "{text}");
+            assert!(empty(&remove(&text, &entries)?), "{text}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn appended_entries_keep_the_layout() -> Result<()> {
         let original = "{\n  \"hooks\": {\n    \"Stop\": [\n      {\"hooks\": []}\n    ]\n  }\n}\n";
         let entries = [
@@ -233,10 +309,7 @@ mod tests {
         assert!(insert("{\"guard\": {}}", std::slice::from_ref(&named)).is_err());
         let text = insert("{\"other\": {}}", std::slice::from_ref(&named))?;
         let rest = remove(&text, &[named])?;
-        assert_eq!(
-            jsonc_parser::parse_to_serde_value(&rest, &Default::default())?,
-            Some(json!({"other": {}}))
-        );
+        assert_eq!(crate::jsonc::value(&rest)?, Some(json!({"other": {}})));
         Ok(())
     }
 }

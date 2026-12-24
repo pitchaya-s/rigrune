@@ -329,9 +329,7 @@ fn remove_paths(file: &Path, text: &str, paths: &BTreeSet<Vec<Part>>) -> Result<
         }
         root.to_string()
     } else {
-        let root = jsonc_parser::cst::CstRootNode::parse(text, &Default::default())
-            .ok()
-            .context("Invalid JSON")?;
+        let root = crate::jsonc::root(text).ok().context("Invalid JSON")?;
         for path in paths.iter().rev() {
             let (last, parents) = path.split_last().context("Empty path")?;
             let node = parents

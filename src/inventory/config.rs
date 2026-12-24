@@ -45,7 +45,7 @@ pub fn parse_text(path: &Path, text: &str) -> Result<Value> {
         return Ok(Value::Object(Default::default()));
     }
     crate::mcp::unique_json(&text)?;
-    jsonc_parser::parse_to_serde_value(&text, &Default::default())
+    crate::jsonc::value(&text)
         .map_err(|_| invalid())?
         .ok_or_else(invalid)
 }

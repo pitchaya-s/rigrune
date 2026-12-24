@@ -328,10 +328,7 @@ impl Format for Settings {
             if blank && adds.is_none() {
                 continue;
             }
-            let root = CstRootNode::parse(
-                if blank { "{}\n" } else { file.body() },
-                &Default::default(),
-            );
+            let root = crate::jsonc::root(if blank { "{}\n" } else { file.body() });
             let root = root.ok().context("Invalid JSON")?;
             take(&root, command, decision.is_some());
             if let Some(decision) = adds {

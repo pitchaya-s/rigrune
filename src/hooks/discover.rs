@@ -439,7 +439,7 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
 /// `hooks/hooks.json`.
 pub fn parse_library(text: &str) -> Result<Hook> {
     crate::mcp::unique_json(text)?;
-    let doc: Value = jsonc_parser::parse_to_serde_value(text, &Default::default())
+    let doc: Value = crate::jsonc::value(text)
         .ok()
         .flatten()
         .context("Invalid JSON")?;

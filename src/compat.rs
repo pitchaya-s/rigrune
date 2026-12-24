@@ -247,10 +247,7 @@ fn document_rules(doc: &Value) -> Rules {
 }
 
 fn parse(text: &str) -> Value {
-    jsonc_parser::parse_to_serde_value(text, &Default::default())
-        .ok()
-        .flatten()
-        .unwrap_or_default()
+    crate::jsonc::value(text).ok().flatten().unwrap_or_default()
 }
 
 /// The skill rules each harness's global settings set, whether RigRune or
@@ -492,7 +489,7 @@ fn deny_rules(
     };
     let mut names = vec![];
     if on {
-        let doc: Value = jsonc_parser::parse_to_serde_value(&text, &Default::default())
+        let doc: Value = crate::jsonc::value(&text)
             .ok()
             .flatten()
             .unwrap_or_default();

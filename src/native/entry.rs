@@ -36,7 +36,7 @@ fn toml_file(path: &std::path::Path) -> bool {
 }
 
 fn parse(text: &str) -> Result<Object<'_>> {
-    jsonc_parser::parse_to_ast(text, &Default::default(), &Default::default())
+    crate::jsonc::ast(text, &Default::default())
         .ok()
         .and_then(|doc| doc.value)
         .and_then(|v| match v {
@@ -207,7 +207,7 @@ fn hook_view(item: &Resource, text: &str) -> Result<Option<String>> {
         return Ok(None);
     }
     let commands = hook.commands();
-    let doc: Value = jsonc_parser::parse_to_serde_value(text, &Default::default())
+    let doc: Value = crate::jsonc::value(text)
         .ok()
         .flatten()
         .context("Invalid JSON or JSONC")?;
@@ -282,9 +282,7 @@ mod tests {
         assert_eq!(splice(&item, text, &shown).unwrap(), text);
         let edited = shown.replace("\"docs\"\n", "\"docs\", \"args\": [\"-v\"]\n");
         let out = splice(&item, text, &edited).unwrap();
-        let doc: Value = jsonc_parser::parse_to_serde_value(&out, &Default::default())
-            .unwrap()
-            .unwrap();
+        let doc: Value = crate::jsonc::value(&out).unwrap().unwrap();
         assert_eq!(doc["mcpServers"]["docs"]["args"], serde_json::json!(["-v"]));
         assert_eq!(doc["userID"], "secret");
         assert!(splice(&item, text, "{\"renamed\": {}}").is_err());
