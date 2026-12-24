@@ -259,8 +259,9 @@ impl Reader<'_> {
         let Ok(mut logs) = self.logs.lock() else {
             return;
         };
-        if name.is_empty() || !id.is_empty() && !logs.seen.insert(format!("{harness} {id} {name}"))
-        {
+        // Some providers number calls from zero in every session.
+        let mut repeated = || !logs.seen.insert(format!("{harness} {id} {name} {cwd}"));
+        if name.is_empty() || !id.is_empty() && repeated() {
             return;
         }
         let entry = logs
@@ -324,7 +325,8 @@ impl Reader<'_> {
                         "Agent" | "Task" => (Kind::Agent, text(&input["subagent_type"])),
                         _ => (Kind::Mcp, server(tool).unwrap_or_default()),
                     };
-                    self.call(TOOL, kind, name, cwd, time, text(&part["id"]));
+                    let id = format!("{} {time}", text(&part["id"]));
+                    self.call(TOOL, kind, name, cwd, time, &id);
                 }
             },
         )?;
