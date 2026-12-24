@@ -1,6 +1,7 @@
 //! Combine physical scans with managed resources and assignment visibility.
 mod config;
 pub(crate) mod harnesses;
+pub mod links;
 mod locations;
 mod skills;
 
@@ -9,6 +10,7 @@ use anyhow::{Result, ensure};
 pub(crate) use config::{container, plugin_paths, read_bytes};
 pub use config::{parse_config, parse_text, read_text};
 pub use harnesses::{harnesses, readers, skill_folders};
+pub use links::read_settings;
 use locations::Scope;
 pub use locations::home_readers;
 use serde::Serialize;
@@ -47,6 +49,9 @@ pub struct Inventory {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub declared_names: BTreeMap<String, String>,
     pub warnings: Vec<String>,
+    /// Settings files that are links, with the file each leads to.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub linked: BTreeMap<PathBuf, PathBuf>,
     #[serde(skip)]
     pub imports: crate::compat::Imports,
     /// Skill permission rules from each harness's own settings.

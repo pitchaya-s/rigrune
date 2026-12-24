@@ -6,6 +6,7 @@ use crate::{
         renamed_keys,
         replaced::{Original, Replaced},
     },
+    inventory::links,
     library::persist,
 };
 use anyhow::{Context, Result, ensure};
@@ -57,11 +58,23 @@ impl Entry {
 #[derive(Clone, Serialize, Deserialize)]
 struct Step {
     live: PathBuf,
+    /// The link that led to `live`, which is how the rest of RigRune knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link: Option<PathBuf>,
     slot: PathBuf,
     before: Option<Entry>,
     after: Option<Entry>,
 }
 impl Step {
+    fn name(&self) -> &PathBuf {
+        self.link.as_ref().unwrap_or(&self.live)
+    }
+    /// Whether the link still leads to the file this step changed.
+    fn leads(&self) -> bool {
+        self.link
+            .as_ref()
+            .is_none_or(|link| links::resolve(link).is_ok_and(|real| real == self.live))
+    }
     fn at(&self, after: bool) -> bool {
         let (live, slot) = if after {
             (&self.after, &self.before)
@@ -147,7 +160,7 @@ impl Journal {
             .rev()
             .filter(|record| !record.owned.contains_key(path))
             .flat_map(|record| &record.steps)
-            .find(|step| step.live == path && step.after.is_some())?;
+            .find(|step| step.name() == path && step.after.is_some())?;
         let content = step.before.as_ref()?.content.clone();
         // An adopted skill moved into the library instead.
         (!matches!(content, Owned::Folder(_))).then(|| Original {
@@ -192,7 +205,7 @@ impl Journal {
     pub fn summary(&self) -> Value {
         let last = self.pending.as_ref().or_else(|| self.past.last());
         json!({"pending":self.pending(),"events":self.events,
-            "restore":last.map(|r|json!({"id":r.id,"title":r.title,"paths":r.steps.iter().map(|s|&s.live).collect::<Vec<_>>() }))})
+            "restore":last.map(|r|json!({"id":r.id,"title":r.title,"paths":r.steps.iter().map(Step::name).collect::<Vec<_>>() }))})
     }
     pub fn outcome(&self, id: &str) -> Value {
         if self.pending.as_ref().is_some_and(|r| r.id == id) {
@@ -233,6 +246,11 @@ pub fn restore(path: &Path, state: &mut State, id: &str) -> Result<()> {
         "History changed. Refresh before restoring."
     );
     for s in &record.steps {
+        ensure!(
+            s.leads(),
+            "Restore blocked. {} leads to another file now",
+            s.name().display()
+        );
         ensure!(
             s.at(true) || (interrupted && s.at(false)),
             "Restore blocked. Changed file or backup for {}",
@@ -390,7 +408,7 @@ pub fn apply(
                 let current = match &value {
                     // Servers someone else changed stay as they are.
                     Owned::Patch { digest, .. } => {
-                        crate::inventory::read_text(&path).is_ok_and(|s| hash(s) == *digest)
+                        crate::inventory::read_settings(&path).is_ok_and(|s| hash(s) == *digest)
                     }
                     value => matches_receipt(&path, value),
                 };
@@ -444,8 +462,9 @@ pub fn apply(
                 if let Some(text) = body {
                     let file = write_private(&slot, &text)?;
                     if expected.is_some() {
-                        crate::mcp::writable(&live)?;
-                        file.set_permissions(fs::metadata(&live)?.permissions())?;
+                        let real = plan.links.get(&live).unwrap_or(&live);
+                        crate::mcp::writable(real)?;
+                        file.set_permissions(fs::metadata(real)?.permissions())?;
                     } else if crate::package::executable(&live.to_string_lossy(), text.as_bytes()) {
                         // Instructions may run a skill's scripts directly.
                         file.set_permissions(fs::Permissions::from_mode(0o755))?;
@@ -543,6 +562,11 @@ pub fn apply(
             replaced.files.insert(live.clone(), original);
         }
         replaced.make_way(&live);
+        // The review named this file. The link itself stays as it is.
+        let (live, link) = match plan.links.get(&live) {
+            Some(real) => (real.clone(), Some(live)),
+            None => (live, None),
+        };
         let parent = live.parent().context("Invalid destination")?;
         let parent_dir = fs::File::from(directory(parent)?);
         ensure!(
@@ -556,11 +580,15 @@ pub fn apply(
         let after = after.map(|value| Entry::read(&slot, value)).transpose()?;
         let step = Step {
             live,
+            link,
             slot,
             before,
             after,
         };
-        ensure!(step.at(false), "Destination changed since review");
+        ensure!(
+            step.leads() && step.at(false),
+            "Destination changed since review"
+        );
         fsync(directory(step.slot.parent().unwrap())?)?;
         record.steps.push(step);
     }

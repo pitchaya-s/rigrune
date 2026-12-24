@@ -130,6 +130,7 @@ export function DetailPane({
           <Editor
             key={file.id + (file.config ? ":config" : "")}
             item={file}
+            home={home}
             machine={machine}
             lock={setDraft}
             done={(next) => {

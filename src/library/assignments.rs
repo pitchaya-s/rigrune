@@ -106,7 +106,7 @@ impl Session<'_> {
         for target in targets {
             // A previous expiry may have changed shared claims.
             let title = format!("Expire {} for {}", target.group, target.harness);
-            let plan = deploy::plan(
+            let mut plan = deploy::plan(
                 &self.library.home,
                 &self.store.state,
                 &self.scan(),
@@ -114,6 +114,7 @@ impl Session<'_> {
                 Action::Disable,
                 &Options::default(),
             )?;
+            plan.follow(&self.store.state.catalog)?;
             let review = plan.review.clone();
             recovery::apply(
                 &self.store.path,

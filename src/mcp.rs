@@ -6,7 +6,7 @@ mod definition;
 mod variables;
 use crate::{
     deploy::{Operation, Owned, hash},
-    inventory::read_text,
+    inventory::{links, read_settings, read_text},
 };
 use anyhow::{Context, Result, bail, ensure};
 pub use definition::{
@@ -583,7 +583,7 @@ pub(crate) fn outdated<'a>(
         } => Some(entries),
         _ => None,
     };
-    let doc = read_text(path)
+    let doc = read_settings(path)
         .and_then(|text| crate::inventory::parse_text(path, &text))
         .unwrap_or_default();
     ids.iter().filter(move |id| {
@@ -614,9 +614,11 @@ pub fn reconcile(
     render: &shared::Render,
 ) -> Result<Change> {
     let current = match fs::symlink_metadata(path) {
+        // Nothing is left to take out of a file whose link leads nowhere.
+        Ok(_) if claims.is_empty() && !path.exists() => None,
         Ok(_) => {
-            writable(path)?;
-            Some(read_text(path)?)
+            writable(&links::resolve(path)?)?;
+            Some(read_settings(path)?)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.into()),

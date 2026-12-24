@@ -245,10 +245,11 @@ impl Session<'_> {
 
     fn review_or_apply(
         &mut self,
-        plan: deploy::Plan,
+        mut plan: deploy::Plan,
         review: Option<String>,
         title: String,
     ) -> Result<Value> {
+        plan.follow(&self.store.state.catalog)?;
         let Some(review) = review else {
             return Ok(serde_json::to_value(plan)?);
         };
@@ -462,7 +463,8 @@ impl Session<'_> {
                 now,
             } => {
                 let inv = self.scan();
-                let plan = crate::compat::plan(&self.library.home, state, &inv, &harness, on)?;
+                let mut plan = crate::compat::plan(&self.library.home, state, &inv, &harness, on)?;
+                plan.follow(&state.catalog)?;
                 let title = format!(
                     "{} {harness} deployment isolation",
                     if on { "Enable" } else { "Disable" }

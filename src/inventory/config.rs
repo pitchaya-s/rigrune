@@ -28,7 +28,8 @@ pub(crate) fn read_bytes(path: &Path) -> Result<Vec<u8>> {
 }
 
 pub fn parse_config(path: &Path) -> Result<Value> {
-    let text = read_text(path).map_err(|_| anyhow::anyhow!("unreadable or oversized config"))?;
+    let text = super::links::read_settings(path)
+        .map_err(|_| anyhow::anyhow!("unreadable or oversized config"))?;
     parse_text(path, &text)
 }
 
@@ -50,8 +51,18 @@ pub fn parse_text(path: &Path, text: &str) -> Result<Value> {
 }
 
 impl Inventory {
+    /// Whether to read a settings file, or why not. Remembers where a link
+    /// leads, for the reviews and details that name it.
+    pub(crate) fn follow(&mut self, catalog: &crate::Catalog, path: &Path) -> Result<()> {
+        if let Some(real) = super::links::target(catalog, path)? {
+            self.linked.insert(path.to_owned(), real);
+        }
+        Ok(())
+    }
+
     pub(super) fn servers(
         &mut self,
+        catalog: &crate::Catalog,
         path: &Path,
         scope: &str,
         h: &'static str,
@@ -60,7 +71,7 @@ impl Inventory {
         if !path.try_exists()? {
             return Ok(());
         }
-        ensure!(path.canonicalize()? == path, super::LINKED);
+        self.follow(catalog, path)?;
         let mut doc = parse_config(path)?;
         let plugin = h == crate::native::LIBRARY_READER;
         if plugin {

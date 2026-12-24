@@ -4,7 +4,7 @@ use super::{
     Action, Assignment, Operation, Owned, Planner, Settings, files::folder_hash, hash,
     matches_receipt, outdated,
 };
-use crate::native::instructions;
+use crate::{inventory::links, native::instructions};
 use anyhow::{Context, Result, ensure};
 use std::{collections::BTreeSet, fs, path::Path};
 
@@ -97,23 +97,34 @@ impl Planner<'_> {
                         .push(format!("Remove from deployment · {}", readable(id)));
                 }
             }
+            let settings = ids.iter().all(|id| {
+                id.starts_with("mcp:")
+                    || (id.starts_with("hook:") && crate::hooks::patched(self.harness))
+            });
             let parent = path.parent().context("Invalid destination")?;
-            if parent
+            if settings {
+                if let Err(error) = links::target(&self.state.catalog, path) {
+                    // A removal has nothing to take out of a missing file.
+                    if enable || path.exists() {
+                        self.plan
+                            .blocked
+                            .push(format!("{} · {error}", path.display()));
+                        continue;
+                    }
+                }
+            } else if parent
                 .ancestors()
                 .find(|a| a.exists())
                 .is_none_or(|a| a.canonicalize().ok().as_deref() != Some(a))
             {
                 self.plan.blocked.push(format!(
-                    "{} is reached through a link. RigRune only deploys into real folders.",
+                    "{} is reached through a link. RigRune puts skills and other files only into real folders.",
                     parent.display()
                 ));
                 continue;
             }
             let receipt = self.state.owned.get(path);
-            if ids.iter().all(|id| {
-                id.starts_with("mcp:")
-                    || (id.starts_with("hook:") && crate::hooks::patched(self.harness))
-            }) {
+            if settings {
                 let same = enable
                     && prior == desired
                     && !self.replacing_servers.contains_key(path)
@@ -238,7 +249,12 @@ impl Planner<'_> {
                 self.fingerprint.extend(change.fingerprints);
                 self.plan.changes.extend(change.message);
                 self.plan.changes.extend(change.notes);
-                if let Some(op) = change.op {
+                if let Some(mut op) = change.op {
+                    if op.edit().is_some()
+                        && let Ok(Some(real)) = links::target(&self.state.catalog, path)
+                    {
+                        self.plan.changes.push(links::note(path, &real));
+                    }
                     self.plan.operations.push(op)
                 }
             }

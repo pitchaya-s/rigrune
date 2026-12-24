@@ -356,9 +356,15 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
         if !path.exists() {
             continue;
         }
-        if path.canonicalize().ok().as_ref() != Some(&path) {
-            inv.warnings
-                .push(format!("{} · {}", path.display(), crate::inventory::LINKED));
+        let reason = if !source.folder {
+            inv.follow(catalog, &path).err().map(|e| e.to_string())
+        } else if path.canonicalize().ok().as_ref() != Some(&path) {
+            Some(crate::inventory::LINKED.into())
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            inv.warnings.push(format!("{} · {reason}", path.display()));
             continue;
         }
         let files: Vec<PathBuf> = if source.folder {

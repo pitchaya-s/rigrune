@@ -2,7 +2,7 @@
 use crate::{
     State,
     deploy::{self, Operation, Owned, Plan, hash},
-    inventory::{Inventory, Resource, parse_text, read_text},
+    inventory::{Inventory, Resource, links, parse_text, read_settings},
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
@@ -56,7 +56,13 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
             "Remove links to {} before deleting it.",
             item.name
         );
-        ensure!(path.canonicalize()? == *path, "Cannot delete a linked path");
+        // An entry can go from the file a link leads to.
+        let entry = item.kind == "MCP" || (item.hook.is_some() && item.scope != "Source");
+        ensure!(
+            path.canonicalize()? == *path || entry && inv.linked.contains_key(path),
+            "{} is a link. Delete the file it leads to instead.",
+            path.display()
+        );
         files.entry(path).or_insert_with(Vec::new).push(item);
         changes.push(format!("{} · {}", item.name, path.display()));
     }
@@ -115,10 +121,10 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
         } else {
             path.clone()
         };
-        let text = read_text(&live)?;
+        let text = read_settings(&live)?;
         let expected = hash(&text);
         let body = if scoped {
-            crate::mcp::writable(&live)?;
+            crate::mcp::writable(&links::resolve(&live)?)?;
             Some(match &mut after {
                 Some(receipt) => crate::mcp::edit_unmanaged(
                     &live,

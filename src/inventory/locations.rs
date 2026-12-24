@@ -165,7 +165,7 @@ impl Inventory {
         }
         for (file, h, key) in configs {
             let path = resolve(file);
-            if let Err(e) = self.servers(&path, scope, h, key) {
+            if let Err(e) = self.servers(catalog, &path, scope, h, key) {
                 self.warnings.push(format!("{} · {e}", path.display()));
             }
         }

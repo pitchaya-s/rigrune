@@ -5,7 +5,7 @@ use crate::{
     Catalog, State,
     deploy::{Assignment, Operation, Owned, Plan, hash},
     hooks::Entry,
-    inventory::{Inventory, read_text, skill_folders},
+    inventory::{Inventory, read_settings, skill_folders},
 };
 use anyhow::{Context, Result, bail, ensure};
 use grok::{Edit, GROK_SOURCES, GrokSettings, edit_grok};
@@ -261,7 +261,7 @@ pub fn skill_rules(home: &Path) -> Vec<(&'static str, Rules)> {
         .filter_map(|&(harness, files)| {
             let rules = files
                 .iter()
-                .filter_map(|file| read_text(&home.join(file)).ok())
+                .filter_map(|file| read_settings(&home.join(file)).ok())
                 .flat_map(|text| document_rules(&parse(&text)))
                 .collect::<Rules>();
             (!rules.is_empty()).then_some((harness, rules))
@@ -295,7 +295,7 @@ pub fn project_rules(base: &Path) -> Vec<(&'static str, Rules)> {
     .filter_map(|(h, files)| {
         let rules = files
             .iter()
-            .filter_map(|file| read_text(&base.join(file)).ok())
+            .filter_map(|file| read_settings(&base.join(file)).ok())
             .flat_map(|text| document_rules(&parse(&text)))
             .collect::<Rules>();
         (!rules.is_empty()).then_some((h, rules))
@@ -321,7 +321,7 @@ fn hand_written(home: &Path, harness: &str, skip: &[&str]) -> BTreeSet<String> {
         .filter(|(h, _)| *h == harness)
         .flat_map(|(_, files)| files.iter())
         .filter(|file| !skip.contains(file))
-        .filter_map(|file| read_text(&home.join(file)).ok())
+        .filter_map(|file| read_settings(&home.join(file)).ok())
         .flat_map(|text| document_rules(&parse(&text)))
         .map(|(pattern, _)| pattern)
         .collect()
@@ -358,7 +358,7 @@ fn receipt(state: &State, path: &Path, body: Option<&str>) -> Result<Option<Owne
         }) => Some(Owned::Native {
             // If the file had other changes already, keep the old digest so
             // the next MCP change starts from the file as it is now.
-            digest: if hash(read_text(path)?) == *digest {
+            digest: if hash(read_settings(path)?) == *digest {
                 hash(body.context("RigRune manages this file")?)
             } else {
                 digest.clone()
@@ -378,7 +378,7 @@ fn receipt(state: &State, path: &Path, body: Option<&str>) -> Result<Option<Owne
 }
 
 fn current(path: &Path) -> Result<Option<String>> {
-    match read_text(path) {
+    match read_settings(path) {
         Ok(text) => Ok(Some(text)),
         Err(_) if !path.exists() => Ok(None),
         Err(e) => Err(e),
@@ -395,7 +395,7 @@ fn write(
         return Ok(None);
     }
     if now.is_some() {
-        crate::mcp::writable(&path)?;
+        crate::mcp::writable(&crate::inventory::links::resolve(&path)?)?;
     }
     Ok(Some(Operation::Write {
         expected: now.as_ref().map(hash),
@@ -626,7 +626,7 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
                 .find(|op| matches!(op, Operation::Remember(path, _) if path == &home.join(GROK)))
             && let Operation::Remember(path, receipt) = op
         {
-            let text = read_text(path)?;
+            let text = read_settings(path)?;
             *op = Operation::Write {
                 expected: Some(hash(&text)),
                 body: Some(text),
@@ -770,7 +770,7 @@ fn release_grok(path: &Path, op: &mut Operation) -> Result<Option<String>> {
             ..
         } => (text.clone(), after.clone()),
         // The servers are gone already.
-        Operation::Forget(_) => (read_text(path)?, None),
+        Operation::Forget(_) => (read_settings(path)?, None),
         _ => return Ok(None),
     };
     let next = edit_grok(path, &text, &mut after, Edit::Release)?;
@@ -791,7 +791,7 @@ fn release_grok(path: &Path, op: &mut Operation) -> Result<Option<String>> {
 }
 
 fn copilot_off(home: &Path) -> bool {
-    read_text(&home.join(COPILOT))
+    read_settings(&home.join(COPILOT))
         .is_ok_and(|text| crate::hooks::contains(&text, &[copilot_entry()]))
 }
 

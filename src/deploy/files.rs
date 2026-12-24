@@ -1,5 +1,5 @@
 use super::{Operation, Owned, hash};
-use crate::inventory::read_text;
+use crate::inventory::{links, read_settings, read_text};
 use anyhow::{Result, bail, ensure};
 use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
 use sha2::{Digest, Sha256};
@@ -17,10 +17,10 @@ pub fn matches_receipt(path: &Path, owned: &Owned) -> bool {
         Owned::Folder(expected) => folder_hash(path).is_ok_and(|actual| &actual == expected),
         Owned::Link(src) => fs::read_link(path).is_ok_and(|p| p == *src),
         Owned::Patch { .. } | Owned::Native { .. } => {
-            read_text(path).is_ok_and(|text| crate::mcp::intact(path, &text, owned))
+            read_settings(path).is_ok_and(|text| crate::mcp::intact(path, &text, owned))
         }
         Owned::Document(digest) => read_text(path).is_ok_and(|s| hash(s) == *digest),
-        Owned::Hooks { entries, .. } => read_text(path).is_ok_and(|text| {
+        Owned::Hooks { entries, .. } => read_settings(path).is_ok_and(|text| {
             crate::hooks::contains(
                 &text,
                 &entries.values().flatten().cloned().collect::<Vec<_>>(),
@@ -35,11 +35,12 @@ pub(super) fn read_only(operation: &Operation) -> Option<PathBuf> {
     if matches!(operation, Operation::Remember(..) | Operation::Forget(_)) {
         return None;
     }
-    let folder = operation
-        .destination()
-        .ancestors()
-        .skip(1)
-        .find(|folder| folder.is_dir())?;
+    let path = match operation {
+        // It may sit behind a link.
+        Operation::Write { path, .. } => links::resolve(path).ok()?,
+        operation => operation.destination().clone(),
+    };
+    let folder = path.ancestors().skip(1).find(|folder| folder.is_dir())?;
     access(folder, Access::WRITE_OK | Access::EXEC_OK)
         .is_err()
         .then(|| folder.to_owned())

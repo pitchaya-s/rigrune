@@ -120,6 +120,7 @@ export function Inspector({
           ) : (
             <Location path={item.path} home={home} />
           )}
+          <LeadsTo path={item.path} snapshot={snapshot} />
           {item.links?.map((path) => (
             <Location key={path} path={path} home={home} linked />
           ))}
@@ -268,6 +269,24 @@ export function Inspector({
 // Quiet enough to sit beside the collections a resource is already in.
 const adder =
   "min-h-0 gap-1.25 rounded-sm px-1.75 py-1 text-xs font-normal text-muted hover:text-ink [&_svg]:size-3.5";
+
+/** The file behind a settings file that is a link, which edits go to. */
+export function LeadsTo({
+  path,
+  snapshot: { inventory, home },
+}: {
+  path: string;
+  snapshot: Snapshot;
+}) {
+  const real = inventory.linked?.[path];
+  if (!real) return null;
+  return (
+    <span className="block text-sm wrap-anywhere" title={real}>
+      <span className="text-muted">Links to </span>
+      {short(real, home)}
+    </span>
+  );
+}
 
 function Location({
   path,

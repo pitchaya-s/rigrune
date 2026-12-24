@@ -164,6 +164,57 @@ pub struct Plan {
     /// makes their settings file. None when they read it again.
     #[serde(skip)]
     pub restricted: BTreeMap<String, Option<bool>>,
+    /// Settings files this plan changes through a link, with the file each
+    /// leads to. No other link is followed when it's applied.
+    #[serde(skip)]
+    pub links: BTreeMap<PathBuf, PathBuf>,
+}
+
+impl Plan {
+    /// Find the files behind links in this plan, and name them in the review.
+    pub fn follow(&mut self, catalog: &crate::Catalog) -> Result<()> {
+        use crate::inventory::links;
+        if !self.links.is_empty() {
+            return Ok(());
+        }
+        let mut files = BTreeMap::<PathBuf, PathBuf>::new();
+        for operation in &mut self.operations {
+            let Some((path, body)) = operation.edit() else {
+                continue;
+            };
+            let real = match links::target(catalog, path) {
+                Ok(real) => real,
+                Err(error) => {
+                    self.blocked.push(format!("{} · {error}", path.display()));
+                    continue;
+                }
+            };
+            if let Some(real) = &real {
+                let note = links::note(path, real);
+                if !self.changes.contains(&note) {
+                    self.changes.push(note);
+                }
+                // Without its file, the link would lead nowhere.
+                if body.is_none() && path.is_symlink() {
+                    let toml = path.extension().is_some_and(|e| e == "toml");
+                    *body = Some(if toml { "" } else { "{}\n" }.into());
+                }
+                self.links.insert(path.clone(), real.clone());
+            }
+            let real = real.unwrap_or_else(|| path.clone());
+            if let Some(other) = files.insert(real, path.clone()) {
+                self.blocked.push(format!(
+                    "{} and {} are the same file through a link. Review them separately.",
+                    other.display(),
+                    path.display()
+                ));
+            }
+        }
+        if !self.links.is_empty() {
+            self.review = hash(serde_json::to_vec(&(&self.review, &self.links))?);
+        }
+        Ok(())
+    }
 }
 
 pub struct Settings {

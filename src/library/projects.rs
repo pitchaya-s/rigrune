@@ -3,7 +3,7 @@
 use super::checkout;
 use crate::{
     Catalog,
-    inventory::{parse_config, read_text},
+    inventory::{parse_config, read_settings},
 };
 use std::{
     collections::BTreeSet,
@@ -96,7 +96,7 @@ pub(super) fn suggested(home: &Path, catalog: &Catalog) -> Vec<PathBuf> {
         let known = doc["projects"].as_object().into_iter().flatten();
         paths.extend(known.map(|(path, _)| PathBuf::from(path)));
     }
-    if let Ok(text) = read_text(&catalog.resolve_path(home, false, ".codex/config.toml"))
+    if let Ok(text) = read_settings(&catalog.resolve_path(home, false, ".codex/config.toml"))
         && let Ok(doc) = toml::from_str::<toml::Table>(&text)
     {
         let known = doc.get("projects").and_then(toml::Value::as_table);

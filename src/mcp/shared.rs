@@ -337,11 +337,6 @@ pub fn plan(
     for (path, harness) in &paths {
         state.catalog.check_destination(path)?;
         let receipt = state.owned.get(path);
-        ensure!(
-            path.canonicalize()? == *path,
-            "{} is reached through a link",
-            path.display()
-        );
         let claims = state
             .assignments
             .iter()

@@ -36,7 +36,14 @@ Check whether it is a copy or a live link. For copies or changed collection memb
 
 Skills, agents and commands behind a link appear once you [add the folder they come from](library.md#choose-what-to-scan). They keep the readers of the place that links to them, and you can deploy them to other harnesses.
 
-RigRune doesn't edit linked settings files or deploy into linked folders, because the target may be shared with other machines or tracked in a dotfiles repository. The review names the path. Replace the link with a real file or folder, for example by letting your dotfiles manager copy the file, then review again. Resources with other destinations still deploy when you leave this one out under **Options**.
+Settings files such as `~/.codex/config.toml` can be links too, or sit in a linked folder. RigRune edits the file the link leads to and leaves the link alone. Every review that changes one says so under **Linked file**, with the real path and its Git repository, so you know where to commit the change. The resource's details show the real path as well.
+
+RigRune still stops in a few cases, and the message says which:
+
+- A link in a project leads outside that project. A repository from someone else could use one to reach your own files.
+- The file belongs to another account or is read-only, as with Home Manager's links into the Nix store. Change those settings where they are generated.
+- Two harnesses lead to the same file in one review. Review them one at a time.
+- Skills, agents and commands would go into a linked folder. Replace the link with a real folder, or leave them out under **Options**.
 
 ## Sign-in opens the wrong account
 

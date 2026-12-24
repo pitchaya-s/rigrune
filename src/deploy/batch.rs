@@ -39,6 +39,16 @@ impl Operation {
         }
     }
 
+    /// The settings file or document this operation edits where it is, with
+    /// its new text. One that is replaced moves aside instead.
+    pub(super) fn edit(&mut self) -> Option<(&PathBuf, &mut Option<String>)> {
+        match self {
+            Self::Write { path, body, .. } => Some((path, body)),
+            Self::Rebase(_, next) => next.edit(),
+            _ => None,
+        }
+    }
+
     /// The file or folder this operation reads from, for links and copies.
     fn source(&self) -> Option<PathBuf> {
         match self {

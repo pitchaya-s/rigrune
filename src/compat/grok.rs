@@ -1,5 +1,5 @@
 //! Grok imports from Claude Code and Cursor independently for each resource type.
-use super::{GROK, Owned, hash, read_text};
+use super::{GROK, Owned, hash, read_settings};
 use anyhow::{Context, Result, bail};
 use std::{collections::BTreeSet, path::Path};
 
@@ -26,7 +26,7 @@ pub struct GrokSettings(BTreeSet<(&'static str, &'static str)>);
 impl GrokSettings {
     pub fn load(home: &Path) -> Self {
         let mut disabled = BTreeSet::new();
-        if let Some(doc) = read_text(&home.join(GROK))
+        if let Some(doc) = read_settings(&home.join(GROK))
             .ok()
             .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
         {

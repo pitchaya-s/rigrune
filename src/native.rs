@@ -12,7 +12,7 @@ pub(crate) use paths::{
 use crate::{
     State,
     deploy::{Operation, Plan, hash},
-    inventory::{Inventory, read_text},
+    inventory::{Inventory, links, read_settings},
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -20,7 +20,15 @@ use std::path::{Path, PathBuf};
 
 /// Files that hold sign-in and account state next to settings.
 fn private(path: &Path) -> bool {
-    path.ends_with(".claude.json")
+    let named = |path: &Path| path.ends_with(".claude.json");
+    named(path) || links::resolve(path).is_ok_and(|real| named(&real))
+}
+
+/// Whether a resource's file is where its path says, or behind a link that
+/// the scan followed.
+fn reachable(inv: &Inventory, path: &Path) -> Result<bool> {
+    let real = path.canonicalize()?;
+    Ok(real.is_file() && (real == path || inv.linked.get(path) == Some(&real)))
 }
 
 /// The file behind a resource. `private` allows files with account state,
@@ -41,10 +49,7 @@ pub fn locate(inv: &Inventory, id: &str, private: bool) -> Result<PathBuf> {
         }
         _ => item.path.clone(),
     };
-    ensure!(
-        path.canonicalize()? == path && path.is_file(),
-        "Choose a physical file"
-    );
+    ensure!(reachable(inv, &path)?, "Choose a physical file");
     Ok(path)
 }
 
@@ -55,7 +60,8 @@ pub fn external(file: PathBuf) -> Result<Value> {
     let editor = chosen.unwrap_or_else(|| crate::system::opener().into());
     let mut child = std::process::Command::new(editor)
         .args(as_text.then_some("-t"))
-        .arg(file)
+        // Some editors replace a link instead of the file it leads to.
+        .arg(links::resolve(&file)?)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .spawn()
@@ -79,23 +85,25 @@ pub fn configure(
     expected: &str,
     fields: std::collections::BTreeMap<String, String>,
 ) -> Result<Value> {
-    let text = read_text(file)?;
+    let text = read_settings(file)?;
     ensure!(
         hash(&text) == expected,
         "File changed. Reopen before editing."
     );
     ensure!(!managed(state, file), "Managed file");
-    crate::mcp::writable(file)?;
+    crate::mcp::writable(&links::resolve(file)?)?;
     let draft = settings::draft(&state.catalog.schema_path(file), &text, fields)?;
     Ok(json!({"text":draft}))
 }
 
 pub fn inspect(path: &Path, state: &State) -> Result<Value> {
-    let text = read_text(path)?;
-    let editable = !private(path) && !managed(state, path) && crate::mcp::writable(path).is_ok();
+    let text = read_settings(path)?;
+    let real = links::resolve(path)?;
+    let editable = !private(path) && !managed(state, path) && crate::mcp::writable(&real).is_ok();
     Ok(json!({
         "private": private(path),
         "path": path,
+        "linked": (real != path).then_some(&real),
         "revision": hash(&text),
         "text": text,
         "editable": editable,
@@ -116,10 +124,7 @@ fn item<'a>(inv: &'a Inventory, id: &str) -> Result<(&'a crate::inventory::Resou
         .find(|item| item.id == id && matches!(item.kind, "MCP" | "Hook"))
         .context("Resource unavailable")?;
     let path = item.path.clone();
-    ensure!(
-        path.canonicalize()? == path && path.is_file(),
-        "Choose a physical file"
-    );
+    ensure!(reachable(inv, &path)?, "Choose a physical file");
     Ok((item, path))
 }
 
@@ -127,16 +132,18 @@ fn item<'a>(inv: &'a Inventory, id: &str) -> Result<(&'a crate::inventory::Resou
 /// viewed and edited, since the rest of the file stays hidden.
 pub fn inspect_entry(inv: &Inventory, id: &str, state: &State) -> Result<Value> {
     let (item, path) = self::item(inv, id)?;
-    let text = read_text(&path)?;
+    let text = read_settings(&path)?;
     let Some(fragment) = entry::view(item, &text)? else {
         anyhow::bail!("No separate entry for this resource. Open the whole file instead.")
     };
+    let real = links::resolve(&path)?;
     let editable =
-        item.kind == "MCP" && !managed(state, &path) && crate::mcp::writable(&path).is_ok();
+        item.kind == "MCP" && !managed(state, &path) && crate::mcp::writable(&real).is_ok();
     Ok(json!({
         "entry": true,
         "private": private(&path),
         "path": path,
+        "linked": (real != path).then_some(&real),
         "revision": hash(&text),
         "text": fragment,
         "editable": editable,
@@ -152,7 +159,7 @@ pub fn edit_entry(
     fragment: String,
 ) -> Result<Plan> {
     let (item, path) = self::item(inv, id)?;
-    let text = read_text(&path)?;
+    let text = read_settings(&path)?;
     ensure!(
         hash(&text) == expected,
         "File changed. Reopen and compare before saving."
@@ -171,13 +178,13 @@ fn write(path: PathBuf, state: &State, expected: String, text: String) -> Result
     );
     // Keep the receipt for RigRune's hook entries in this file.
     let after = state.owned.get(&path).cloned();
-    crate::mcp::writable(&path)?;
+    crate::mcp::writable(&links::resolve(&path)?)?;
     ensure!(
         text.len() <= 2_000_000 && !text.contains('\0'),
         "Expected text under 2 MB"
     );
     ensure!(
-        hash(read_text(&path)?) == expected,
+        hash(read_settings(&path)?) == expected,
         "File changed. Reopen and compare before saving."
     );
     match path.extension().and_then(|s| s.to_str()) {

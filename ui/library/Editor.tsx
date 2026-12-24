@@ -9,6 +9,7 @@ import { StreamLanguage } from "@codemirror/language";
 import { editorTheme } from "./editorTheme";
 import { isDark } from "../lib/theme";
 import { shortcut } from "../lib/shortcuts";
+import { short } from "../app/navigation";
 import { markdown } from "@codemirror/lang-markdown";
 import { json } from "@codemirror/lang-json";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
@@ -35,16 +36,19 @@ type Document = {
   text: string;
   editable: boolean;
   private?: boolean;
+  /** The file it leads to, when `path` is a link. */
+  linked?: string | null;
   /** Only this resource's entry, not the whole file. */
   entry?: boolean;
 };
 type Props = {
+  home: string;
   machine: Machine;
   item: Pick<Resource, "id" | "name" | "kind" | "path"> & { config?: boolean };
   done: (snapshot: Snapshot) => void;
   lock: (dirty: boolean) => void;
 };
-export default function Editor({ machine, item, done, lock }: Props) {
+export default function Editor({ home, machine, item, done, lock }: Props) {
   const {
     wrap: [wrap],
     fontSize: [fontSize],
@@ -284,7 +288,9 @@ export default function Editor({ machine, item, done, lock }: Props) {
                       : !doc.editable
                         ? "Read only. This file is managed or protected."
                         : review
-                          ? "Review the highlighted changes before saving."
+                          ? doc.linked
+                            ? `Review the changes. They go to ${short(doc.linked, home)}, where this link leads.`
+                            : "Review the highlighted changes before saving."
                           : dirty
                             ? "Unsaved changes"
                             : fieldsOpen

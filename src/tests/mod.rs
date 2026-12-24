@@ -128,6 +128,7 @@ mod existing;
 mod harnesses;
 mod hooks;
 mod inventory;
+mod links;
 mod mcp;
 mod merge;
 mod packages;

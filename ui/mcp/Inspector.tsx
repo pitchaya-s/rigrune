@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { DetailPane } from "../library/DetailPane";
 import { IconPicker } from "../library/IconPicker";
+import { LeadsTo } from "../library/Inspector";
 import { ResourceHeading } from "../library/ResourceHeading";
 import { place } from "../library/place";
 import { alert, change, cn, line, outline, primary } from "../components/ui";
@@ -240,6 +241,7 @@ export function Inspector({
                   {place({ ...row, kind: "MCP" }, snapshot)}
                   {machine.alias && " on " + machine.alias}
                 </span>
+                <LeadsTo path={row.path} snapshot={snapshot} />
               </>
             )}
             {remote && (

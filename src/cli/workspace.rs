@@ -849,7 +849,11 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
                 return c.print(&result);
             }
             write_line(text(&result["text"]).trim_end())?;
-            let path = short(text(&result["path"]), &c.home()?);
+            let home = c.home()?;
+            let mut path = short(text(&result["path"]), &home);
+            if let Some(real) = result["linked"].as_str() {
+                path += &format!(", a link to {},", short(real, &home));
+            }
             eprintln!(
                 "\n{} at revision {}",
                 safe(&path),

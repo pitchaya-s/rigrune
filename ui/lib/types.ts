@@ -77,6 +77,8 @@ export type Snapshot = {
     items: Resource[];
     warnings: string[];
     declared_names?: Record<string, string>;
+    /** Settings files that are links, with the file each leads to. */
+    linked?: Record<string, string>;
   };
   assignments: Assignment[];
   rootChoices: string[];

@@ -253,7 +253,7 @@ pub(super) fn native(
     claims: BTreeSet<&String>,
     render: &shared::Render,
 ) -> Result<Change> {
-    let text = read_text(path)?;
+    let text = crate::inventory::read_settings(path)?;
     let expected = hash(&text);
     let (mut baseline, mut entries, previous_imports, mut original_patch) = match receipt {
         Some(Owned::Native {

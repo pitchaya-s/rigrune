@@ -188,7 +188,7 @@ fn link_personal_gemini(accounts: &mut [Value], settings: &Path) {
     }) else {
         return;
     };
-    let Some(config) = crate::inventory::read_text(settings)
+    let Some(config) = crate::inventory::read_settings(settings)
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
     else {

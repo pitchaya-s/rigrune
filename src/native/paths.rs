@@ -210,17 +210,11 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
             continue;
         }
         let single = FILES.contains(&(*home, *workspace, *kind, *h));
-        if path.canonicalize().ok().as_ref() != Some(&path) {
-            if single {
-                inv.warnings
-                    .push(format!("{} · {}", path.display(), crate::inventory::LINKED));
-            } else {
-                let readers = native_readers(kind, h, project, true);
-                inv.link(path, kind, &place, project, readers);
-            }
-            continue;
-        }
         if single {
+            if let Err(reason) = inv.follow(catalog, &path) {
+                inv.warnings.push(format!("{} · {reason}", path.display()));
+                continue;
+            }
             if path.is_file() {
                 files
                     .entry(path)
@@ -228,6 +222,9 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
                     .1
                     .extend(native_readers(kind, h, project, true))
             }
+        } else if path.canonicalize().ok().as_ref() != Some(&path) {
+            let readers = native_readers(kind, h, project, true);
+            inv.link(path, kind, &place, project, readers);
         } else if let Ok(entries) = fs::read_dir(&path) {
             for entry in entries.take(3000).flatten() {
                 let item = entry.path();
