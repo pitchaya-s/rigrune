@@ -123,6 +123,11 @@ export const adopt =
 // Page tabs: a heading on the left, underlined tab buttons on the right.
 export const tabs =
   "mb-6 flex min-h-15 flex-wrap items-center gap-5 border-b border-line max-[1100px]:gap-2.5";
+/** The same bar at the top of a page. It stays there while the page scrolls. */
+export const pageBar = cn(
+  tabs,
+  "sticky top-0 z-10 -mx-7 mb-4 bg-surface px-7 max-[1100px]:-mx-4.5 max-[1100px]:px-4.5",
+);
 export const tab =
   "-mb-px self-stretch rounded-none border-b-2 border-transparent px-0.75 py-3 font-medium text-muted hover:border-b-line hover:bg-transparent hover:text-ink aria-pressed:border-purple aria-pressed:text-purple [&_svg]:w-4";
 

@@ -13,7 +13,7 @@ import {
   PanelRightOpen,
 } from "lucide-react";
 import { useStored } from "../lib/stored";
-import { cn, tabs } from "./ui";
+import { cn, pageBar } from "./ui";
 
 export const NavigationPanel = createContext<{
   hidden: boolean;
@@ -72,12 +72,7 @@ export function WorkspaceBar({
 }) {
   return (
     <>
-      <header
-        className={cn(
-          tabs,
-          "sticky top-0 z-10 -mx-7 mb-4 min-h-15 bg-surface px-7 max-[1100px]:-mx-4.5 max-[1100px]:px-4.5",
-        )}
-      >
+      <header className={pageBar}>
         <NavigationButton />
         <h1 className="sr-only">{title}</h1>
         {children}

@@ -29,7 +29,7 @@ import {
   sidebarItem,
   primary,
   outline,
-  tabs,
+  pageBar,
 } from "../components/ui";
 import { MachineList, type MachineActions } from "../app/MachinePicker";
 import {
@@ -184,7 +184,7 @@ export function Settings({
         className={cn(workspacePage, "motion-full:animate-page-in")}
       >
         <div className="mx-auto max-w-[1580px]">
-          <header className={cn(tabs, "mb-4 justify-between")}>
+          <header className={cn(pageBar, "justify-between")}>
             <h1 className="text-base tracking-normal">{panels[panel][0]}</h1>
             {panel === "machines" && (
               <button
