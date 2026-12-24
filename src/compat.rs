@@ -5,7 +5,7 @@ use crate::{
     Catalog, State,
     deploy::{Assignment, Operation, Owned, Plan, hash},
     hooks::Entry,
-    inventory::{Inventory, read_settings, skill_folders},
+    inventory::{Inventory, links, read_settings, skill_folders},
 };
 use anyhow::{Context, Result, bail, ensure};
 use grok::{Edit, GROK_SOURCES, GrokSettings, edit_grok};
@@ -440,7 +440,7 @@ fn hidden(
         let folders = skill_folders(project)
             .into_iter()
             .filter(|(_, names)| names.contains(&harness))
-            .map(|(dir, _)| catalog.resolve_path(base, project, dir))
+            .map(|(dir, _)| links::folder(catalog, &catalog.resolve_path(base, project, dir)))
             .collect::<Vec<_>>();
         for (path, ids) in &a.claims {
             if path

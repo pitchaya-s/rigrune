@@ -13,7 +13,7 @@ pub(crate) mod replaced;
 
 use crate::{
     State,
-    inventory::{Inventory, harnesses},
+    inventory::{Inventory, harnesses, links},
 };
 use anyhow::{Context, Result, ensure};
 pub use existing::{Choices, Conflict, Existing, content_key};
@@ -173,12 +173,19 @@ pub struct Plan {
 impl Plan {
     /// Find the files behind links in this plan, and name them in the review.
     pub fn follow(&mut self, catalog: &crate::Catalog) -> Result<()> {
-        use crate::inventory::links;
         if !self.links.is_empty() {
             return Ok(());
         }
         let mut files = BTreeMap::<PathBuf, PathBuf>::new();
         for operation in &mut self.operations {
+            // It was deployed before its folder became a link.
+            if let Operation::Remove(path) | Operation::PutBack(path) = operation {
+                let real = links::place(catalog, path);
+                if real != *path {
+                    self.links.insert(path.clone(), real);
+                }
+                continue;
+            }
             let Some((path, body)) = operation.edit() else {
                 continue;
             };
@@ -463,6 +470,7 @@ pub(crate) fn plan_among(
         fingerprint: Vec::new(),
         translations: BTreeMap::new(),
         displaced: None,
+        linked: BTreeMap::new(),
     };
     if action != Action::Disable {
         if !planner.collect_claims(&mut assignment, exclude)? {
@@ -577,6 +585,8 @@ struct Planner<'a> {
     translations: BTreeMap<PathBuf, (PathBuf, crate::native::translate::Translation)>,
     /// The translation the last one took the place of.
     displaced: Option<(PathBuf, crate::native::translate::Translation)>,
+    /// Folders this plan reaches through a link, with the harness's own path.
+    linked: BTreeMap<PathBuf, PathBuf>,
 }
 
 impl Planner<'_> {
@@ -584,5 +594,16 @@ impl Planner<'_> {
         self.state
             .catalog
             .resolve_path(self.base, self.project, rel)
+    }
+
+    /// Where something goes that a harness reads at `path`.
+    fn place(&mut self, path: &Path) -> PathBuf {
+        let real = links::place(&self.state.catalog, path);
+        if real != path
+            && let (Some(folder), Some(real)) = (path.parent(), real.parent())
+        {
+            self.linked.insert(real.to_owned(), folder.to_owned());
+        }
+        real
     }
 }

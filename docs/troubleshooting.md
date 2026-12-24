@@ -36,14 +36,15 @@ Check whether it is a copy or a live link. For copies or changed collection memb
 
 Skills, agents and commands behind a link appear once you [add the folder they come from](library.md#choose-what-to-scan). They keep the readers of the place that links to them, and you can deploy them to other harnesses.
 
-Settings files such as `~/.codex/config.toml` can be links too, or sit in a linked folder. RigRune edits the file the link leads to and leaves the link alone. Every review that changes one says so under **Linked file**, with the real path and its Git repository, so you know where to commit the change. The resource's details show the real path as well.
+RigRune also deploys through links. When a folder such as `~/.claude/skills` or all of `~/.claude` is a link, new skills, agents and commands go into the folder it leads to. When a settings file such as `~/.codex/config.toml` is a link, RigRune edits the file it leads to. The links stay as they are. The review shows the real path and its Git repository under **Linked folder** or **Linked file**, so you know where to commit the change.
+
+Two harnesses can have folders that lead to the same place, such as `~/.claude/skills` and `~/.agents/skills`. They share one copy, which stays until you remove it from both.
 
 RigRune still stops in a few cases, and the message says which:
 
 - A link in a project leads outside that project. A repository from someone else could use one to reach your own files.
 - The file belongs to another account or is read-only, as with Home Manager's links into the Nix store. Change those settings where they are generated.
-- Two harnesses lead to the same file in one review. Review them one at a time.
-- Skills, agents and commands would go into a linked folder. Replace the link with a real folder, or leave them out under **Options**.
+- Two harnesses lead to the same settings file in one review. Review them one at a time.
 
 ## Sign-in opens the wrong account
 

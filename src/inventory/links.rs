@@ -1,6 +1,8 @@
-//! Settings files that are links, as dotfiles managers set them up. RigRune
-//! keeps the harness's own path as the name, reads and edits the file it
-//! leads to, and names that file in every review.
+//! Settings files and harness folders that are links, as dotfiles managers set
+//! them up. RigRune keeps the harness's own path as a settings file's name,
+//! and reads and edits the file it leads to. What it deploys into a linked
+//! folder goes by its real path, so harnesses whose folders lead to the same
+//! place share one copy. Every review names where a link leads.
 use super::read_text;
 use crate::Catalog;
 use anyhow::{Context, Result, bail, ensure};
@@ -42,6 +44,22 @@ pub fn target(catalog: &Catalog, path: &Path) -> Result<Option<PathBuf>> {
     Ok(Some(real))
 }
 
+/// The folder that a harness's folder leads to. When a link can't be followed,
+/// this is the folder itself, which planning refuses with the reason.
+pub fn folder(catalog: &Catalog, path: &Path) -> PathBuf {
+    let real = target(catalog, path).ok().flatten();
+    real.unwrap_or_else(|| path.to_owned())
+}
+
+/// Where something in a harness's folder goes. What is there now can be a link
+/// that RigRune made, so only its folder is followed.
+pub fn place(catalog: &Catalog, path: &Path) -> PathBuf {
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => folder(catalog, parent).join(name),
+        _ => path.to_owned(),
+    }
+}
+
 /// Read a settings file, through a link if it is one.
 pub fn read_settings(path: &Path) -> Result<String> {
     read_text(&resolve(path)?)
@@ -49,15 +67,27 @@ pub fn read_settings(path: &Path) -> Result<String> {
 
 /// What a review says about a file it changes through a link.
 pub fn note(path: &Path, real: &Path) -> String {
+    format!(
+        "Linked file · {}. That file changes and the link stays",
+        leads(path, real)
+    )
+}
+
+/// What a review says about a folder it reaches through a link, which can be
+/// the folder itself or one above it.
+pub fn folder_note(path: &Path) -> Option<String> {
+    let link = path.ancestors().find(|folder| folder.is_symlink())?;
+    Some(format!(
+        "Linked folder · {}. The changes go there and the link stays",
+        leads(link, &resolve(link).ok()?)
+    ))
+}
+
+fn leads(path: &Path, real: &Path) -> String {
     let repository = real
         .ancestors()
-        .skip(1)
         .find(|folder| folder.join(".git").exists())
         .map(|folder| format!(", in the Git repository {}", folder.display()))
         .unwrap_or_default();
-    format!(
-        "Linked file · {} leads to {}{repository}. That file changes and the link stays",
-        path.display(),
-        real.display()
-    )
+    format!("{} leads to {}{repository}", path.display(), real.display())
 }

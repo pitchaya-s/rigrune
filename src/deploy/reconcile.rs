@@ -36,6 +36,13 @@ pub(super) fn left_in_place(path: &Path) -> String {
     )
 }
 
+fn left_for_another(path: &Path) -> String {
+    format!(
+        "Left in place · {} is part of another deployment",
+        path.display()
+    )
+}
+
 impl Planner<'_> {
     pub(super) fn reconcile(
         &mut self,
@@ -85,6 +92,12 @@ impl Planner<'_> {
             let desired = assignment.claims.get(path);
             let enable = desired.is_some();
             let ids = desired.or(prior).context("Missing claim")?;
+            let real = links::place(&self.state.catalog, path);
+            if !enable && real != *path && assignment.claims.contains_key(&real) {
+                // Its folder became a link. The real path takes over.
+                self.plan.operations.push(Operation::Forget(path.clone()));
+                continue;
+            }
             if action == Action::Refresh
                 && let Some(old_ids) = prior
             {
@@ -112,16 +125,17 @@ impl Planner<'_> {
                         continue;
                     }
                 }
-            } else if parent
-                .ancestors()
-                .find(|a| a.exists())
-                .is_none_or(|a| a.canonicalize().ok().as_deref() != Some(a))
-            {
-                self.plan.blocked.push(format!(
-                    "{} is reached through a link. RigRune puts skills and other files only into real folders.",
-                    parent.display()
-                ));
+            } else if let Some(reason) = self.unreachable(parent, enable) {
+                if !self.plan.blocked.contains(&reason) {
+                    self.plan.blocked.push(reason);
+                }
                 continue;
+            }
+            if enable
+                && let Some(note) = self.linked.get(parent).and_then(|p| links::folder_note(p))
+                && !self.plan.changes.contains(&note)
+            {
+                self.plan.changes.push(note);
             }
             let receipt = self.state.owned.get(path);
             if settings {
@@ -145,6 +159,13 @@ impl Planner<'_> {
                 .peekable();
             let shared = others.peek().is_some();
             let Some(receipt) = receipt else {
+                if let Some(receipt) = self.moved_along(path).filter(|_| enable).cloned() {
+                    self.plan.changes.push(format!("Keep · {}", path.display()));
+                    self.plan
+                        .operations
+                        .push(Operation::Remember(path.clone(), receipt));
+                    continue;
+                }
                 self.reconcile_unowned(path, ids, enable)?;
                 continue;
             };
@@ -175,6 +196,20 @@ impl Planner<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Why RigRune can't change what is in this folder.
+    fn unreachable(&self, folder: &Path, enable: bool) -> Option<String> {
+        let error = links::target(&self.state.catalog, folder).err()?;
+        // A removal has nothing to take out of a folder that is gone.
+        (enable || folder.exists()).then(|| format!("{} · {error}", folder.display()))
+    }
+
+    /// What RigRune put at `path` before the folder it is in became a link.
+    pub(super) fn moved_along(&self, path: &Path) -> Option<&Owned> {
+        let link = self.linked.get(path.parent()?)?;
+        let receipt = self.state.owned.get(&link.join(path.file_name()?))?;
+        matches_receipt(path, receipt).then_some(receipt)
     }
 
     /// Bring something this assignment deployed before up to date.
@@ -301,12 +336,25 @@ impl Planner<'_> {
                 "Deployments with different MCP servers share {}. Remove the smaller one first.",
                 path.display()
             )),
+            // Its folder became a link, and another deployment uses the same
+            // file by its real path.
+            OtherClaims::None if self.elsewhere(path) => {
+                self.plan.changes.push(left_for_another(path));
+                self.plan
+                    .operations
+                    .push(Operation::Forget(path.to_owned()));
+            }
             OtherClaims::None => {
                 let (change, operation) = self.state.replaced.removal(path, &self.state.journal);
                 self.plan.changes.push(change);
                 self.plan.operations.push(operation);
             }
         }
+    }
+
+    fn elsewhere(&self, path: &Path) -> bool {
+        let real = links::place(&self.state.catalog, path);
+        real != path && self.plan.next.iter().any(|a| a.claims.contains_key(&real))
     }
 
     fn reconcile_unowned(

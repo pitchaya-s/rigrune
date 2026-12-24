@@ -3,7 +3,7 @@
 use super::paths::native;
 use crate::{
     Catalog,
-    inventory::{Inventory, read_text},
+    inventory::{Inventory, links, read_text},
 };
 use std::{
     fs,
@@ -89,7 +89,8 @@ pub(crate) fn readers(
     project: bool,
     path: &Path,
 ) -> Vec<&'static str> {
-    let at = |rel: &str| catalog.resolve_path(root, project, rel);
+    let at = |rel: &str| links::place(catalog, &catalog.resolve_path(root, project, rel));
+    let path = links::place(catalog, path);
     let Some((rel, names)) = files(project).iter().find(|(rel, _)| at(rel) == path) else {
         return vec![];
     };
@@ -165,7 +166,7 @@ pub(super) fn discover(inv: &mut Inventory, catalog: &Catalog, root: &Path, proj
         });
         let item = &mut inv.items[index];
         if real != path {
-            item.links.push(path);
+            item.links.push(links::place(catalog, &path));
         }
         item.add_location(&location, &names);
     }

@@ -69,11 +69,17 @@ impl Step {
     fn name(&self) -> &PathBuf {
         self.link.as_ref().unwrap_or(&self.live)
     }
-    /// Whether the link still leads to the file this step changed.
+    /// Whether the link still leads to the file this step changed. The link is
+    /// the file itself or a folder above it.
     fn leads(&self) -> bool {
-        self.link
-            .as_ref()
-            .is_none_or(|link| links::resolve(link).is_ok_and(|real| real == self.live))
+        self.link.as_ref().is_none_or(|link| {
+            let above = |link: &Path| {
+                let folder = links::resolve(link.parent()?).ok()?;
+                Some(folder.join(link.file_name()?))
+            };
+            links::resolve(link).is_ok_and(|real| real == self.live)
+                || above(link).as_ref() == Some(&self.live)
+        })
     }
     fn at(&self, after: bool) -> bool {
         let (live, slot) = if after {

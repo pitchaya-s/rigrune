@@ -186,6 +186,7 @@ fn moved_skills(
         Some(base) => state.catalog.resolve_path(base, true, h.project),
         None => state.catalog.resolve_path(home, false, h.user),
     };
+    let root = inventory::links::folder(&state.catalog, &root);
     let skill = |id: &String| inv.items.iter().any(|i| &i.id == id && i.kind == "Skill");
     assignment
         .claims

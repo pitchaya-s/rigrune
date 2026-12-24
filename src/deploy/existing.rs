@@ -307,13 +307,14 @@ impl Planner<'_> {
     ) -> Result<bool> {
         let parent = path.parent().context("Invalid destination")?;
         let receipt = self.state.owned.get(path);
+        let receipt = receipt.or_else(|| self.moved_along(path));
         if path == item.path
             || match receipt {
                 // Anything else was edited or replaced since it was deployed.
                 Some(receipt) => matches_receipt(path, receipt),
                 None => item.links.iter().any(|link| link == path),
             }
-            // A linked parent is refused later, with its own message.
+            // A folder that can't be used is refused later, with the reason.
             || parent.canonicalize().ok().as_deref() != Some(parent)
         {
             return Ok(true);

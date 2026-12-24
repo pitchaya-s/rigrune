@@ -5,7 +5,7 @@ use super::{Assignment, Owned, Target};
 use crate::{
     Catalog,
     catalog::Memberships,
-    inventory::{Inventory, Resource, harnesses},
+    inventory::{Inventory, Resource, harnesses, links},
 };
 use std::{
     collections::BTreeMap,
@@ -24,26 +24,29 @@ pub(crate) fn shared_folders(
     let Some(own) = all.iter().find(|h| h.name == target.harness) else {
         return vec![];
     };
+    let folder = |base: &Path, project: bool, rel: &str| {
+        links::folder(catalog, &catalog.resolve_path(base, project, rel))
+    };
     let base = target.project.as_deref();
     let own_folder = match base {
-        Some(base) => catalog.resolve_path(base, true, own.project),
-        None => catalog.resolve_path(home, false, own.user),
+        Some(base) => folder(base, true, own.project),
+        None => folder(home, false, own.user),
     };
     let mut folders: Vec<(PathBuf, &'static str)> = vec![];
     // A harness's own home folder is the Home destination, not another writer.
     for h in all.iter().filter(|h| h.name != own.name) {
         let mut reached = vec![];
         if inv.readers(h.user, false).contains(&own.name) {
-            reached.push(catalog.resolve_path(home, false, h.user));
+            reached.push(folder(home, false, h.user));
         }
         if let Some(base) = base
             && inv.readers(h.project, true).contains(&own.name)
         {
-            reached.push(catalog.resolve_path(base, true, h.project));
+            reached.push(folder(base, true, h.project));
         }
-        for folder in reached {
-            if folder != own_folder && !folders.iter().any(|(f, _)| *f == folder) {
-                folders.push((folder, h.name));
+        for path in reached {
+            if path != own_folder && !folders.iter().any(|(f, _)| *f == path) {
+                folders.push((path, h.name));
             }
         }
     }

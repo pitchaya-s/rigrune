@@ -14,7 +14,7 @@ impl Fixture {
             minutes: None,
             adopt: false,
             existing: Default::default(),
-            // Skills never go through a link, so these leave them out.
+            // The skill has tests of its own below.
             exclude: BTreeSet::from([self.source.join("review").display().to_string()]),
             target: Target {
                 group: "Work".into(),
@@ -199,5 +199,133 @@ fn harnesses_that_share_a_file_through_links_take_turns() -> Result<()> {
             .to_string()
             .contains("Already there · docs is the same")
     );
+    Ok(())
+}
+
+impl Fixture {
+    /// Deploy, update or remove the collection with the skill.
+    fn skill(&self, action: &str, harness: &str, project: bool) -> Result<Value> {
+        let version = self.lib.execute(Request::Scan)?["version"].clone();
+        let project = project.then_some(&self.project);
+        let run = |review: Option<&Value>| {
+            self.lib.execute(serde_json::from_value(json!({
+                "action": "batch", "version": version, "review": review,
+                "rows": [{"action": action,
+                    "target": {"group": "Shared", "harness": harness, "project": project}}],
+            }))?)
+        };
+        let plan = run(None)?;
+        ensure!(plan["blocked"] == json!([]), "{}", plan["blocked"]);
+        run(Some(&plan["review"]))?;
+        Ok(plan)
+    }
+}
+
+/// Many people link one harness's skills to another's. Both then use one
+/// copy, which stays until neither needs it.
+#[test]
+fn harnesses_with_the_same_skill_folder_share_what_is_in_it() -> Result<()> {
+    let f = Fixture::new()?;
+    let home = &f.lib.home;
+    let real = home.join(".agents/skills");
+    fs::create_dir_all(&real)?;
+    fs::create_dir(home.join(".claude"))?;
+    let link = home.join(".claude/skills");
+    symlink("../.agents/skills", &link)?;
+    let skill = real.join("review");
+
+    f.skill("enable", "Codex", false)?;
+    f.skill("enable", "Claude Code", false)?;
+    assert_eq!(fs::read_link(&skill)?, f.source.join("review"));
+    let scan = f.lib.execute(Request::Scan)?;
+    for assignment in scan["assignments"].as_array().unwrap() {
+        for sign in ["updates", "changed", "moved"] {
+            assert_eq!(assignment[sign], Value::Null, "{assignment}");
+        }
+    }
+    f.skill("disable", "Codex", false)?;
+    assert!(skill.join("SKILL.md").is_file());
+    f.skill("disable", "Claude Code", false)?;
+    assert!(fs::symlink_metadata(&skill).is_err());
+    f.undo()?;
+    assert!(link.join("review/SKILL.md").is_file());
+    assert!(link.is_symlink());
+    Ok(())
+}
+
+/// The review says where a linked folder leads, and what was there comes back.
+#[test]
+fn a_linked_folder_changes_where_it_is_kept() -> Result<()> {
+    let f = Fixture::new()?;
+    let dotfiles = f.lib.home.join("dotfiles");
+    let mine = dotfiles.join("claude/skills/review/SKILL.md");
+    fs::create_dir_all(dotfiles.join(".git"))?;
+    fs::create_dir_all(mine.parent().unwrap())?;
+    fs::write(&mine, "---\ndescription: Mine\n---")?;
+    let folder = f.lib.home.join(".claude");
+    symlink("dotfiles/claude", &folder)?;
+
+    // Mine differs, so nothing happens before an answer.
+    let refused = f.skill("enable", "Claude Code", false).unwrap_err();
+    assert!(refused.to_string().contains("review"), "{refused}");
+    assert!(fs::read_to_string(&mine)?.contains("Mine"));
+    fs::remove_dir_all(mine.parent().unwrap())?;
+
+    let plan = f.skill("enable", "Claude Code", false)?;
+    let note = format!(
+        "Linked folder · {} leads to {}, in the Git repository {}.",
+        folder.display(),
+        dotfiles.join("claude").display(),
+        dotfiles.display()
+    );
+    assert!(plan["changes"].to_string().contains(&note), "{plan}");
+    assert!(mine.is_file());
+
+    // A folder that moved somewhere else takes the deployment along.
+    let other = f.lib.home.join("other");
+    fs::create_dir_all(other.join("skills"))?;
+    fs::remove_file(&folder)?;
+    symlink(&other, &folder)?;
+    f.skill("refresh", "Claude Code", false)?;
+    assert!(other.join("skills/review").is_symlink());
+    assert!(fs::symlink_metadata(mine.parent().unwrap()).is_err());
+    Ok(())
+}
+
+/// Someone moves a folder RigRune deployed to into their dotfiles.
+#[test]
+fn a_folder_that_became_a_link_keeps_its_deployments() -> Result<()> {
+    let f = Fixture::new()?;
+    f.skill("enable", "Claude Code", false)?;
+    let folder = f.lib.home.join(".claude");
+    let real = f.lib.home.join("dotfiles");
+    fs::rename(&folder, &real)?;
+    symlink("dotfiles", &folder)?;
+    let skill = real.join("skills/review");
+    f.skill("disable", "Claude Code", false)?;
+    assert!(fs::symlink_metadata(&skill).is_err());
+    f.undo()?;
+    assert!(skill.is_symlink());
+    // An update goes by the real path from then on, and leaves nothing behind.
+    f.skill("refresh", "Claude Code", false)?;
+    assert!(skill.is_symlink() && folder.is_symlink());
+    f.skill("disable", "Claude Code", false)?;
+    assert!(fs::symlink_metadata(&skill).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_project_folder_that_leads_out_of_the_project_stays_untouched() -> Result<()> {
+    let f = Fixture::new()?;
+    let outside = f.lib.home.join("private");
+    fs::create_dir(&outside)?;
+    fs::create_dir(f.project.join(".claude"))?;
+    symlink(&outside, f.project.join(".claude/skills"))?;
+    let refused = f.skill("enable", "Claude Code", true).unwrap_err();
+    assert!(
+        refused.to_string().contains("outside the project"),
+        "{refused}"
+    );
+    assert_eq!(fs::read_dir(&outside)?.count(), 0);
     Ok(())
 }

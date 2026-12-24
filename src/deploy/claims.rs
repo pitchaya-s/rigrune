@@ -324,6 +324,7 @@ impl Planner<'_> {
         ) else {
             return Ok(self.leave_out(item, &self.no_place(item.kind), exclusions));
         };
+        let path = self.place(&path);
         let external_link = item.links.contains(&path) && !self.state.owned.contains_key(&path);
         if path == item.path || (external_link && !self.adopt) {
             exclusions.insert(item.id.clone());
@@ -377,6 +378,7 @@ impl Planner<'_> {
             let reason = format!("{} has no home instructions file", self.harness);
             return Ok(self.leave_out(item, &reason, exclusions));
         };
+        let path = self.place(&path);
         // Only these two load the files an instructions file imports.
         let imports = matches!(self.harness, "Claude Code" | "Gemini CLI");
         if read.is_none()
@@ -463,9 +465,10 @@ impl Planner<'_> {
             Ok(rendered) => rendered,
             Err(error) => return Ok(self.leave_out(item, &error.to_string(), exclusions)),
         };
-        let (crate::hooks::Destination::Patch(path) | crate::hooks::Destination::File(path)) =
-            &destination;
-        let path = path.clone();
+        let path = match &destination {
+            crate::hooks::Destination::Patch(path) => path.clone(),
+            crate::hooks::Destination::File(path) => self.place(path),
+        };
         if path == item.path {
             exclusions.insert(item.id.clone());
             self.plan
@@ -563,6 +566,7 @@ impl Planner<'_> {
         ) else {
             return Ok(self.leave_out(item, &self.no_place(item.kind), exclusions));
         };
+        let path = self.place(&path);
         self.sources.insert(item.id.clone(), hash(&text));
         self.fingerprint.push(hash(&translation.body));
         self.displaced = self
@@ -576,7 +580,7 @@ impl Planner<'_> {
         item: &Resource,
         exclusions: &mut BTreeSet<String>,
     ) -> Result<Option<PathBuf>> {
-        let path = self.resolve(self.skills).join(&item.name);
+        let path = self.place(&self.resolve(self.skills).join(&item.name));
         let external_link = item.links.contains(&path) && !self.state.owned.contains_key(&path);
         if (path == item.path || external_link) && !self.adopt {
             exclusions.insert(item.id.clone());
