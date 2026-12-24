@@ -397,7 +397,7 @@ test("card menus install into an existing or new collection without review", asy
     .getByRole("menuitemcheckbox", { name: "Review", exact: true })
     .click();
   await page
-    .getByText("Installed react-testing in Review on This computer.")
+    .getByText("Installed react-testing in Review on this computer.")
     .waitFor();
   await click("List");
   await click("Choose collection for context7");
@@ -406,7 +406,7 @@ test("card menus install into an existing or new collection without review", asy
   await dialog.getByLabel("Collection name").fill("Research/Docs");
   await dialog.getByRole("button", { name: "Install", exact: true }).click();
   await page
-    .getByText("Installed context7 in Research/Docs on This computer.")
+    .getByText("Installed context7 in Research/Docs on this computer.")
     .waitFor();
   const data = left.execute({ action: "scan" });
   assert.deepEqual(data.imports.map((i) => i.group).sort(), [

@@ -14,7 +14,7 @@ import { type ReactNode } from "react";
 import { CollectionFolder } from "../components/CollectionFolder";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { cn } from "../components/ui";
-import { type Machine } from "../lib/hosts";
+import { inSentence, type Machine } from "../lib/hosts";
 import {
   assignmentSkills,
   type Assignment,
@@ -442,7 +442,7 @@ export function buildDeploymentRows({
       columns.map(({ name }) => cell(p, group, name))
     ) : (
       <td colSpan={columns.length} className={unavailable}>
-        Not in {label(p.station.machine)}'s library
+        Not in {inSentence(p.station.machine.alias)}'s library
       </td>
     );
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Download, List, Monitor, Server, Trash2 } from "lucide-react";
 import { MenuButton, type MenuItem } from "../components/ContextMenu";
 import { when } from "../lib/when";
-import { call, type Machine } from "../lib/hosts";
+import { call, inSentence, type Machine } from "../lib/hosts";
 import {
   label,
   hostKey,
@@ -81,7 +81,9 @@ export function MachineStatus({
                     void run(async () => {
                       rememberInventory(station);
                       setOffline(m);
-                      setReceipt("Saved an offline list for " + label(m));
+                      setReceipt(
+                        "Saved an offline list for " + inSentence(m.alias),
+                      );
                     }),
                 },
               ]
@@ -100,7 +102,7 @@ export function MachineStatus({
                   onSelect: () => {
                     forgetInventory(m);
                     setOffline(undefined);
-                    setReceipt("Removed list for " + label(m));
+                    setReceipt("Removed list for " + inSentence(m.alias));
                   },
                 },
               ]
