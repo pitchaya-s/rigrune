@@ -39,11 +39,12 @@ type Props = {
 };
 type Review = { repository: Repository; plan: SyncPlan; picks: Picks };
 
-function what({ all, collections, send }: Repository) {
-  if (all) return "All collections";
-  const names = named(collections);
-  if (!send) return names ? `Gets ${names}` : "Only gets changes";
-  return names || "No collections yet";
+function what({ all, collections, send, memory }: Repository) {
+  const names = all ? "All collections" : named(collections);
+  const notes = memory ? ", with notes" : "";
+  if (!send) return (names ? `Gets ${names}` : "Only gets changes") + notes;
+  if (!names) return memory ? "Only notes" : "No collections yet";
+  return names + notes;
 }
 
 export function GitSync({
@@ -114,7 +115,10 @@ export function GitSync({
         setReview(undefined);
         setIdle(plan);
         setDone(
-          plan.new && !repository.all && !repository.collections.length
+          plan.new &&
+            !repository.all &&
+            !repository.memory &&
+            !repository.collections.length
             ? `${repository.name} is empty. Choose the collections to send under Change what syncs.`
             : `${repository.name} is up to date.`,
         );
@@ -194,6 +198,7 @@ export function GitSync({
             .flatMap((r) => r.collections.map((name) => [name, r.name])),
         )
       }
+      noted={all.find((r) => r.memory && r.url !== editing?.url)?.name}
       connected={(url, repositories) => {
         setAll(repositories);
         void check(repositories.find((r) => r.url === url)!);

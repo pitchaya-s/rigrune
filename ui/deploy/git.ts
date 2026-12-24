@@ -14,13 +14,15 @@ export type Repository = {
   left: string[];
   send: boolean;
   deployments: boolean;
+  /** Whether the notes Claude Code keeps in projects sync too. */
+  memory: boolean;
   synced: number | null;
 };
 
 /** One change, on its way to this computer or to the repository. */
 export type SyncRow = {
   key: string;
-  kind: Resource["kind"] | "Collection";
+  kind: Resource["kind"] | "Collection" | "Note";
   name: string;
   change: "add" | "update" | "remove" | "organize";
   detail: string[];
@@ -31,7 +33,7 @@ export type SyncRow = {
 };
 export type SyncConflict = {
   key: string;
-  kind: Resource["kind"];
+  kind: Resource["kind"] | "Note";
   name: string;
   here: boolean;
   repository: boolean;
@@ -55,6 +57,8 @@ export type SyncPlan = {
   conflicts: SyncConflict[];
   held: Skipped[];
   skipped: Skipped[];
+  /** Notes that take no part, in sentences. */
+  notes: string[];
   suggested: Suggested[];
   /** Collections both sides had before they were connected. */
   joined: string[];

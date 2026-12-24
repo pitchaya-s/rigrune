@@ -29,6 +29,7 @@ export function ConnectRepository({
   catalog,
   repository,
   taken,
+  noted,
   connected,
   close,
 }: {
@@ -37,6 +38,8 @@ export function ConnectRepository({
   repository?: Repository;
   /** Collections that sync with another repository, with its name. */
   taken: Map<string, string>;
+  /** The other repository that has the notes. */
+  noted?: string;
   connected: (url: string, all: Repository[]) => void;
   close: () => void;
 }) {
@@ -52,6 +55,7 @@ export function ConnectRepository({
   const [deployments, setDeployments] = useState(
     repository?.deployments ?? true,
   );
+  const [memory, setMemory] = useState(repository?.memory ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const groups = catalog.groups.filter((name) => !taken.has(name));
@@ -72,6 +76,7 @@ export function ConnectRepository({
           send === "Some" ? picked.filter((n) => groups.includes(n)) : [],
         send: send !== "None",
         deployments,
+        memory,
       });
       close();
       connected(found.connected, found.repositories);
@@ -187,6 +192,24 @@ export function ConnectRepository({
             />
             Suggest the same harnesses on other computers
           </label>
+        )}
+        {!noted && (
+          <label className={cn(adopt, "mb-0")}>
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={memory}
+              onChange={(e) => setMemory(e.target.checked)}
+            />
+            Sync the notes Claude Code keeps about your projects
+          </label>
+        )}
+        {!noted && memory && (
+          <p className="mt-1.5 mb-0 text-sm leading-relaxed text-muted">
+            Notes can say private things, and everyone who can open the
+            repository can read them. A note only goes to computers that have
+            its project.
+          </p>
         )}
         {error && (
           <p

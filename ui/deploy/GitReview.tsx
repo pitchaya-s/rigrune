@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, NotebookPen } from "lucide-react";
 import { useState } from "react";
 import { CollectionFolder } from "../components/CollectionFolder";
 import { FileDifferences } from "../components/FileDifferences";
@@ -38,6 +38,12 @@ function Icon({
     return (
       <span className="grid size-7 flex-none place-items-center">
         <CollectionFolder name={name} catalog={catalog} />
+      </span>
+    );
+  if (kind === "Note")
+    return (
+      <span className="grid size-7 flex-none place-items-center text-muted">
+        <NotebookPen className="size-4" />
       </span>
     );
   const item = { kind: kind as Resource["kind"], name };
@@ -294,7 +300,7 @@ export function GitReview({
 }) {
   const [chosen, setChosen] = useState(picks);
   const { catalog } = shown;
-  const { incoming, outgoing, conflicts, held, skipped, joined } = plan;
+  const { incoming, outgoing, conflicts, held, skipped, joined, notes } = plan;
   const open = conflicts.filter((c) => !chosen[c.key]).length;
   const parts = [
     incoming.length && counted(incoming.length, "change") + " to get",
@@ -312,9 +318,13 @@ export function GitReview({
       {conflicts.length > 0 ? (
         <>
           <p className={lead}>
-            {conflicts.length === 1 ? "One resource" : "Some resources"} changed
-            on both sides. Choose which version to keep, then review every
-            change.
+            {conflicts.length === 1
+              ? conflicts[0].kind === "Note"
+                ? "One note"
+                : "One resource"
+              : "Some things"}{" "}
+            changed on both sides. Choose which version to keep, then review
+            every change.
           </p>
           {conflicts.map((conflict) => (
             <ConflictCard
@@ -370,6 +380,11 @@ export function GitReview({
             rows={skipped}
             catalog={catalog}
           />
+          {notes.map((text) => (
+            <p key={text} className="mt-3 mb-0 text-sm text-muted">
+              {text}.
+            </p>
+          ))}
           <Footer>
             <button className={primary} onClick={apply}>
               {outgoing.length === 0
