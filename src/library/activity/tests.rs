@@ -130,7 +130,7 @@ fn unused_needs_a_recent_session_from_a_harness_that_records_use() -> Result<()>
 }
 
 #[test]
-fn codex_reads_count_once_per_session_and_edits_do_not() -> Result<()> {
+fn codex_reads_count_once_a_day_and_edits_do_not() -> Result<()> {
     let h = Home::new()?;
     for name in ["read", "named", "edited"] {
         h.skill(&format!(".codex/skills/{name}"), "Example")?;
@@ -163,6 +163,75 @@ fn codex_reads_count_once_per_session_and_edits_do_not() -> Result<()> {
         report["items"]["mcp:.codex/config.toml#old"]["unused"],
         json!(["Codex"])
     );
+    Ok(())
+}
+
+#[test]
+fn codex_skills_and_servers_count_when_no_command_names_them() -> Result<()> {
+    let h = Home::new()?;
+    for name in ["early", "braces", "json", "listed", "web"] {
+        h.skill(&format!(".codex/skills/{name}"), "Example")?;
+    }
+    h.put(
+        ".codex/config.toml",
+        "[mcp_servers.my-docs]\ncommand=\"a\"\n[mcp_servers.old]\ncommand=\"b\"",
+    )?;
+    let yesterday = today().replace(
+        &today()[..10],
+        &(OffsetDateTime::now_utc().date() - time::Duration::DAY).to_string(),
+    );
+    let at = |time: &str, p: Value| json!({"type":"response_item","timestamp":time,"payload":p});
+    let ran = |time: &str, input: &str| {
+        at(
+            time,
+            json!({"type":"custom_tool_call","name":"exec","call_id":input,"input":input}),
+        )
+    };
+    let printed = |text: String| {
+        at(
+            &today(),
+            json!({"type":"custom_tool_call_output","output":[{"type":"input_text","text":text}]}),
+        )
+    };
+    let top = |name: &str| format!("---\nname: {name}\ndescription: Example\n---\nBody\n");
+    let called = |id: &str| {
+        json!({"type":"event_msg","timestamp":today(),"payload":{"type":"item_completed",
+            "item":{"type":"McpToolCall","id":id,"server":"my-docs","tool":"find"}}})
+    };
+    let many = (0..8).map(|n| top(&format!("other{n}")));
+    h.log(
+        ".codex/sessions/2026/01/01/rollout-a.jsonl",
+        &[
+            // One session can last for days.
+            ran(&yesterday, "cat ~/.codex/skills/early/SKILL.md"),
+            ran(&today(), "sed -n 1,80p ~/.codex/skills/early/SKILL.md"),
+            printed(format!("Output:\n\n{}", top("braces"))),
+            printed(json!({"output": top("json")}).to_string()),
+            printed(many.chain([top("listed")]).collect()),
+            ran(&today(), "curl https://example.com/skills/web/SKILL.md"),
+            // A loop in one script, and what it did.
+            ran(
+                &today(),
+                "for (const q of all) await tools.mcp__my_docs__find({q})",
+            ),
+            called("1"),
+            called("2"),
+        ],
+    )?;
+    h.log(
+        ".codex/sessions/2026/01/01/rollout-b.jsonl",
+        &[ran(&today(), "await tools.mcp__old__find({})")],
+    )?;
+    let report = h.report(0)?;
+    let uses = |id: &str| report["items"][id]["uses"]["Codex"].as_u64();
+    assert_eq!(uses(".codex/skills/early"), Some(2), "{report:#}");
+    assert_eq!(report["items"][".codex/skills/early"]["last"], today());
+    assert_eq!(uses(".codex/skills/braces"), Some(1));
+    assert_eq!(uses(".codex/skills/json"), Some(1));
+    assert_eq!(uses(".codex/skills/listed"), None);
+    assert_eq!(uses(".codex/skills/web"), None);
+    assert_eq!(uses("mcp:.codex/config.toml#my-docs"), Some(2));
+    assert_eq!(uses("mcp:.codex/config.toml#old"), Some(1));
     Ok(())
 }
 

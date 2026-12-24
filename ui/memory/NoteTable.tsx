@@ -119,9 +119,7 @@ export function NoteTable({
                 title={note.changed ? when(note.changed) : undefined}
               >
                 {note.changed
-                  ? ago(
-                      new Date(note.changed * 1000).toISOString().slice(0, 10),
-                    )
+                  ? ago(new Date(note.changed * 1000).toISOString())
                   : ""}
               </div>
             )}

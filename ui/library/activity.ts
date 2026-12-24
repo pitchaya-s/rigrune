@@ -3,7 +3,7 @@ import { call, hostKey, type Machine } from "../lib/hosts";
 import type { Resource, Snapshot } from "../lib/types";
 
 export type ActivityItem = {
-  /** The last day it was used, in UTC. */
+  /** When it was last used. Only the day, in UTC, before beta.3. */
   last?: string;
   uses?: Record<string, number>;
   /** Estimated tokens at the start of a session. */
@@ -59,9 +59,14 @@ export function useActivity(
   };
 }
 
-/** A day in the past in words, as in "3 days ago". */
-export function ago(day: string, now = Date.now()) {
-  const days = Math.floor(now / 86400000) - Date.parse(day) / 86400000;
+/** A time in the past in words, as in "3 days ago". Days change at midnight
+ * here, or in UTC for a time that is only a day. */
+export function ago(time: string, now = new Date()) {
+  const day = (at: Date) =>
+    time.length === 10
+      ? Math.floor(at.getTime() / 86400000)
+      : Date.UTC(at.getFullYear(), at.getMonth(), at.getDate()) / 86400000;
+  const days = day(now) - day(new Date(time));
   return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days + " days ago";
 }
 

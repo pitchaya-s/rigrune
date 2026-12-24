@@ -34,7 +34,7 @@ pub(super) struct Call {
 
 #[derive(Default)]
 pub(super) struct Logs {
-    /// How often each was called, and the last day.
+    /// How often each was called, and when it last was.
     pub calls: BTreeMap<Call, (u64, String)>,
     /// Harnesses with at least one session in the period.
     pub sessions: BTreeSet<&'static str>,
@@ -146,7 +146,7 @@ fn server(tool: &str) -> Option<&str> {
     Some(&rest[..end]).filter(|s| !s.is_empty())
 }
 
-/// Folders whose `SKILL.md` a command reads.
+/// Folders whose `SKILL.md` a command names.
 fn opened(command: &str) -> BTreeSet<&str> {
     // Writing a skill isn't using it.
     if command.contains("*** Begin Patch") {
@@ -155,13 +155,49 @@ fn opened(command: &str) -> BTreeSet<&str> {
     command
         .match_indices("/SKILL.md")
         .filter_map(|(at, _)| {
-            let path = &command[..at];
-            let name = path
-                .rsplit(['/', ' ', '"', '\'', '`', '\\', '=', '('])
+            let path = command[..at]
+                .rsplit([' ', '"', '\'', '`', '\\', '=', '('])
                 .next()?;
-            (!name.is_empty() && !name.contains(['*', '$', '{', '<'])).then_some(name)
+            let name = path.rsplit('/').next()?;
+            // One on the web isn't the one installed here.
+            (!name.is_empty() && !name.contains(['*', '$', '{', '<']) && !path.contains("://"))
+                .then_some(name)
         })
         .collect()
+}
+
+/// Skills whose text a command printed, by the name at the top of each. This
+/// finds the ones a command doesn't spell out, as in `skills/{a,b}/SKILL.md`,
+/// a loop, or a program that prints its own skill.
+fn printed(output: &Value) -> BTreeSet<&str> {
+    let texts = output.as_str().into_iter().chain(
+        output
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|part| part["text"].as_str()),
+    );
+    let mut names = BTreeSet::new();
+    for text in texts {
+        let mut left = 0;
+        // Scripts often print results as JSON, with the line breaks escaped.
+        for line in text.split('\n').flat_map(|line| line.split("\\n")) {
+            if line.trim() == "---" || line.ends_with("\"---") {
+                left = 5;
+            } else if left > 0 {
+                left -= 1;
+                if let Some(name) = line.strip_prefix("name:") {
+                    names.insert(name.trim_matches([' ', '"', '\'', '\\', '\r']));
+                    left = 0;
+                }
+            }
+        }
+    }
+    // More than a few at once is a list of skills, not the use of one.
+    if names.len() > 8 {
+        names.clear();
+    }
+    names
 }
 
 impl Reader<'_> {
@@ -173,9 +209,9 @@ impl Reader<'_> {
 
     /// Record a call once. `id` tells copies of the same call apart.
     fn call(&self, harness: &'static str, kind: Kind, name: &str, cwd: &str, time: &str, id: &str) {
-        let Some(day) = time.get(..10).filter(|day| *day >= self.since) else {
+        if time.get(..10).is_none_or(|day| day < self.since) {
             return;
-        };
+        }
         let Ok(mut logs) = self.logs.lock() else {
             return;
         };
@@ -193,8 +229,8 @@ impl Reader<'_> {
             })
             .or_default();
         entry.0 += 1;
-        if entry.1.as_str() < day {
-            entry.1 = day.to_owned();
+        if entry.1.as_str() < time {
+            entry.1 = time.to_owned();
         }
     }
 
@@ -249,21 +285,40 @@ impl Reader<'_> {
         self.session(TOOL);
         let mut cwd = String::new();
         // Codex has no skill tool. It reads SKILL.md, often in several parts,
-        // so a skill counts once per session.
+        // so a skill counts once a day in each session.
         let session = path.file_stem().unwrap_or_default().to_string_lossy();
+        // Newer sessions list every MCP call. In older ones, only the scripts
+        // that made the calls name the server.
+        let mut listed = BTreeSet::new();
+        let mut scripted = Vec::new();
         lines(
             path,
-            &["\"session_meta\"", "SKILL.md", "mcp__", "<skill>"],
+            &[
+                "\"session_meta\"",
+                "SKILL.md",
+                "mcp__",
+                "<skill>",
+                "\"McpToolCall\"",
+                // The top of a skill, with its line break escaped once or twice.
+                "nname:",
+            ],
             |d| {
                 let p = &d["payload"];
                 if d["type"] == "session_meta" {
                     cwd = text(&p["cwd"]).to_owned();
                 }
+                let time = text(&d["timestamp"]);
+                let item = &p["item"];
+                if p["type"] == "item_completed" && item["type"] == "McpToolCall" {
+                    let name = text(&item["server"]);
+                    self.call(TOOL, Kind::Mcp, name, &cwd, time, text(&item["id"]));
+                    listed.insert(super::plain(Kind::Mcp, name));
+                }
                 if d["type"] != "response_item" {
                     return;
                 }
-                let time = text(&d["timestamp"]);
-                let skill = |name: &str| self.call(TOOL, Kind::Skill, name, &cwd, time, &session);
+                let day = format!("{session} {}", time.get(..10).unwrap_or_default());
+                let skill = |name: &str| self.call(TOOL, Kind::Skill, name, &cwd, time, &day);
                 match text(&p["type"]) {
                     "message" if p["role"] == "user" => {
                         for part in p["content"].as_array().into_iter().flatten() {
@@ -276,8 +331,10 @@ impl Reader<'_> {
                         }
                     }
                     "function_call" | "custom_tool_call" | "local_shell_call" => {
-                        let id = text(&p["call_id"]);
-                        let mcp = |name: &str| self.call(TOOL, Kind::Mcp, name, &cwd, time, id);
+                        let mut mcp = |name: &str| {
+                            let id = text(&p["call_id"]).to_owned();
+                            scripted.push((name.to_owned(), cwd.clone(), time.to_owned(), id));
+                        };
                         for tool in [&p["namespace"], &p["name"]] {
                             if let Some(name) = server(text(tool)) {
                                 mcp(name);
@@ -296,10 +353,19 @@ impl Reader<'_> {
                             }
                         }
                     }
+                    "function_call_output" | "custom_tool_call_output" => {
+                        printed(&p["output"]).into_iter().for_each(skill);
+                    }
                     _ => (),
                 }
             },
-        )
+        )?;
+        for (name, cwd, time, id) in scripted {
+            if !listed.contains(&super::plain(Kind::Mcp, &name)) {
+                self.call(TOOL, Kind::Mcp, &name, &cwd, &time, &id);
+            }
+        }
+        Ok(())
     }
 
     fn gemini(&self, path: &Path) -> Result<()> {
@@ -351,7 +417,7 @@ impl Reader<'_> {
                 "SELECT json_extract(p.data,'{tool}'),\
                  CASE WHEN json_extract(p.data,'{tool}') IN ('skill','task') \
                  THEN json_extract(p.data,'$.state.input') END,\
-                 date(p.time_created/1000,'unixepoch'),s.directory,p.message_id||p.time_created \
+                 strftime('%Y-%m-%dT%H:%M:%SZ',p.time_created/1000,'unixepoch'),s.directory,p.message_id||p.time_created \
                  FROM {table} p JOIN {folders} s ON s.id=p.session_id \
                  WHERE p.time_created>=unixepoch(?1)*1000 AND substr(p.data,1,40) LIKE '%\"tool\"%'"
             );

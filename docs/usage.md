@@ -63,16 +63,16 @@ rigrune context --unused
 
 **Last used** in the library shows when a harness last used a skill, agent, command or MCP server. **Unused** appears in the sidebar when something loads in every session and has no recorded use in the last 30 days. From there you can deploy it to fewer places or delete it.
 
-RigRune reads this from the session logs harnesses already keep on that machine.
+RigRune reads this from the session logs harnesses already keep on that machine. It looks back 30 days, because Claude Code deletes older sessions by default. The app counts days in your time zone, and the terminal shows dates in UTC.
 
 | Used by | Recorded |
 | --- | --- |
 | Claude Code | Skills, agents, commands and MCP servers |
-| Codex | Skills and MCP servers. Codex opens a skill's `SKILL.md` to use it, so opening the file counts. |
+| Codex | Skills and MCP servers. Codex opens a skill's `SKILL.md` to use it, so reading the file counts, once a day in each session. |
 | OpenCode and Kilo Code | Skills, agents and MCP servers |
 | Gemini CLI | Skills |
 
-Other harnesses don't record what they use, so check with those before you delete something they read. Skills, agents and commands that changed in the last 30 days are never listed as unused.
+RigRune doesn't read the logs of other harnesses for this yet, so check with those before you delete something they read. Skills, agents and commands that changed in the last 30 days are never listed as unused.
 
 ## Set a spending alert
 

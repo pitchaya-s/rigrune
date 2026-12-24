@@ -514,7 +514,8 @@ fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: b
             let count = r["tokens"]
                 .as_u64()
                 .map_or("not counted".into(), |n| n.to_string());
-            let last = r["last"].as_str().map(|day| format!("last used {day}"));
+            let day = r["last"].as_str().and_then(|time| time.get(..10));
+            let last = day.map(|day| format!("last used {day}"));
             let line = format!(
                 "  {count:>11}  {:12}  {:wide$}  {}",
                 text(&r["kind"]),

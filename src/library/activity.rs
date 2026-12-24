@@ -144,7 +144,7 @@ pub(super) fn report(
             name,
             cwd,
         },
-        (count, day),
+        (count, time),
     ) in &logs.calls
     {
         // Work in a Git worktree uses what its repository has.
@@ -168,8 +168,8 @@ pub(super) fn report(
                 })
             {
                 *items[i].uses.entry(harness).or_default() += count;
-                if items[i].last.as_ref().is_none_or(|last| last < day) {
-                    items[i].last = Some(day.clone());
+                if items[i].last.as_ref().is_none_or(|last| last < time) {
+                    items[i].last = Some(time.clone());
                 }
             }
         }
