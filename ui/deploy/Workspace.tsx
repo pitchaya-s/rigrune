@@ -5,6 +5,7 @@ import {
   ArrowLeftRight,
   GitBranch,
   Monitor,
+  ShieldBan,
   Plus,
   ArrowLeft,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import { MachineStatus } from "./MachineStatus";
 import { Compare } from "./Compare";
 import { GitSync } from "./GitSync";
 import type { Suggested } from "./git";
+import { Permissions } from "./Permissions";
 import { DeploymentGrid, type Start } from "./DeploymentGrid";
 import { hostKey, readStation, type Row, type Station } from "./stations";
 import {
@@ -32,6 +34,7 @@ const tabs = {
   Deploy: LayoutGrid,
   Compare: ArrowLeftRight,
   Git: GitBranch,
+  Permissions: ShieldBan,
   Machines: Monitor,
 };
 export type Mode = keyof typeof tabs;
@@ -162,6 +165,15 @@ export function Workspace({
             <Plus /> Connect repository
           </button>
         )}
+        {mode === "Permissions" && listed && (
+          <button
+            className={cn(primary, "ml-auto")}
+            aria-haspopup="dialog"
+            onClick={() => setAdding(true)}
+          >
+            <Plus /> Add rule
+          </button>
+        )}
         {mode === "Machines" && (
           <button
             className={cn(primary, "ml-auto")}
@@ -182,7 +194,7 @@ export function Workspace({
           {receipt}
         </p>
       )}
-      {adding && (
+      {adding && mode !== "Permissions" && (
         <AddMachineDialog
           known={known}
           close={() => setAdding(false)}
@@ -290,6 +302,18 @@ export function Workspace({
             setStaged(rows);
             setMode("Deploy");
           }}
+        />
+      )}
+      {mode === "Permissions" && (
+        <Permissions
+          key={hostKey(current.machine)}
+          station={current}
+          adding={adding}
+          setAdding={setAdding}
+          setListed={setListed}
+          setBusy={setBusy}
+          changed={store}
+          setReceipt={setReceipt}
         />
       )}
       {mode === "Machines" && (

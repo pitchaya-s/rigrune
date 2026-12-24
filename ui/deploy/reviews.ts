@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { call } from "../lib/hosts";
 import type { Conflict, Decision, Plan, Target } from "../lib/types";
+import type { setRules } from "./permissions";
 import type { Choice, Station } from "./stations";
 
 /** Answers by conflict. A conflict keeps its answer after it is resolved. */
@@ -14,7 +15,8 @@ type Payload =
       exclude: string[];
       enable?: boolean;
       minutes?: number | null;
-    };
+    }
+  | ReturnType<typeof setRules>;
 export type Review = {
   station: Station;
   payload: Payload;
@@ -39,6 +41,8 @@ export const ready = (review: Review) =>
   !review.plan.blocked.length && !undecided(review);
 
 function answered(payload: Payload, asked: Conflict[], decisions: Decisions) {
+  // These never leave anything to choose.
+  if (payload.action === "permissions") return payload;
   const existing = (target: Target) =>
     Object.fromEntries(
       asked
