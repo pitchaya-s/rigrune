@@ -1,52 +1,71 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.1
 
-- Scripts inside a skill stay runnable when you install the skill, copy it to another machine or add it to your library. RigRune only did this for hooks, so a skill that ran its own script could fail with **Permission denied**.
-- Dotfiles work without retyping paths. When a harness folder, or a skill, agent or command in it, links to a folder RigRune doesn't read yet, **Scan notices** offers **Add folder** for the folder that holds them. Linked agents and commands used to be left out without a notice, and never showed which harnesses read them.
-- Settings files that are links, as dotfiles managers make them, work like any other. RigRune shows their MCP servers and hooks, edits the file a link leads to, and names that file and its Git repository in every review. It used to skip them. Links in a project are followed only when they stay inside it.
-- A resource folder can keep its skills in `skills/`, next to `agents/` and `commands/`. Adding a Claude Code plugin or a dotfiles folder used to find only its agents and commands.
-- MCP servers in a Claude Code plugin folder show up when its `.mcp.json` lists them without `mcpServers`, as many plugins do. A server that starts from `${CLAUDE_PLUGIN_ROOT}` works in every harness, because RigRune writes the folder's path.
-- Removing a deployment leaves a harness as it was. A skill, agent or MCP server that the deployment replaced comes back, and empty folders go away. It used to come back only if you undid the deployment in **History**. This also works for what alpha.5 deployed.
-- When you remove the last deployment on a machine, Grok and GitHub Copilot read other harnesses' folders again. RigRune used to leave those imports off.
-- The command line speaks to people. `rigrune deploy Frontend codex claude` shows the changes in words, asks about versions that differ, and applies them once you agree. It used to print JSON with a token to paste into a second command. Resources go by name instead of a long ID. `collections`, `deployments`, `history`, `machines`, `mcp list` and `search` print tables, and `rigrune --help` groups commands by task.
+The first beta. The command line shows each change in plain words before it applies it, secrets stay out of what you share, and Discover installs any part of a Claude Code plugin for any harness.
+
+### Command line
+
+- `rigrune deploy Frontend codex claude` shows the changes in words, asks about versions that differ, and applies them once you agree. It used to print JSON with a token to paste into a second command. Resources go by name instead of a long ID. `collections`, `deployments`, `history`, `machines`, `mcp list` and `search` print tables, and `rigrune --help` groups commands by task.
 - `rigrune undo` takes back the latest change, and `rigrune deploy --update` reviews every waiting update at once. `switch`, `assignments` and `restore` still work, and scripts still get JSON from a pipe or with `--json`. Add `--yes` to apply without a question.
-- Monorepo packages are easy to add. RigRune finds folders inside your projects that have their own skills, agents, commands or MCP servers, and **Settings → Projects** adds one or all of them. In the terminal, a project goes by name, as in `--project web`, and `rigrune path` takes several folders.
-- Agents and commands go by name, `reviewer` instead of `reviewer.md`, in the app and in the terminal.
-- When an MCP server fails its test, RigRune shows what the server wrote, says whether it stopped, with its exit code, or wrote logs where its answers belong. All of this used to read as a closed connection. A project's server starts in its project instead of your home folder.
-- Secrets stay out of what you see and share. RigRune takes passwords, keys and tokens out of a server's error output, and out of a collection when you share it. It lists what it took out, and you can put it back. Turn this off with **Hide secrets** in the new **Settings → Privacy**, which now also has **Show private files**.
-- `rigrune collections Frontend` lists what is in a collection.
+- Press Tab to complete commands and the names of your collections, resources, projects and harnesses. `rigrune completions` prints the script for bash, zsh, fish or elvish.
 - `rigrune settings` lists every setting with its value and choices, and takes `on` and `off`. Every command explains each of its arguments in `--help`.
+- `rigrune collections Frontend` lists what is in a collection.
+- `rigrune list` ends with what the scan skipped and why.
+- `rigrune external` says so when no app opens the file.
+
+### Secrets and sharing
+
+- Secrets stay out of what you see and share. RigRune takes passwords, keys and tokens out of a server's error output, and out of a collection when you share it. It lists what it took out, and you can put it back. Turn this off with **Hide secrets** in the new **Settings → Privacy**, which now also has **Show private files**.
+- Sharing a collection stops at an MCP server whose address was made for one person, as Zapier's are. Anyone with that address could use the server.
 - A shared collection can hold a skill that several harnesses have the same copy of. **Share** used to stop with **Duplicate skill name**.
 - **Share** asks which machine to send a collection to. It used to offer the one it came from first.
-- Press Tab to complete commands and the names of your collections, resources, projects and harnesses. `rigrune completions` prints the script for bash, zsh, fish or elvish.
-- RigRune builds on macOS, and its tests pass there. There are no Mac packages yet, and saved sign-ins of Claude Code and Antigravity can't be switched on a Mac.
-- **Settings → About** links to the documentation, the release notes and the form for reporting a problem.
-- When a collection holds two identical copies of a resource, the review files that under notes. It used to look like something was left out.
-- After you move RigRune, for example from a Cargo install to a package, **Deploy & sync** offers an update for the shared MCP servers that still start the old program. They used to stop working without a word.
-- `rigrune external` says so when no app opens the file.
-- **Remove all** in the **List** view clears a project or Home in one review.
-- MCP servers deploy to OpenCode and Kilo Code when you have both a `.json` and a `.jsonc` settings file. They read both, and RigRune asked you to merge them first.
+
+### Deployments
+
+- Settings files that are links, as dotfiles managers make them, work like any other. RigRune shows their MCP servers and hooks, edits the file a link leads to, and names that file and its Git repository in every review. It used to skip them. Links in a project are followed only when they stay inside it.
 - Deploy into a repository your team shares. **Copy into projects** in **Settings → Deployment** puts copies into projects and keeps live links at home. Without it, the review warns that links into a Git repository only work on your machine.
 - Links between two folders of the same project are relative, so they still work in another checkout.
+- Removing a deployment leaves a harness as it was. A skill, agent or MCP server that the deployment replaced comes back, and empty folders go away. It used to come back only if you undid the deployment in **History**. This also works for what alpha.5 deployed.
+- When you remove the last deployment on a machine, Grok and GitHub Copilot read other harnesses' folders again. RigRune used to leave those imports off.
+- **Remove all** in the **List** view clears a project or Home in one review.
 - When a project was deleted or moved, you can remove its deployments and then the project. RigRune stopped with **No such file or directory**, which left both stuck. The grid marks the project instead of offering updates for it.
+- When a collection holds two identical copies of a resource, the review files that under notes. It used to look like something was left out.
+- RigRune stays quick after many deployments. Every action read the whole undo history in small pieces, so a scan could take seconds. **History** keeps the last 100 changes.
+
+### MCP servers
+
 - Deploy MCP servers that read an API key from an environment variable. RigRune writes a reference such as `${GITHUB_TOKEN}` the way each harness reads it, in `env`, `headers` and `args`. These servers used to be left out, and a reference in `args` was copied as plain text to harnesses that can't fill it in.
 - Add, share and compare those servers too. **New → MCP server** keeps a header such as `Authorization: Bearer ${GITHUB_TOKEN}`. When you paste one with the key in it, RigRune leaves the key out and asks which variable holds it. A shared collection can include these servers, and the deploy review says which variable goes to which site.
+- Deploy and add remote MCP servers with options in their address, such as `?read_only=true`. They were refused along with addresses that hold a key. When an address can't be used, the message says why. A note such as `description` in a server's settings no longer keeps it from other harnesses.
+- Servers added with `claude mcp add` or Copilot CLI deploy to other harnesses. Their empty `env` or `tools` setting used to leave them out. If a server was left out of a deployment for this reason, open the deployment and select it under **Include**.
+- **Test connection** fills in the environment variables a server refers to, or says which one is missing. It used to pass `${NAME}` as the value, so a working server could fail. **MCP servers** lists the variables each server needs.
+- When an MCP server fails its test, RigRune shows what the server wrote, says whether it stopped, with its exit code, or wrote logs where its answers belong. All of this used to read as a closed connection. A project's server starts in its project instead of your home folder.
+- After you move RigRune, for example from a Cargo install to a package, **Deploy & sync** offers an update for the shared MCP servers that still start the old program. They used to stop working without a word.
+- MCP servers in a Claude Code plugin folder show up when its `.mcp.json` lists them without `mcpServers`, as many plugins do. A server that starts from `${CLAUDE_PLUGIN_ROOT}` works in every harness, because RigRune writes the folder's path.
+- MCP servers deploy to OpenCode and Kilo Code when you have both a `.json` and a `.jsonc` settings file. They read both, and RigRune asked you to merge them first.
+- Deploy MCP servers and hooks into a settings file that's still empty. When a file can't be read, the message names the line to fix.
+
+### Discover and library
+
 - **Discover** searches four more sources: the Claude Code plugins in Anthropic's two marketplaces, Awesome Copilot, GitHub's MCP Registry and Docker's MCP catalog. Open a plugin to choose which of its skills, agents, commands, hooks and MCP servers to install, for any harness. In the terminal, use `rigrune search review --source plugins` and `rigrune install OWNER/REPO --plugin FOLDER`.
 - Hooks from a plugin come with the scripts they run. RigRune used to install only the hook's settings, so each run failed.
-- The title of a **Settings** page stays in place while you scroll.
 - **Discover** shows **Set up** for remote MCP servers that need a key, with the publisher's note on where to get one. It used to install only the address, and the server refused to connect.
-- **Test connection** fills in the environment variables a server refers to, or says which one is missing. It used to pass `${NAME}` as the value, so a working server could fail. **MCP servers** lists the variables each server needs.
-- Deploy and add remote MCP servers with options in their address, such as `?read_only=true`. They were refused along with addresses that hold a key. When an address can't be used, the message says why. A note such as `description` in a server's settings no longer keeps it from other harnesses.
-- Sharing a collection stops at an MCP server whose address was made for one person, as Zapier's are. Anyone with that address could use the server.
-- Servers added with `claude mcp add` or Copilot CLI deploy to other harnesses. Their empty `env` or `tools` setting used to leave them out. If a server was left out of a deployment for this reason, open the deployment and select it under **Include**.
-- Deploy MCP servers and hooks into a settings file that's still empty. When a file can't be read, the message names the line to fix.
-- `rigrune list` ends with what the scan skipped and why.
-- Work in Git worktrees and subfolders counts toward its repository in **Usage**. Each one used to show as a project of its own. A project skill you use in a worktree has a **Last used** date, and Gemini CLI sessions show their project instead of a code. RigRune suggests a repository once when you add projects.
-- RigRune stays quick after many deployments. Every action read the whole undo history in small pieces, so a scan could take seconds. **History** keeps the last 100 changes.
-- When another machine runs an older RigRune that can't do something, the error says so and names the command that updates it. It used to blame the connection.
-- RigRune leaves upgrades of a harness you installed with Homebrew to Homebrew.
+- Dotfiles work without retyping paths. When a harness folder, or a skill, agent or command in it, links to a folder RigRune doesn't read yet, **Scan notices** offers **Add folder** for the folder that holds them. Linked agents and commands used to be left out without a notice, and never showed which harnesses read them.
+- A resource folder can keep its skills in `skills/`, next to `agents/` and `commands/`. Adding a Claude Code plugin or a dotfiles folder used to find only its agents and commands.
+- Scripts inside a skill stay runnable when you install the skill, copy it to another machine or add it to your library. RigRune only did this for hooks, so a skill that ran its own script could fail with **Permission denied**.
+- Monorepo packages are easy to add. RigRune finds folders inside your projects that have their own skills, agents, commands or MCP servers, and **Settings → Projects** adds one or all of them. In the terminal, a project goes by name, as in `--project web`, and `rigrune path` takes several folders.
+- Agents and commands go by name, `reviewer` instead of `reviewer.md`, in the app and in the terminal.
+
+### Machines, usage and settings
+
+- RigRune builds on macOS, and its tests pass there. There are no Mac packages yet, and saved sign-ins of Claude Code and Antigravity can't be switched on a Mac.
 - **Compare** works with a machine on an older RigRune. It compares skills and MCP servers, and says what it leaves out.
+- When another machine runs an older RigRune that can't do something, the error says so and names the command that updates it. It used to blame the connection.
+- Work in Git worktrees and subfolders counts toward its repository in **Usage**. Each one used to show as a project of its own. A project skill you use in a worktree has a **Last used** date, and Gemini CLI sessions show their project instead of a code. RigRune suggests a repository once when you add projects.
+- RigRune leaves upgrades of a harness you installed with Homebrew to Homebrew.
+- **Settings → About** links to the documentation, the release notes and the form for reporting a problem.
+- The title of a **Settings** page stays in place while you scroll.
 
 ## 0.1.0-alpha.5
 
