@@ -31,7 +31,11 @@ pub enum Decision {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "operation", rename_all = "lowercase")]
 pub enum Request {
-    List,
+    List {
+        /// Say what each harness decides about these too.
+        #[serde(default)]
+        commands: Vec<String>,
+    },
     Set {
         changes: Vec<Change>,
         #[serde(default)]
@@ -319,7 +323,7 @@ pub(crate) fn ready(home: &Path, catalog: &Catalog, harness: &str) -> bool {
 /// A command as the rules hold it: its words with one space between them.
 /// Every harness takes these words literally, so nothing in them may mean
 /// something else to one of them.
-fn words(command: &str) -> Result<String> {
+pub(crate) fn words(command: &str) -> Result<String> {
     let words = command.split_whitespace().collect::<Vec<_>>();
     let first = words.first().context("Write the start of a command")?;
     ensure!(
@@ -445,6 +449,41 @@ fn change(
     }
     *files = next;
     Ok(Outcome::Changed)
+}
+
+/// What each harness decides about these commands.
+pub fn decided(home: &Path, catalog: &Catalog, commands: &[String]) -> Value {
+    let rules = Known::read(home, catalog);
+    let decided = commands.iter().map(|command| {
+        let decided = rules.0.keys().filter_map(|harness| {
+            Some((harness.to_string(), json!(rules.decide(harness, command)?)))
+        });
+        let decided = decided.collect::<serde_json::Map<_, _>>();
+        (command.clone(), decided.into())
+    });
+    decided.collect::<serde_json::Map<_, _>>().into()
+}
+
+/// The rules of every harness that is set up, for looking up many commands.
+pub(crate) struct Known(BTreeMap<&'static str, Vec<Rule>>);
+
+impl Known {
+    pub(crate) fn read(home: &Path, catalog: &Catalog) -> Self {
+        let hosts = HOSTS.iter().filter(|host| host.ready(home, catalog));
+        let rules = hosts.filter_map(|host| {
+            let files = host.load(home, catalog).ok()?;
+            Some((host.harness, host.format?.rules(&files).ok()?))
+        });
+        Self(rules.collect())
+    }
+    pub(crate) fn decide(&self, harness: &str, command: &str) -> Option<Decision> {
+        decide(self.0.get(harness)?, command)
+    }
+    /// Whether this harness could have a rule for `command` and doesn't.
+    pub(crate) fn lacks(&self, harness: &str, command: &str) -> bool {
+        let rules = self.0.get(harness);
+        rules.is_some_and(|rules| decide(rules, command).is_none())
+    }
 }
 
 /// Which rules there are, by command, and what each harness does about them.

@@ -21,6 +21,7 @@ import { call } from "../lib/hosts";
 import { useHarnesses } from "../settings/preferences";
 import { AddRule, decisions } from "./AddRule";
 import { DeploymentReview } from "./DeploymentReview";
+import { RanCommands } from "./RanCommands";
 import {
   listRules,
   setRules,
@@ -146,6 +147,20 @@ export function Permissions({
       <Prose>{`Can't read the rules of ${host.harness}. ${host.problem!.replaceAll(data.home + "/", "~/")}`}</Prose>
     </p>
   ));
+  const all = (command: string, decision: Decision | null) =>
+    hosts
+      .filter((host) =>
+        decision === "ask" ? host.asks : host.blocks || decision === null,
+      )
+      .map(({ harness }) => ({ command, harness, decision }));
+  const ran = hosts.length > 0 && (
+    <RanCommands
+      machine={machine}
+      hosts={hosts}
+      rules={found}
+      set={(command, decision) => start(all(command, decision))}
+    />
+  );
   if (!found.rules.length)
     return (
       <>
@@ -165,16 +180,11 @@ export function Permissions({
             </button>
           )}
         </div>
+        {ran}
         {dialog}
       </>
     );
 
-  const all = (command: string, decision: Decision | null) =>
-    hosts
-      .filter((host) =>
-        decision === "ask" ? host.asks : host.blocks || decision === null,
-      )
-      .map(({ harness }) => ({ command, harness, decision }));
   const cellItems = ({
     rule,
     host,
@@ -377,6 +387,7 @@ export function Permissions({
           ))}
         </ul>
       )}
+      {ran}
       {menu && (
         <ContextMenu
           label={`Rule for ${menu.rule.command} in ${menu.host.harness}`}

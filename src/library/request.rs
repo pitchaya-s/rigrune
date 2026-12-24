@@ -93,6 +93,10 @@ pub(crate) enum Request {
     Sync(super::sync::Request),
     /// Commands harnesses may not run, or have to ask about first.
     Permissions(crate::permissions::Request),
+    /// The commands that agents ran lately, and the rules there are for them.
+    Commands {
+        harnesses: Option<Vec<String>>,
+    },
     /// Save, rename or delete a named set of deployments.
     Profile(super::profiles::Request),
     /// Notes that Claude Code keeps for itself in each project.

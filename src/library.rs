@@ -126,6 +126,15 @@ impl Library {
                     std::time::SystemTime::now(),
                 );
             }
+            Request::Commands { harnesses } => {
+                let catalog = LockedLibrary::open(&self.root)?.state.catalog;
+                return activity::commands::report(
+                    &self.home,
+                    &catalog,
+                    harnesses.as_deref(),
+                    std::time::SystemTime::now(),
+                );
+            }
             Request::Accounts { harnesses } => {
                 return accounts::report(&self.root, &self.home, harnesses.as_deref());
             }
@@ -331,6 +340,7 @@ impl Session<'_> {
             | Request::McpRead { .. }
             | Request::Usage { .. }
             | Request::Activity { .. }
+            | Request::Commands { .. }
             | Request::Filter { .. }
             | Request::Preferences
             | Request::SetPreferences { .. }
@@ -454,8 +464,13 @@ impl Session<'_> {
                 use crate::permissions;
                 let home = &self.library.home;
                 let (changes, review) = match request {
-                    permissions::Request::List => {
-                        return Ok(permissions::list(home, &state.catalog));
+                    permissions::Request::List { commands } => {
+                        let mut found = permissions::list(home, &state.catalog);
+                        if !commands.is_empty() {
+                            found["decided"] =
+                                permissions::decided(home, &state.catalog, &commands);
+                        }
+                        return Ok(found);
                     }
                     permissions::Request::Set { changes, review } => (changes, review),
                 };

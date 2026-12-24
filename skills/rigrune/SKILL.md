@@ -82,5 +82,6 @@ rigrune cleanup               # skills that load where nobody uses them
 rigrune cleanup --unused      # move the unused ones into the library
 rigrune usage --days 7        # tokens and estimated cost
 rigrune permissions block "git push --force"   # in every harness
+rigrune permissions ran       # risky commands that agents ran in 30 days
 rigrune memory                # notes Claude Code keeps for itself
 ```

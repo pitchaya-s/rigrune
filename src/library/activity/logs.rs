@@ -1,4 +1,5 @@
 //! Find calls to skills, agents, commands and MCP servers in session logs.
+pub(super) mod ran;
 mod sessions;
 
 use crate::{Catalog, library::usage};
@@ -9,7 +10,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     fs,
     io::{BufRead, BufReader},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -66,14 +67,15 @@ const DATABASES: [(&str, &str); 2] = [
     (".local/share/kilo/kilo.db", "Kilo Code"),
 ];
 
-pub(super) fn read(
+type File = (PathBuf, &'static str);
+
+/// The logs that changed within the period.
+fn files(
     home: &Path,
     catalog: &Catalog,
     harnesses: Option<&[String]>,
-    since: &str,
     now: SystemTime,
-    servers: &BTreeSet<String>,
-) -> Logs {
+) -> Vec<File> {
     let enabled = |name: &str| harnesses.is_none_or(|list| list.iter().any(|s| s == name));
     let mut files = Vec::new();
     for (dir, harness) in FOLDERS {
@@ -102,12 +104,11 @@ pub(super) fn read(
             files.push((path, harness));
         }
     }
-    let logs = Mutex::new(Logs::default());
-    let reader = Reader {
-        since,
-        servers,
-        logs: &logs,
-    };
+    files
+}
+
+/// Read every file, several at a time.
+fn each(files: &[File], read: impl Fn(&Path, &'static str) + Sync) {
     // Heavy users have gigabytes of logs from one month.
     let next = AtomicUsize::new(0);
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(6));
@@ -115,23 +116,48 @@ pub(super) fn read(
         for _ in 0..threads.min(files.len()) {
             scope.spawn(|| {
                 while let Some((path, harness)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    // One unreadable log says nothing about the others.
-                    let _ = match *harness {
-                        "Claude Code" => reader.claude(path),
-                        "Codex" => reader.codex(path),
-                        "Gemini CLI" => reader.gemini(path),
-                        "GitHub Copilot" => reader.copilot(path),
-                        "Grok" => reader.grok(path),
-                        "Kiro" => reader.kiro(path),
-                        "Antigravity" => reader.antigravity(path),
-                        "Cursor" => reader.cursor(path),
-                        harness => reader.opencode(path, harness),
-                    };
+                    read(path, harness);
                 }
             });
         }
     });
+}
+
+pub(super) fn read(
+    home: &Path,
+    catalog: &Catalog,
+    harnesses: Option<&[String]>,
+    since: &str,
+    now: SystemTime,
+    servers: &BTreeSet<String>,
+) -> Logs {
+    let logs = Mutex::new(Logs::default());
+    let reader = Reader {
+        since,
+        servers,
+        logs: &logs,
+    };
+    each(&files(home, catalog, harnesses, now), |path, harness| {
+        // One unreadable log says nothing about the others.
+        let _ = match harness {
+            "Claude Code" => reader.claude(path),
+            "Codex" => reader.codex(path),
+            "Gemini CLI" => reader.gemini(path),
+            "GitHub Copilot" => reader.copilot(path),
+            "Grok" => reader.grok(path),
+            "Kiro" => reader.kiro(path),
+            "Antigravity" => reader.antigravity(path),
+            "Cursor" => reader.cursor(path),
+            harness => reader.opencode(path, harness),
+        };
+    });
     logs.into_inner().unwrap_or_default()
+}
+
+fn open(path: &Path) -> Result<rusqlite::Connection> {
+    use rusqlite::{Connection, OpenFlags};
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    Ok(Connection::open_with_flags(path, flags)?)
 }
 
 fn text(v: &Value) -> &str {
@@ -462,11 +488,7 @@ impl Reader<'_> {
     }
 
     fn opencode(&self, path: &Path, harness: &'static str) -> Result<()> {
-        use rusqlite::{Connection, OpenFlags};
-        let db = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
+        let db = open(path)?;
         // Tool calls start with their type and name. Read just that much
         // before parsing, because results can be megabytes.
         for (table, folders, tool) in [

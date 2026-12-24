@@ -1,7 +1,9 @@
 //! Which skills, agents, commands and MCP servers were used lately, and what
 //! each one adds to the start of a session. Only names, folders and dates
 //! leave the session logs.
+pub(super) mod commands;
 mod logs;
+mod shell;
 mod weight;
 
 use super::checkout;

@@ -661,3 +661,61 @@ fn a_session_starts_with_listings_and_whole_instructions() -> Result<()> {
     assert_eq!(folded["description"], "One two three");
     Ok(())
 }
+
+#[test]
+fn commands_count_once_and_show_their_rule() -> Result<()> {
+    let h = Home::new()?;
+    h.put(
+        ".claude/settings.json",
+        r#"{"permissions":{"deny":["Bash(git push:*)"]}}"#,
+    )?;
+    let push = claude(
+        "Bash",
+        json!({"command":"cd /work && git push origin main 2>&1 | tail -3"}),
+        "1",
+    );
+    // A resumed session repeats its calls in another file.
+    h.log(
+        ".claude/projects/work/a.jsonl",
+        &[
+            push.clone(),
+            claude("Bash", json!({"command":"git push"}), "2"),
+        ],
+    )?;
+    h.log(".claude/projects/work/b.jsonl", &[push])?;
+    let call = |id: &str, command: &str| {
+        let arguments = json!({"cmd":command}).to_string();
+        json!({"type":"response_item","timestamp":today(),"payload":{
+            "type":"function_call","name":"exec_command","call_id":id,"arguments":arguments}})
+    };
+    // Newer sessions have the call and what it ran.
+    h.log(
+        ".codex/sessions/2026/01/01/rollout-new.jsonl",
+        &[
+            call("1", "git push origin main"),
+            json!({"type":"event_msg","timestamp":today(),"payload":{"type":"item_completed",
+                "item":{"type":"CommandExecution","id":"1","command":["/bin/bash","-lc","git push origin main"]}}}),
+        ],
+    )?;
+    h.log(
+        ".codex/sessions/2026/01/01/rollout-old.jsonl",
+        &[call("2", "rm -rf build; echo 'git push'")],
+    )?;
+    let found = commands::report(&h.path(), &Catalog::default(), None, SystemTime::now())?;
+    let of = |command: &str| {
+        let rows = found["commands"].as_array().into_iter().flatten();
+        let mut rows = rows.filter(|row| row["command"] == command);
+        rows.next().cloned().unwrap_or_default()
+    };
+    let push = of("git push");
+    assert_eq!(
+        push["harnesses"],
+        json!({
+            "Claude Code": {"count": 2, "decision": "block"},
+            "Codex": {"count": 1, "decision": null},
+        }),
+        "{found:#}"
+    );
+    assert_eq!(of("rm -rf")["count"], 1);
+    Ok(())
+}

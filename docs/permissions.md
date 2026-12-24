@@ -21,7 +21,20 @@ Without harness names, the rule goes to every harness you use that is set up on 
 ![Commands and what each harness does about them](assets/permissions-light.png#only-light){ .preview loading=lazy }
 ![Commands and what each harness does about them](assets/permissions-dark.png#only-dark){ .preview loading=lazy }
 
-Rules you wrote yourself are in the table too, as long as they are about the start of a command. An arrow means that a rule for a shorter command decides, as a rule for `git` does for `git push`.
+## See what your agents run
+
+**Commands agents ran**, below the rules, has what your harnesses ran in the last 30 days: how each command starts, how often it ran, when it last did, and in which harnesses. It opens with the risky ones, such as those that delete files, publish something or reach another computer. The ones without a rule come first. Choose **Block** or **Ask first** next to a command to make a rule for it. **All** lists every command.
+
+```bash
+rigrune permissions ran            # the risky ones
+rigrune permissions ran codex --all
+```
+
+RigRune reads the session logs that harnesses keep on your computer. It looks inside scripts, pipes and `bash -c`, leaves out the rest of each command, and saves nothing. A command appears only if its harness wrote a log, so an empty list doesn't mean that nothing ran.
+
+## Rules you wrote yourself
+
+These are in the table too, as long as they are about the start of a command. An arrow means that a rule for a shorter command decides, as a rule for `git` does for `git push`.
 
 !!! warning "Rules prevent accidents. They aren't a wall."
 

@@ -40,7 +40,7 @@ fn above(path: &Path, levels: usize) -> String {
     folder.unwrap_or_default().to_string_lossy().into_owned()
 }
 
-fn json(path: &Path) -> Value {
+pub(super) fn json(path: &Path) -> Value {
     fs::read(path)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -54,8 +54,19 @@ fn stamp(time: OffsetDateTime) -> String {
     format!("{}T{hour:02}:{minute:02}:{second:02}Z", time.date())
 }
 
+/// The same for a number of seconds.
+pub(super) fn clock(time: &Value) -> String {
+    let time = OffsetDateTime::from_unix_timestamp(time.as_i64().unwrap_or_default());
+    time.map(stamp).unwrap_or_default()
+}
+
+/// When a file last changed.
+pub(super) fn changed(path: &Path) -> Result<String> {
+    Ok(stamp(fs::metadata(path)?.modified()?.into()))
+}
+
 /// A time without fractions of a second, which can have nine digits.
-fn seconds(time: &str) -> String {
+pub(super) fn seconds(time: &str) -> String {
     let whole = time.get(..19).filter(|_| time.ends_with('Z'));
     whole.map_or_else(|| time.to_owned(), |whole| format!("{whole}Z"))
 }
@@ -118,12 +129,8 @@ impl Reader<'_> {
         self.call(TOOL, Kind::Agent, agent, cwd, &time, &session);
         lines(path, &["\"user_message_chunk\"", "\"tool_call\""], |d| {
             let update = &d["params"]["update"];
-            let time = d["timestamp"].as_i64().unwrap_or_default();
-            let Ok(time) = OffsetDateTime::from_unix_timestamp(time) else {
-                return;
-            };
-            let time = stamp(time);
-            let day = format!("{session} {}", &time[..10]);
+            let time = clock(&d["timestamp"]);
+            let day = format!("{session} {}", time.get(..10).unwrap_or_default());
             match text(&update["sessionUpdate"]) {
                 "user_message_chunk" => {
                     self.session(TOOL);
@@ -302,7 +309,7 @@ impl Reader<'_> {
         // One that's gone has nothing here, so only Home counts.
         let cwd = folder(Path::new("/"), &slug).unwrap_or_else(|| "/".into());
         let cwd = cwd.to_string_lossy();
-        let mut time = stamp(fs::metadata(path)?.modified()?.into());
+        let mut time = changed(path)?;
         let mut count = 0;
         lines(
             path,
@@ -384,12 +391,8 @@ impl Reader<'_> {
 
 /// The folder, agent and last change of an Antigravity conversation.
 fn conversation(transcript: &Path, id: &str) -> Result<(String, String, String)> {
-    use rusqlite::{Connection, OpenFlags};
     let root = transcript.ancestors().nth(5).unwrap_or(transcript);
-    let db = Connection::open_with_flags(
-        root.join("conversation_summaries.db"),
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
+    let db = super::open(&root.join("conversation_summaries.db"))?;
     let found: (String, String, String) = db.query_row(
         "SELECT workspace_uris,agent_name,\
          strftime('%Y-%m-%dT%H:%M:%SZ',substr(last_modified_time,1,19)) \

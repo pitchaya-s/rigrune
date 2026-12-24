@@ -23,6 +23,15 @@ enum Action {
     Block(Rule),
     /// Have harnesses ask before they run a command
     Ask(Rule),
+    /// List risky commands that agents ran in the last 30 days
+    Ran {
+        /// Such as codex or claude. Leave it out for all of yours
+        #[arg(value_name = "HARNESS", value_delimiter = ',')]
+        harnesses: Vec<String>,
+        /// List every command, not only the risky ones
+        #[arg(long)]
+        all: bool,
+    },
     /// Take a rule out again
     Remove(Rule),
     /// Give other harnesses the rules that one of them has
@@ -51,9 +60,14 @@ struct Rule {
 }
 
 pub(super) fn run(c: &Client, command: Command) -> Result<()> {
-    let found = c.call(Request::Permissions(permissions::Request::List))?;
+    if let Some(Action::Ran { harnesses, all }) = &command.action {
+        return ran(c, harnesses, *all);
+    }
+    let found = c.call(Request::Permissions(permissions::Request::List {
+        commands: vec![],
+    }))?;
     let (rule, decision) = match command.action {
-        None => return show(c, &found),
+        None | Some(Action::Ran { .. }) => return show(c, &found),
         Some(Action::Block(rule)) => (rule, Some(Decision::Block)),
         Some(Action::Ask(rule)) => (rule, Some(Decision::Ask)),
         Some(Action::Remove(rule)) => (rule, None),
@@ -149,6 +163,61 @@ fn copy(c: &Client, found: &Value, from: &str, named: &[String], consent: Consen
     }
     ensure!(!changes.is_empty(), "There is nothing to copy from {from}");
     set(c, consent, changes)
+}
+
+fn ran(c: &Client, named: &[String], all: bool) -> Result<()> {
+    let found = c.call(Request::Commands {
+        harnesses: Some(enabled(named, &preferences()?)?),
+    })?;
+    if !c.words() {
+        return c.print(&found);
+    }
+    let mut rows = vec![];
+    let mut open = None;
+    let commands = found["commands"].as_array().into_iter().flatten();
+    for command in commands.filter(|command| all || !command["why"].is_null()) {
+        let start = text(&command["command"]);
+        let cells = command["harnesses"].as_object().into_iter().flatten();
+        let mut used = vec![];
+        for (harness, cell) in cells {
+            let rule = match text(&cell["decision"]) {
+                "block" => " (blocked)",
+                "ask" => " (asks first)",
+                _ => {
+                    open = open.or((!command["why"].is_null()).then_some(start));
+                    ""
+                }
+            };
+            used.push(format!("{harness}{rule}"));
+        }
+        let count = command["count"].as_u64().unwrap_or_default();
+        // A program can have a very long path.
+        let mut name = start.chars().take(48).collect::<String>();
+        if name.len() < start.len() {
+            name.push('…');
+        }
+        rows.push([
+            name,
+            text(&command["why"]).to_owned(),
+            format!("{count}\u{d7}"),
+            used.join(", "),
+        ]);
+    }
+    if rows.is_empty() {
+        return write_line(format!(
+            "No {}commands in the session logs of the last {} days.",
+            if all { "" } else { "risky " },
+            found["days"]
+        ));
+    }
+    super::deploy::columns(&rows)?;
+    if let Some(command) = open {
+        let command = super::names::typed(command);
+        write_line(format!(
+            "\nHave your harnesses ask before one with rigrune permissions ask {command}, or stop it with rigrune permissions block {command}"
+        ))?;
+    }
+    Ok(())
 }
 
 fn show(c: &Client, found: &Value) -> Result<()> {
