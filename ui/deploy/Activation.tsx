@@ -380,11 +380,9 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
               record what was left out. Select anything you want to add.
             </p>
           )}
+          {/* As long as the window allows with the buttons below in view. */}
           <details
-            className={cn(
-              memberList,
-              "max-h-[40vh] open:max-h-[min(260px,28vh)]",
-            )}
+            className={cn(memberList, "max-h-[max(205px,100vh-430px)]")}
             key={JSON.stringify(target)}
             open={!!active}
           >
