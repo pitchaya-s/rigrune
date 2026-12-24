@@ -154,7 +154,7 @@ pub(super) fn only_reference(arg: &str) -> bool {
 
 /// A switch, a small number, a word or two, or the address of an API, under a
 /// name that doesn't suggest a secret.
-fn harmless(name: &str, value: &str) -> bool {
+pub(crate) fn harmless(name: &str, value: &str) -> bool {
     let lower = name.to_lowercase();
     let private = [
         "key",

@@ -13,7 +13,8 @@
 - `rigrune undo` takes back the latest change, and `rigrune deploy --update` reviews every waiting update at once. `switch`, `assignments` and `restore` still work, and scripts still get JSON from a pipe or with `--json`. Add `--yes` to apply without a question.
 - Monorepo packages are easy to add. RigRune finds folders inside your projects that have their own skills, agents, commands or MCP servers, and **Settings → Projects** adds one or all of them. In the terminal, a project goes by name, as in `--project web`, and `rigrune path` takes several folders.
 - Agents and commands go by name, `reviewer` instead of `reviewer.md`, in the app and in the terminal.
-- When an MCP server fails its test, RigRune says whether it stopped, with its exit code, or wrote logs where its answers belong. Both used to read as a closed connection. A project's server starts in its project instead of your home folder.
+- When an MCP server fails its test, RigRune shows what the server wrote, says whether it stopped, with its exit code, or wrote logs where its answers belong. All of this used to read as a closed connection. A project's server starts in its project instead of your home folder.
+- Secrets stay out of what you see and share. RigRune takes passwords, keys and tokens out of a server's error output, and out of a collection when you share it. It lists what it took out, and you can put it back. Turn this off with **Hide secrets** in the new **Settings → Privacy**, which now also has **Show private files**.
 - `rigrune collections Frontend` lists what is in a collection.
 - Press Tab to complete commands and the names of your collections, resources, projects and harnesses. `rigrune completions` prints the script for bash, zsh, fish or elvish.
 - **Remove all** in the **List** view clears a project or Home in one review.

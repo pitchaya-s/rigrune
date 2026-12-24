@@ -53,6 +53,11 @@ pub(crate) enum Request {
         /// Where they came from, such as a registry entry.
         origin: Option<String>,
     },
+    /// Take secrets out of a package before someone shares it, unless this
+    /// device's settings leave them in.
+    Filter {
+        package: package::Package,
+    },
     Preferences,
     SetPreferences {
         changes: serde_json::Map<String, serde_json::Value>,

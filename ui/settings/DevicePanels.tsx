@@ -237,7 +237,6 @@ export function Interface() {
 export function EditorSettings() {
   const {
     wrap,
-    showPrivate,
     fontSize: [size, setSize],
   } = usePreferences();
   return (
@@ -261,11 +260,6 @@ export function EditorSettings() {
         description="Keep long lines in view without changing the file."
         setting={wrap}
       />
-      <Switch
-        title="Show private files"
-        description="Open files with sign-in and account details, such as ~/.claude.json, read-only. Avoid sharing your screen while one is open."
-        setting={showPrivate}
-      />
       <h3>Preview</h3>
       <code
         className={cn(
@@ -279,6 +273,24 @@ export function EditorSettings() {
           "\n\nReview the changes and summarize any issues with the project configuration."
         }
       </code>
+    </>
+  );
+}
+
+export function PrivacySettings() {
+  const { hideSecrets, showPrivate } = usePreferences();
+  return (
+    <>
+      <Switch
+        title="Hide secrets"
+        description="Take out passwords, keys and tokens when RigRune shows what an MCP server wrote, or when you share a collection. The text reads [hidden] there."
+        setting={hideSecrets}
+      />
+      <Switch
+        title="Show private files"
+        description="Open files with sign-in and account details, such as ~/.claude.json, read-only. Avoid sharing your screen while one is open."
+        setting={showPrivate}
+      />
     </>
   );
 }

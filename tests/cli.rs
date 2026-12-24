@@ -712,7 +712,12 @@ done"#);
     let messages = fs::read_to_string(&log).unwrap();
     assert_eq!(messages.lines().count(), 4);
     assert!(!messages.contains("tools/call"));
-    r.bin("lookup", "echo sensitive-data >&2; echo invalid");
+    // What it wrote says why it failed, without its secrets.
+    let key = ["ghp", "a8Kd03mQz7La8Kd03mQz7La8Kd03mQz7L"].join("_");
+    r.bin(
+        "lookup",
+        &format!("echo 'cannot open notes.db' >&2; echo 'sent {key}' >&2; exit 4"),
+    );
     assert!(!r.call(&run, "").status.success());
     let second = r.run(&check);
     let failed = r.call(
@@ -728,7 +733,11 @@ done"#);
     assert!(!failed.status.success());
     let error = String::from_utf8_lossy(&failed.stderr);
     assert!(
-        error.contains("initialize") && !error.contains("sensitive-data"),
+        error.contains("exit code 4 while it was starting") && !error.contains(&key),
+        "{error}"
+    );
+    assert!(
+        error.contains("cannot open notes.db\nsent [hidden]"),
         "{error}"
     );
 }

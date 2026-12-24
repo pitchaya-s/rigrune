@@ -44,7 +44,7 @@ pub fn locate(inv: &Inventory, id: &str, private: bool) -> Result<PathBuf> {
         "MCP" if self::private(&item.path) && !private => {
             anyhow::bail!(
                 "This file contains private account state. \
-                 To view it here, turn on Settings → Editor → Show private files."
+                 To view it here, turn on Settings → Privacy → Show private files."
             )
         }
         _ => item.path.clone(),

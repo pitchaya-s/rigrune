@@ -81,7 +81,7 @@ The cached summary is a snapshot. Reconnect for current data and writes.
 
 ## Transfer a collection
 
-Export a portable collection to a private file. Inspect it locally for credentials, private URLs and machine-specific paths before sending it elsewhere.
+Export a portable collection to a private file. RigRune [takes out what looks like a secret](privacy.md#secrets) and says where. Read the file for private URLs and machine-specific paths before you send it elsewhere.
 
 ```bash
 umask 077

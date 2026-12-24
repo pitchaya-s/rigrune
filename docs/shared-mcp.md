@@ -26,7 +26,7 @@ Select a server name to see its sharing settings, matches and diagnostics in the
 
 Choose **Full screen** to expand the editor. Press **Esc** to return to the sidebar. For dedicated servers, **Edit config** opens on **This entry**, which shows only the selected server's entry. Saving changes only that entry and keeps the rest of the file, comments included. Choose **Whole file** to see everything else in the file.
 
-Entries in private account files such as `.claude.json` can be viewed and edited this way, because the rest of the file stays hidden. The whole file stays closed unless you turn on **Settings → Editor → Show private files**. Even then it opens read-only.
+Entries in private account files such as `.claude.json` can be viewed and edited this way, because the rest of the file stays hidden. The whole file stays closed unless you turn on **Settings → Privacy → Show private files**. Even then it opens read-only.
 
 ## Enable sharing
 
@@ -88,7 +88,7 @@ Select **Dedicated** and review again to turn off sharing. A server you added wi
 
 Select a server and look under **Diagnostics** to check its command and see why agents might be running separate processes. Opening this view never starts the command. A server from a project starts in that project, and you can choose another registered project as the working directory. A global server always runs from home.
 
-Review the source file before choosing **Test connection**. The test runs a temporary copy with your account's access and the shared worker's environment. For a dedicated server, RigRune also fills in the [environment variables it refers to](deploy.md#servers-that-need-an-api-key), and tells you when one isn't set where RigRune started. A launcher such as `npx` may download software. RigRune initializes the session, lists the tools and stops the temporary process. It never invokes a tool or disconnects live clients. When a server stops early, the test shows its exit code. Run its command in a terminal to read its own error message.
+Review the source file before choosing **Test connection**. The test runs a temporary copy with your account's access and the shared worker's environment. For a dedicated server, RigRune also fills in the [environment variables it refers to](deploy.md#servers-that-need-an-api-key), and tells you when one isn't set where RigRune started. A launcher such as `npx` may download software. RigRune initializes the session, lists the tools and stops the temporary process. It never invokes a tool or disconnects live clients. When the test fails, it shows the last lines the server wrote, with [passwords, keys and tokens hidden](privacy.md#secrets).
 
 ![A successful connection test showing the MCP version, elapsed time and three tool names](assets/shared-mcp-diagnostics-light.png#only-light){ .preview loading=lazy }
 ![A successful connection test showing the MCP version, elapsed time and three tool names](assets/shared-mcp-diagnostics-dark.png#only-dark){ .preview loading=lazy }

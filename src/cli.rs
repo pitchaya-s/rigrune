@@ -128,7 +128,8 @@ enum Command {
     Scan,
     /// Write a collection to stdout to share it
     ///
-    /// Read it for secrets before you send it to anyone.
+    /// RigRune takes out what looks like a secret and says where. Read it
+    /// through before you send it to anyone.
     Pack { group: String },
     /// Add a shared collection from stdin, after a review
     Merge {
@@ -300,7 +301,12 @@ pub(crate) fn run() -> Result<()> {
         }
         Some(Command::ServeStdio { paired }) => return remote::serve(paired),
         Some(Command::Scan) => Request::Scan,
-        Some(Command::Pack { group }) => Request::Pack { group },
+        Some(Command::Pack { group }) => {
+            let c = client()?;
+            let scan = c.call(Request::Scan)?;
+            let group = names::Names::new(&c, &scan).group(&group)?;
+            return client::share(&c, c.call(Request::Pack { group })?);
+        }
         Some(Command::Merge { group, consent }) => {
             let package = client::read_json::<crate::package::Package>()?;
             let heading = format!("Add to {group}");

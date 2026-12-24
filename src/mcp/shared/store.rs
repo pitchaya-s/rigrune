@@ -154,7 +154,7 @@ mod tests {
         let config = json!({"command":"/bin/sh","args":["-c","echo $TOKEN $(pwd)"],
             "env":{"TOKEN":"set"},"cwd":"work"});
         let vars = [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
-        let mut server = Server::start(&config, &vars, &dir)?;
+        let mut server = Server::start(&config, &vars, &dir, std::process::Stdio::null())?;
         let mut out = String::new();
         server.0.stdout.take().unwrap().read_to_string(&mut out)?;
         assert_eq!(out.trim(), format!("set {}", dir.join("work").display()));

@@ -26,6 +26,7 @@ fn valid(key: &str, v: &Value) -> bool {
         | "library:details"
         | "library:compact"
         | "library:confirm-delete"
+        | "secrets:hide"
         | "discover:hideOwned"
         | "discover:skills.sh"
         | "discover:skillsmp"
@@ -70,6 +71,11 @@ fn valid(key: &str, v: &Value) -> bool {
 }
 
 impl Library {
+    /// Whether to take secrets out of what a server wrote, and point them out
+    /// in what someone shares.
+    pub(crate) fn hides_secrets(&self) -> Result<bool> {
+        Ok(self.preferences(None)?["secrets:hide"] != false)
+    }
     pub(crate) fn preferences(&self, changes: Option<Map<String, Value>>) -> Result<Value> {
         let path = self.root.join("preferences.json");
         if changes.is_none() && !path.try_exists()? {

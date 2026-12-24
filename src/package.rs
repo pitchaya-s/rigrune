@@ -62,6 +62,51 @@ pub struct Package {
     local: bool,
 }
 
+/// Several harnesses often have a copy of the same skill, and one is enough.
+fn once<T: PartialEq>(
+    kept: &mut BTreeMap<String, T>,
+    name: &str,
+    value: T,
+    kinds: &str,
+) -> Result<()> {
+    ensure!(
+        kept.get(name).is_none_or(|other| *other == value),
+        "Two different {kinds} here are called {name}, and a shared copy has room for one. Leave one out, or rename it"
+    );
+    kept.insert(name.into(), value);
+    Ok(())
+}
+
+impl Package {
+    /// Take out what looks like a secret. Says where, for whoever shares it.
+    pub fn take_out_secrets(&mut self) -> Vec<Value> {
+        let mut found = vec![];
+        let mut check = |path: String, text: &mut String| {
+            let (safe, lines) = crate::secrets::take_out(text);
+            for (line, what) in lines {
+                found.push(json!({"path": path, "line": line, "what": what}));
+            }
+            *text = safe;
+        };
+        for (name, files) in &mut self.skills {
+            for (file, text) in files {
+                check(format!("{name}/{file}"), text);
+            }
+        }
+        for (folder, files) in [
+            ("agents", &mut self.agents),
+            ("commands", &mut self.commands),
+            ("hooks", &mut self.hooks),
+            ("hooks", &mut self.hook_files),
+        ] {
+            for (name, text) in files {
+                check(format!("{folder}/{name}"), text);
+            }
+        }
+        found
+    }
+}
+
 fn safe_part(part: &str) -> bool {
     !part.is_empty()
         && !part.starts_with('.')
@@ -279,10 +324,7 @@ impl Package {
                     "Cannot share {}. Its address looks like one made for you, and anyone who has it could use the server as you",
                     item.name
                 );
-                ensure!(
-                    pack.servers.insert(item.name.clone(), server).is_none(),
-                    "Duplicate MCP name"
-                );
+                once(&mut pack.servers, &item.name, server, "MCP servers")?;
             } else if matches!(item.kind, "Agent" | "Command") {
                 ensure!(
                     crate::native::translate::format(item.kind, crate::native::owner(item))
@@ -300,12 +342,8 @@ impl Package {
                 } else {
                     &mut pack.commands
                 };
-                ensure!(
-                    documents.insert(item.name.clone(), text).is_none(),
-                    "Two selected {}s are named {}",
-                    item.kind.to_lowercase(),
-                    item.name
-                );
+                let kinds = format!("{}s", item.kind.to_lowercase());
+                once(documents, &item.name, text, &kinds)?;
             } else if item.kind == "Hook" {
                 let text = crate::hooks::export(item)
                     .with_context(|| format!("Cannot share {}", item.name))?;
@@ -316,20 +354,15 @@ impl Package {
                     let mut files = Files::new();
                     collect(&scripts, Path::new(""), &mut files, &mut limit)?;
                     for (path, body) in files {
-                        pack.hook_files
-                            .insert(format!("{}/{path}", item.name), body);
+                        let path = format!("{}/{path}", item.name);
+                        once(&mut pack.hook_files, &path, body, "hook scripts")?;
                     }
                 }
                 limit = limit
                     .checked_sub(text.len())
                     .context("Bundle exceeds 6 MiB")?;
-                ensure!(
-                    pack.hooks
-                        .insert(format!("{}.json", item.name), text)
-                        .is_none(),
-                    "Two selected hooks are named {}",
-                    item.name
-                );
+                let file = format!("{}.json", item.name);
+                once(&mut pack.hooks, &file, text, "hooks")?;
             } else {
                 ensure!(
                     item.kind == "Skill",
@@ -337,10 +370,7 @@ impl Package {
                 );
                 let mut files = Files::new();
                 collect(&item.path, Path::new(""), &mut files, &mut limit)?;
-                ensure!(
-                    pack.skills.insert(item.name.clone(), files).is_none(),
-                    "Duplicate skill name"
-                );
+                once(&mut pack.skills, &item.name, files, "skills")?;
             }
             if let Some(labels) = catalog.labels.get(id) {
                 pack.tags

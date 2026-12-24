@@ -2,7 +2,7 @@ import { SelectField } from "../components/FilterMenu";
 import { CollectionField } from "../components/CollectionChoice";
 import { useRef, useState } from "react";
 import { ArrowLeft, Check, Copy, Download } from "lucide-react";
-import type { Machine } from "../lib/hosts";
+import { inSentence, type Machine } from "../lib/hosts";
 import type { Plan, Snapshot } from "../lib/types";
 import {
   alert,
@@ -13,10 +13,16 @@ import {
   outline,
   primary,
 } from "../components/ui";
+/** Where RigRune took something out of what someone shares. */
+export type Secret = { path: string; line: number; what: string };
+export type Hidden = { secrets: Secret[]; text: string; original: string };
+
 export function CollectionReview({
+  hidden,
   review,
   setReview,
   target,
+  from,
   machines,
   changeDestination,
   group,
@@ -29,9 +35,12 @@ export function CollectionReview({
   preview,
   sharing,
 }: {
+  hidden?: Hidden;
   review: string;
   setReview: (s: string) => void;
   target: string;
+  /** The machine it comes from. */
+  from: string;
   machines: Machine[];
   changeDestination: (alias: string) => void;
   group: string;
@@ -47,6 +56,9 @@ export function CollectionReview({
   const [plan, setPlan] = useState<Plan>();
   const [copied, setCopied] = useState("");
   const several = machines.length > 1;
+  // Sending goes to another machine, once one is chosen.
+  const chosen = !sharing || target !== from;
+  const where = inSentence(target);
   const box = useRef<HTMLTextAreaElement>(null);
   async function copy() {
     try {
@@ -68,6 +80,30 @@ export function CollectionReview({
           ? "Read this through and take out any passwords, keys and private addresses. Whoever gets it can paste it into Discover, under Import JSON."
           : "Read every file and server command before you save them. You can edit the text here."}
       </p>
+      {hidden && review !== hidden.original && (
+        <div role="status" className={cn(alert, "mb-3")}>
+          <p className="mt-0 mb-1.5">
+            RigRune took out what looks like{" "}
+            {hidden.secrets.length === 1 ? "a secret" : "secrets"}. The text
+            reads <code>[hidden]</code> there.
+          </p>
+          <ul className="m-0 max-h-32 list-none space-y-0.5 overflow-y-auto p-0">
+            {hidden.secrets.map(({ path, line, what }) => (
+              <li key={path + line} className="wrap-anywhere">
+                <code>{path}</code>, line {line}: {what}
+              </li>
+            ))}
+          </ul>
+          {review === hidden.text && (
+            <button
+              className={cn(outline, "mt-2.5")}
+              onClick={() => setReview(hidden.original)}
+            >
+              Put {hidden.secrets.length === 1 ? "it" : "them"} back
+            </button>
+          )}
+        </div>
+      )}
       <textarea
         spellCheck={false}
         ref={box}
@@ -87,10 +123,13 @@ export function CollectionReview({
       {sharing && several && (
         <>
           <h3>Or send it to one of your machines</h3>
-          <p>
-            Merging reuses resources that are already there and adds the rest.
-            Tags, collections and deployments on that machine stay as they are.
-          </p>
+          {chosen && (
+            <p>
+              Merging reuses resources that are already there and adds the rest.
+              Tags, collections and deployments on that machine stay as they
+              are.
+            </p>
+          )}
         </>
       )}
       {(!sharing || several) && (
@@ -106,23 +145,28 @@ export function CollectionReview({
                   onChange={changeDestination}
                   options={machines.map(({ alias }) => ({
                     value: alias,
-                    label: label(alias),
+                    label:
+                      sharing && alias === from
+                        ? "Choose a machine"
+                        : label(alias),
                   }))}
                   disabled={!!plan}
                 />
               </label>
             )}
             <div className="flex-1 min-w-0 font-medium">
-              <CollectionField
-                optional
-                catalog={destination.catalog}
-                disabled={!!prior || !!plan}
-                value={group}
-                choose={setGroup}
-              />
+              {chosen && (
+                <CollectionField
+                  optional
+                  catalog={destination.catalog}
+                  disabled={!!prior || !!plan}
+                  value={group}
+                  choose={setGroup}
+                />
+              )}
             </div>
           </div>
-          {destination.imports?.length > 0 && (
+          {chosen && destination.imports?.length > 0 && (
             <label>
               Existing import
               <SelectField
@@ -151,7 +195,7 @@ export function CollectionReview({
           {plan ? (
             <>
               <h3>
-                Merge into {group} on {label(target)}
+                Merge into {group} on {where}
               </h3>
               {plan.blocked.map((msg, i) => (
                 <p key={i} className={alert}>
@@ -179,29 +223,34 @@ export function CollectionReview({
               </div>
             </>
           ) : (
-            <div className={cn(line, "mt-4 justify-end")}>
-              {!prior && group.trim() && (
-                <>
-                  {!sharing && (
-                    <small className="mr-auto">
-                      Merging reuses resources you already have. A copy is kept
-                      separately.
-                    </small>
-                  )}
-                  <button className={outline} onClick={() => preview(setPlan)}>
-                    Review merge{several && " on " + label(target)}
-                  </button>
-                </>
-              )}
-              <button
-                className={sharing ? outline : primary}
-                onClick={() => apply()}
-              >
-                <Download />
-                {prior ? "Update" : "Save copy"}
-                {several && (prior ? " on " : " to ") + label(target)}
-              </button>
-            </div>
+            chosen && (
+              <div className={cn(line, "mt-4 justify-end")}>
+                {!prior && group.trim() && (
+                  <>
+                    {!sharing && (
+                      <small className="mr-auto">
+                        Merging reuses resources you already have. A copy is
+                        kept separately.
+                      </small>
+                    )}
+                    <button
+                      className={outline}
+                      onClick={() => preview(setPlan)}
+                    >
+                      Review merge{several && " on " + where}
+                    </button>
+                  </>
+                )}
+                <button
+                  className={sharing ? outline : primary}
+                  onClick={() => apply()}
+                >
+                  <Download />
+                  {prior ? "Update" : "Save copy"}
+                  {several && (prior ? " on " : " to ") + where}
+                </button>
+              </div>
+            )
           )}
         </>
       )}

@@ -13,6 +13,7 @@ import {
   Palette,
   PanelsTopLeft,
   Server,
+  ShieldCheck,
   Files,
   Info,
   Plus,
@@ -35,6 +36,7 @@ import {
   Appearance,
   Interface,
   EditorSettings,
+  PrivacySettings,
   WorkspaceSettings,
 } from "./DevicePanels";
 import { type CatalogSettings, Paths } from "./Paths";
@@ -50,6 +52,7 @@ const panels = {
   interface: ["Interface", PanelsTopLeft],
   harnesses: ["Harnesses", Columns3],
   editor: ["Editor", CodeXml],
+  privacy: ["Privacy", ShieldCheck],
   workspace: ["Workspace", LayoutDashboard],
   machines: ["Machines", Monitor],
   projects: ["Projects", FolderGit2],
@@ -96,6 +99,7 @@ export function Settings({
     panel === "interface" ||
     panel === "harnesses" ||
     panel === "editor" ||
+    panel === "privacy" ||
     panel === "workspace";
   function link(id: Panel) {
     const [label, Icon] = panels[id];
@@ -153,6 +157,7 @@ export function Settings({
           {link("interface")}
           {link("harnesses")}
           {link("editor")}
+          {link("privacy")}
           {link("workspace")}
           {link("machines")}
           {link("about")}
@@ -215,6 +220,8 @@ export function Settings({
                     "Choose online search sources and customize views for Discover and Deploy & sync.",
                   editor:
                     "Choose how source files appear in the built-in editor.",
+                  privacy:
+                    "Choose what RigRune shows of passwords, keys and account files on this device.",
                   machines: "Select a machine to open its library.",
                   deployment:
                     "Choose how RigRune installs skills and other files at new destinations on " +
@@ -263,6 +270,7 @@ export function Settings({
             {panel === "interface" && <Interface />}
             {panel === "workspace" && <WorkspaceSettings />}
             {panel === "editor" && <EditorSettings />}
+            {panel === "privacy" && <PrivacySettings />}
             {panel === "machines" && (
               <>
                 <MachineList

@@ -67,3 +67,6 @@ export function knownMachines(): Machine[] {
     return [];
   }
 }
+
+/** What to call a machine in the middle of a sentence. */
+export const inSentence = (alias: string) => alias || "this computer";

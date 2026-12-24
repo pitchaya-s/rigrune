@@ -33,6 +33,23 @@ Sign-in runs the harness's own login command. Approval pages open in your browse
 
 Usage and account limits come from files and commands of the harnesses on your machine. RigRune does not send them anywhere. **Last used** and **Context** read the same session logs for the names of skills, agents, commands and MCP servers, and keep nothing. For saved sign-ins and where they are kept, see [Accounts and sign-in](accounts.md#where-saved-sign-ins-are-kept).
 
+## Secrets
+
+RigRune takes passwords, keys and tokens out of two things, and writes `[hidden]` in their place:
+
+- **What an MCP server writes when its test fails.** RigRune knows the values in the server's own settings and hides those first. It also hides the token formats of common services, values after names such as `password` and `API_KEY`, private keys, sign-in details in addresses, and long random strings.
+- **What you share**, from **Share** or from `rigrune pack` and `rigrune export`. Only what is very likely a secret is taken out here, so an example such as `sk-xxxxxxxx` stays. RigRune lists the files and lines, and the dialog lets you put them back.
+
+No filter finds every secret. Read a collection through before you send it, and an error message before you paste it somewhere public.
+
+To see and share everything as it is, turn off **Hide secrets** in **Settings → Privacy**, or run:
+
+```bash
+rigrune settings set secrets:hide off
+```
+
+The filter runs on your computer and sends nothing anywhere. It doesn't change your files, or what the editor shows. RigRune doesn't open files with account details, such as `~/.claude.json`, unless you turn on **Show private files** in the same panel.
+
 ## Remote machines
 
 Commands for another machine run through your own `ssh` client. A machine added by address signs in with your SSH keys and configuration. A paired machine signs in with a key RigRune created for it, which that machine only lets run RigRune. RigRune starts `rigrune serve-stdio` on the remote machine and exchanges requests over that connection. Nothing goes through a RigRune server.
@@ -41,4 +58,4 @@ Commands for another machine run through your own `ssh` client. A machine added 
 
 When you enable [MCP sharing](shared-mcp.md), agents communicate with a local worker through a private Unix socket. RigRune stores the approved command and arguments in library state. The worker records its latest startup or connection failure locally without saving tool messages or server stderr. Server processes can access files and contact external services under your account. Check the server's behavior and permissions before sharing it.
 
-Opening **Diagnostics** checks local configuration and the executable path. **Test connection** runs the configured command on this machine. The temporary process has the same file and network access as a shared server. RigRune requests tool names without invoking tools. It discards server stderr and keeps the results out of library history.
+Opening **Diagnostics** checks local configuration and the executable path. **Test connection** runs the configured command on this machine. The temporary process has the same file and network access as a shared server. RigRune requests tool names without invoking tools. When the test fails, it shows the last lines the server wrote, [without secrets](#secrets). Neither those lines nor the results go into library history.

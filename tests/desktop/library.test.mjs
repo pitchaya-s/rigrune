@@ -15,7 +15,7 @@ test("collection merge, divergence and recovery after a lost deployment reply", 
   await page.getByRole("listbox", { name: "Destination" }).waitFor();
   await destination.press("Escape");
   assert.equal(await page.getByRole("listbox").count(), 0);
-  assert.equal(await destination.innerText(), "This computer");
+  assert.equal(await destination.innerText(), "Choose a machine");
   await destination.press("End");
   await destination.press("Enter");
   await destination.getByText("lab", { exact: true }).waitFor();

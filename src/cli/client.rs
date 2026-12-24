@@ -139,6 +139,21 @@ pub(super) fn preferences() -> Result<Value> {
     Library::local()?.preferences(None)
 }
 pub(super) fn set(key: &str, value: Value) -> Result<()> {
+/// Print a package for someone else, without what looks like a secret.
+pub(super) fn share(c: &Client, package: Value) -> Result<()> {
+    let package = serde_json::from_value(package)?;
+    let result = Library::local()?.execute(Request::Filter { package })?;
+    let secrets = result["secrets"].as_array().map_or(&[][..], Vec::as_slice);
+    if !secrets.is_empty() {
+        eprintln!("Took out what looks like a secret. It reads [hidden] in the package:");
+        for found in secrets {
+            let (path, what) = (safe(text(&found["path"])), text(&found["what"]));
+            eprintln!("  {path}, line {}: {what}", found["line"]);
+        }
+        eprintln!("To leave secrets in, run rigrune settings set secrets:hide off");
+    }
+    c.print(&result["package"])
+}
     Library::local()?.preferences(Some([(key.to_owned(), value)].into_iter().collect()))?;
     Ok(())
 }

@@ -90,6 +90,14 @@ impl Library {
             Request::McpRead { text } => {
                 return Ok(json!({"servers": crate::mcp::add::read(&text, &self.home)?}));
             }
+            Request::Filter { mut package } => {
+                let secrets = if self.hides_secrets()? {
+                    package.take_out_secrets()
+                } else {
+                    vec![]
+                };
+                return Ok(json!({"package": package, "secrets": secrets}));
+            }
             Request::Preferences => return self.preferences(None),
             Request::SetPreferences { changes } => return self.preferences(Some(changes)),
             Request::Usage { harnesses, days } => {
@@ -272,6 +280,7 @@ impl Session<'_> {
             | Request::McpRead { .. }
             | Request::Usage { .. }
             | Request::Activity { .. }
+            | Request::Filter { .. }
             | Request::Preferences
             | Request::SetPreferences { .. }
             | Request::Accounts { .. }
@@ -296,7 +305,7 @@ impl Session<'_> {
                 );
                 drop(self.store);
                 return match (probe, test) {
-                    (Ok(probe), Some(token)) => probe.run(&token),
+                    (Ok(probe), Some(token)) => probe.run(&token, self.library.hides_secrets()?),
                     (Ok(probe), None) => Ok(probe.report()),
                     (Err(error), None) => Ok(serde_json::json!({"reason":error.to_string()})),
                     (Err(error), Some(_)) => Err(error),

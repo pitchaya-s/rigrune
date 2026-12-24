@@ -100,6 +100,8 @@ export function Diagnostics({
       }).then(setResult, (error) => setFailure(String(error))),
     );
   }
+  // The server's own words follow a blank line.
+  const [reason, ...output] = failure.replace(/^(Error: )+/, "").split("\n\n");
   const status = explain(row, workers);
   const ready = check && "review" in check ? check : undefined;
   // An older version on another machine doesn't send the whole command.
@@ -180,10 +182,22 @@ export function Diagnostics({
             </div>
           ) : (
             <>
-              {failure && (
-                <p role="alert" className={cn(alert, "mb-3")}>
-                  <Prose>{failure}</Prose>
-                </p>
+              {reason && (
+                <div role="alert" className={cn(alert, "mb-3")}>
+                  <Prose>{reason}</Prose>
+                </div>
+              )}
+              {output.length > 0 && (
+                <>
+                  <h3 className="mt-0 mb-1.5">What the server wrote</h3>
+                  <pre
+                    tabIndex={0}
+                    aria-label="What the server wrote"
+                    className="mt-0 mb-3 max-h-64 overflow-auto rounded-lg bg-bg px-3.25 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere"
+                  >
+                    {output.join("\n\n")}
+                  </pre>
+                </>
               )}
               <p className="text-muted">
                 The test runs this server with your access to files and lists

@@ -105,7 +105,7 @@ rigrune collections
 rigrune organize
 ```
 
-To send resources to someone else, select them, or open **Collection actions** (**…**) for a whole collection, and choose **Share**. Read the text through for passwords and private addresses, then choose **Copy**. They paste it in **Discover → Import JSON**. If you manage other machines, you can send it straight to one of them from the same dialog. An MCP server with a key in its settings can't be shared. One that [refers to an environment variable](deploy.md#servers-that-need-an-api-key) can, and each person sets their own value.
+To send resources to someone else, select them, or open **Collection actions** (**…**) for a whole collection, and choose **Share**. RigRune [takes out what looks like a secret](privacy.md#secrets) and says where. Read the text through for anything else that is private, then choose **Copy**. They paste it in **Discover → Import JSON**. If you manage other machines, you can send it straight to one of them from the same dialog. An MCP server with a key in its settings can't be shared. One that [refers to an environment variable](deploy.md#servers-that-need-an-api-key) can, and each person sets their own value.
 
 `organize` suggests groupings without changing the catalog. A collection recipe can include other collections and saved filters or omit particular resources. Check memberships before [updating a deployment](deploy.md#update-a-deployment).
 
@@ -133,7 +133,7 @@ Check its path and readers before editing. Changes to a linked source can affect
 
 MCP servers and hooks share their files with other settings, so they open on **This entry**. It shows only that server's entry, or only the hook handlers that run that command. Edit an MCP entry there and saving changes nothing else in the file, comments included. Hook entries are read-only. Choose **Whole file** to see or edit the rest. From the terminal, add `--entry` to `rigrune inspect` and `rigrune edit`.
 
-Files that also hold sign-in and account details, such as `~/.claude.json`, stay closed by default. Their MCP entries still open and save on **This entry**, because the rest of the file stays hidden. Turn on **Settings → Editor → Show private files** to read the whole file in the sidebar. It always opens read-only, so change other settings in the harness or your own editor. From the terminal, add `--private` to `rigrune inspect`.
+Files that also hold sign-in and account details, such as `~/.claude.json`, stay closed by default. Their MCP entries still open and save on **This entry**, because the rest of the file stays hidden. Turn on **Settings → Privacy → Show private files** to read the whole file in the sidebar. It always opens read-only, so change other settings in the harness or your own editor. From the terminal, add `--private` to `rigrune inspect`.
 
 Potential readers follow the applied **Deployment isolation** settings for each resource and location. A harness that skips a Claude hook can still appear if you deploy a separate copy to it. Pending switches, manual Cursor preferences and individual shell overrides cannot be inferred from the switch alone.
 

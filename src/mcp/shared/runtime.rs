@@ -227,6 +227,7 @@ impl Server {
         definition: &Value,
         environment: &BTreeMap<String, String>,
         cwd: &Path,
+        errors: Stdio,
     ) -> Result<Self> {
         let program = definition["command"].as_str().context("Missing program")?;
         let args = definition["args"]
@@ -252,7 +253,7 @@ impl Server {
                 .process_group(0)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
-                .stderr(Stdio::null())
+                .stderr(errors)
                 .spawn()
                 .context("Could not start the server command. Check PATH and permissions.")?,
         ))
@@ -396,7 +397,12 @@ struct Worker<'a> {
 
 impl Worker<'_> {
     fn serve(&self) -> Result<bool> {
-        let mut server = Server::start(&self.setting.config()?, self.environment, self.cwd)?;
+        let mut server = Server::start(
+            &self.setting.config()?,
+            self.environment,
+            self.cwd,
+            Stdio::null(),
+        )?;
         let (tx, rx) = mpsc::sync_channel(32);
         let (out, writes) = mpsc::sync_channel(32);
         reader(server.0.stdout.take().unwrap(), None, tx.clone());

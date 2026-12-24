@@ -2,7 +2,7 @@ import { WorkspaceBar } from "../components/WorkspacePanels";
 import { SelectField } from "../components/FilterMenu";
 import { CollectionField } from "../components/CollectionChoice";
 import { DialogActions } from "../components/Dialog";
-import { CollectionReview } from "./CollectionReview";
+import { CollectionReview, type Hidden, type Secret } from "./CollectionReview";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -25,7 +25,13 @@ import {
   type Entry,
   type Kinds,
 } from "./catalog";
-import { call, checkSnapshot, local, type Machine } from "../lib/hosts";
+import {
+  call,
+  checkSnapshot,
+  inSentence,
+  local,
+  type Machine,
+} from "../lib/hosts";
 import { toggle, type Snapshot } from "../lib/types";
 import {
   alert,
@@ -100,6 +106,7 @@ export function Exchange({
   const [tree, setTree] = useState<Tree>();
   const [paths, setPaths] = useState<string[]>([]);
   const [review, setReview] = useState("");
+  const [hidden, setHidden] = useState<Hidden>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [target, setTarget] = useState(machine.alias);
@@ -137,9 +144,18 @@ export function Exchange({
       setBusy(false);
     }
   };
-  const stage = (pack: Pack) => {
+  const stage = (pack: Pack, secrets: Secret[] = [], original?: Pack) => {
     setReview(JSON.stringify(pack, null, 2));
     setPrior("");
+    setHidden(
+      secrets.length
+        ? {
+            secrets,
+            text: JSON.stringify(pack, null, 2),
+            original: JSON.stringify(original, null, 2),
+          }
+        : undefined,
+    );
   };
   const check = (entry: Import, known?: Update) =>
     withProgress(async () => {
@@ -233,14 +249,14 @@ export function Exchange({
           what +
           (installGroup ? " in " + installGroup : "") +
           " on " +
-          label(alias) +
+          inSentence(alias) +
           ".",
       );
     });
   const actions = {
     inventory: (selection ? destination : snapshot).inventory,
     catalog: (selection ? destination : snapshot).catalog,
-    installTarget: { group: folder, machine: label(alias) },
+    installTarget: { group: folder, machine: inSentence(alias) },
     choose: (entry: Entry) => openSkill(entry, selection?.matches),
     install: (entry: Entry, chosen?: string) =>
       install(entry, undefined, chosen),
@@ -291,8 +307,8 @@ export function Exchange({
           (prior
             ? "Updated the import on "
             : "Added " + (group || "resources") + " to ") +
-            label(target) +
-            ". No harness was activated.",
+            inSentence(target) +
+            ". Nothing is deployed yet.",
         );
       }
     });
@@ -339,7 +355,7 @@ export function Exchange({
           className={cn(status, change, "flex items-center gap-2.25")}
         >
           <RefreshCw className="size-3.75 animate-spin text-purple" />
-          Working on {label(alias)}…
+          Working on {inSentence(alias)}…
         </p>
       )}
       {message && (
@@ -395,8 +411,7 @@ export function Exchange({
           controls={
             selection.update ? (
               <small>
-                {group && group + " on "}
-                {label(target)}
+                {group ? group + " on " + inSentence(target) : label(target)}
               </small>
             ) : (
               <>
@@ -431,6 +446,7 @@ export function Exchange({
             review={review}
             setReview={setReview}
             target={target}
+            from={machine.alias}
             machines={machines}
             changeDestination={changeDestination}
             group={group}
@@ -442,6 +458,7 @@ export function Exchange({
             label={label}
             preview={preview}
             sharing={sharing}
+            hidden={hidden}
           />
         </>
       ) : sharing ? (
@@ -456,16 +473,18 @@ export function Exchange({
             <button
               className={primary}
               onClick={() =>
-                withProgress(async () =>
-                  stage(
-                    (
-                      await call<{ package: Pack }>(machine, {
-                        action: "export",
-                        ids,
-                      })
-                    ).package,
-                  ),
-                )
+                withProgress(async () => {
+                  const { package: original } = await call<{ package: Pack }>(
+                    machine,
+                    { action: "export", ids },
+                  );
+                  // This device decides, wherever the resources come from.
+                  const safe = await call<{ package: Pack; secrets: Secret[] }>(
+                    local,
+                    { action: "filter", package: original },
+                  );
+                  stage(safe.package, safe.secrets, original);
+                })
               }
             >
               Review and share

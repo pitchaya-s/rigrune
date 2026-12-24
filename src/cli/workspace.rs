@@ -958,7 +958,7 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
             let names = Names::new(c, &scan);
             let ids = ids.iter().map(|word| names.resource(word));
             let ids = ids.collect::<Result<_>>()?;
-            return c.print(&c.call(Request::Export { ids })?["package"]);
+            return share(c, c.call(Request::Export { ids })?["package"].take());
         }
         Import { group, version } => Request::Import {
             version: c.version(version)?,
