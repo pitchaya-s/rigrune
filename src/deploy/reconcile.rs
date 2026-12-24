@@ -184,6 +184,8 @@ impl Planner<'_> {
                 self.replacing
                     .insert(path.to_owned(), (receipt.clone(), false));
                 self.install(path, ids, false)?;
+            } else if enable && prior.is_none() && !shared && matches_receipt(path, receipt) {
+                self.take_over(path, ids, receipt)?;
             } else {
                 let claims = if !shared {
                     OtherClaims::None
@@ -210,6 +212,25 @@ impl Planner<'_> {
         let link = self.linked.get(path.parent()?)?;
         let receipt = self.state.owned.get(&link.join(path.file_name()?))?;
         matches_receipt(path, receipt).then_some(receipt)
+    }
+
+    /// Another deployment in the same review gives this path up.
+    fn take_over(&mut self, path: &Path, ids: &BTreeSet<String>, receipt: &Owned) -> Result<()> {
+        let digest = ids.first().and_then(|id| self.sources.get(id));
+        let translation = self.translations.get(path);
+        let same = match receipt {
+            Owned::Link(_) => translation.is_none() && !self.link_moved(path, ids),
+            Owned::Copy { digest: old, .. } => translation.is_none() && digest == Some(old),
+            Owned::Document(old) => translation.is_some_and(|(_, t)| hash(&t.body) == *old),
+            _ => false,
+        };
+        if same {
+            self.plan.changes.push(format!("Keep · {}", path.display()));
+            return Ok(());
+        }
+        self.replacing
+            .insert(path.to_owned(), (receipt.clone(), false));
+        self.install(path, ids, false)
     }
 
     /// Bring something this assignment deployed before up to date.

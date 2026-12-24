@@ -131,8 +131,9 @@ pub fn plan(
                     > 1
             })
     };
+    // Removals go before that, so a row can take over what one gives up.
     let mut ordered: Vec<&Selection> = rows.iter().collect();
-    ordered.sort_by_key(|s| !shares(s));
+    ordered.sort_by_key(|s| (s.action != Action::Disable, !shares(s)));
     let reviewed: Vec<&Target> = rows.iter().map(|s| &s.target).collect();
     let mut skipped = 0;
     for row in ordered {
@@ -195,7 +196,22 @@ pub fn plan(
             paths.extend(a.claims.clone());
         }
         for (path, ids) in paths {
-            affected.entry(path).or_default().push((row.action, ids));
+            let claims: &mut Vec<_> = affected.entry(path.clone()).or_default();
+            let removals = claims.len();
+            if row.action != Action::Disable
+                && after.as_ref().is_some_and(|a| a.claims.contains_key(&path))
+            {
+                claims.retain(|(action, _)| *action != Action::Disable);
+            }
+            if claims.len() < removals {
+                operations.remove(&path);
+                let (removal, _) = state.replaced.removal(&path, &state.journal);
+                let retained = format!("Shared · retain {} · ", path.display());
+                combined
+                    .changes
+                    .retain(|msg| *msg != removal && !msg.starts_with(&retained));
+            }
+            claims.push((row.action, ids));
         }
         combined.next.retain(|a| a.target != *target);
         if let Some(a) = after {

@@ -416,6 +416,11 @@ pub(crate) fn plan_among(
         next: state.assignments.clone(),
         ..Default::default()
     };
+    if action != Action::Disable {
+        // What another row in the same review removes is free to take over.
+        plan.next
+            .retain(|a| others.iter().any(|b| b.target == a.target));
+    }
     let old = plan.next.iter().position(|a| a.target == target);
     ensure!(
         action != Action::Enable || old.is_none(),

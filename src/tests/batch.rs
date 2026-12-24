@@ -48,6 +48,82 @@ fn shared_paths_across_harnesses_use_one_transaction_and_one_outcome() -> Result
 }
 
 #[test]
+fn one_collection_takes_over_what_another_gives_up() -> Result<()> {
+    let f = Fixture::new()?;
+    let swap = |off: &str, on: &str, version: u64, review: Option<&str>| {
+        let row = |group: &str, harness: &str, action: &str| json!({"target":{"group":group,"harness":harness,"project":f.project},"action":action});
+        let rows = json!([
+            row(on, "Codex", "enable"),
+            row(off, "Codex", "disable"),
+            row(off, "Claude Code", "disable"),
+            row(on, "Claude Code", "enable"),
+        ]);
+        f.lib.execute(serde_json::from_value(
+            json!({"action":"batch","version":version,"rows":rows,"review":review}),
+        )?)
+    };
+    for copies in [false, true] {
+        let edit = |c: &mut Catalog| {
+            c.copy_deployments = copies;
+            c.copy_into_projects = copies;
+        };
+        f.change_catalog(edit)?;
+        let version = || Ok::<_, anyhow::Error>(f.lib.execute(Request::Scan)?["version"].as_u64());
+        let hosts = ["Shared:Codex", "Shared:Claude Code"];
+        let plan = batch(&f, &hosts, "enable", version()?.unwrap(), None)?;
+        let first = batch(
+            &f,
+            &hosts,
+            "enable",
+            version()?.unwrap(),
+            plan["review"].as_str(),
+        )?;
+        let skills = [".codex/skills/review", ".claude/skills/review"].map(|p| f.project.join(p));
+        let servers = f.project.join(".mcp.json");
+        assert!(
+            skills
+                .iter()
+                .all(|p| p.is_symlink() != copies && p.exists())
+        );
+
+        let mut at = first["version"].as_u64().unwrap();
+        let mut last = String::new();
+        for (off, on, has) in [
+            ("Shared", "Work/Review", true),
+            ("Work/Review", "Shared", false),
+            ("Shared", "Work/Review", true),
+        ] {
+            let plan = swap(off, on, at, None)?;
+            assert_eq!(plan["blocked"], json!([]));
+            last = plan["review"].as_str().unwrap().into();
+            let snap = swap(off, on, at, Some(&last))?;
+            at = snap["version"].as_u64().unwrap();
+            assert!(
+                skills
+                    .iter()
+                    .all(|p| p.is_symlink() != copies && p.exists())
+            );
+            let text = fs::read_to_string(&servers).unwrap_or_default();
+            assert_eq!(text.contains("docs"), has, "{text}");
+            let deployed = snap["assignments"].as_array().unwrap();
+            assert!(deployed.iter().all(|a| a.get("changed").is_none()));
+        }
+        f.lib.execute(Request::Restore { id: last })?;
+        assert!(skills.iter().all(|p| p.exists()));
+        let plan = batch(&f, &hosts, "disable", version()?.unwrap(), None)?;
+        batch(
+            &f,
+            &hosts,
+            "disable",
+            version()?.unwrap(),
+            plan["review"].as_str(),
+        )?;
+        assert!(skills.iter().all(|p| !p.exists()));
+    }
+    Ok(())
+}
+
+#[test]
 fn a_blocked_batch_never_applies_the_other_rows() -> Result<()> {
     let f = Fixture::new()?;
     let hosts = ["Codex", "Claude Code"];

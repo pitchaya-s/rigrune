@@ -421,6 +421,20 @@ impl Planner<'_> {
         }) else {
             return true;
         };
+        // RigRune put it there for a deployment that the same review removes.
+        let ours = |id: &String| {
+            id.rsplit_once('#')
+                .is_some_and(|(_, name)| name == item.name)
+        };
+        if matches!(self.state.owned.get(document), Some(Owned::Patch { entries, .. }) if entries.keys().any(ours))
+            && !self.others.iter().any(|a| {
+                let claimed = a.claims.get(document).into_iter().flatten();
+                a.target != self.target && claimed.into_iter().any(ours)
+            })
+            && !self.active.iter().any(ours)
+        {
+            return true;
+        }
         let shared = crate::mcp::shared::lookup(&self.state.sharing, &item.id).is_some();
         if !shared
             // Someone edited the entry this assignment put there.
