@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { call } from "../lib/hosts";
 import type { Conflict, Decision, Plan, Target } from "../lib/types";
-import type { setRules } from "./permissions";
+import type { setRules } from "./rules";
 import type { Choice, Station } from "./stations";
 
 /** Answers by conflict. A conflict keeps its answer after it is resolved. */

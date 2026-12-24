@@ -29,7 +29,7 @@ import {
   type Rule,
   type RuleChange,
   type Rules,
-} from "./permissions";
+} from "./rules";
 import { startReview, type Review } from "./reviews";
 import type { Station } from "./stations";
 import { firstHeadCell, headCell, lead, matrix, rowHead } from "./styles";

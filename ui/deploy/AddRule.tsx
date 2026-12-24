@@ -13,7 +13,7 @@ import {
   seg,
   segButton,
 } from "../components/ui";
-import type { Decision, Host, RuleChange } from "./permissions";
+import type { Decision, Host, RuleChange } from "./rules";
 
 const examples = ["git push", "git reset --hard", "rm -rf", "npm publish"];
 export const decisions: Record<Decision, string> = {
