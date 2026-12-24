@@ -95,10 +95,13 @@ impl Catalog {
             let folder = value(name)?.canonicalize().ok().filter(|p| p.is_dir())?;
             let ours = self.at_home(home, key);
             (ours.canonicalize().ok().as_ref() != Some(&folder)).then(|| {
+                let ours = match ours.strip_prefix(home) {
+                    Ok(place) => format!("~/{}", place.display()),
+                    Err(_) => ours.display().to_string(),
+                };
                 format!(
-                    "{0} · {name} leads here, but RigRune reads {1}. Choose this folder in Settings → Home directories, or run rigrune root {key} {0}",
-                    folder.display(),
-                    ours.display()
+                    "{} · {name} leads here, but RigRune reads {ours}. Choose this folder in Settings → Home directories or with rigrune root",
+                    folder.display()
                 )
             })
         };
