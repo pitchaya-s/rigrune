@@ -45,6 +45,7 @@ Tab then completes commands, options and the names on this machine: collections,
 | [Read and change a document](library.md#inspect-and-edit) | `inspect`, `configure`, `edit`, `external` |
 | [Deploy collections](deploy.md) | `deploy`, `deployments`, `deployment`, `batch`, `expire`, `compat` |
 | [Block commands, or have harnesses ask first](permissions.md) | `permissions`, `permissions block`, `permissions ask`, `permissions copy`, `permissions remove` |
+| [Read and change Claude Code's notes](memory.md) | `memory`, `memory show`, `memory edit`, `memory index`, `memory delete`, `memory use` |
 | [Share MCP servers](shared-mcp.md) | `mcp add`, `mcp list`, `mcp mode`, `mcp consolidate`, `mcp doctor`, `mcp status`, `mcp restart` |
 | [Manage a local install](install.md#desktop-launchers-and-upgrades) | `install-launcher` (desktop), `completions`, `self-update` |
 | Check or reverse a change | `history`, `undo`, `outcome` |

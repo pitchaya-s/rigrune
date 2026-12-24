@@ -3,6 +3,7 @@
 import { desktop } from "../tests/desktop/fixture.mjs";
 import { about, instructions, sessions } from "./readme-sample.mjs";
 import { forbid } from "./rules.mjs";
+import { notes, settle } from "./notes.mjs";
 import { repository } from "./repository.mjs";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -215,6 +216,8 @@ async function capture(name, clip) {
       colorScheme,
     );
     await page.evaluate(() => document.fonts.ready);
+    // Colors take a few frames to follow the theme.
+    await page.waitForTimeout(200);
     await page.screenshot({
       clip: { x: 0, y: 0, ...page.viewportSize(), ...clip },
       path: `docs/assets/readme-${name}-${colorScheme}.png`,
@@ -533,6 +536,12 @@ try {
   await click("Permissions");
   await page.getByText("git push --force", { exact: true }).waitFor();
   await capture("permissions");
+  notes(left.home, left.home + "/code");
+  await go("Memory");
+  await page.getByText("Commit rules").click();
+  await page.locator(".cm-content").waitFor();
+  await settle(page, left.home);
+  await capture("memory");
 } finally {
   for (const f of cleanup) await f();
 }

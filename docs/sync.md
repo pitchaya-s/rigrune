@@ -61,8 +61,9 @@ Open the menu next to the repository and choose **Change what syncs**.
 - **Some** sends only the collections you pick, and changes to those already in the repository.
 - **None** only gets changes. Use it for a team's repository that you can read but not change.
 - **Suggest the same harnesses on other computers** records where your collections are deployed. Turn it off to leave that out.
+- **Sync the notes Claude Code keeps about your projects** is off until you choose it. [Memory](memory.md#sync-notes-between-computers) says which notes go where.
 
-You can connect several repositories, such as your own and your team's. A collection syncs with one of them.
+You can connect several repositories, such as your own and your team's. A collection syncs with one of them, and so do your notes.
 
 **Disconnect** stops syncing. Your collections stay on this computer and in the repository.
 
@@ -74,6 +75,7 @@ You can connect several repositories, such as your own and your team's. A collec
 | `agents/NAME.md`, `commands/NAME.md` | Agents and slash commands |
 | `hooks/NAME.json`, `hooks/NAME/` | Hooks and their scripts |
 | `.mcp.json` | MCP servers |
+| `memory/HOST/OWNER/NAME/` | Claude Code's notes about the project with that address, if you sync them |
 | `rigrune.json` | Which collection each resource is in, with colors, icons and tags |
 
 You can edit these files and commit them as in any other repository. A resource that no collection lists goes into the only collection there is, or into one named after the repository. RigRune leaves other files alone, such as a `README.md`.
@@ -82,5 +84,6 @@ You can edit these files and commit them as in any other repository. A resource 
 
 - Resources that aren't in a collection, and collections you didn't choose
 - Instruction files, such as `CLAUDE.md` and `AGENTS.md`
+- The notes Claude Code keeps about your projects, unless you choose to sync them
 - Resources with something that looks like a secret. The review lists them under **Stays on this computer** with the reason. An MCP server can [refer to an environment variable](deploy.md#servers-that-need-an-api-key) instead.
 - Projects, deployments, settings, sign-ins and usage

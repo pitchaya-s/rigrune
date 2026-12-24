@@ -105,6 +105,15 @@ Several harnesses can use [one running MCP server](docs/shared-mcp.md) instead o
   <img src="docs/assets/readme-permissions-light.png" alt="Permissions, a table of commands such as git push --force and whether each of ten harnesses blocks them or asks first">
 </picture>
 
+### Memory
+
+Claude Code writes notes for itself in every project. [Search and correct them](docs/memory.md) in one place, turn a good one into an instruction for every harness, and sync them between computers if you like.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-memory-dark.png">
+  <img src="docs/assets/readme-memory-light.png" alt="Memory, a table of notes from two projects with one open next to it">
+</picture>
+
 ### Discover
 
 Search directories of skills, agents, commands and hooks, Claude Code plugins, and three registries of MCP servers. Before you install, RigRune shows every file and flags the ones that could run code.

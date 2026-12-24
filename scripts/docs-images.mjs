@@ -1,6 +1,7 @@
 // Run after npm run build and cargo build. All CLI state lives in the test fixture.
 import { desktop } from "../tests/desktop/fixture.mjs";
 import { forbid } from "./rules.mjs";
+import { notes, settle } from "./notes.mjs";
 import { repository } from "./repository.mjs";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -16,6 +17,8 @@ async function capture(name, target = page) {
       colorScheme,
     );
     await page.evaluate(() => document.fonts.ready);
+    // Colors take a few frames to follow the theme.
+    await page.waitForTimeout(200);
     const height = {
       quickstart: 450,
       deploy: 520,
@@ -175,6 +178,13 @@ try {
     .click();
   await capture("sync", page.locator("main:visible"));
   await click("Back to repositories");
+  notes(left.home, left.home + "/code");
+  await click("Memory");
+  await page.getByText("Commit rules").click();
+  await page.locator(".cm-content").waitFor();
+  await settle(page, left.home);
+  await capture("memory", page.locator("main:visible"));
+  await click("Deploy & sync");
   await click("Machines");
   await click("Add machine");
   await page.getByLabel("Address").fill("dev@staging");

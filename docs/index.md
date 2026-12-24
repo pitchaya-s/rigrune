@@ -43,6 +43,12 @@ Keep skills and MCP servers in one library, choose which coding agents can use t
 
     [Add a rule →](permissions.md)
 
+-   :material-notebook-edit-outline: **Correct what Claude Code remembers**
+
+    Search its notes from every project, fix them, and give the good ones to every agent.
+
+    [Open Memory →](memory.md)
+
 -   :material-account-switch-outline: **Change accounts**
 
     See which harness uses an identity and switch its default sign-in.
