@@ -101,8 +101,27 @@ fn command(command: &str, source: Dialect, target: Dialect, root: Option<&Path>)
             source.name(),
             quote(&command)
         );
+        if target == Dialect::Grok {
+            command = hide_variables(&command);
+        }
     }
     Ok(command)
+}
+
+/// Grok skips a hook that mentions a variable nobody set, even one the
+/// command sets by itself. Inside quotes, `$''name` is the same text to the
+/// shell and no variable to Grok.
+fn hide_variables(command: &str) -> String {
+    let mut out = String::with_capacity(command.len());
+    let mut rest = command.chars().peekable();
+    while let Some(c) = rest.next() {
+        out.push(c);
+        let name = |c: &char| c.is_ascii_alphabetic() || matches!(c, '_' | '{');
+        if c == '$' && rest.peek().is_some_and(name) {
+            out.push_str("''");
+        }
+    }
+    out
 }
 
 /// Claude Code's project folder, or the folder the hook runs in. Codex
@@ -535,7 +554,10 @@ mod tests {
         );
         assert!(copilot.dropped.iter().any(|d| d == "SessionStart context"));
         let grok = render(&hook(), "Claude Code", "Grok", "guard", None)?;
-        assert!(grok.file.unwrap().contains("--from grok --to claude"));
+        let file = grok.file.unwrap();
+        assert!(file.contains("--from grok --to claude"));
+        // Grok would skip the hook over a variable that it doesn't know.
+        assert!(!file.contains("${"));
         assert!(grok.dropped.iter().any(|d| d == "SessionStart context"));
         let antigravity = render(&hook(), "Claude Code", "Antigravity", "guard", None)?;
         assert_eq!(antigravity.entries[0].key, "guard");
