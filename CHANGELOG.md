@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.3
+
+Read and correct what Claude Code remembers, see when any of the ten harnesses last used something, and get important fixes for hooks and blocked commands.
 
 - Read, correct and delete the notes that Claude Code keeps for itself, from every project in one place. Open the new **Memory** page, or run `rigrune memory`. A note and its line in `MEMORY.md` change together, and you can undo it. RigRune says when an index is longer than what Claude Code reads.
 - Turn a note into an instruction for all your harnesses with **Add to instructions**, or `rigrune memory use NOTE`. RigRune writes as few files as it can and names every harness that reads each one.
@@ -10,7 +12,7 @@
 - **Estimated cost** includes what writing to the cache costs, which it counted as ordinary input. Estimates for Claude Code go up. The list has prices for Claude Opus 5.6, Sonnet 5.6 and other new models, and `rigrune usage` no longer shows a model without a price as free.
 - **Context** and **Unused** leave out skills that you turned off in Codex or Claude Code, or that only you can start. The setting for that, `disable-model-invocation`, also counts in Antigravity, Cursor, GitHub Copilot and Grok. A skill in two folders counts once, except in Codex, which lists both.
 - Filtering by GitHub Copilot finds its MCP servers too. They were listed under a second name, Copilot CLI.
-- RigRune follows a harness folder that you moved, as with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, everywhere. After you chose it in **Settings → Home directories** or with `rigrune root`, usage, **Last used**, import settings and blocked commands still used the folder in Home. **If you blocked commands on such a computer, block them again**, because the rule went into a file that the harness doesn't read.
+- RigRune follows a harness folder that you moved, as with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, everywhere. You choose it in **Settings → Home directories** or with `rigrune root`. Usage, **Last used**, import settings and blocked commands still used the folder in Home before. **If you blocked commands on such a computer, block them again**, because the rule went into a file that the harness doesn't read.
 - Only the harness itself finds a folder that was moved like that. RigRune used to skip Cursor, Grok, OpenCode and Kilo Code with **Already read**. It also reads Claude Code's MCP servers from the `.claude.json` in that folder.
 - A scan notice says when one of those settings leads to a folder RigRune doesn't read.
 - Hooks with a backslash or a line break in their command deploy correctly to Claude Code, Codex, Gemini CLI and Antigravity. RigRune used to refuse them, write another command, or leave the settings file unreadable for the harness. **If you deployed such a hook, look for Update available in Deploy & sync, or run `rigrune deploy --update`.** The update replaces what was wrong.
