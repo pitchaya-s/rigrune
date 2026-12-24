@@ -8,6 +8,7 @@ mod identities;
 mod installation;
 mod machines;
 mod mcp;
+mod memory;
 mod names;
 mod pairing;
 mod permissions;
@@ -130,6 +131,11 @@ enum Command {
         after_help = "Examples:\n  rigrune permissions\n  rigrune permissions block \"git push\"\n  rigrune permissions ask \"npm publish\" claude codex\n  rigrune permissions copy claude\nA rule covers every command that starts with these words. It keeps a harness from doing something by accident. It isn't a wall: the same thing written another way, such as git -C . push, gets past it.\nSome harnesses skip ask when you start them with everything approved. Block always holds."
     )]
     Permissions(permissions::Command),
+    /// Read, edit and delete the notes that Claude Code keeps for itself
+    #[command(
+        after_help = "Examples:\n  rigrune memory\n  rigrune memory list ports\n  rigrune memory show commit-rules\n  rigrune memory use commit-rules\n  rigrune memory use commit-rules codex,gemini --delete\n  rigrune memory delete shop/ports\nClaude Code calls this auto memory. It's on unless its settings turn it off. rigrune undo takes back a change."
+    )]
+    Memory(memory::Command),
     /// Run a hook written for another harness
     #[command(subcommand)]
     Hook(HookCommand),
@@ -187,6 +193,7 @@ const TASKS: [(&str, &[&str]); 8] = [
             "collections",
             "collection",
             "organize",
+            "memory",
             "path",
             "root",
         ],
@@ -308,6 +315,7 @@ pub(crate) fn run() -> Result<()> {
         }
         Some(Command::Mcp(cmd)) => return mcp::run(&client()?, cmd),
         Some(Command::Sync(cmd)) => return sync::run(&client()?, cmd),
+        Some(Command::Memory(cmd)) => return memory::run(&client()?, cmd),
         Some(Command::Permissions(cmd)) => return permissions::run(&client()?, cmd),
         Some(Command::LoginWorker) => return crate::library::accounts::signin::worker(),
         Some(Command::Limit {

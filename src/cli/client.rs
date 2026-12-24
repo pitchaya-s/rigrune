@@ -54,6 +54,7 @@ impl Client {
             | Request::Permissions(crate::permissions::Request::Set { review, .. }) => {
                 review.clone()
             }
+            Request::Memory(request) => request.review().clone(),
             _ => None,
         };
         let outcome = if let Request::Outcome { id } = &req {

@@ -48,6 +48,7 @@ fn completed(command: clap::Command, parent: &str) -> clap::Command {
                 ("project" | "location", _) => projects,
                 ("ssh", _) => machines,
                 (_, Some("SETTING")) => settings,
+                (_, Some("NOTE")) => notes,
                 (_, Some("REPOSITORY")) if name == "disconnect" => repositories,
                 ("filter", _) => filters,
                 _ => return arg,
@@ -147,6 +148,15 @@ fn projects() -> Vec<Candidate> {
         Candidate::new(safe(&word.to_string_lossy())).help(Some(safe(&about).into()))
     });
     candidates.collect()
+}
+
+fn notes() -> Vec<Candidate> {
+    let request = Request::Memory(crate::memory::Request::List);
+    let found = Library::local().and_then(|library| library.execute(request));
+    let names = super::memory::names(&found.unwrap_or_default()).into_iter();
+    names
+        .map(|(name, about)| Candidate::new(safe(&name)).help(Some(safe(&about).into())))
+        .collect()
 }
 
 fn harnesses() -> Vec<Candidate> {
