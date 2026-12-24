@@ -93,17 +93,17 @@ pub(super) fn update(apply: Option<Version>) -> Result<serde_json::Value> {
 pub(super) fn detach() -> Result<bool> {
     use std::{
         io::{IsTerminal, Read, Seek},
-        os::unix::process::CommandExt,
         process::Stdio,
         time::Duration,
     };
     use wait_timeout::ChildExt;
     if cfg!(debug_assertions) || !std::io::stdin().is_terminal() {
+        // Leave the terminal, so nothing the app runs asks a question there.
+        let _ = rustix::process::setsid();
         return Ok(false);
     }
     let mut log = tempfile::tempfile()?;
     let mut child = Command::new(crate::system::program()?)
-        .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(log.try_clone()?)
