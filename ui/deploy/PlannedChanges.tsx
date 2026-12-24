@@ -69,7 +69,7 @@ type Section = {
 const attention =
   /^(Left out|Source missing|Loses skill|Duplicate skill|Not carried over|Tool limits removed|Wider match|Also visible|Check imports|Left in place|Linked file|Don't commit)$/;
 const routine =
-  /^(Keep|Already there|Already read|Shared|Possible readers of .*)$/;
+  /^(Keep|Already there|Already read|Shared|Same copy|Possible readers of .*)$/;
 
 const compact = (text: string, home: string) =>
   text

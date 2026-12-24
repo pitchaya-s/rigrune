@@ -223,6 +223,20 @@ impl Planner<'_> {
         }
     }
 
+    /// Leave out a second copy, which takes nothing away from anyone.
+    fn redundant(&mut self, item: &Resource, line: String, exclusions: &mut BTreeSet<String>) {
+        if self.active.contains(&item.id) {
+            self.leave_out(
+                item,
+                "the same as another copy in this collection",
+                exclusions,
+            );
+        } else {
+            exclusions.insert(item.id.clone());
+            self.plan.changes.push(line);
+        }
+    }
+
     fn keep(&mut self, item: &Resource, path: &Path, exclusions: &mut BTreeSet<String>) {
         exclusions.insert(item.id.clone());
         // Giving up something deployed here is reported with its file.
@@ -245,11 +259,13 @@ impl Planner<'_> {
         let same = content_key(rival).is_ok_and(|key| content_key(item).is_ok_and(|k| k == key));
         let use_other = format!("this uses the one from {}", rival.path.display());
         if same {
-            self.leave_out(
-                item,
-                &format!("identical to the one from {}", rival.path.display()),
-                exclusions,
+            let line = format!(
+                "Same copy · {} from {} matches the one from {}, so one is enough",
+                item.name,
+                item.path.display(),
+                rival.path.display()
             );
+            self.redundant(item, line, exclusions);
             return false;
         }
         match self.choices.get(&rival_key(item, rival)) {
@@ -318,7 +334,17 @@ impl Planner<'_> {
             && !linked
             && self.members.contains(&there.id)
         {
-            self.leave_out(item, &also_there(path), exclusions);
+            let same = content_key(there).is_ok_and(|k| content_key(item).is_ok_and(|i| i == k));
+            if same {
+                let line = format!(
+                    "Already there · {} is the same in {}",
+                    item.name,
+                    path.display()
+                );
+                self.redundant(item, line, exclusions);
+            } else {
+                self.leave_out(item, &also_there(path), exclusions);
+            }
             return Ok(false);
         }
         let current = if linked {

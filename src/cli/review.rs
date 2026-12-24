@@ -33,7 +33,13 @@ const ATTENTION: [&str; 11] = [
     "Left in place",
     "Linked file",
 ];
-const ROUTINE: [&str; 4] = ["Keep", "Already there", "Already read", "Shared"];
+const ROUTINE: [&str; 5] = [
+    "Keep",
+    "Already there",
+    "Already read",
+    "Shared",
+    "Same copy",
+];
 
 /// Review what `request` would do, and do it once agreed.
 pub(super) fn run(
