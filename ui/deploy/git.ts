@@ -14,8 +14,9 @@ export type Repository = {
   left: string[];
   send: boolean;
   deployments: boolean;
-  /** Whether the notes Claude Code keeps in projects sync too. */
-  memory: boolean;
+  /** Whether the notes Claude Code keeps in projects sync too. Missing before
+   * beta.3. */
+  memory?: boolean;
   synced: number | null;
 };
 
@@ -57,8 +58,8 @@ export type SyncPlan = {
   conflicts: SyncConflict[];
   held: Skipped[];
   skipped: Skipped[];
-  /** Notes that take no part, in sentences. */
-  notes: string[];
+  /** Notes that take no part, in sentences. Missing before beta.3. */
+  notes?: string[];
   suggested: Suggested[];
   /** Collections both sides had before they were connected. */
   joined: string[];

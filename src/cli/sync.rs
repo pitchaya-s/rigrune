@@ -171,6 +171,10 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
                 Ok::<_, anyhow::Error>((found, new))
             };
             let (mut found, new) = connect(all)?;
+            ensure!(
+                !memory || found["memory"] == true,
+                "The RigRune there doesn't sync notes yet. Update it first"
+            );
             let known = before.iter().any(|r| r["url"] == found["url"]);
             if new && !known && !receive_only && !all && collections.is_empty() {
                 found = connect(true)?.0;

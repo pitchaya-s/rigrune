@@ -380,7 +380,7 @@ export function GitReview({
             rows={skipped}
             catalog={catalog}
           />
-          {notes.map((text) => (
+          {notes?.map((text) => (
             <p key={text} className="mt-3 mb-0 text-sm text-muted">
               {text}.
             </p>

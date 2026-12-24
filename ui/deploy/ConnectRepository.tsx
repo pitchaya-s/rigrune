@@ -13,6 +13,7 @@ import {
 } from "../components/ui";
 import { call, type Machine } from "../lib/hosts";
 import type { Catalog } from "../lib/types";
+import { scope } from "../usage/useReport";
 import type { Repository } from "./git";
 
 const choices = ["All collections", "Some", "None"] as const;
@@ -78,6 +79,11 @@ export function ConnectRepository({
         deployments,
         memory,
       });
+      const now = found.repositories.find((r) => r.url === found.connected);
+      if (memory && !now?.memory)
+        throw Error(
+          `Notes don't sync yet. Update RigRune on ${scope(machine)} first`,
+        );
       close();
       connected(found.connected, found.repositories);
     } catch (e) {
