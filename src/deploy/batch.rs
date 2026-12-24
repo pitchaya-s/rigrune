@@ -4,7 +4,7 @@ use crate::{
     deploy::{
         self, Action, Choices, Operation, Options, Owned, Plan, Settings, reconcile::left_in_place,
     },
-    inventory::{Inventory, harnesses},
+    inventory::{Inventory, harnesses, links},
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,8 @@ impl Operation {
     pub(crate) fn destination(&self) -> &PathBuf {
         match self {
             Self::ArchiveSkill(p, _)
+            | Self::Unlink(p, _)
+            | Self::Shelve { path: p, .. }
             | Self::Adopt(p, _)
             | Self::Remember(p, _)
             | Self::Link(p, _)
@@ -53,19 +55,8 @@ impl Operation {
     fn source(&self) -> Option<PathBuf> {
         match self {
             // Links inside a project are relative to where they sit.
-            Self::Link(path, source) if source.is_relative() => {
-                let mut full = path.parent()?.to_owned();
-                for part in source.components() {
-                    match part {
-                        std::path::Component::ParentDir => {
-                            full.pop();
-                        }
-                        part => full.push(part),
-                    }
-                }
-                Some(full)
-            }
-            Self::Link(_, source) | Self::Copy { source, .. } => Some(source.clone()),
+            Self::Link(path, source) => Some(links::leads_to(path, source)),
+            Self::Copy { source, .. } => Some(source.clone()),
             Self::Replace(_, next) => next.source(),
             _ => None,
         }

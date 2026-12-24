@@ -1,6 +1,9 @@
 use crate::{Catalog, Target, package};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "action", rename_all = "lowercase")]
 pub(crate) enum Request {
@@ -119,7 +122,7 @@ pub(crate) enum Request {
         left: package::Side,
         right: package::Side,
         #[serde(default)]
-        base: std::collections::BTreeMap<String, String>,
+        base: BTreeMap<String, String>,
     },
     /// Put another machine's version in place of the copies here.
     Replace {
@@ -151,7 +154,7 @@ pub(crate) enum Request {
     Configure {
         id: String,
         expected: String,
-        fields: std::collections::BTreeMap<String, String>,
+        fields: BTreeMap<String, String>,
     },
     Compat {
         harness: String,
@@ -160,6 +163,15 @@ pub(crate) enum Request {
         /// Apply at once, without a separate review.
         #[serde(default)]
         now: bool,
+    },
+    /// Move skills out of a shared folder, into the library, and deploy each
+    /// one only to these harnesses.
+    Cleanup {
+        version: u64,
+        keep: BTreeMap<String, BTreeSet<String>>,
+        /// The collection that deploys them.
+        group: String,
+        review: Option<String>,
     },
     DeleteResources {
         version: u64,

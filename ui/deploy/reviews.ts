@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { call } from "../lib/hosts";
 import type { Conflict, Decision, Plan, Target } from "../lib/types";
 import type { promote } from "../memory/notes";
+import type { cleanup } from "../library/cleanable";
 import type { setRules } from "./rules";
 import type { Choice, Station } from "./stations";
 
@@ -18,6 +19,7 @@ type Payload =
       minutes?: number | null;
     }
   | ReturnType<typeof setRules>
+  | ReturnType<typeof cleanup>
   | ReturnType<typeof promote>;
 export type Review = {
   station: Station;
@@ -44,7 +46,11 @@ export const ready = (review: Review) =>
 
 function answered(payload: Payload, asked: Conflict[], decisions: Decisions) {
   // These never leave anything to choose.
-  if (payload.action === "permissions" || payload.action === "memory")
+  if (
+    payload.action === "permissions" ||
+    payload.action === "memory" ||
+    payload.action === "cleanup"
+  )
     return payload;
   const existing = (target: Target) =>
     Object.fromEntries(

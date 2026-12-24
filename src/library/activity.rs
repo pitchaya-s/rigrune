@@ -38,6 +38,9 @@ struct Item {
     /// resource costs nothing elsewhere, so only Home counts.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     unused: Vec<&'static str>,
+    /// The same, for one that another harness did use.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    idle: Vec<&'static str>,
 }
 
 /// Harnesses whose logs name this kind of resource each time it's used, so one
@@ -175,21 +178,25 @@ pub(super) fn report(
     let mut found = BTreeMap::new();
     for (entry, item) in items.iter_mut().zip(&inv.items) {
         if let Some(kind) = kind(item)
-            && entry.uses.is_empty()
             // A settings file changes for reasons unrelated to one server.
             && (kind == Kind::Mcp || settled(&weight::document(item), now))
         {
-            entry.unused = logs
+            let idle = logs
                 .sessions
                 .iter()
                 .copied()
                 .filter(|h| {
                     recorded(kind, h)
+                        && !entry.uses.contains_key(h)
                         // One that isn't listed costs nothing until someone starts it.
                         && (kind == Kind::Mcp || entry.tokens.contains_key(h))
                         && item.locations.get("Home").is_some_and(|r| r.contains(h))
                 })
                 .collect();
+            match entry.uses.is_empty() {
+                true => entry.unused = idle,
+                false => entry.idle = idle,
+            }
         }
     }
     for (entry, item) in items.into_iter().zip(&inv.items) {

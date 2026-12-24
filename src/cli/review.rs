@@ -20,7 +20,7 @@ pub(super) struct Consent {
 }
 
 /// The app marks the same kinds in ui/deploy/PlannedChanges.tsx.
-const ATTENTION: [&str; 15] = [
+const ATTENTION: [&str; 16] = [
     "Left out",
     "Source missing",
     "Loses skill",
@@ -33,6 +33,7 @@ const ATTENTION: [&str; 15] = [
     "Check imports",
     "Still applies",
     "Stops reading",
+    "Stop updating",
     "Left in place",
     "Linked file",
     "Linked folder",
@@ -104,7 +105,10 @@ pub(super) fn finish(
 
 fn show(plan: &Value, sections: &[(String, String)], home: &str) -> Result<()> {
     let mut groups: Vec<(&str, Vec<(String, String)>)> = vec![];
-    if let [(_, heading)] = sections {
+    // One that nothing starts holds what comes before the others.
+    if let Some((start, heading)) = sections.first()
+        && (start.is_empty() || sections.len() == 1)
+    {
         groups.push((heading, vec![]));
     }
     for line in plan["changes"].as_array().into_iter().flatten() {

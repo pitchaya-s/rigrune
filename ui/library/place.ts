@@ -11,6 +11,8 @@ export function place(
   { imports, home }: Snapshot,
 ) {
   const source = imports.find((i) => path.startsWith(i.path + "/"));
+  // Skills that RigRune moved out of a harness's folder.
+  if (/\/skills\/[0-9a-f]{64}\//.test(path)) return "In your library";
   if (!source)
     return short(
       kind === "MCP" ? path : path.slice(0, path.lastIndexOf("/")),

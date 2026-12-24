@@ -8,7 +8,7 @@ use crate::Catalog;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 /// Where a path leads. A file that isn't there yet goes into the folder its
@@ -58,6 +58,20 @@ pub fn place(catalog: &Catalog, path: &Path) -> PathBuf {
         (Some(parent), Some(name)) => folder(catalog, parent).join(name),
         _ => path.to_owned(),
     }
+}
+
+/// What the link at `path` names. Links inside a project are relative to where
+/// they sit.
+pub fn leads_to(path: &Path, source: &Path) -> PathBuf {
+    let mut full = path.parent().unwrap_or(path).to_owned();
+    for part in source.components() {
+        match part {
+            Component::ParentDir => _ = full.pop(),
+            Component::CurDir => (),
+            part => full.push(part),
+        }
+    }
+    full
 }
 
 /// Read a settings file, through a link if it is one.

@@ -1,4 +1,5 @@
 mod accounts;
+mod cleanup;
 mod client;
 mod complete;
 mod deploy;
@@ -139,6 +140,11 @@ enum Command {
         after_help = "Examples:\n  rigrune profile save Frontend\n  rigrune profile Writing\n  rigrune profile\nA profile is what is deployed in Home: which collections, in which harnesses. Switching removes and deploys what differs, after one review, and rigrune undo takes it back. Projects keep what they have. Sessions that are open may need a restart."
     )]
     Profile(profile::Command),
+    /// Keep skills only in the harnesses that use them
+    #[command(
+        after_help = "Examples:\n  rigrune cleanup\n  rigrune cleanup --unused\n  rigrune cleanup design --keep codex,claude\nMost harnesses read ~/.agents/skills, so one skill there loads in all of them. This moves skills into RigRune's library and deploys each one only where you used it in the last 30 days, or where --keep says. You review it first, and rigrune undo puts everything back."
+    )]
+    Cleanup(cleanup::Command),
     /// Start a harness with a collection it has for this run only
     #[command(
         after_help = "Examples:\n  rigrune run codex --with Research\n  rigrune run claude --with Research -p \"Which papers cite this one?\"\n  rigrune run codex --with Review --with docs -p \"Review my last commit\" -- --model gpt-5.5\nThe harness keeps its own settings, sign-in and permissions, and nothing is deployed. A sandboxed or headless harness may refuse to use a tool. Pass its own options after -- to allow it."
@@ -227,6 +233,7 @@ const TASKS: [(&str, &[&str]); 8] = [
         &[
             "deploy",
             "profile",
+            "cleanup",
             "run",
             "teach",
             "deployments",
@@ -332,6 +339,7 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::Mcp(cmd)) => return mcp::run(&client()?, cmd),
         Some(Command::Sync(cmd)) => return sync::run(&client()?, cmd),
         Some(Command::Profile(cmd)) => return profile::run(&client()?, cmd),
+        Some(Command::Cleanup(cmd)) => return cleanup::run(&client()?, cmd),
         Some(Command::Run(cmd)) => return run::run(&client()?, cmd),
         Some(Command::Memory(cmd)) => return memory::run(&client()?, cmd),
         Some(Command::Permissions(cmd)) => return permissions::run(&client()?, cmd),

@@ -18,6 +18,8 @@ import {
 import { CollectionNameInput } from "../library/CollectionNameInput";
 import { CollectionFolder } from "../components/CollectionFolder";
 import type { Activity } from "../library/activity";
+import { Cleanup } from "../library/Cleanup";
+import { cleanable } from "../library/cleanable";
 import { DetailPane } from "../library/DetailPane";
 import { Inspector } from "../library/Inspector";
 import {
@@ -25,6 +27,7 @@ import {
   LibraryAction,
   LibraryToolbar,
 } from "../library/LibraryToolbar";
+import { UndoNotice } from "../library/UndoNotice";
 import { useDeleteResources } from "../library/useDeleteResources";
 import { ResourceTable } from "../library/ResourceTable";
 import { rescanKey, shortcut } from "../lib/shortcuts";
@@ -74,6 +77,15 @@ export function LibraryPage({
   } = model;
   const deletion = useDeleteResources(model);
   const [renaming, setRenaming] = React.useState(false);
+  const [cleaning, setCleaning] = React.useState(false);
+  const [cleaned, setCleaned] = React.useState<{
+    review: string;
+    count: number;
+  }>();
+  const skills = React.useMemo(
+    () => (activity ? cleanable(snapshot, activity) : []),
+    [snapshot, activity],
+  );
   const title = group || (view.startsWith("saved:") ? view.slice(6) : view);
   const items = snapshot.inventory.items;
   const pageError = "mx-6.5 mt-0 mb-3";
@@ -238,12 +250,48 @@ export function LibraryPage({
             An operation was interrupted. Review recovery
           </button>
         )}
-        {view === "Unused" && activity && subset.length > 0 && (
-          <p className="mx-6.5 mt-0 mb-3 text-sm text-muted max-[1150px]:mx-3.5">
-            These load in every session and have no recorded use in the last{" "}
-            {activity.days} days. Select one to see which harnesses don't use
-            it.
-          </p>
+        {view === "Unused" && activity && (subset.length || skills.length) ? (
+          <div
+            className={cn(line, "mx-6.5 mt-0 mb-3 gap-6 max-[1150px]:mx-3.5")}
+          >
+            <p className="m-0 text-sm text-muted">
+              {subset.length
+                ? `These load in every session and have no recorded use in the last ${activity.days} days. Select one to see which harnesses don’t use it.`
+                : `Everything here was used in the last ${activity.days} days, but some skills load in harnesses that don’t use them.`}
+            </p>
+            {skills.length > 0 && (
+              <button
+                className={cn(outline, "shrink-0")}
+                disabled={busy || !!snapshot.history.pending}
+                onClick={() => setCleaning(true)}
+              >
+                Clean up skills…
+              </button>
+            )}
+          </div>
+        ) : null}
+        {cleaning && activity && (
+          <Cleanup
+            model={model}
+            activity={activity}
+            skills={skills}
+            close={() => setCleaning(false)}
+            done={(review, count) => {
+              setCleaning(false);
+              setCleaned({ review, count });
+            }}
+          />
+        )}
+        {cleaned && (
+          <UndoNotice
+            model={model}
+            review={cleaned.review}
+            close={() => setCleaned(undefined)}
+          >
+            {cleaned.count === 1
+              ? "1 skill cleaned up"
+              : cleaned.count + " skills cleaned up"}
+          </UndoNotice>
         )}
         {deletion.notice}
         {deletion.dialog}

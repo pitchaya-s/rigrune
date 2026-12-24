@@ -5,7 +5,7 @@ mod claims;
 pub(crate) mod coverage;
 pub(crate) mod difference;
 mod existing;
-mod files;
+pub(crate) mod files;
 pub(crate) mod outdated;
 mod reconcile;
 pub(crate) mod recovery;
@@ -149,6 +149,12 @@ pub struct Plan {
     /// Replaced resources and the ones that take over their labels.
     #[serde(skip)]
     pub merged: BTreeMap<String, String>,
+    /// Resources this plan put in a collection, with their labels before.
+    #[serde(skip)]
+    pub relabeled: BTreeMap<String, Option<crate::catalog::Labels>>,
+    /// Collections it made for them.
+    #[serde(skip)]
+    pub grouped: BTreeSet<String>,
     #[serde(skip)]
     pub next: Vec<Assignment>,
     #[serde(skip)]
@@ -299,6 +305,14 @@ pub enum Operation {
     /// Move what is there now into the journal, then run the operation.
     Replace(Owned, Box<Operation>),
     ArchiveSkill(PathBuf, String),
+    /// Move a skill into the library, to deploy it from there.
+    Shelve {
+        path: PathBuf,
+        shelf: PathBuf,
+        digest: String,
+    },
+    /// Move a link that someone else made into the journal.
+    Unlink(PathBuf, PathBuf),
 }
 
 pub fn valid_name(s: &str) -> bool {

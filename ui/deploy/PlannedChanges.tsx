@@ -3,7 +3,7 @@ import { CircleAlert } from "lucide-react";
 import { short } from "../app/navigation";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { alert, cn } from "../components/ui";
-import type { Target } from "../lib/types";
+import type { Assignment, Target } from "../lib/types";
 import { Conflicts } from "./Conflicts";
 import { problems, type Decisions, type Review } from "./reviews";
 
@@ -67,7 +67,7 @@ type Section = {
 };
 // A resource left out or reaching further than asked comes before the rest.
 const attention =
-  /^(Left out|Source missing|Loses skill|Duplicate skill|Not carried over|Not changed|Tool limits removed|Wider match|Also visible|Check imports|Still applies|Stops reading|Left in place|Linked file|Linked folder|Don't commit)$/;
+  /^(Left out|Source missing|Loses skill|Duplicate skill|Not carried over|Not changed|Tool limits removed|Wider match|Also visible|Check imports|Still applies|Stops reading|Stop updating|Left in place|Linked file|Linked folder|Don't commit)$/;
 const routine =
   /^(Keep|Already there|Already read|Shared|Same copy|Possible readers of .*)$/;
 
@@ -84,11 +84,29 @@ const count = (sections: Section[]) =>
     .filter((line) => !attention.test(line.kind)).length;
 export const changeCount = (review: Review) => count(grouped(review));
 
+function targets(
+  payload: Review["payload"],
+  assignments: Assignment[],
+): Target[] {
+  if (payload.action === "batch") return payload.rows.map((r) => r.target);
+  if (payload.action !== "cleanup") return [];
+  const kept = new Set(Object.values(payload.keep).flat());
+  return [
+    ...[...kept].map((harness) => ({
+      group: payload.group,
+      harness,
+      project: null,
+    })),
+    // Other collections that relied on the shared folder.
+    ...assignments.map((a) => a.target),
+  ];
+}
+
 /** The review's lines, grouped under the destination they belong to. */
 function grouped({ station, payload, plan }: Review) {
   // Match the entire batch heading. Collection names and paths can also contain dots.
   const destinations = new Map(
-    (payload.action === "batch" ? payload.rows : []).map(({ target }) => [
+    targets(payload, station.data.assignments).map((target) => [
       [target.group, target.harness, target.project ?? station.data.home].join(
         " · ",
       ),

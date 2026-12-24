@@ -12,7 +12,7 @@ import kiro from "@lobehub/icons-static-svg/icons/kiro-color.svg";
 import openrouter from "@lobehub/icons-static-svg/icons/openrouter.svg";
 import openai from "@lobehub/icons-static-svg/icons/openai.svg";
 import opencode from "@lobehub/icons-static-svg/icons/opencode.svg";
-import { Folder } from "lucide-react";
+import { Folder, Library } from "lucide-react";
 import { cn } from "../ui";
 
 // Single-colour marks follow the text colour so they stay legible in dark mode.
@@ -48,10 +48,11 @@ export function HarnessLogo({
   className?: string;
 }) {
   const logo = logos[name];
-  // A library folder isn't a harness, so it gets a plain folder.
-  if (name === "Local folder")
+  // These aren't harnesses, so they get a plain icon.
+  const Place = { "Local folder": Folder, Library }[name];
+  if (Place)
     return (
-      <Folder
+      <Place
         className={cn(base, "rounded-none text-muted", className)}
         aria-hidden="true"
       />

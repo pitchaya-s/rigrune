@@ -14,7 +14,7 @@ use rustix::fs::{RenameFlags, fsync, renameat_with};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::Write,
     os::unix::fs::{MetadataExt, PermissionsExt, symlink},
@@ -133,6 +133,9 @@ pub struct Record {
     /// Labels before and after a resource took over a replaced copy's labels.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     relabeled: BTreeMap<String, (Option<Labels>, Labels)>,
+    /// Collections made for them.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    grouped: BTreeSet<String>,
     #[serde(default)]
     sharing: Option<crate::mcp::shared::Registry>,
     #[serde(default, skip_serializing_if = "Replaced::is_empty")]
@@ -294,6 +297,11 @@ pub fn restore(path: &Path, state: &mut State, id: &str) -> Result<()> {
             };
         }
     }
+    for group in record.grouped {
+        if state.catalog.members(&group).next().is_none() {
+            state.catalog.groups.remove(&group);
+        }
+    }
     state.assignments = record.assignments;
     state.owned = record.owned;
     state.managed = record.managed;
@@ -363,6 +371,7 @@ pub fn apply(
             })
             .collect(),
         relabeled: BTreeMap::new(),
+        grouped: plan.grouped,
         sharing: plan.sharing.as_ref().map(|_| state.sharing.clone()),
         replaced: state.replaced.clone(),
     };
@@ -389,9 +398,16 @@ pub fn apply(
                 .insert(new.clone(), (before, after.clone()));
         }
     }
+    for (id, before) in plan.relabeled {
+        if let Some(after) = labels.get(&id) {
+            record.relabeled.insert(id, (before, after.clone()));
+        }
+    }
     let mut owned = state.owned.clone();
     let mut managed = state.managed.clone();
     let mut replaced = state.replaced.clone();
+    // Skills this plan moves away. Nothing can link to them there again.
+    let mut shelved = BTreeSet::new();
     for (index, op) in plan.operations.into_iter().enumerate() {
         let mut slot = area.path().join(index.to_string());
         let (taken, op) = match op {
@@ -518,14 +534,34 @@ pub fn apply(
                 let staged = body_digest(&slot)?;
                 (live, expected.map(Owned::Document), staged)
             }
-            Operation::ArchiveSkill(live, digest) => (
-                live,
-                Some(Owned::Copy {
+            Operation::ArchiveSkill(live, digest) => {
+                managed.retain(|_, at| *at != live);
+                let before = Owned::Copy {
                     digest,
                     skill: true,
-                }),
-                None,
-            ),
+                };
+                (live, Some(before), None)
+            }
+            Operation::Shelve {
+                path: live,
+                shelf,
+                digest,
+            } => {
+                directory(shelf.parent().context("Invalid library path")?)?;
+                ensure!(
+                    fs::symlink_metadata(&shelf).is_err(),
+                    "Library name conflict"
+                );
+                slot = shelf;
+                managed.insert(live.clone(), slot.clone());
+                shelved.insert(live.clone());
+                let before = Owned::Copy {
+                    digest,
+                    skill: true,
+                };
+                (live, Some(before), None)
+            }
+            Operation::Unlink(live, source) => (live, Some(Owned::Link(source)), None),
             Operation::Remove(live) => {
                 let before = owned.remove(&live).context("Ownership missing")?;
                 replaced.files.remove(&live);
@@ -577,6 +613,7 @@ pub fn apply(
         };
         // Remember what was there, unless RigRune had put it there.
         if let Some(content) = taken.as_ref().or(before.as_ref())
+            && !matches!(content, Owned::Link(to) if shelved.contains(&links::leads_to(&live, to)))
             && match replaced.files.get(&live) {
                 Some(original) => original.backup.is_none(),
                 None => taken.is_some() && !state.owned.contains_key(&live),

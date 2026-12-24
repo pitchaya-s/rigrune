@@ -19,6 +19,7 @@ import {
   tokenCount,
   type useActivity,
 } from "../library/activity";
+import { cleanable } from "../library/cleanable";
 import type { Snapshot } from "../lib/types";
 
 type SortKey = "name" | "kind" | "tokens" | "used";
@@ -83,6 +84,7 @@ export function Context({
     rows.find((r) => data.recorded.includes(r.name)) ??
     rows[0];
   const unused = Object.values(data.items).filter((i) => i.unused).length;
+  const idle = !unused && cleanable(snapshot, data).length > 0;
   const list = sortRows(
     (current?.loaded ?? []).map((r) => ({ ...r, name: displayName(r.item) })),
     sort,
@@ -129,9 +131,9 @@ export function Context({
           Estimated tokens your own files add to every session
           {place ? " in this project" : ""}, before the first message.
         </p>
-        {unused > 0 && (
+        {(unused > 0 || idle) && (
           <button className={outline} onClick={showUnused}>
-            Review {unused} unused
+            {unused > 0 ? `Review ${unused} unused` : "Clean up skills"}
           </button>
         )}
       </div>

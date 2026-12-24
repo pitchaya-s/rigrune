@@ -10,6 +10,8 @@ export type ActivityItem = {
   tokens?: Record<string, number>;
   /** Harnesses that load it in every session and never used it. */
   unused?: string[];
+  /** The same, for one that another harness did use. */
+  idle?: string[];
 };
 export type Activity = {
   days: number;

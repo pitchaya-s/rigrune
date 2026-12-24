@@ -78,6 +78,8 @@ rigrune run gemini --with Docs -p "Summarize docs/api.md" -- --model gemini-3.5-
 ```bash
 rigrune context               # what loads at the start of each session, in tokens
 rigrune context --unused      # what no session used in 30 days
+rigrune cleanup               # skills that load where nobody uses them
+rigrune cleanup --unused      # move the unused ones into the library
 rigrune usage --days 7        # tokens and estimated cost
 rigrune permissions block "git push --force"   # in every harness
 rigrune memory                # notes Claude Code keeps for itself

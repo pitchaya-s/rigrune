@@ -465,7 +465,9 @@ export function ResourceTable({
                     ? "No matching resources"
                     : view.startsWith("group:")
                       ? "This collection is empty"
-                      : "Nothing here yet"}
+                      : view === "Unused"
+                        ? "Nothing unused"
+                        : "Nothing here yet"}
               </h2>
               <p>
                 {linked
@@ -476,7 +478,9 @@ export function ResourceTable({
                       ? "Try a different search or filter."
                       : view.startsWith("group:")
                         ? "Drag resources from another view onto this collection in the sidebar, or choose New to write one."
-                        : "Resources appear here as you favorite, deploy or organize them."}
+                        : view === "Unused"
+                          ? "Resources appear here when harnesses load them for 30 days without using them."
+                          : "Resources appear here as you favorite, deploy or organize them."}
               </p>
               {items.length ? (
                 <button

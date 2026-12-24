@@ -3,6 +3,7 @@ pub(crate) mod accounts;
 mod activity;
 mod assignments;
 mod checkout;
+mod cleanup;
 mod guide;
 mod preferences;
 pub(crate) mod profiles;
@@ -485,6 +486,12 @@ impl Session<'_> {
                 return self.switch(target, enable, &options, minutes, review);
             }
 
+            Request::Cleanup {
+                version,
+                keep,
+                group,
+                review,
+            } => return self.cleanup(version, &keep, &group, review),
             Request::DeleteResources {
                 version,
                 ids,

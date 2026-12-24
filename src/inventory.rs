@@ -215,9 +215,14 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
         })
         .filter(|source| !state.catalog.sources.iter().any(|s| source.starts_with(s)))
         .collect::<BTreeSet<_>>();
+    // Someone installed a skill again that RigRune had moved to its library.
+    let returned = |path: &Path| {
+        !state.owned.contains_key(path)
+            && std::fs::symlink_metadata(path.join("SKILL.md")).is_ok_and(|meta| meta.is_file())
+    };
     let empty = |i: &Resource| i.hook.as_ref().is_some_and(|h| h.bindings.is_empty());
     inv.items.retain(|i| {
-        !state.managed.contains_key(&i.path)
+        (!state.managed.contains_key(&i.path) || returned(&i.path))
             && !empty(i)
             && (claimed.contains(&i.id) || !superseded.contains(&i.path))
             && match state.owned.get(&i.path) {
@@ -266,7 +271,8 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
     for (original, path) in &state.managed {
         match read_text(&path.join("SKILL.md")) {
             Ok(text) => {
-                let id = original.to_string_lossy().to_string();
+                let id = if returned(original) { path } else { original };
+                let id = id.to_string_lossy().to_string();
                 if let Some(alias) = declared_name(&text) {
                     inv.declared_names.insert(id.clone(), alias.to_owned());
                 }

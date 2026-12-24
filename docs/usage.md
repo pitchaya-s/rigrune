@@ -63,7 +63,7 @@ rigrune context --unused
 
 ## Find what you no longer use
 
-**Last used** in the library shows when a harness last used a skill, agent, command or MCP server. **Unused** appears in the sidebar when something loads in every session and has no recorded use in the last 30 days. From there you can deploy it to fewer places or delete it.
+**Last used** in the library shows when a harness last used a skill, agent, command or MCP server. **Unused** appears in the sidebar when something loads in every session and has no recorded use in the last 30 days. From there you can delete it, or [keep it only where you use it](#keep-skills-only-where-you-use-them).
 
 RigRune reads this from the session logs harnesses already keep on that machine. It looks back 30 days, because Claude Code deletes older sessions by default. The app counts days in your time zone, and the terminal shows dates in UTC.
 
@@ -78,6 +78,28 @@ RigRune reads this from the session logs harnesses already keep on that machine.
 - RigRune shows the uses it finds in Cursor's transcripts, but never lists anything as unused in Cursor, because not everything about their format is known.
 
 Skills, agents and commands that changed in the last 30 days are never listed as unused.
+
+## Keep skills only where you use them
+
+Nine of the ten harnesses read `~/.agents/skills`, and five read `~/.claude/skills`. A skill that you use in one of them loads in the others too. RigRune can move it into its library and deploy it only where you want it.
+
+1. Open **Unused** in the sidebar and select **Clean up skills…**.
+2. Check the table. A tick means the harness keeps the skill. Ticks start where a harness used it in the last 30 days, or where a collection already deploys it. Clear the box before a skill to leave that one alone.
+3. Select **Review**, then **Apply changes**.
+
+```bash
+rigrune cleanup                          # what there is to clean up
+rigrune cleanup --unused                 # the skills no harness used
+rigrune cleanup design --keep codex,claude
+```
+
+- The skills you keep join the collection **Kept skills**, which deploys them. Use `--into` to name another one.
+- A skill without a tick stays in the library, where no harness loads it. Deploy it again whenever you need it.
+- Some harnesses read another one's folder. A dash in the table marks a harness that still gets a skill that way.
+- Collections that already deploy a skill keep working. Links to it in other harnesses' folders go away.
+- RigRune leaves out a skill that is in the own folder of a harness that keeps it, belongs to a folder you added, or is linked from a project.
+- `npx skills update` would install a skill again after it moved, so RigRune takes it off that list in `~/.agents/.skill-lock.json`. It then no longer gets updates from there.
+- One undo puts every folder, link and list back.
 
 ## Set a spending alert
 

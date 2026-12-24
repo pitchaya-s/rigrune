@@ -30,7 +30,7 @@ pub fn matches_receipt(path: &Path, owned: &Owned) -> bool {
 }
 
 /// The folder an operation would have to change but can't.
-pub(super) fn read_only(operation: &Operation) -> Option<PathBuf> {
+pub(crate) fn read_only(operation: &Operation) -> Option<PathBuf> {
     use rustix::fs::{Access, access};
     if matches!(operation, Operation::Remember(..) | Operation::Forget(_)) {
         return None;

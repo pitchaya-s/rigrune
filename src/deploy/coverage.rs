@@ -84,7 +84,10 @@ pub(crate) fn provider(
         .flat_map(|a| &a.claims)
         .filter(|(path, ids)| ids.contains(&item.id) && !leaving(path))
         .map(|(path, _)| path);
-    std::iter::once(&item.path)
+    // One that is on its way to the library is no longer there to be read.
+    let itself = (item.scope != "Managed").then_some(&item.path);
+    itself
+        .into_iter()
         .chain(links)
         .chain(claimed)
         .find_map(|path| {

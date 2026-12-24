@@ -20,7 +20,7 @@ export const short = (path: string, home: string) =>
   (path === home || path.startsWith(home + "/")
     ? "~" + path.slice(home.length)
     : path
-  ).replace(/(\/bundles\/[0-9a-f]{8})[0-9a-f]{56}/g, "$1…");
+  ).replace(/(\/(?:bundles|skills)\/[0-9a-f]{8})[0-9a-f]{56}/g, "$1…");
 
 export const all = "All resources";
 export type Open = (v: Modal | "settings" | "add") => void;

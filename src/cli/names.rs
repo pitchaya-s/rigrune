@@ -36,19 +36,22 @@ pub(super) fn title(item: &Value) -> &str {
 
 /// Shorten home, and the digests that library folders are named after.
 pub(super) fn compact(message: &str, home: &str) -> String {
-    let message = message.replace(&format!("{home}/"), "~/");
-    let mut parts = message.split("/bundles/");
-    let mut out = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        out += "/bundles/";
-        let digest = part.bytes().take_while(u8::is_ascii_hexdigit).count();
-        if digest == 64 {
-            out = out + &part[..8] + "…" + &part[64..];
-        } else {
-            out += part;
+    let mut message = message.replace(&format!("{home}/"), "~/");
+    for folder in ["/bundles/", "/skills/"] {
+        let mut parts = message.split(folder);
+        let mut out = parts.next().unwrap_or_default().to_owned();
+        for part in parts {
+            out += folder;
+            let digest = part.bytes().take_while(u8::is_ascii_hexdigit).count();
+            if digest == 64 {
+                out = out + &part[..8] + "…" + &part[64..];
+            } else {
+                out += part;
+            }
         }
+        message = out;
     }
-    out
+    message
 }
 
 /// "review", "review and ship", "review, ship and 3 more".

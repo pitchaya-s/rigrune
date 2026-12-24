@@ -47,11 +47,6 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
             users.into_iter().collect::<Vec<_>>().join(", ")
         );
         ensure!(
-            item.scope != "Managed",
-            "{} is managed by RigRune. Remove its deployments before deleting it.",
-            item.name
-        );
-        ensure!(
             item.links.is_empty(),
             "Remove links to {} before deleting it.",
             item.name
@@ -96,18 +91,7 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
         }
         if first.kind == "Skill" && !state.catalog.sources.contains(path) {
             ensure!(
-                items.len() == 1
-                    && !inv
-                        .items
-                        .iter()
-                        .any(|i| i.path != *path && i.path.starts_with(path))
-                    && !state
-                        .owned
-                        .keys()
-                        .chain(state.catalog.projects.iter())
-                        .chain(state.catalog.sources.iter())
-                        .chain(state.catalog.roots.values())
-                        .any(|p| p.starts_with(path)),
+                items.len() == 1 && separate(inv, state, path),
                 "This folder contains other resources or registered locations"
             );
             let digest = deploy::copy_digest(path, true)?;
@@ -169,6 +153,19 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
         next: state.assignments.clone(),
         ..Default::default()
     })
+}
+
+/// Whether nothing else RigRune knows is inside this skill's folder.
+pub(crate) fn separate(inv: &Inventory, state: &State, path: &Path) -> bool {
+    let catalog = &state.catalog;
+    let known = (state.owned.keys())
+        .chain(&catalog.projects)
+        .chain(&catalog.sources)
+        .chain(catalog.roots.values());
+    let items = inv.items.iter().map(|item| &item.path);
+    !known
+        .chain(items.filter(|p| *p != path))
+        .any(|p| p.starts_with(path))
 }
 
 #[derive(Clone, PartialOrd, Ord, PartialEq, Eq)]

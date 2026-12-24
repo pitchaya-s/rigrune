@@ -1,12 +1,12 @@
 import { displayName } from "../lib/kinds";
 import { useState } from "react";
-import { Undo2, X } from "lucide-react";
 import type { LibraryWorkspace } from "../app/useLibraryWorkspace";
 import { short } from "../app/navigation";
 import { Dialog, DialogActions } from "../components/Dialog";
-import { cn, dangerous, line } from "../components/ui";
+import { dangerous } from "../components/ui";
 import type { Plan } from "../lib/types";
 import { usePreferences } from "../settings/preferences";
+import { UndoNotice } from "./UndoNotice";
 
 type Deletion = {
   action: "deleteresources";
@@ -70,40 +70,17 @@ export function useDeleteResources(model: LibraryWorkspace) {
     : [];
   return {
     remove: disabled ? undefined : remove,
-    notice: deleted &&
-      snapshot.history.restore?.id === deleted.review &&
-      !snapshot.history.pending && (
-        <div
-          role="status"
-          className={cn(
-            line,
-            "bg-mint py-0.75 pr-4.75 pl-6.5 text-sm text-green",
-          )}
-        >
-          <span className="mr-auto">
-            {deleted.ids.length === 1
-              ? "Resource deleted"
-              : deleted.ids.length + " resources deleted"}
-          </span>
-          <button
-            disabled={busy}
-            onClick={() =>
-              load({ action: "restore", id: deleted.review }, () =>
-                setDeleted(undefined),
-              )
-            }
-          >
-            <Undo2 />
-            Undo
-          </button>
-          <button
-            aria-label="Dismiss deletion"
-            onClick={() => setDeleted(undefined)}
-          >
-            <X />
-          </button>
-        </div>
-      ),
+    notice: deleted && (
+      <UndoNotice
+        model={model}
+        review={deleted.review}
+        close={() => setDeleted(undefined)}
+      >
+        {deleted.ids.length === 1
+          ? "Resource deleted"
+          : deleted.ids.length + " resources deleted"}
+      </UndoNotice>
+    ),
     dialog: pending && (
       <Dialog
         title={

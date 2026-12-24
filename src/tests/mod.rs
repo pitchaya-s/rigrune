@@ -120,6 +120,7 @@ impl Fixture {
 
 mod assignments;
 mod batch;
+mod cleanup;
 mod compat;
 mod composition;
 mod copies;
