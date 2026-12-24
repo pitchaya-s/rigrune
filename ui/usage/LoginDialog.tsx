@@ -3,7 +3,7 @@ import { Copy, ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogActions } from "../components/Dialog";
 import { alert, cn, line, outline, primary } from "../components/ui";
-import { call, type Machine } from "../lib/hosts";
+import { call, inApp, type Machine } from "../lib/hosts";
 
 type Step = {
   state: string;
@@ -180,8 +180,7 @@ export function LoginDialog({
               </p>
             )}
             <div className="flex flex-wrap gap-2">
-              {location.protocol === "tauri:" ||
-              location.hostname === "tauri.localhost" ? (
+              {inApp() ? (
                 <button
                   className={button}
                   onClick={() =>

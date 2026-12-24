@@ -10,7 +10,7 @@ use std::{
     ffi::OsString,
     os::unix::{fs::MetadataExt, process::ExitStatusExt},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -52,6 +52,32 @@ pub(crate) fn has(name: &str) -> bool {
 /// The command that opens a file or address in its usual app.
 pub(crate) fn opener() -> PathBuf {
     tool(if MACOS { "open" } else { "xdg-open" })
+}
+
+/// Open an address in the browser.
+pub(crate) fn browse(url: &str) -> std::io::Result<()> {
+    let mut child = Command::new(opener())
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+/// Open one of RigRune's own pages, which Settings links to.
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub(crate) fn open_page(url: String) -> Result<(), String> {
+    let own = [
+        "https://pitchaya-s.github.io/rigrune/",
+        "https://github.com/pitchaya-s/rigrune/",
+    ];
+    if !own.iter().any(|page| url.starts_with(page)) {
+        return Err("Unexpected page".into());
+    }
+    browse(&url).map_err(|e| e.to_string())
 }
 
 /// Run `program` for at most `seconds`. It then has `grace` seconds to stop

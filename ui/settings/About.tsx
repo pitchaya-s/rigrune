@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
-import { ArrowUpCircle, Check, Copy, RefreshCw } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  ArrowUpCircle,
+  Check,
+  Copy,
+  ExternalLink,
+  RefreshCw,
+} from "lucide-react";
 import { alert, cn, line, outline } from "../components/ui";
-import { call, local } from "../lib/hosts";
+import { call, inApp, local } from "../lib/hosts";
 
 type Release = {
   current: string;
@@ -9,6 +16,15 @@ type Release = {
   message?: string;
   command?: string | null;
 };
+
+const pages = [
+  ["Documentation", "https://pitchaya-s.github.io/rigrune/"],
+  ["What's new", "https://github.com/pitchaya-s/rigrune/releases"],
+  [
+    "Report a problem",
+    "https://github.com/pitchaya-s/rigrune/issues/new/choose",
+  ],
+];
 
 /** This version, and a check for a newer one that only runs when asked. */
 export function About() {
@@ -84,6 +100,28 @@ export function About() {
             archive from the releases page.
           </p>
         ))}
+      {pages.map(([title, url]) => (
+        <a
+          key={title}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={cn(
+            line,
+            "justify-between border-b border-line py-3.5 font-medium text-ink no-underline hover:text-accent [&_svg]:text-muted",
+          )}
+          onClick={(e) => {
+            if (!inApp()) return;
+            e.preventDefault();
+            invoke("open_page", { url }).catch(() =>
+              setProblem("Couldn't open your browser. Go to " + url),
+            );
+          }}
+        >
+          {title}
+          <ExternalLink className="size-4" />
+        </a>
+      ))}
     </>
   );
 }

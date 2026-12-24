@@ -32,10 +32,13 @@ export function Paths({
 }: CatalogSettings & { kind: "projects" | "sources" }) {
   const [value, setValue] = useState("");
   const projects = kind === "projects";
-  const { home, catalog, assignments } = snapshot;
-  const paths = catalog[kind];
+  const { home, catalog, assignments, imports } = snapshot;
+  // What RigRune keeps itself is in the library, under a name.
+  const paths = catalog[kind].filter(
+    (p) => projects || !imports.some((i) => i.path === p),
+  );
   const path = expandPath(value, home);
-  const duplicate = paths.includes(path);
+  const duplicate = catalog[kind].includes(path);
   const found = projects
     ? (snapshot.suggestedProjects ?? []).filter((p) => !paths.includes(p))
     : [];
@@ -81,7 +84,7 @@ export function Paths({
       </form>
       <h3>
         {projects ? "Projects" : "Resource folders"}
-        <em>{paths.length}</em>
+        {paths.length > 0 && <em>{paths.length}</em>}
       </h3>
       {!paths.length ? (
         <p className={placeholder}>

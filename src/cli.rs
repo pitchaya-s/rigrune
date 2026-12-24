@@ -329,7 +329,8 @@ pub(crate) fn run() -> Result<()> {
             return tauri::Builder::default()
                 .invoke_handler(tauri::generate_handler![
                     library,
-                    crate::library::accounts::signin::open_login
+                    crate::library::accounts::signin::open_login,
+                    crate::system::open_page
                 ])
                 .run(tauri::generate_context!())
                 .map_err(Into::into);

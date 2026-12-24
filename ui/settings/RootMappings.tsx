@@ -80,7 +80,8 @@ export function RootMappings({ snapshot, save, busy }: CatalogSettings) {
         </button>
       </div>
       <h3>
-        Custom home directories<em>{Object.keys(roots).length}</em>
+        Custom home directories
+        {Object.keys(roots).length > 0 && <em>{Object.keys(roots).length}</em>}
       </h3>
       {Object.entries(roots).map(([dir, path]) => (
         <button

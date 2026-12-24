@@ -31,10 +31,10 @@ body:
   - type: input
     id: system
     attributes:
-      label: Distribution and desktop
-      placeholder: "Fedora 43, GNOME"
+      label: System
+      placeholder: "Fedora 43 with GNOME, or macOS 26"
   - type: input
     id: rigrune
     attributes:
-      label: RigRune commit
-      description: Run `git rev-parse --short HEAD` in your RigRune checkout.
+      label: RigRune version
+      description: Run `rigrune --version`, or look in Settings → About.

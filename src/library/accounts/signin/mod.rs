@@ -205,14 +205,5 @@ pub(crate) fn open_login(provider: String, url: String) -> std::result::Result<(
     {
         return Err("Unexpected authorization URL".into());
     }
-    let mut child = Command::new(crate::system::opener())
-        .arg(url)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "Copy the link into your browser.")?;
-    thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    crate::system::browse(&url).map_err(|_| "Copy the link into your browser.".into())
 }

@@ -58,5 +58,5 @@ body:
   - type: input
     id: rigrune
     attributes:
-      label: RigRune commit
-      description: Run `git rev-parse --short HEAD` in your RigRune checkout.
+      label: RigRune version
+      description: Run `rigrune --version`, or look in Settings → About.

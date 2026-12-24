@@ -155,7 +155,9 @@ test("projects, resource folders and home mappings only change the selected mach
   await settings.getByText(/Custom home directories\s*1/).waitFor();
   assert.equal(catalog(right).roots[".codex"], extra);
   await click("Use default");
-  await settings.getByText(/Custom home directories\s*0/).waitFor();
+  await settings
+    .getByText("All harnesses use their default directories.")
+    .waitFor();
   assert.deepEqual(catalog(right).roots, {});
   assert.deepEqual(catalog(right).projects, [right.project]);
   assert.deepEqual(catalog(right).sources, []);

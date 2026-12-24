@@ -70,3 +70,7 @@ export function knownMachines(): Machine[] {
 
 /** What to call a machine in the middle of a sentence. */
 export const inSentence = (alias: string) => alias || "this computer";
+
+/** Links have to go through the app there, because it has only one window. */
+export const inApp = () =>
+  location.protocol === "tauri:" || location.hostname === "tauri.localhost";
