@@ -1,5 +1,6 @@
 mod formats;
 use super::checkout;
+use crate::Catalog;
 pub(super) use formats::{gemini, gemini_folder};
 // Only token counters and grouping metadata leave this module.
 use anyhow::Result;
@@ -67,7 +68,8 @@ struct Report {
 fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }
-/// Session files that changed within `days`. Never follows a link.
+/// Session files that changed within `days`. Follows a link to the folder
+/// itself, as when someone keeps the logs on another disk, and none in it.
 pub(super) fn recent(
     dir: &Path,
     depth: u8,
@@ -75,7 +77,7 @@ pub(super) fn recent(
     now: SystemTime,
     found: &mut impl FnMut(PathBuf),
 ) {
-    if depth == 0 || dir.is_symlink() {
+    if depth == 0 {
         return;
     }
     let Ok(items) = fs::read_dir(dir) else { return };
@@ -366,7 +368,12 @@ impl Report {
     }
 }
 /// Usage over the last `days` days, today included. At most a year.
-pub(super) fn report(home: &Path, harnesses: Option<&[String]>, days: u16) -> Result<Value> {
+pub(super) fn report(
+    home: &Path,
+    catalog: &Catalog,
+    harnesses: Option<&[String]>,
+    days: u16,
+) -> Result<Value> {
     let enabled = |name: &str| harnesses.is_none_or(|list| list.iter().any(|s| s == name));
     let days = days.clamp(1, 366);
     let mut r = Report {
@@ -388,7 +395,7 @@ pub(super) fn report(home: &Path, harnesses: Option<&[String]>, days: u16) -> Re
         (".config/tokscale/cursor-cache", "Cursor"),
     ] {
         if enabled(tool) {
-            r.walk(&home.join(dir), tool, 6)
+            r.walk(&catalog.at_home(home, dir), tool, 6)
         }
     }
     for (dir, tool) in [
@@ -440,7 +447,7 @@ mod tests {
             grok.join("unified.jsonl"),
             "{\"msg\":\"startup timing\"}\n".repeat(5000),
         )?;
-        let report = report(home.path(), None, 31)?;
+        let report = report(home.path(), &Catalog::default(), None, 31)?;
         assert_eq!(
             report["unrecognized"],
             json!([{"tool":"Gemini CLI","files":2,"failed":2}])
@@ -511,7 +518,7 @@ mod tests {
                 .map(|l| l.to_string())
                 .join("\n"),
         )?;
-        let report = report(home.path(), None, 7)?;
+        let report = report(home.path(), &Catalog::default(), None, 7)?;
         let rows = report["rows"].as_array().unwrap();
         let mut found: Vec<_> = rows
             .iter()

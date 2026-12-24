@@ -1,7 +1,7 @@
 //! Find calls to skills, agents, commands and MCP servers in session logs.
 mod sessions;
 
-use crate::library::usage;
+use crate::{Catalog, library::usage};
 use anyhow::Result;
 use memchr::memmem;
 use serde_json::Value;
@@ -68,6 +68,7 @@ const DATABASES: [(&str, &str); 2] = [
 
 pub(super) fn read(
     home: &Path,
+    catalog: &Catalog,
     harnesses: Option<&[String]>,
     since: &str,
     now: SystemTime,
@@ -77,16 +78,22 @@ pub(super) fn read(
     let mut files = Vec::new();
     for (dir, harness) in FOLDERS {
         if enabled(harness) {
-            usage::recent(&home.join(dir), 6, super::DAYS, now, &mut |path| {
-                let extension = path.extension().unwrap_or_default();
-                if match harness {
-                    "Claude Code" | "Codex" => extension == "jsonl",
-                    "Gemini CLI" => extension == "jsonl" || extension == "json",
-                    _ => sessions::accepts(harness, &path),
-                } {
-                    files.push((path, harness));
-                }
-            });
+            usage::recent(
+                &catalog.at_home(home, dir),
+                6,
+                super::DAYS,
+                now,
+                &mut |path| {
+                    let extension = path.extension().unwrap_or_default();
+                    if match harness {
+                        "Claude Code" | "Codex" => extension == "jsonl",
+                        "Gemini CLI" => extension == "jsonl" || extension == "json",
+                        _ => sessions::accepts(harness, &path),
+                    } {
+                        files.push((path, harness));
+                    }
+                },
+            );
         }
     }
     for (path, harness) in DATABASES {

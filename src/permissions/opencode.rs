@@ -1,14 +1,14 @@
 //! OpenCode and Kilo Code. The last matching rule decides, in the order the
 //! rules are written, and settings files are merged one over another.
 //! OpenCode 2 keeps the same rules as a list.
-use super::{Decision, Effect, File, Format, Rule, pattern};
+use super::{At, Decision, Effect, File, Format, Rule, pattern};
 use crate::permissions::Scope;
 use anyhow::{Context, Result, ensure};
 use jsonc_parser::{
     ast,
     cst::{CstInputValue, CstObject, CstRootNode},
 };
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub(super) struct Settings {
     /// In the order they are read.
@@ -25,8 +25,8 @@ pub(super) const OPENCODE: Settings = Settings {
         ".config/opencode/opencode.json",
         ".config/opencode/opencode.jsonc",
     ],
-    new: ".config/opencode/opencode.json",
-    old: Some(".config/opencode/config.json"),
+    new: "opencode.json",
+    old: Some("config.json"),
 };
 pub(super) const KILO: Settings = Settings {
     files: &[
@@ -36,7 +36,7 @@ pub(super) const KILO: Settings = Settings {
         ".config/kilo/opencode.json",
         ".config/kilo/opencode.jsonc",
     ],
-    new: ".config/kilo/kilo.jsonc",
+    new: "kilo.jsonc",
     old: None,
 };
 
@@ -275,8 +275,8 @@ fn add(root: &CstRootNode, command: &str, decision: Decision) -> Result<()> {
 }
 
 impl Format for Settings {
-    fn files(&self, home: &Path) -> Vec<PathBuf> {
-        self.files.iter().map(|file| home.join(file)).collect()
+    fn files(&self, at: At) -> Vec<PathBuf> {
+        self.files.iter().map(|file| at(file)).collect()
     }
     fn rules(&self, files: &[File]) -> Result<Vec<Rule>> {
         let mut tools = vec![];

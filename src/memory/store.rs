@@ -307,7 +307,7 @@ impl Store {
         let claude = catalog.resolve_path(home, false, ".claude");
         let settings = claude.join("settings.json");
         store.off = parse_config(&settings).is_ok_and(|s| s["autoMemoryEnabled"] == false);
-        let listed = parse_config(&home.join(".claude.json")).unwrap_or_default();
+        let listed = parse_config(&catalog.at_home(home, ".claude.json")).unwrap_or_default();
         let listed = listed["projects"].as_object().into_iter().flatten();
         let mut known = catalog.projects.iter().cloned().collect::<Vec<_>>();
         known.extend(listed.map(|(path, _)| PathBuf::from(path)));

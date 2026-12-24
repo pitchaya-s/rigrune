@@ -209,6 +209,11 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
         if !path.exists() {
             continue;
         }
+        let native_readers = |markdown| {
+            let mut readers = native_readers(kind, h, project, markdown);
+            readers.retain(|h| project || catalog.reaches(root, &path, h));
+            readers
+        };
         let single = FILES.contains(&(*home, *workspace, *kind, *h));
         if single {
             if let Err(reason) = inv.follow(catalog, &path) {
@@ -216,14 +221,15 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
                 continue;
             }
             if path.is_file() {
+                let readers = native_readers(true);
                 files
                     .entry(path)
                     .or_insert((*kind, vec![]))
                     .1
-                    .extend(native_readers(kind, h, project, true))
+                    .extend(readers)
             }
         } else if path.canonicalize().ok().as_ref() != Some(&path) {
-            let readers = native_readers(kind, h, project, true);
+            let readers = native_readers(true);
             inv.link(path, kind, &place, project, readers);
         } else if let Ok(entries) = fs::read_dir(&path) {
             for entry in entries.take(3000).flatten() {
@@ -236,7 +242,7 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
                 {
                     continue;
                 }
-                let readers = native_readers(kind, h, project, markdown);
+                let readers = native_readers(markdown);
                 match entry.file_type() {
                     Ok(t) if t.is_file() => {
                         files.insert(item, (*kind, readers));

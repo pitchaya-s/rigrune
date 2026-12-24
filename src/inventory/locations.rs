@@ -135,6 +135,8 @@ impl Inventory {
         );
         let start = self.items.len();
         let resolve = |rel: &str| catalog.resolve_path(base, !matches!(scope, Scope::Home), rel);
+        let home = matches!(scope, Scope::Home);
+        let reaches = |path: &Path, h: &str| !home || catalog.reaches(base, path, h);
         let Locations { roots, configs } = Locations::for_scope(scope);
         if matches!(scope, Scope::Source) {
             crate::native::discover_library(self, base);
@@ -157,8 +159,8 @@ impl Inventory {
             if whole && scope == "Source" && dir == "skills" {
                 continue;
             }
-            readers.retain(|h| !self.imports.ignores(h, dir));
             let root = resolve(dir);
+            readers.retain(|h| !self.imports.ignores(h, dir) && reaches(&root, h));
             if let Err(e) = self.skills(&root, scope, location, readers) {
                 self.warnings.push(format!("{} · {e}", root.display()));
             }
@@ -170,6 +172,10 @@ impl Inventory {
             }
         }
         for item in &mut self.items[start..] {
+            // Skills can have links in folders that weren't moved.
+            if item.kind != "Skill" {
+                item.readers.retain(|h| reaches(&item.path, h));
+            }
             if let Some(&owner) = item.readers.first() {
                 self.imports
                     .filter(owner, item.kind, scope == "Project", &mut item.readers);

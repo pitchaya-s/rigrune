@@ -1,11 +1,8 @@
 //! Codex's rule files. They are Starlark, of which RigRune reads the calls to
 //! `prefix_rule`. The strictest matching rule decides, across every file.
-use super::{Decision, Effect, File, Format, HEADER, Rule, Scope, folder, own_file};
+use super::{At, Decision, Effect, File, Format, HEADER, Rule, Scope, folder, own_file};
 use anyhow::{Context, Result};
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, path::PathBuf};
 
 const FOLDER: &str = ".codex/rules";
 const OWN: &str = "rigrune.rules";
@@ -190,8 +187,8 @@ fn read(file: &File) -> Option<Vec<Rule>> {
 }
 
 impl Format for Codex {
-    fn files(&self, home: &Path) -> Vec<PathBuf> {
-        folder(home, FOLDER, OWN, "rules")
+    fn files(&self, at: At) -> Vec<PathBuf> {
+        folder(&at(FOLDER), OWN, "rules")
     }
     fn rules(&self, files: &[File]) -> Result<Vec<Rule>> {
         let mut rules = vec![];

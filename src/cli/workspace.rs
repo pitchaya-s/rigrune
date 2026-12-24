@@ -619,9 +619,14 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
         }
         Workspace::Root { key, path } => {
             catalog.roots.remove(&key);
-            if let Some(path) = path {
-                catalog.roots.insert(key, path);
-            }
+            done = match path {
+                Some(path) => {
+                    let line = format!("RigRune reads {} instead of ~/{key} now.", path.display());
+                    catalog.roots.insert(key, path);
+                    line
+                }
+                None => format!("RigRune reads ~/{key} again."),
+            };
         }
         Workspace::Deployment { method, projects } => {
             let copy = method == "copy";

@@ -46,6 +46,18 @@ RigRune still stops in a few cases, and the message says which:
 - The file belongs to another account or is read-only, as with Home Manager's links into the Nix store. Change those settings where they are generated.
 - Two harnesses lead to the same settings file in one review. Review them one at a time.
 
+## My harness keeps its files somewhere else
+
+If you moved a harness's folder with a setting such as `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `GROK_HOME` or `KIRO_HOME`, tell RigRune once on each computer. Open **Settings → Home directories**, or run:
+
+```bash
+rigrune root .claude ~/work/claude
+```
+
+RigRune then finds, deploys, blocks commands and counts usage there. When the setting is in its environment, a scan notice says so. The desktop app doesn't see settings from your shell profile if you start it from the applications menu.
+
+Only the harness itself follows such a setting. Cursor, Grok, OpenCode and Kilo Code read `~/.claude/skills`, but not a folder that `CLAUDE_CONFIG_DIR` names, so RigRune deploys to them separately. To share one folder with all of them, make `~/.claude` a link to it instead.
+
 ## Sign-in opens the wrong account
 
 Check the selected machine, then verify the identity under **Show harness details**. Close running sessions and reopen the harness. Check for a custom configuration directory or a separate IDE login. For interrupted changes, follow [switch recovery](accounts.md#recover-an-interrupted-switch).

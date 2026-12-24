@@ -1,6 +1,6 @@
 //! Harnesses that list what they may not do as strings, such as
 //! `Bash(git push *)`. A denied command stays denied whatever else is listed.
-use super::{Decision, Effect, File, Format, Rule, Scope, pattern};
+use super::{At, Decision, Effect, File, Format, Rule, Scope, pattern};
 use crate::{
     hooks::{self, Entry},
     inventory::parse_text,
@@ -91,8 +91,8 @@ fn item(key: &str, text: String) -> Entry {
 }
 
 impl Format for Json {
-    fn files(&self, home: &Path) -> Vec<PathBuf> {
-        vec![home.join(self.file)]
+    fn files(&self, at: At) -> Vec<PathBuf> {
+        vec![at(self.file)]
     }
     fn rules(&self, files: &[File]) -> Result<Vec<Rule>> {
         let file = &files[0];
@@ -200,16 +200,18 @@ impl Grok {
 }
 
 impl Format for Grok {
-    fn files(&self, home: &Path) -> Vec<PathBuf> {
-        vec![home.join(".grok/config.toml"), home.join(CLAUDE.file)]
+    fn files(&self, at: At) -> Vec<PathBuf> {
+        vec![at(".grok/config.toml"), at(CLAUDE.file)]
     }
-    fn borrows(&self, file: &Path) -> bool {
-        file.ends_with(CLAUDE.file)
+    fn kept<'a>(&self, files: &'a [File]) -> &'a [File] {
+        &files[..1]
     }
     fn rules(&self, files: &[File]) -> Result<Vec<Rule>> {
         let mut rules = Self::own(&files[0])?;
         // Claude Code reports what is wrong with its file.
-        rules.extend(CLAUDE.rules(&files[1..]).unwrap_or_default());
+        if files.len() > 1 {
+            rules.extend(CLAUDE.rules(&files[1..]).unwrap_or_default());
+        }
         Ok(rules)
     }
     fn set(&self, files: &mut [File], command: &str, decision: Option<Decision>) -> Result<()> {

@@ -91,11 +91,12 @@ pub(crate) fn readers(
 ) -> Vec<&'static str> {
     let at = |rel: &str| links::place(catalog, &catalog.resolve_path(root, project, rel));
     let path = links::place(catalog, path);
-    let Some((_, names)) = files(project).iter().find(|(rel, _)| at(rel) == path) else {
+    let Some((rel, names)) = files(project).iter().find(|(rel, _)| at(rel) == path) else {
         return vec![];
     };
     let mut names = names.to_vec();
     names.extend(borrowers(catalog, root, project, &path));
+    names.retain(|h| project || catalog.reaches(root, &catalog.at_home(root, rel), h));
     names
 }
 
@@ -116,6 +117,9 @@ pub(crate) fn borrowers(
     fallbacks
         .iter()
         .filter(|(rel, _, own)| at(rel) == path && !own.iter().any(|own| at(own).exists()))
+        .filter(|(rel, reader, _)| {
+            project || catalog.reaches(root, &catalog.at_home(root, rel), reader)
+        })
         .map(|(_, reader, _)| *reader)
         .collect()
 }

@@ -122,6 +122,50 @@ fn custom_home_paths_are_shared_by_discovery_and_deployment_only_at_home() -> Re
     assert!(f.project.join(".claude/skills/review").is_symlink());
     Ok(())
 }
+/// As with `CLAUDE_CONFIG_DIR`, which the other harnesses ignore.
+#[test]
+fn only_its_own_harness_finds_a_folder_that_moved() -> Result<()> {
+    let f = Fixture::new()?;
+    let (old, new) = (f.lib.home.join(".claude"), f.lib.home.join("custom"));
+    fs::create_dir_all(&old)?;
+    fs::write(old.join("settings.json"), "{}")?;
+    fs::create_dir_all(new.join("skills/tidy"))?;
+    fs::write(new.join("skills/tidy/SKILL.md"), "Tidy")?;
+    for (path, name) in [(&f.lib.home, "old-docs"), (&new, "new-docs")] {
+        let servers = json!({"mcpServers":{name:{"command":"docs"}}});
+        fs::write(path.join(".claude.json"), servers.to_string())?;
+    }
+    f.change_catalog(|c| {
+        c.roots.insert(".claude".into(), new.clone());
+    })?;
+    let readers = |name: &str| -> Result<Value> {
+        let scan = f.lib.execute(Request::Scan)?;
+        let items = scan["inventory"]["items"].as_array().unwrap();
+        let item = items.iter().find(|i| i["name"] == name);
+        Ok(item.map_or(Value::Null, |i| i["readers"].clone()))
+    };
+    assert_eq!(readers("tidy")?, json!(["Claude Code"]));
+    assert_eq!(readers("new-docs")?, json!(["Claude Code"]));
+    assert_eq!(readers("old-docs")?, Value::Null);
+
+    // A rule in the old folder would block nothing.
+    let mut request = json!({"action":"permissions","operation":"set","changes":[
+        {"command":"git push","harness":"Claude Code","decision":"block"}]});
+    let plan = f.lib.execute(serde_json::from_value(request.clone())?)?;
+    request["review"] = plan["review"].clone();
+    f.lib.execute(serde_json::from_value(request)?)?;
+    assert!(fs::read_to_string(new.join("settings.json"))?.contains("git push"));
+    assert_eq!(fs::read_to_string(old.join("settings.json"))?, "{}");
+
+    // Every harness follows a link.
+    fs::remove_dir_all(&old)?;
+    symlink(&new, &old)?;
+    let all = readers("tidy")?;
+    assert!(all.as_array().unwrap().contains(&json!("Cursor")), "{all}");
+    assert_eq!(readers("new-docs")?, Value::Null);
+    assert_eq!(readers("old-docs")?[0], "Claude Code");
+    Ok(())
+}
 #[test]
 fn reject_linked_or_missing_home_mapping() -> Result<()> {
     let f = Fixture::new()?;

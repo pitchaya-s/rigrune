@@ -2,7 +2,7 @@
 //! All changes use the normal deployment journal.
 mod grok;
 use crate::{
-    State,
+    Catalog, State,
     deploy::{Assignment, Operation, Owned, Plan, hash},
     hooks::Entry,
     inventory::{Inventory, links, read_settings, skill_folders},
@@ -39,7 +39,7 @@ fn legacy(home: &Path, state: &State, harness: &str) -> Option<&'static str> {
         .iter()
         .find(|(h, _)| *h == harness)
         .map(|(_, file)| *file)
-        .filter(|file| denied(state, &home.join(file)).is_some())
+        .filter(|file| denied(state, &state.catalog.at_home(home, file)).is_some())
 }
 
 #[derive(Serialize)]
@@ -88,8 +88,12 @@ fn denied(state: &State, path: &Path) -> Option<Vec<String>> {
 }
 
 /// The harness is set up on this machine, so its settings folder exists.
-fn installed(home: &Path, file: &str) -> bool {
-    home.join(file).parent().is_some_and(Path::is_dir)
+fn installed(home: &Path, state: &State, file: &str) -> bool {
+    state
+        .catalog
+        .at_home(home, file)
+        .parent()
+        .is_some_and(Path::is_dir)
 }
 
 /// Deployments that require this harness to restrict imports.
@@ -125,8 +129,13 @@ pub fn switches(home: &Path, state: &State, inv: &Inventory) -> Vec<Switch> {
                     let rules = inv.skill_rules.iter().find(|(h, _)| *h == harness);
                     let blocked =
                         |name: &String| rules.is_some_and(|(_, rules)| denies(rules, name));
-                    let names = denied(state, &home.join(file))
-                        .or_else(|| denied(state, &home.join(legacy(home, state, harness)?)))
+                    let names = denied(state, &state.catalog.at_home(home, file))
+                        .or_else(|| {
+                            denied(
+                                state,
+                                &state.catalog.at_home(home, legacy(home, state, harness)?),
+                            )
+                        })
                         .unwrap_or_default()
                         .into_iter()
                         .filter(blocked)
@@ -144,7 +153,7 @@ pub fn switches(home: &Path, state: &State, inv: &Inventory) -> Vec<Switch> {
                 applied,
                 waiting: on
                     && !applied
-                    && installed(home, file)
+                    && installed(home, state, file)
                     && leaks(home, state, inv, &state.assignments, harness),
                 file,
                 folders,
@@ -162,10 +171,10 @@ pub struct Imports {
 }
 
 impl Imports {
-    pub fn load(home: &Path) -> Self {
-        let grok = GrokSettings::load(home);
+    pub fn load(home: &Path, catalog: &Catalog) -> Self {
+        let grok = GrokSettings::load(&catalog.at_home(home, GROK));
         let mut ignored = vec![];
-        if copilot_off(home) {
+        if copilot_off(home, catalog) {
             ignored.push(("GitHub Copilot", ".claude/skills"));
         }
         for (_, owner, folder) in GROK_SOURCES {
@@ -252,13 +261,13 @@ fn parse(text: &str) -> Value {
 
 /// The skill rules each harness's global settings set, whether RigRune or
 /// someone else wrote them, in the order the harness loads them.
-pub fn skill_rules(home: &Path) -> Vec<(&'static str, Rules)> {
+pub fn skill_rules(home: &Path, catalog: &Catalog) -> Vec<(&'static str, Rules)> {
     RULE_FILES
         .iter()
         .filter_map(|&(harness, files)| {
             let rules = files
                 .iter()
-                .filter_map(|file| read_settings(&home.join(file)).ok())
+                .filter_map(|file| read_settings(&catalog.at_home(home, file)).ok())
                 .flat_map(|text| document_rules(&parse(&text)))
                 .collect::<Rules>();
             (!rules.is_empty()).then_some((harness, rules))
@@ -312,13 +321,13 @@ pub fn denies(rules: &Rules, name: &str) -> bool {
 }
 
 /// Exact skill names someone set a rule for outside `skip`.
-fn hand_written(home: &Path, harness: &str, skip: &[&str]) -> BTreeSet<String> {
+fn hand_written(home: &Path, catalog: &Catalog, harness: &str, skip: &[&str]) -> BTreeSet<String> {
     RULE_FILES
         .iter()
         .filter(|(h, _)| *h == harness)
         .flat_map(|(_, files)| files.iter())
         .filter(|file| !skip.contains(file))
-        .filter_map(|file| read_settings(&home.join(file)).ok())
+        .filter_map(|file| read_settings(&catalog.at_home(home, file)).ok())
         .flat_map(|text| document_rules(&parse(&text)))
         .map(|(pattern, _)| pattern)
         .collect()
@@ -415,7 +424,7 @@ fn hidden(
     let read = |base: &Path, project: bool| {
         skill_folders(project)
             .into_iter()
-            .filter(|(_, names)| names.contains(&harness))
+            .filter(|(dir, names)| names.contains(&harness) && (project || inv.finds(dir, harness)))
             .map(|(dir, _)| links::folder(catalog, &catalog.resolve_path(base, project, dir)))
             .collect::<Vec<_>>()
     };
@@ -488,7 +497,7 @@ fn deny_rules(
     file: &'static str,
     force: Option<bool>,
 ) -> Result<Option<(Operation, Vec<String>)>> {
-    let path = home.join(file);
+    let path = state.catalog.at_home(home, file);
     let had = denied(state, &path);
     let on = force.unwrap_or(had.is_some());
     if !on && had.is_none() {
@@ -532,7 +541,7 @@ fn deny_rules(
                 .filter(|(h, _)| *h == harness)
                 .map(|(_, f)| *f),
         );
-        let elsewhere = hand_written(home, harness, &skip);
+        let elsewhere = hand_written(home, &state.catalog, harness, &skip);
         names = hidden(home, state, inv, next, harness)
             .into_iter()
             // A literal name must never turn into a wildcard deny rule.
@@ -635,7 +644,7 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
         let deploying_grok =
             harness == "Grok" && plan.next.iter().any(|a| a.target.harness == "Grok");
         let start = !state.skill_sharing_off.contains(harness)
-            && (installed(home, file) || deploying_grok)
+            && (installed(home, state, file) || deploying_grok)
             && leaks(home, state, inv, &plan.next, harness);
         // A single transaction must write config.toml only once. An MCP
         // adoption may only record ownership until isolation needs a write.
@@ -645,7 +654,7 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
             && let Some(op) = plan
                 .operations
                 .iter_mut()
-                .find(|op| matches!(op, Operation::Remember(path, _) if path == &home.join(GROK)))
+                .find(|op| matches!(op, Operation::Remember(path, _) if path == &state.catalog.at_home(home, GROK)))
             && let Operation::Remember(path, receipt) = op
         {
             let text = read_settings(path)?;
@@ -663,7 +672,7 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
             }) = plan
                 .operations
                 .iter_mut()
-                .find(|op| matches!(op, Operation::Write {path, ..} if path == &home.join(GROK)))
+                .find(|op| matches!(op, Operation::Write {path, ..} if path == &state.catalog.at_home(home, GROK)))
         {
             match edit_grok(path, body.as_deref().unwrap_or_default(), after, Edit::Stop) {
                 Ok(updated) if body.as_ref() == Some(&updated) => (),
@@ -684,13 +693,13 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
         };
         let found = if folders.is_empty() {
             let force = (start
-                && denied(state, &home.join(file)).is_none()
+                && denied(state, &state.catalog.at_home(home, file)).is_none()
                 && !hidden(home, state, inv, &plan.next, harness).is_empty())
             .then_some(true);
             deny_ops(home, state, inv, &plan.next, harness, file, force)
         } else if start && !applied {
             if harness == "GitHub Copilot" {
-                let made = !home.join(file).exists();
+                let made = !state.catalog.at_home(home, file).exists();
                 plan.restricted.insert(harness.into(), Some(made));
             }
             folder_ops(home, state, harness, file, folders, Edit::Stop)
@@ -736,7 +745,7 @@ pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Res
 /// Only takes out what RigRune wrote, and never stops a removal.
 fn release(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan, extra: &mut Vec<String>) {
     for (harness, file, folders) in SWITCHES {
-        let path = home.join(file);
+        let path = state.catalog.at_home(home, file);
         let ours = match harness {
             "Grok" => !inv.imports.grok.empty(),
             _ => state.replaced.restricted.contains_key(harness),
@@ -812,8 +821,8 @@ fn release_grok(path: &Path, op: &mut Operation) -> Result<Option<String>> {
     Ok(Some(next))
 }
 
-fn copilot_off(home: &Path) -> bool {
-    read_settings(&home.join(COPILOT))
+fn copilot_off(home: &Path, catalog: &Catalog) -> bool {
+    read_settings(&catalog.at_home(home, COPILOT))
         .is_ok_and(|text| crate::hooks::contains(&text, &[copilot_entry()]))
 }
 
@@ -828,7 +837,7 @@ fn folder_ops(
     edit: Edit,
 ) -> Result<(Vec<Operation>, Vec<String>)> {
     let on = edit == Edit::Stop;
-    let path = home.join(file);
+    let path = state.catalog.at_home(home, file);
     let now = current(&path)?;
     let text = now.clone().unwrap_or_default();
     let mut after = state.owned.get(&path).cloned();
@@ -886,30 +895,30 @@ pub fn plan(home: &Path, state: &State, inv: &Inventory, harness: &str, on: bool
     // An explicit Grok switch change applies even before the first deployment.
     let needed = !on
         || harness == "Grok"
-        || (installed(home, file) && leaks(home, state, inv, &state.assignments, harness));
+        || (installed(home, state, file) && leaks(home, state, inv, &state.assignments, harness));
     let operations: Vec<Operation> = match harness {
         _ if !needed => vec![],
         "Grok" if !on && inv.imports.grok.empty() => vec![],
         "Grok" if on && inv.imports.grok.applied() => vec![],
-        "GitHub Copilot" if on == copilot_off(home) => vec![],
+        "GitHub Copilot" if on == copilot_off(home, &state.catalog) => vec![],
         "GitHub Copilot" | "Grok" => {
             let edit = if on { Edit::Stop } else { Edit::Allow };
             let (ops, notes) = folder_ops(home, state, harness, file, folders, edit)?;
             if harness == "GitHub Copilot" {
-                let made = !home.join(file).exists();
+                let made = !state.catalog.at_home(home, file).exists();
                 restricted.insert(harness.into(), on.then_some(made));
             }
             changes.extend(notes);
             ops
         }
         _ if on
-            && (denied(state, &home.join(file)).is_some()
+            && (denied(state, &state.catalog.at_home(home, file)).is_some()
                 || hidden(home, state, inv, &state.assignments, harness).is_empty()) =>
         {
             vec![]
         }
         _ if !on
-            && denied(state, &home.join(file)).is_none()
+            && denied(state, &state.catalog.at_home(home, file)).is_none()
             && legacy(home, state, harness).is_none() =>
         {
             vec![]

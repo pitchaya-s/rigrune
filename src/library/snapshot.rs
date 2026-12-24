@@ -15,6 +15,11 @@ impl Session<'_> {
                 .keys()
                 .any(|d| msg.starts_with(&format!("{} · linked", d.display())))
         });
+        inventory
+            .warnings
+            .extend(state.catalog.unread(&self.library.home, |name| {
+                Some(std::env::var_os(name)?.into())
+            }));
         // One notice about a missing project covers everything in it.
         let projects = state.catalog.projects.iter();
         let missing = projects.filter(|p| !p.exists()).collect::<Vec<_>>();

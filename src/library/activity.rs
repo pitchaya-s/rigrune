@@ -5,7 +5,10 @@ mod logs;
 mod weight;
 
 use super::checkout;
-use crate::inventory::{Inventory, Resource};
+use crate::{
+    Catalog,
+    inventory::{Inventory, Resource},
+};
 use anyhow::Result;
 use logs::{Call, Kind};
 use serde::Serialize;
@@ -90,6 +93,7 @@ fn settled(path: &Path, now: SystemTime) -> bool {
 
 pub(super) fn report(
     home: &Path,
+    catalog: &Catalog,
     inv: &Inventory,
     harnesses: Option<&[String]>,
     now: SystemTime,
@@ -102,11 +106,11 @@ pub(super) fn report(
         .filter(|i| i.kind == "MCP")
         .map(|i| plain(Kind::Mcp, &i.name))
         .collect::<BTreeSet<_>>();
-    let logs = logs::read(home, harnesses, &since, now, &servers);
+    let logs = logs::read(home, catalog, harnesses, &since, now, &servers);
 
     let mut named = BTreeMap::<(Kind, String), Vec<usize>>::new();
     let mut items = Vec::with_capacity(inv.items.len());
-    let off = weight::Off::read(home);
+    let off = weight::Off::read(home, catalog);
     for (i, item) in inv.items.iter().enumerate() {
         let text = weight::text(item);
         let fields = weight::fields(item, &text);

@@ -1,6 +1,6 @@
 //! Gemini CLI's policy files. The matching rule with the highest priority
 //! decides, across every file in the folder.
-use super::{Decision, Effect, File, Format, HEADER, Rule, Scope, folder, own_file};
+use super::{At, Decision, Effect, File, Format, HEADER, Rule, Scope, folder, own_file};
 use crate::inventory::parse_text;
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -86,8 +86,8 @@ fn read(rule: &Value, path: &Path) -> Vec<Rule> {
 }
 
 impl Format for Gemini {
-    fn files(&self, home: &Path) -> Vec<PathBuf> {
-        folder(home, FOLDER, OWN, "toml")
+    fn files(&self, at: At) -> Vec<PathBuf> {
+        folder(&at(FOLDER), OWN, "toml")
     }
     fn rules(&self, files: &[File]) -> Result<Vec<Rule>> {
         let mut rules = vec![];

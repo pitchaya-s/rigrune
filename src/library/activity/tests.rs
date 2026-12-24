@@ -31,7 +31,7 @@ impl Home {
         let home = self.path();
         let inv = crate::inventory::scan_state(&home, &State::default());
         let now = SystemTime::now() + Duration::from_secs(days * 86400);
-        let mut report = report(&home, &inv, None, now)?;
+        let mut report = report(&home, &Catalog::default(), &inv, None, now)?;
         let items = report["items"].take();
         let prefix = format!("{}/", home.display());
         report["items"] = items

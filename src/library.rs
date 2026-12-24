@@ -103,16 +103,19 @@ impl Library {
             Request::Preferences => return self.preferences(None),
             Request::SetPreferences { changes } => return self.preferences(Some(changes)),
             Request::Usage { harnesses, days } => {
-                return usage::report(&self.home, harnesses.as_deref(), days.unwrap_or(31));
+                let catalog = LockedLibrary::open(&self.root)?.state.catalog;
+                let days = days.unwrap_or(31);
+                return usage::report(&self.home, &catalog, harnesses.as_deref(), days);
             }
             Request::Activity { harnesses } => {
                 // Reading logs can take seconds. Hold the lock for the scan only.
-                let inv = {
-                    let store = LockedLibrary::open(&self.root)?;
-                    inventory::scan_state(&self.home, &store.state)
+                let (inv, catalog) = {
+                    let state = LockedLibrary::open(&self.root)?.state;
+                    (inventory::scan_state(&self.home, &state), state.catalog)
                 };
                 return activity::report(
                     &self.home,
+                    &catalog,
                     &inv,
                     harnesses.as_deref(),
                     std::time::SystemTime::now(),
@@ -424,7 +427,9 @@ impl Session<'_> {
                 use crate::permissions;
                 let home = &self.library.home;
                 let (changes, review) = match request {
-                    permissions::Request::List => return Ok(permissions::list(home)),
+                    permissions::Request::List => {
+                        return Ok(permissions::list(home, &state.catalog));
+                    }
                     permissions::Request::Set { changes, review } => (changes, review),
                 };
                 let plan = permissions::plan(home, state, &changes)?;

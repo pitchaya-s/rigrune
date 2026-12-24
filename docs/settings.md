@@ -15,6 +15,7 @@ Press **Ctrl+,** to open Settings. Check the destination shown in the panel befo
 | Deployment | Links or copies for future deployments, and [deployment isolation](deploy.md#deployment-isolation) for each harness |
 | Projects | Project folders on the selected machine, with suggestions from Claude Code and Codex |
 | Resource folders | Extra scan locations |
+| Home directories | Where a harness keeps its files, if you [moved its folder](troubleshooting.md#my-harness-keeps-its-files-somewhere-else) |
 
 ## Restore deletion prompts
 

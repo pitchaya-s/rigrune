@@ -9,7 +9,7 @@ mod opencode;
 mod starlark;
 
 use crate::{
-    State,
+    Catalog, State,
     deploy::{Operation, Plan, hash},
     inventory::{links, read_settings},
 };
@@ -179,16 +179,19 @@ impl File {
     }
 }
 
+/// Where a file or folder of Home is, as someone can move those of a harness.
+type At<'a> = &'a dyn Fn(&str) -> PathBuf;
+
 /// How one harness writes its rules.
 trait Format {
     /// Its files, in the order it reads them. Some may not exist.
-    fn files(&self, home: &Path) -> Vec<PathBuf>;
+    fn files(&self, at: At) -> Vec<PathBuf>;
     /// Every rule about shell commands.
     fn rules(&self, files: &[File]) -> Result<Vec<Rule>>;
-    /// Whether this file belongs to another harness, whose rules this one
-    /// follows as well.
-    fn borrows(&self, _file: &Path) -> bool {
-        false
+    /// Those of the files that are its own. It may follow the rules of
+    /// another harness as well.
+    fn kept<'a>(&self, files: &'a [File]) -> &'a [File] {
+        files
     }
     /// Replace the rules for `command` with this one, or remove them.
     fn set(&self, files: &mut [File], command: &str, decision: Option<Decision>) -> Result<()>;
@@ -294,18 +297,23 @@ impl Host {
             .find(|host| host.harness == harness)
             .with_context(|| format!("Unknown harness {harness}"))
     }
-    fn ready(&self, home: &Path) -> bool {
-        self.signs.iter().any(|sign| home.join(sign).exists())
+    fn ready(&self, home: &Path, catalog: &Catalog) -> bool {
+        let mut signs = self.signs.iter();
+        signs.any(|sign| catalog.at_home(home, sign).exists())
     }
-    fn load(&self, home: &Path) -> Result<Vec<File>> {
+    fn load(&self, home: &Path, catalog: &Catalog) -> Result<Vec<File>> {
         let format = self.format.context("It keeps no rules in a file")?;
-        format.files(home).into_iter().map(File::read).collect()
+        let files = format.files(&|rel| catalog.at_home(home, rel)).into_iter();
+        files
+            .filter(|path| catalog.reaches(home, path, self.harness))
+            .map(File::read)
+            .collect()
     }
 }
 
 /// Whether someone uses this harness here.
-pub(crate) fn ready(home: &Path, harness: &str) -> bool {
-    Host::find(harness).is_ok_and(|host| host.ready(home))
+pub(crate) fn ready(home: &Path, catalog: &Catalog, harness: &str) -> bool {
+    Host::find(harness).is_ok_and(|host| host.ready(home, catalog))
 }
 
 /// A command as the rules hold it: its words with one space between them.
@@ -409,7 +417,10 @@ fn change(
     decision: Option<Decision>,
 ) -> Result<Outcome> {
     let before = format.rules(files)?;
-    let own = before.iter().filter(|rule| !format.borrows(&rule.file));
+    let kept = format.kept(files);
+    let own = before
+        .iter()
+        .filter(|rule| kept.iter().any(|file| file.path == rule.file));
     let own = own.cloned().collect::<Vec<_>>();
     match decision {
         // Another harness can lose its rule at any time, so that isn't enough.
@@ -437,14 +448,17 @@ fn change(
 }
 
 /// Which rules there are, by command, and what each harness does about them.
-pub fn list(home: &Path) -> Value {
+pub fn list(home: &Path, catalog: &Catalog) -> Value {
     let mut hosts = vec![];
     let mut found = BTreeMap::<&str, Vec<Rule>>::new();
     for host in &HOSTS {
-        let ready = host.ready(home);
+        let ready = host.ready(home, catalog);
         let mut problem = None;
         if let Some(format) = host.format.filter(|_| ready) {
-            match host.load(home).and_then(|files| format.rules(&files)) {
+            match host
+                .load(home, catalog)
+                .and_then(|files| format.rules(&files))
+            {
                 Ok(rules) => _ = found.insert(host.harness, rules),
                 Err(error) => problem = Some(format!("{error:#}")),
             }
@@ -520,7 +534,7 @@ pub fn plan(home: &Path, state: &State, changes: &[Change]) -> Result<Plan> {
                 "It can block a command but not ask first"
             );
             ensure!(
-                host.ready(home),
+                host.ready(home, &state.catalog),
                 "{}",
                 match host.harness {
                     "Cursor" => "Run Cursor's command line once so that its settings file exists",
@@ -528,7 +542,7 @@ pub fn plan(home: &Path, state: &State, changes: &[Change]) -> Result<Plan> {
                 }
             );
             if !open.contains_key(host.harness) {
-                let mut files = host.load(home)?;
+                let mut files = host.load(home, &state.catalog)?;
                 for file in &mut files {
                     let planned = open.values().flat_map(|(_, after)| after);
                     if let Some(planned) = planned.into_iter().find(|p| p.path == file.path) {
@@ -656,9 +670,8 @@ pub fn title(changes: &[Change]) -> String {
 
 /// The files in a folder that the harness reads as rules, and RigRune's own
 /// among them, whether it exists or not.
-fn folder(home: &Path, dir: &str, own: &str, extension: &str) -> Vec<PathBuf> {
-    let dir = home.join(dir);
-    let mut files = std::fs::read_dir(&dir)
+fn folder(dir: &Path, own: &str, extension: &str) -> Vec<PathBuf> {
+    let mut files = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()

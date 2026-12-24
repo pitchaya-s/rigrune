@@ -2,6 +2,7 @@
 //! commands contribute their listing. Instructions and rules that always
 //! apply contribute their full text.
 use crate::{
+    Catalog,
     inventory::{Resource, read_text},
     native::{instructions, translate},
 };
@@ -23,8 +24,8 @@ pub(super) struct Off {
 }
 
 impl Off {
-    pub(super) fn read(home: &Path) -> Self {
-        let text = |path: &str| read_text(&home.join(path)).unwrap_or_default();
+    pub(super) fn read(home: &Path, catalog: &Catalog) -> Self {
+        let text = |path: &str| read_text(&catalog.at_home(home, path)).unwrap_or_default();
         let codex = toml::from_str::<Value>(&text(".codex/config.toml")).unwrap_or_default();
         let claude =
             serde_json::from_str::<Value>(&text(".claude/settings.json")).unwrap_or_default();

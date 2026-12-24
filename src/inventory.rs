@@ -5,7 +5,7 @@ pub mod links;
 mod locations;
 mod skills;
 
-use crate::{Catalog, State, deploy::Owned};
+use crate::{Catalog, State, catalog::roots::follows, deploy::Owned};
 use anyhow::{Result, ensure};
 pub(crate) use config::{container, plugin_paths, read_bytes};
 pub use config::{parse_config, parse_text, read_text};
@@ -57,6 +57,9 @@ pub struct Inventory {
     /// Skill permission rules from each harness's own settings.
     #[serde(skip)]
     pub skill_rules: Vec<(&'static str, crate::compat::Rules)>,
+    /// Usual places of folders that only their own harness still finds.
+    #[serde(skip)]
+    moved: Vec<String>,
     #[serde(skip)]
     pending_links: BTreeMap<PathBuf, skills::Link>,
 }
@@ -78,8 +81,14 @@ impl Resource {
 impl Inventory {
     pub fn readers(&self, path: &str, project: bool) -> Vec<&'static str> {
         let mut names = readers(path, project);
-        names.retain(|h| !self.imports.ignores(h, path));
+        names.retain(|h| !self.imports.ignores(h, path) && (project || self.finds(path, h)));
         names
+    }
+
+    /// Whether a harness looks where this folder of Home is now.
+    pub fn finds(&self, folder: &str, harness: &str) -> bool {
+        let mut moved = self.moved.iter();
+        moved.all(|key| !Path::new(folder).starts_with(key) || follows(key, harness))
     }
 
     /// Drop harnesses whose settings deny a skill by name, such as the rules
@@ -126,8 +135,9 @@ impl Inventory {
 
 fn collect(home: &Path, catalog: &Catalog) -> Inventory {
     let mut inventory = Inventory {
-        imports: crate::compat::Imports::load(home),
-        skill_rules: crate::compat::skill_rules(home),
+        imports: crate::compat::Imports::load(home, catalog),
+        skill_rules: crate::compat::skill_rules(home, catalog),
+        moved: catalog.moved(home).map(|(key, _)| key.to_owned()).collect(),
         ..Default::default()
     };
     for root in catalog.roots.values() {
@@ -360,6 +370,7 @@ fn add_assignment_readers(inv: &mut Inventory, home: &Path, state: &State) {
                         _ => h.name,
                     };
                     inv.imports.filter(owner, item.kind, project, &mut names);
+                    names.retain(|h| state.catalog.reaches(home, path, h));
                     item.add_location(location, &names);
                 }
             }

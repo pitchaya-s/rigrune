@@ -1,7 +1,7 @@
 //! Kiro's permissions.yaml. A denied command stays denied whatever else the
 //! file says. Edits add and remove whole items of its list and leave every
 //! other line as it is.
-use super::{Decision, Effect, File, Format, Rule, Scope, pattern};
+use super::{At, Decision, Effect, File, Format, Rule, Scope, pattern};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -107,8 +107,8 @@ fn block(lines: &[&str]) -> Option<Block> {
 }
 
 impl Format for Kiro {
-    fn files(&self, home: &Path) -> Vec<PathBuf> {
-        vec![home.join(".kiro/settings/permissions.yaml")]
+    fn files(&self, at: At) -> Vec<PathBuf> {
+        vec![at(".kiro/settings/permissions.yaml")]
     }
     fn rules(&self, files: &[File]) -> Result<Vec<Rule>> {
         let file = &files[0];

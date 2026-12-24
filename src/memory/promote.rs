@@ -22,7 +22,7 @@ pub fn targets(home: &Path, catalog: &Catalog) -> Vec<Value> {
         .map(|h| {
             json!({
                 "harness": h.name,
-                "ready": crate::permissions::ready(home, h.name),
+                "ready": crate::permissions::ready(home, catalog, h.name),
                 "file": instructions::destination(catalog, h.name, home, false),
             })
         })
@@ -117,7 +117,7 @@ pub fn plan(
         catalog: &state.catalog,
         base,
         project: wanted.project,
-        imports: Imports::load(home),
+        imports: Imports::load(home, &state.catalog),
     };
     let known = harnesses();
     let known = known.iter().map(|h| h.name).collect::<BTreeSet<_>>();
@@ -247,7 +247,8 @@ pub fn plan(
             .push(format!("{verb} · {at}, for {}", list(&served)));
         let mut losing = BTreeMap::<&PathBuf, BTreeSet<&str>>::new();
         for harness in known.iter().filter(|h| own.get(*h) == Some(file)) {
-            let ready = crate::permissions::ready(home, harness) || wants.contains(harness);
+            let ready =
+                crate::permissions::ready(home, &state.catalog, harness) || wants.contains(harness);
             if let Some(other) = borrowed(harness).filter(|_| ready) {
                 losing.entry(other).or_default().insert(harness);
             }
@@ -260,7 +261,7 @@ pub fn plan(
             ));
         }
         let mut others = &place.readers - &wants;
-        others.retain(|harness| crate::permissions::ready(home, harness));
+        others.retain(|harness| crate::permissions::ready(home, &state.catalog, harness));
         if !others.is_empty() {
             let verb = if others.len() == 1 { "reads" } else { "read" };
             plan.changes

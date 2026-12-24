@@ -92,7 +92,7 @@ fn packages(projects: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
 
 pub(super) fn suggested(home: &Path, catalog: &Catalog) -> Vec<PathBuf> {
     let mut paths = vec![];
-    if let Ok(doc) = parse_config(&home.join(".claude.json")) {
+    if let Ok(doc) = parse_config(&catalog.at_home(home, ".claude.json")) {
         let known = doc["projects"].as_object().into_iter().flatten();
         paths.extend(known.map(|(path, _)| PathBuf::from(path)));
     }

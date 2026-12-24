@@ -22,6 +22,14 @@ impl Planner<'_> {
                 && matches!(kind, "Command" | "Hook" | "Rule" | "Instructions"))
     }
 
+    /// Whether this harness looks where the item is, as someone can move the
+    /// folder of another one.
+    fn finds(&self, item: &Resource) -> bool {
+        self.state
+            .catalog
+            .reaches(self.home, &item.path, self.harness)
+    }
+
     pub(super) fn collect_claims(
         &mut self,
         assignment: &mut Assignment,
@@ -283,6 +291,7 @@ impl Planner<'_> {
             item.path.extension().is_some_and(|e| e == "md"),
         );
         let reached = item.scope == "Home" || (self.project && item.path.starts_with(self.base));
+        let reached = reached && self.finds(item);
         if reached
             && self.harness != owner
             && readers.contains(&self.harness)
@@ -437,6 +446,7 @@ impl Planner<'_> {
         // second copy too. A home file reaches every project.
         let reached = item.scope == "Home" || (self.project && item.path.starts_with(self.base));
         if reached
+            && self.finds(item)
             && crate::hooks::readers(item).contains(&self.harness)
             && !self.skips_import(crate::native::owner(item), "Hook")
         {
