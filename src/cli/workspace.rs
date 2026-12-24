@@ -365,6 +365,7 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
     }
     if result.is_empty() {
         eprintln!("Nothing matches.");
+        notices(scan);
         return Ok(());
     }
     let home = text(&scan["home"]);
@@ -386,11 +387,14 @@ fn notices(scan: &Value) {
     let Some(warnings) = warnings.filter(|w| !w.is_empty()) else {
         return;
     };
+    let home = format!("{}/", text(&scan["home"]));
+    let near = |line: &str| line.replace(&home, "~/");
     eprintln!("\nScan notices:");
     for warning in warnings {
-        let mut line = text(warning).to_owned();
+        let warning = text(warning);
+        let mut line = near(warning);
         // The interfaces have a button for this.
-        if let Some((link, folder)) = line.split_once(". Use Add folder to index ")
+        if let Some((link, folder)) = warning.split_once(". Use Add folder to index ")
             && let Some((_, target)) = link.split_once(" · linked to ")
         {
             let folder = folder.trim_end_matches(" if you trust it.");
@@ -399,7 +403,11 @@ fn notices(scan: &Value) {
             } else {
                 folder
             };
-            line = format!("{link}. If you trust it: rigrune path source {folder:?}");
+            // A shell doesn't expand ~ in quotes.
+            line = format!(
+                "{}. If you trust it: rigrune path source {folder:?}",
+                near(link)
+            );
         }
         eprintln!("  {}", safe(&line));
     }
