@@ -2,6 +2,7 @@
 // npm run build and cargo build.
 import { desktop } from "../tests/desktop/fixture.mjs";
 import { about, instructions, sessions } from "./readme-sample.mjs";
+import { forbid } from "./rules.mjs";
 import { repository } from "./repository.mjs";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -527,6 +528,11 @@ try {
   await click("Accounts");
   await page.getByText("alex-acme").first().waitFor();
   await capture("accounts");
+  forbid(left);
+  await go("Deploy & sync");
+  await click("Permissions");
+  await page.getByText("git push --force", { exact: true }).waitFor();
+  await capture("permissions");
 } finally {
   for (const f of cleanup) await f();
 }

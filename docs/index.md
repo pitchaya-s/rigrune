@@ -37,6 +37,12 @@ Keep skills and MCP servers in one library, choose which coding agents can use t
 
     [Set up sharing →](shared-mcp.md)
 
+-   :material-shield-lock-outline: **Block risky commands**
+
+    Stop every agent from running `git push --force`, or have them ask first.
+
+    [Add a rule →](permissions.md)
+
 -   :material-account-switch-outline: **Change accounts**
 
     See which harness uses an identity and switch its default sign-in.

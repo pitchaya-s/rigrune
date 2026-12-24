@@ -1,5 +1,6 @@
 // Run after npm run build and cargo build. All CLI state lives in the test fixture.
 import { desktop } from "../tests/desktop/fixture.mjs";
+import { forbid } from "./rules.mjs";
 import { repository } from "./repository.mjs";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -20,6 +21,7 @@ async function capture(name, target = page) {
       deploy: 520,
       sync: 640,
       settings: 595,
+      permissions: 645,
       "shared-mcp": 520,
     }[name];
     const clip = height
@@ -462,6 +464,14 @@ try {
   await click("Edit config");
   await pane.locator(".cm-editor").waitFor();
   await capture("shared-mcp-file", page.locator("main:visible"));
+
+  forbid(left);
+  // Wide enough for every harness.
+  await page.setViewportSize({ width: 1280, height: 740 });
+  await page.getByRole("button", { name: /^Deploy & sync/ }).click();
+  await click("Permissions");
+  await page.getByText("git push --force", { exact: true }).waitFor();
+  await capture("permissions", page.locator("main:visible"));
 } finally {
   for (const f of cleanup) await f();
 }

@@ -96,6 +96,15 @@ Several harnesses can use [one running MCP server](docs/shared-mcp.md) instead o
   <img src="docs/assets/readme-mcp-light.png" alt="MCP servers, with the details of one that two harnesses share">
 </picture>
 
+### Permission rules
+
+[Block a command in every harness](docs/permissions.md), or have them all ask first. Each one writes these rules differently. RigRune writes them all from one place, and shows the ones you already have.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-permissions-dark.png">
+  <img src="docs/assets/readme-permissions-light.png" alt="Permissions, a table of commands such as git push --force and whether each of ten harnesses blocks them or asks first">
+</picture>
+
 ### Discover
 
 Search directories of skills, agents, commands and hooks, Claude Code plugins, and three registries of MCP servers. Before you install, RigRune shows every file and flags the ones that could run code.
@@ -134,6 +143,7 @@ Everything is also available from `rigrune`. It shows the same changes and asks 
 
 ```console
 $ rigrune deploy Review codex gemini
+$ rigrune permissions block "git push --force"
 $ rigrune compare build-server
 $ rigrune sync
 $ rigrune usage
