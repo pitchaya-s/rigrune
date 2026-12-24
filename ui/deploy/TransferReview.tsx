@@ -45,7 +45,7 @@ function Back({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Footer({ children }: { children: ReactNode }) {
+export function Footer({ children }: { children: ReactNode }) {
   return (
     <div
       className={cn(

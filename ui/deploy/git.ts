@@ -1,0 +1,79 @@
+import type { Difference, Resource, Snapshot } from "../lib/types";
+
+/** Which version of a resource wins where both sides changed it. */
+export type Pick = "here" | "repository";
+export type Picks = Record<string, Pick>;
+
+export type Repository = {
+  url: string;
+  name: string;
+  /** Sends every collection, new ones too. */
+  all: boolean;
+  collections: string[];
+  /** Collections that stay on this computer even so. */
+  left: string[];
+  send: boolean;
+  deployments: boolean;
+  synced: number | null;
+};
+
+/** One change, on its way to this computer or to the repository. */
+export type SyncRow = {
+  key: string;
+  kind: Resource["kind"] | "Collection";
+  name: string;
+  change: "add" | "update" | "remove" | "organize";
+  detail: string[];
+  collections?: string[];
+  files?: Difference[];
+  /** Files on this computer that an update changes. */
+  places?: string[];
+};
+export type SyncConflict = {
+  key: string;
+  kind: Resource["kind"];
+  name: string;
+  here: boolean;
+  repository: boolean;
+  files: Difference[];
+};
+export type Skipped = {
+  key: string;
+  kind: string;
+  name: string;
+  reason: string;
+};
+export type Suggested = { group: string; harness: string };
+
+export type SyncPlan = {
+  url: string;
+  review: string;
+  new: boolean;
+  upToDate: boolean;
+  incoming: SyncRow[];
+  outgoing: SyncRow[];
+  conflicts: SyncConflict[];
+  held: Skipped[];
+  skipped: Skipped[];
+  suggested: Suggested[];
+  /** Collections both sides had before they were connected. */
+  joined: string[];
+  repositories: Repository[];
+};
+export type SyncResult = {
+  sent: boolean;
+  problem?: string;
+  suggested: Suggested[];
+  repositories: Repository[];
+  snapshot: Snapshot;
+};
+
+/** "a", "a and b" or "a, b and 3 more". */
+export function named(names: string[], most = 3) {
+  if (names.length <= 1) return names.join("");
+  if (names.length > most)
+    return `${names.slice(0, most).join(", ")} and ${names.length - most} more`;
+  return names.slice(0, -1).join(", ") + " and " + names.at(-1);
+}
+export const counted = (n: number, noun: string) =>
+  `${n} ${noun}${n === 1 ? "" : "s"}`;

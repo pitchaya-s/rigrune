@@ -42,6 +42,9 @@ type Props = {
   manageHarnesses: () => void;
   addProject: () => void;
   start: Start;
+  /** Deployments chosen on another tab, to review here at once. */
+  staged?: Row[];
+  reviewed: () => void;
   stations: Station[];
   all: Machine[];
   initial: string;
@@ -58,6 +61,8 @@ export function DeploymentGrid({
   manageHarnesses,
   addProject,
   start,
+  staged,
+  reviewed,
   connect,
   open,
   setBusy,
@@ -94,6 +99,11 @@ export function DeploymentGrid({
       removeEventListener("blur", stop);
     };
   }, []);
+  useEffect(() => {
+    if (!staged) return;
+    reviewed();
+    void preview(staged);
+  }, [staged]);
   useEffect(() => {
     current.current?.scrollIntoView({ block: "nearest" });
   }, [initial]);

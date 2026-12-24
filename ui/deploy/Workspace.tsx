@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   LayoutGrid,
   ArrowLeftRight,
+  GitBranch,
   Monitor,
   Plus,
   ArrowLeft,
@@ -14,8 +15,10 @@ import type { Snapshot, Target } from "../lib/types";
 import { useHarnesses } from "../settings/preferences";
 import { MachineStatus } from "./MachineStatus";
 import { Compare } from "./Compare";
+import { GitSync } from "./GitSync";
+import type { Suggested } from "./git";
 import { DeploymentGrid, type Start } from "./DeploymentGrid";
-import { hostKey, readStation, type Station } from "./stations";
+import { hostKey, readStation, type Row, type Station } from "./stations";
 import {
   alert,
   change,
@@ -28,6 +31,7 @@ import {
 const tabs = {
   Deploy: LayoutGrid,
   Compare: ArrowLeftRight,
+  Git: GitBranch,
   Machines: Monitor,
 };
 export type Mode = keyof typeof tabs;
@@ -75,6 +79,12 @@ export function Workspace({
     remote ?? (activation && { station: current, target: activation });
 
   const [adding, setAdding] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [listed, setListed] = useState(false);
+  // What the last sync suggests, kept while its deployments are reviewed.
+  const [suggested, setSuggested] = useState<Suggested[]>();
+  // Deployments to review on the Deploy tab, chosen on another one.
+  const [staged, setStaged] = useState<Row[]>();
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
   const [generation, setGeneration] = useState(0);
@@ -133,6 +143,7 @@ export function Workspace({
                 setRemote(undefined);
                 setMode(tab);
                 setAdding(false);
+                setConnecting(false);
                 setError("");
                 setReceipt("");
               }}
@@ -142,6 +153,15 @@ export function Workspace({
             </button>
           );
         })}
+        {mode === "Git" && listed && (
+          <button
+            className={cn(primary, "ml-auto")}
+            aria-haspopup="dialog"
+            onClick={() => setConnecting(true)}
+          >
+            <Plus /> Connect repository
+          </button>
+        )}
         {mode === "Machines" && (
           <button
             className={cn(primary, "ml-auto")}
@@ -221,6 +241,8 @@ export function Workspace({
           manageHarnesses={manageHarnesses}
           addProject={addProject}
           start={start}
+          staged={staged}
+          reviewed={() => setStaged(undefined)}
           connect={(m) =>
             run(async () => {
               store(await readStation(m));
@@ -250,6 +272,24 @@ export function Workspace({
           add={all.length < 2 ? () => setAdding(true) : undefined}
           setBusy={setBusy}
           changed={store}
+        />
+      )}
+      {mode === "Git" && (
+        <GitSync
+          key={hostKey(current.machine)}
+          station={current}
+          enabled={enabled}
+          connecting={connecting}
+          setConnecting={setConnecting}
+          setListed={setListed}
+          suggested={suggested}
+          setSuggested={setSuggested}
+          setBusy={setBusy}
+          changed={store}
+          deploy={(rows) => {
+            setStaged(rows);
+            setMode("Deploy");
+          }}
         />
       )}
       {mode === "Machines" && (

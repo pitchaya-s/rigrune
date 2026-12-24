@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep your collections the same on several computers, or across a team, through a Git repository. Connect a private one in **Deploy & sync → Git** or with `rigrune sync connect OWNER/NAME`, then sync when you want. You review what comes in and what goes out, choose between versions when both sides changed one, and can undo it. Resources that seem to have a secret in them stay on your computer.
 - Deploy skills, agents and commands into harness folders that are links, as dotfiles managers make them. They go into the folder the link leads to, and the review names that folder and its Git repository. RigRune used to stop at such a folder. Links in a project are followed only when they stay inside it.
 - Harnesses whose skill folders lead to the same place share one copy, which stays until you remove it from each of them.
 - `rigrune list` says what the scan skipped even when nothing matches, such as a linked skills folder you haven't trusted yet.
