@@ -8,43 +8,43 @@ Download one build for **x86-64 Linux with glibc 2.39 or newer**. Choose **Deskt
 
 | Format | Desktop + CLI | CLI only |
 | --- | --- | --- |
-| Debian / Ubuntu | [Download .deb](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.2/rigrune-0.1.0-beta.2-linux-x86_64.deb) | [Download CLI .deb](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.2/rigrune-cli-0.1.0-beta.2-linux-x86_64.deb) |
-| Fedora | [Download .rpm](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.2/rigrune-0.1.0-beta.2-linux-x86_64.rpm) | [Download CLI .rpm](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.2/rigrune-cli-0.1.0-beta.2-linux-x86_64.rpm) |
-| Arch Linux | [Download .pkg.tar.zst](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.2/rigrune-0.1.0beta2-1-x86_64.pkg.tar.zst) | [Download CLI .pkg.tar.zst](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.2/rigrune-cli-0.1.0beta2-1-x86_64.pkg.tar.zst) |
-| Other Linux | [Download .tar.gz](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.2/rigrune-0.1.0-beta.2-linux-x86_64.tar.gz) | [Download CLI .tar.gz](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.2/rigrune-cli-0.1.0-beta.2-linux-x86_64.tar.gz) |
+| Debian / Ubuntu | [Download .deb](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.3/rigrune-0.1.0-beta.3-linux-x86_64.deb) | [Download CLI .deb](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.3/rigrune-cli-0.1.0-beta.3-linux-x86_64.deb) |
+| Fedora | [Download .rpm](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.3/rigrune-0.1.0-beta.3-linux-x86_64.rpm) | [Download CLI .rpm](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.3/rigrune-cli-0.1.0-beta.3-linux-x86_64.rpm) |
+| Arch Linux | [Download .pkg.tar.zst](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.3/rigrune-0.1.0beta3-1-x86_64.pkg.tar.zst) | [Download CLI .pkg.tar.zst](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.3/rigrune-cli-0.1.0beta3-1-x86_64.pkg.tar.zst) |
+| Other Linux | [Download .tar.gz](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.3/rigrune-0.1.0-beta.3-linux-x86_64.tar.gz) | [Download CLI .tar.gz](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.3/rigrune-cli-0.1.0-beta.3-linux-x86_64.tar.gz) |
 
-Download [SHA256SUMS](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.2/SHA256SUMS) into the same directory as your package. Run `sha256sum --check --ignore-missing SHA256SUMS` there and check that your file passes.
+Download [SHA256SUMS](https://github.com/pitchaya-s/rigrune/releases/download/v0.1.0-beta.3/SHA256SUMS) into the same directory as your package. Run `sha256sum --check --ignore-missing SHA256SUMS` there and check that your file passes.
 
 Use the command for your distribution. For CLI only, replace `rigrune-` at the start of the filename with `rigrune-cli-`.
 
 ```bash
 # Debian or Ubuntu
-sudo apt install ./rigrune-0.1.0-beta.2-linux-x86_64.deb
+sudo apt install ./rigrune-0.1.0-beta.3-linux-x86_64.deb
 
 # Fedora
-sudo dnf install ./rigrune-0.1.0-beta.2-linux-x86_64.rpm
+sudo dnf install ./rigrune-0.1.0-beta.3-linux-x86_64.rpm
 
 # Arch Linux
-sudo pacman -U ./rigrune-0.1.0beta2-1-x86_64.pkg.tar.zst
+sudo pacman -U ./rigrune-0.1.0beta3-1-x86_64.pkg.tar.zst
 ```
 
 For a tar archive, extract it and run `./rigrune` inside the extracted directory. The desktop archive needs GTK 3 and WebKitGTK 4.1 installed on the system.
 
 ## Install with Cargo
 
-Install a current stable Rust toolchain and a C compiler. The commands below select the [latest beta on crates.io](https://crates.io/crates/rigrune/0.1.0-beta.2). For SSH deployments, use the same version at both ends.
+Install a current stable Rust toolchain and a C compiler. The commands below select the [latest beta on crates.io](https://crates.io/crates/rigrune/0.1.0-beta.3). For SSH deployments, use the same version at both ends.
 
 === "CLI"
 
     ```bash
-    cargo install --locked --version 0.1.0-beta.2 rigrune
+    cargo install --locked --version 0.1.0-beta.3 rigrune
     rigrune --version
     ```
 
     [cargo-binstall](https://github.com/cargo-bins/cargo-binstall#installation) can skip the compilation. On x86-64 Linux with glibc 2.39 or newer it downloads the CLI from the GitHub release. On other systems it compiles RigRune as above. To update, run it again with the newer version.
 
     ```bash
-    cargo binstall --locked rigrune@0.1.0-beta.2
+    cargo binstall --locked rigrune@0.1.0-beta.3
     ```
 
 === "Desktop"
@@ -52,7 +52,7 @@ Install a current stable Rust toolchain and a C compiler. The commands below sel
     Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system. The crate includes the built interface, so you can skip Node.js and npm.
 
     ```bash
-    cargo install --locked --version 0.1.0-beta.2 --features desktop rigrune
+    cargo install --locked --version 0.1.0-beta.3 --features desktop rigrune
     rigrune
     ```
 
@@ -63,7 +63,7 @@ Install a current stable Rust toolchain and a C compiler. The commands below sel
     To build the desktop app from the release tag, install Git, Node.js 24 and the Tauri prerequisites above.
 
     ```bash
-    git clone --branch v0.1.0-beta.2 --depth 1 https://github.com/pitchaya-s/rigrune.git
+    git clone --branch v0.1.0-beta.3 --depth 1 https://github.com/pitchaya-s/rigrune.git
     cd rigrune
     npm ci
     npm run build
@@ -87,7 +87,7 @@ Install a current stable Rust toolchain and a C compiler. The commands below sel
 
     The script writes a desktop package and a CLI package for each format plus `SHA256SUMS`. Choose one variant. For example, on Ubuntu use `sudo apt install ./target/packages/rigrune-[0-9]*.deb` in a fresh checkout.
 
-Run `rigrune --version` to verify that it prints `rigrune 0.1.0-beta.2`. If your shell cannot find a Cargo installation, check that `$HOME/.cargo/bin` is on your PATH.
+Run `rigrune --version` to verify that it prints `rigrune 0.1.0-beta.3`. If your shell cannot find a Cargo installation, check that `$HOME/.cargo/bin` is on your PATH.
 
 ## macOS
 
