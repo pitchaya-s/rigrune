@@ -19,11 +19,23 @@ Keep skills and MCP servers in one library, choose which coding agents can use t
 
     [Explore Discover →](discover.md)
 
--   :material-folder-sync-outline: **Share a collection**
+-   :material-rocket-launch-outline: **Deploy a collection**
 
-    Pick a project, compare links and copies, or move a collection to a second laptop.
+    Pick harnesses and projects, compare links and copies, and undo what you don't want.
 
     [Plan a deployment →](deploy.md)
+
+-   :material-folder-sync-outline: **Set up another computer**
+
+    Keep your collections in a private Git repository and get them on every laptop.
+
+    [Sync through Git →](sync.md)
+
+-   :material-server-network-outline: **Share MCP servers**
+
+    Run a local server once for all your agents, and test its connection.
+
+    [Set up sharing →](shared-mcp.md)
 
 -   :material-account-switch-outline: **Change accounts**
 

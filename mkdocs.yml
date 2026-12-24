@@ -67,6 +67,7 @@ nav:
       - Deploy and recover: deploy.md
       - Shared MCP servers: shared-mcp.md
       - Remote machines: machines.md
+      - Sync through Git: sync.md
   - Manage harnesses:
       - Accounts and sign-in: accounts.md
       - Usage and budgets: usage.md

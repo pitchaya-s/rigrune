@@ -17,6 +17,8 @@ async function capture(name, target = page) {
     const height = {
       quickstart: 450,
       deploy: 520,
+      overview: 520,
+      sync: 640,
       settings: 595,
       "shared-mcp": 520,
     }[name];
@@ -134,6 +136,7 @@ try {
   await click("Review demo · This computer · Home · Codex · Off");
   await page.setViewportSize({ width: 1360, height: 740 });
   await capture("deploy", page.locator("main:visible"));
+  await capture("overview", page.locator("body"));
   await page.setViewportSize({ width: 1160, height: 740 });
   await click("Review 1 destination");
   await page.getByText("Review changes").waitFor();
@@ -143,6 +146,56 @@ try {
     .waitFor();
   await capture("quickstart", page.locator("main:visible"));
   await click("Back to selection");
+
+  // A repository that Git finds on this computer under a GitHub address.
+  const git = (...args) =>
+    execFileSync("git", args, { stdio: "ignore", env: { PATH: "/usr/bin" } });
+  const remote = left.home + "/remote/agent-setup.git";
+  const work = left.home + "/remote/work";
+  git("init", "--bare", "-b", "main", remote);
+  writeFileSync(
+    left.home + "/.gitconfig",
+    `[url "file://${left.home}/remote/"]\n  insteadOf = https://github.com/acme/\n`,
+  );
+  git("clone", remote, work);
+  mkdirSync(work + "/skills/incident-notes", { recursive: true });
+  mkdirSync(work + "/agents");
+  writeFileSync(
+    work + "/skills/incident-notes/SKILL.md",
+    "---\nname: incident-notes\ndescription: Write up an incident while it is fresh.\n---\n\nStart with what people saw, then the timeline.\n",
+  );
+  writeFileSync(
+    work + "/agents/oncall.md",
+    "---\nname: oncall\ndescription: Looks into an alert.\n---\n\nRead the runbook first.\n",
+  );
+  writeFileSync(
+    work + "/rigrune.json",
+    JSON.stringify({
+      format: 1,
+      collections: {
+        "On call": {
+          resources: ["Skill:incident-notes", "Agent:oncall.md"],
+          harnesses: ["Claude Code"],
+        },
+      },
+    }),
+  );
+  git("-C", work, "add", "-A");
+  const who = ["-c", "user.name=Demo", "-c", "user.email=demo@example.test"];
+  git("-C", work, ...who, "commit", "-m", "Add the on-call collection");
+  git("-C", work, "push", "origin", "HEAD:main");
+  await click("Git");
+  await click("Connect repository");
+  await page.getByLabel("Git repository").fill("acme/agent-setup");
+  await click("Some");
+  await page.getByRole("checkbox", { name: "Frontend" }).check();
+  await click("Connect");
+  await page.getByText("From the repository").waitFor();
+  await page
+    .locator("main:visible summary", { hasText: "incident-notes" })
+    .click();
+  await capture("sync", page.locator("main:visible"));
+  await click("Back to repositories");
   await click("Machines");
   await click("Add machine");
   await page.getByLabel("Address").fill("dev@staging");

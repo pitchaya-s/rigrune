@@ -10,6 +10,7 @@ RigRune has no account, no telemetry and no crash reporting. It reads and writes
 | Searching MCP servers | `registry.modelcontextprotocol.io`, `api.mcp.github.com` | Your search text |
 | Searching the lists that RigRune downloads whole | `raw.githubusercontent.com` for Claude Code plugins, `awesome-copilot.github.com`, `www.aitmpl.com`, `desktop.docker.com` | A request for the list. RigRune searches it on your machine, so your search text stays there. |
 | Opening or installing a skill from GitHub | `api.github.com`, `codeload.github.com`, `raw.githubusercontent.com` | The repository, path and revision. A GitHub token if one is available, see below. |
+| Syncing with a [Git repository](sync.md) you connected | The host of that repository, such as `github.com` | The collections you chose, after you review them. Git signs in the way it does in a terminal, and puts your Git name and email in the commit. |
 | Choosing **Check for updates** in **Settings → About**, or running `rigrune self-update` | `index.crates.io` | A request for the RigRune version index. Applying an upgrade from the command line also runs Cargo to download and build the selected release. |
 | Checking harness versions | `registry.npmjs.org` | The npm package name of each harness |
 | Checking the Antigravity version | Google's Antigravity update manifest on `run.app` | Your CPU architecture |
@@ -38,10 +39,12 @@ Usage and account limits come from files and commands of the harnesses on your m
 
 ## Secrets
 
-RigRune takes passwords, keys and tokens out of two things, and writes `[hidden]` in their place:
+RigRune takes passwords, keys and tokens out of two things, and writes `[hidden]` in their place.
 
 - **What an MCP server writes when its test fails.** RigRune knows the values in the server's own settings and hides those first. It also hides the token formats of common services, values after names such as `password` and `API_KEY`, private keys, sign-in details in addresses, and long random strings.
 - **What you share**, from **Share** or from `rigrune pack` and `rigrune export`. Only what is very likely a secret is taken out here, so an example such as `sk-xxxxxxxx` stays. RigRune lists the files and lines, and the dialog lets you put them back.
+
+When you [sync through Git](sync.md#what-stays-on-each-computer), a resource that seems to have a secret in it stays on this computer as a whole.
 
 No filter finds every secret. Read a collection through before you send it, and an error message before you paste it somewhere public.
 

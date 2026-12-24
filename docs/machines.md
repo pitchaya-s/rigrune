@@ -63,6 +63,8 @@ RigRune remembers each machine's installation identity. If it changes, check the
 
 ## Compare libraries
 
+To keep several computers the same over time, [sync them through Git](sync.md). Compare is for a one-time look at two machines.
+
 Open **Deploy & sync → Compare** and choose **Compare now**. RigRune reads both machines and lists the skills, MCP servers, agents, commands and hooks that differ. When several share a name, it matches the ones in the same place first, then the ones with the same contents.
 
 - **Only on** one machine: choose **Copy to**, or select several and copy them together. You see every file first, and can pick a collection for them. The copies go into the other machine's library, and nothing is deployed.

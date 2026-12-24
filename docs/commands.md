@@ -49,6 +49,7 @@ Tab then completes commands, options and the names on this machine: collections,
 | Check or reverse a change | `history`, `undo`, `outcome` |
 | Transfer individual resources | `export`, `import`, `update` |
 | [Add machines, compare and transfer collections](machines.md) | `machines`, `machine`, `pair`, `digests`, `compare`, `pack`, `merge` |
+| [Keep computers the same through Git](sync.md) | `sync`, `sync connect`, `sync list`, `sync disconnect` |
 | [Report identities and usage](usage.md) | `accounts`, `usage`, `context`, `budget` |
 | [Manage sign-ins](accounts.md) | `account` |
 | [Check harness versions](versions.md) | `versions`, `upgrade` |

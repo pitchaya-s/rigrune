@@ -1,0 +1,86 @@
+# Sync through Git
+
+Keep your collections in a private Git repository, and every computer you connect can have the same skills, agents, commands, hooks and MCP servers. It works for a team too: one repository holds the setup, and everyone gets its changes.
+
+RigRune has no server for this. It uses the Git on your computer and the sign-in you already have.
+
+## Connect the first computer
+
+1. Make an empty private repository. With the GitHub CLI, that is `gh repo create agent-setup --private`.
+2. Open **Deploy & sync → Git** and choose **Connect repository**. Enter `OWNER/NAME` for a repository on GitHub, or any `https://` or SSH address.
+3. Choose the collections to send. **All collections** includes the ones you make later.
+4. Read the review, then choose **Send**.
+
+From the terminal:
+
+```bash
+rigrune sync connect OWNER/agent-setup
+```
+
+!!! warning "Keep the repository private"
+
+    Everyone who can open the repository can read what you send, and everyone who can change it can change what your agents are told to do. RigRune holds back resources that look like they contain a secret, but [no filter finds every one](privacy.md#secrets).
+
+If the repository asks you to sign in, set that up with Git first. For GitHub over `https://`, run `gh auth login` and then `gh auth setup-git`.
+
+## Add another computer
+
+Connect the same repository there. Its collections arrive in the library, and nothing is deployed yet. If a collection is in Claude Code and Codex on the first computer, RigRune offers **Deploy here too**, which opens the usual [deployment review](deploy.md).
+
+When both computers already have a collection by the same name, syncing brings its resources together.
+
+## Sync your changes
+
+Choose **Sync** next to the repository, or run `rigrune sync`. RigRune never syncs on its own. You first see what comes from the repository and what goes there, with the lines that differ.
+
+![A sync review with changes from the repository and changes to it](assets/sync-light.png#only-light){ .preview loading=lazy }
+![A sync review with changes from the repository and changes to it](assets/sync-dark.png#only-dark){ .preview loading=lazy }
+
+A changed resource is updated where it is, so harnesses that link to it have the new version at once. If a deployment uses copies, or its collection gained or lost a resource, choose **Review updates** afterwards.
+
+Read new hooks and MCP servers before you deploy them. They run commands on your computer.
+
+### When both sides changed
+
+Changes to different resources are combined. If the same resource changed on both sides, RigRune shows the two versions and asks which one to keep. In the terminal, answer with a name or `all`:
+
+```bash
+rigrune sync --keep review --replace release-notes
+```
+
+`--keep` takes the version on this computer, and `--replace` takes the repository's.
+
+### Undo a sync
+
+Changes to files on this computer are in **History**, where you can undo them. The next sync then offers to send your version back. In the repository, everything a sync sends is one commit, so you can go back with Git.
+
+## Change what syncs
+
+Open the menu next to the repository and choose **Change what syncs**.
+
+- **Some** sends only the collections you pick, and changes to those already in the repository.
+- **None** only gets changes. Use it for a team's repository that you can read but not change.
+- **Suggest the same harnesses on other computers** records where your collections are deployed. Turn it off to leave that out.
+
+You can connect several repositories, such as your own and your team's. A collection syncs with one of them.
+
+**Disconnect** stops syncing. Your collections stay on this computer and in the repository.
+
+## What is in the repository
+
+| Path | What it holds |
+| --- | --- |
+| `skills/NAME/` | Skills, with all their files |
+| `agents/NAME.md`, `commands/NAME.md` | Agents and slash commands |
+| `hooks/NAME.json`, `hooks/NAME/` | Hooks and their scripts |
+| `.mcp.json` | MCP servers |
+| `rigrune.json` | Which collection each resource is in, with colors, icons and tags |
+
+You can edit these files and commit them as in any other repository. A resource that no collection lists goes into the only collection there is, or into one named after the repository. RigRune leaves other files alone, such as a `README.md`.
+
+## What stays on each computer
+
+- Resources that aren't in a collection, and collections you didn't choose
+- Instruction files, such as `CLAUDE.md` and `AGENTS.md`
+- Resources with something that looks like a secret. The review lists them under **Stays on this computer** with the reason. An MCP server can [refer to an environment variable](deploy.md#servers-that-need-an-api-key) instead.
+- Projects, deployments, settings, sign-ins and usage
