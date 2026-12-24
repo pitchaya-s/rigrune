@@ -54,6 +54,7 @@ jobs:
       - run: npm run build
       - run: cargo clippy --locked --all-targets --features desktop -- -D warnings
       - run: cargo test --locked
+      - run: cargo build --locked --features desktop
 
   desktop-build:
     name: Desktop build
