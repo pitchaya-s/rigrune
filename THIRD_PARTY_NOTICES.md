@@ -34,7 +34,7 @@ The desktop app bundles these typefaces from the `@fontsource-variable/red-hat-t
 
 ## Desktop interface
 
-The Cargo package includes the desktop dependency notices in `dist/licenses.md`, generated during the web build. The icon picker also includes artwork from [Simple Icons](https://simpleicons.org/) under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) and [Lobe Icons](https://github.com/lobehub/lobe-icons) under the following licence.
+The Cargo package includes the desktop dependency notices in `dist/licenses.md`, generated during the web build. The icon picker also includes artwork from [Simple Icons](https://simpleicons.org/) under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) and [Lobe Icons](https://github.com/lobehub/lobe-icons) under the following licence. The harness badges in the README, made with [Shields.io](https://shields.io), use logos from Lobe Icons too. The logos are trademarks of their owners, used here only to name each harness.
 
 ```text
 MIT License

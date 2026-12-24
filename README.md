@@ -6,63 +6,152 @@
 
 <p align="center">One library of skills and MCP servers for every coding agent you use, on every machine you use it on.</p>
 
+<p align="center">
+  <a href="https://claude.com/product/claude-code"><img src="docs/assets/harnesses/claude-code.svg" height="28" alt="Claude Code"></a>
+  <a href="https://developers.openai.com/codex"><img src="docs/assets/harnesses/codex.svg" height="28" alt="Codex"></a>
+  <a href="https://cursor.com"><img src="docs/assets/harnesses/cursor.svg" height="28" alt="Cursor"></a>
+  <a href="https://geminicli.com"><img src="docs/assets/harnesses/gemini-cli.svg" height="28" alt="Gemini CLI"></a>
+  <a href="https://github.com/features/copilot"><img src="docs/assets/harnesses/github-copilot.svg" height="28" alt="GitHub Copilot"></a>
+  <a href="https://opencode.ai"><img src="docs/assets/harnesses/opencode.svg" height="28" alt="OpenCode"></a>
+  <a href="https://antigravity.google"><img src="docs/assets/harnesses/antigravity.svg" height="28" alt="Antigravity"></a>
+  <a href="https://kiro.dev"><img src="docs/assets/harnesses/kiro.svg" height="28" alt="Kiro"></a>
+  <a href="https://kilo.ai"><img src="docs/assets/harnesses/kilo-code.svg" height="28" alt="Kilo Code"></a>
+  <a href="https://docs.x.ai/build/overview"><img src="docs/assets/harnesses/grok.svg" height="28" alt="Grok"></a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-deploy-dark.png">
+  <img src="docs/assets/readme-deploy-light.png" alt="The Deploy grid: collections of skills and MCP servers against ten coding agents, for this computer and a build server, with four staged changes waiting for review">
+</picture>
+
 Claude Code reads skills from `.claude/skills`, Codex from `.codex/skills` and `.agents/skills`, OpenCode from `.config/opencode/skills`, and each keeps MCP servers in its own config format. Use two agents on two machines and you end up copying folders by hand and losing track of which copy is current.
 
 RigRune keeps one library and deploys it to each harness as links or copies, on this machine or over SSH. Every change is shown before it touches a file and can be rolled back.
 
-## What it does
-
-- **Library.** Scans the folders you already have and groups skills, MCP servers, agents, commands and hooks into collections. Paste a command, URL or config to add an MCP server, and see what you never use.
-- **Shared MCP.** [Reuse one local server](docs/shared-mcp.md) across agents in a project or across projects. Consolidate matching entries, test connections and inspect available tools.
-- **Discover.** Searches directories of skills, agents, commands and hooks, Claude Code plugins, and three registries of MCP servers. Before you install, it shows every file and flags the ones that could run code.
-- **Deploy.** A grid of collections against harnesses and projects. Stage changes, review the exact file operations, apply, and recover if something is interrupted. When a different version is already there, compare the two and choose. Subagents, slash commands and hooks are translated into each harness's own format, and one `CLAUDE.md` or `AGENTS.md` can serve them all.
-- **Machines.** The same grid for other machines over SSH. Compare two machines and copy what differs either way. Add one by address, or with a one-time code from `rigrune pair` when it has no SSH keys set up. The remote side needs only the CLI.
-- **Usage.** Token use and estimated cost from your harnesses' local logs, with a monthly budget alert. Estimate what each harness loads at the start of a session.
-- **Accounts.** See which identity each harness is signed in with, and switch between saved sign-ins. Saved sign-ins are kept in your desktop keyring.
-
-Everything is also available from the `rigrune` command line.
-
-## Harnesses
-
-Antigravity, Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, Grok, Kilo Code, Kiro and OpenCode.
-
-Harnesses change their file layouts and log formats without notice. If one stops working after an update, [report it](https://github.com/pitchaya-s/rigrune/issues/new?template=harness.yml).
-
 ## Install
 
-[Download a Linux package](https://github.com/pitchaya-s/rigrune/releases/tag/v0.1.0-beta.1) for x86-64 with glibc 2.39 or newer. Choose desktop with CLI or CLI only. Both are available as `.deb`, `.rpm`, Arch `.pkg.tar.zst` and `.tar.gz` files. See the [installation guide](https://pitchaya-s.github.io/rigrune/install/) for commands and checksums.
+**Linux.** [Download a package](https://github.com/pitchaya-s/rigrune/releases/tag/v0.1.0-beta.1) for x86-64 with glibc 2.39 or newer: `.deb`, `.rpm`, Arch `.pkg.tar.zst` or `.tar.gz`, with the desktop app or the command line only.
 
-On a Mac, build it with Cargo as shown below. Mac support is new. See [macOS](docs/install.md#macos) for what works.
-
-For Arch Linux and Cargo launcher registration, see [Arch Linux and desktop setup](docs/install.md#arch-linux).
-
-To build the [latest beta](https://crates.io/crates/rigrune/0.1.0-beta.1) locally, use a current stable Rust toolchain and a C compiler.
-
-**CLI only**, including for remote machines
-
-```sh
-cargo install --locked --version 0.1.0-beta.1 rigrune
-rigrune --version
-```
-
-The **desktop and CLI** build requires the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). The crate includes the built interface, so Node.js is optional.
+**Mac, or from source.** Use a current stable Rust toolchain, a C compiler and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/):
 
 ```sh
 cargo install --locked --version 0.1.0-beta.1 --features desktop rigrune
 rigrune
 ```
 
-Sign in with the [GitHub CLI](https://cli.github.com/) (`gh auth login`) or set `GH_TOKEN` so Discover isn't limited to 60 GitHub requests an hour. RigRune uses the token you already have and never stores it. See [Connect GitHub](docs/install.md#connect-github-recommended).
+**Command line only,** which is all a remote machine needs:
+
+```sh
+cargo install --locked --version 0.1.0-beta.1 rigrune
+```
+
+The [installation guide](https://pitchaya-s.github.io/rigrune/install/) has the commands for each package, checksums, [Arch Linux](docs/install.md#arch-linux) and what works on a [Mac](docs/install.md#macos). Sign in with the [GitHub CLI](https://cli.github.com/) (`gh auth login`) or set `GH_TOKEN` so Discover isn't limited to 60 GitHub requests an hour. RigRune uses the token you already have and [never stores it](docs/install.md#connect-github-recommended).
+
+New here? Start with [your first deployment](docs/quickstart.md).
+
+## What it does
+
+### Deploy anywhere
+
+Stage a collection for any harness, project or machine. Before anything is written you see each link, copy and config edit, and you can undo it from History afterwards. When a different version is already there, compare the two and choose. Agents, commands and hooks are translated into each harness's own format, and one `CLAUDE.md` or `AGENTS.md` can serve them all.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-places-dark.png">
+  <img src="docs/assets/readme-places-light.png" alt="The Deploy grid with every project on two machines, with a legend: on, update available, off, provided by another harness, already there and staged">
+</picture>
+
+### One library
+
+RigRune scans the folders you already have and groups skills, MCP servers, agents, commands and hooks into collections. See which harnesses read each one, and which ones you never use.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-library-dark.png">
+  <img src="docs/assets/readme-library-light.png" alt="The library, listing skills, instructions and MCP servers with the harnesses that read each one, and the details of a skill">
+</picture>
+
+### Several machines
+
+The same grid works for other machines over SSH. Compare two machines and copy what differs either way. Add a machine by address, or with a one-time code from `rigrune pair` when it has no SSH keys set up. The remote side needs only the CLI.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-compare-dark.png">
+  <img src="docs/assets/readme-compare-light.png" alt="Compare, listing what exists only on this computer, only on the build server, or differs between them">
+</picture>
+
+### Sync through Git
+
+Keep your collections in a [private Git repository](docs/sync.md) and get them on a new laptop, or give a team the same setup. You review what comes in and what goes out.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-sync-dark.png">
+  <img src="docs/assets/readme-sync-light.png" alt="A sync review, with a new collection coming from a Git repository and one going to it">
+</picture>
+
+### Shared MCP servers
+
+Several harnesses can use [one running MCP server](docs/shared-mcp.md) instead of starting their own, in one project or in all of them. See what is running and how much memory it takes, test the connection and list its tools.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-mcp-dark.png">
+  <img src="docs/assets/readme-mcp-light.png" alt="MCP servers, with the details of one that two harnesses share">
+</picture>
+
+### Discover
+
+Search directories of skills, agents, commands and hooks, Claude Code plugins, and three registries of MCP servers. Before you install, RigRune shows every file and flags the ones that could run code.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-discover-dark.png">
+  <img src="docs/assets/readme-discover-light.png" alt="Search results for frontend, mixing skills and MCP servers">
+</picture>
+
+### Usage and accounts
+
+Token use and estimated cost come from the logs your harnesses already keep on disk, with an alert when you near a monthly budget.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-usage-dark.png">
+  <img src="docs/assets/readme-usage-light.png" alt="Token use for the last seven days, by day and by harness">
+</picture>
+
+See what each harness loads at the start of a session, before you type anything.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-context-dark.png">
+  <img src="docs/assets/readme-context-light.png" alt="Context, comparing the skills, agents and MCP servers that ten harnesses load in every session, by tokens">
+</picture>
+
+See which account each harness is signed in with and how much of its limit is left, and switch between saved sign-ins. They are kept in your desktop keyring.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-accounts-dark.png">
+  <img src="docs/assets/readme-accounts-light.png" alt="Accounts, with the harness that uses each one and its five-hour and weekly limits">
+</picture>
+
+### The command line
+
+Everything is also available from `rigrune`. It shows the same changes and asks first.
+
+```console
+$ rigrune deploy Review codex gemini
+$ rigrune compare build-server
+$ rigrune sync
+$ rigrune usage
+```
+
+The [command reference](docs/commands.md) lists every command.
 
 ## Documentation
 
-Read the guides at [pitchaya-s.github.io/rigrune](https://pitchaya-s.github.io/rigrune/), starting with [your first deployment](docs/quickstart.md). The [command reference](docs/commands.md) lists every CLI command.
+Read the guides at [pitchaya-s.github.io/rigrune](https://pitchaya-s.github.io/rigrune/).
 
 ## Privacy
 
-RigRune has no account and no telemetry. It goes online only when you search, install or check versions. [Network and privacy](docs/privacy.md) lists every host it contacts.
+RigRune has no account and no telemetry. It goes online only when you search, install, sync or check versions. [Network and privacy](docs/privacy.md) lists every host it contacts.
 
 ## Contributing
+
+Harnesses change their file layouts and log formats without notice. If one stops working after an update, [report it](https://github.com/pitchaya-s/rigrune/issues/new?template=harness.yml).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and refreshing screenshots. Report security issues privately as described in [SECURITY.md](SECURITY.md).
 

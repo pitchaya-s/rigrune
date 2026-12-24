@@ -63,15 +63,18 @@ Run `mkdocs build --strict` before you push. Pushing to `main` publishes the sit
 
 ### Screenshots
 
-Each guide has a light and a dark screenshot, regenerated from the desktop test fixture with sample data:
+The guides and the README have light and dark screenshots, taken from the desktop test fixture with sample data:
 
 ```sh
 npm run build
 cargo build --locked
 node scripts/docs-images.mjs
+node scripts/readme-images.mjs
 ```
 
 Check both colour schemes after regenerating.
+
+The harness badges in the README come from `node scripts/harness-badges.mjs`, which asks shields.io for them.
 
 ## Pull requests
 

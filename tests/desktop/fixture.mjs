@@ -36,7 +36,7 @@ function library(home) {
 
 // Run the built UI against two real CLI libraries. Replace only the desktop
 // bridge, so a missing acknowledgement is deterministic and needs no SSH server.
-export async function desktop(t) {
+export async function desktop(t, { machine = "lab" } = {}) {
   const root = mkdtempSync(join(tmpdir(), "rigrune-"));
   let browser;
   t.after(async () => {
@@ -94,15 +94,15 @@ export async function desktop(t) {
       throw Error("Dropped response");
     return host ? { ...data, identity: "a".repeat(64) } : data;
   });
-  await page.addInitScript(() => {
+  await page.addInitScript((alias) => {
     localStorage.setItem(
       "machines",
-      JSON.stringify([{ alias: "lab", identity: "a".repeat(64) }]),
+      JSON.stringify([{ alias, identity: "a".repeat(64) }]),
     );
     window.__TAURI_INTERNALS__ = {
       invoke: (_, params) => window.execute(params),
     };
-  });
+  }, machine);
   await page.route("**/*", (route) => {
     const { origin, pathname } = new URL(route.request().url());
     if (
