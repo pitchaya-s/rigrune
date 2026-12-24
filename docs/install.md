@@ -87,7 +87,7 @@ Run `rigrune --version` to verify that it prints `rigrune 0.1.0-beta.1`. If your
 
 macOS support is new. Each change to RigRune is built on a Mac with Apple silicon, where the tests of the library and the command line pass. The desktop app builds there too, but it has had little use so far. If something looks wrong, [report it](https://github.com/pitchaya-s/rigrune/issues/new/choose).
 
-There is no package for macOS yet. Install the Xcode Command Line Tools with `xcode-select --install` and a current stable Rust toolchain, then follow [Install with Cargo](#install-with-cargo). Start the app by running `rigrune`.
+On a Mac, RigRune installs with Cargo. Install the Xcode Command Line Tools with `xcode-select --install` and a current stable Rust toolchain, then follow [Install with Cargo](#install-with-cargo). Start the app by running `rigrune`.
 
 Two things differ from Linux:
 

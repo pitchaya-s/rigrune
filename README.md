@@ -32,7 +32,7 @@ Harnesses change their file layouts and log formats without notice. If one stops
 
 [Download a Linux package](https://github.com/pitchaya-s/rigrune/releases/tag/v0.1.0-beta.1) for x86-64 with glibc 2.39 or newer. Choose desktop with CLI or CLI only. Both are available as `.deb`, `.rpm`, Arch `.pkg.tar.zst` and `.tar.gz` files. See the [installation guide](https://pitchaya-s.github.io/rigrune/install/) for commands and checksums.
 
-On a Mac, build it with Cargo as shown below. There are no Mac packages yet, and support is new. See [macOS](docs/install.md#macos) for what works.
+On a Mac, build it with Cargo as shown below. Mac support is new. See [macOS](docs/install.md#macos) for what works.
 
 For Arch Linux and Cargo launcher registration, see [Arch Linux and desktop setup](docs/install.md#arch-linux).
 
