@@ -1,5 +1,5 @@
 mod extra;
-mod launcher;
+pub(super) mod launcher;
 mod provider_identity;
 mod providers;
 pub(crate) mod signin;

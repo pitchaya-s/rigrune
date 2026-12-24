@@ -18,6 +18,7 @@ import { useHarnesses, usePreferences } from "../settings/preferences";
 import { Settings } from "../settings/Settings";
 import { McpPage } from "./McpPage";
 import { Memory } from "../memory/Memory";
+import { Sessions } from "../sessions/Sessions";
 import { Usage } from "../usage/Usage";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { LibraryDialogs } from "./LibraryDialogs";
@@ -247,6 +248,19 @@ export function App() {
             busy={busy}
             setBusy={setBusy}
           />
+        )}
+        {page === "sessions" && (
+          <main
+            data-page="sessions"
+            className="col-[2/-1] row-[1/-1] flex min-w-0 flex-col overflow-hidden"
+          >
+            <Sessions
+              key={machine.alias}
+              machine={machine}
+              snapshot={source}
+              notice={error(pageError)}
+            />
+          </main>
         )}
         {page === "memory" && (
           <main

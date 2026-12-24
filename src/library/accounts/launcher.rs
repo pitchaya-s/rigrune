@@ -82,14 +82,14 @@ fn script(dir: &Path, bin: &Path, home: &Path, args: &[&str]) -> Result<String> 
     ))
 }
 
-pub(super) enum Launcher {
+pub(in crate::library) enum Launcher {
     Program(PathBuf),
     /// The name of a macOS app
     App(String),
 }
 
 impl Launcher {
-    pub(super) fn detect() -> Result<Self> {
+    pub(in crate::library) fn detect() -> Result<Self> {
         let path = env::var_os("PATH").unwrap_or_else(|| "/usr/local/bin:/usr/bin:/bin".into());
         let preferred = env::var_os("TERMINAL");
         if !crate::system::MACOS {
@@ -102,7 +102,7 @@ impl Launcher {
         })
     }
 
-    pub(super) fn launch(&self, bin: &Path, home: &Path, args: &[&str]) -> Result<()> {
+    pub(in crate::library) fn launch(&self, bin: &Path, home: &Path, args: &[&str]) -> Result<()> {
         match self {
             Self::Program(terminal) => run(terminal, bin, home, args),
             Self::App(name) => open(name, bin, home, args),

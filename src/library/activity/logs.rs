@@ -1,6 +1,7 @@
 //! Find calls to skills, agents, commands and MCP servers in session logs.
 pub(super) mod ran;
 mod sessions;
+pub(in crate::library) mod talk;
 
 use crate::{Catalog, library::usage};
 use anyhow::Result;
@@ -69,33 +70,28 @@ const DATABASES: [(&str, &str); 2] = [
 
 type File = (PathBuf, &'static str);
 
-/// The logs that changed within the period.
+/// The logs that changed within this many days.
 fn files(
     home: &Path,
     catalog: &Catalog,
     harnesses: Option<&[String]>,
+    days: u64,
     now: SystemTime,
 ) -> Vec<File> {
     let enabled = |name: &str| harnesses.is_none_or(|list| list.iter().any(|s| s == name));
     let mut files = Vec::new();
     for (dir, harness) in FOLDERS {
         if enabled(harness) {
-            usage::recent(
-                &catalog.at_home(home, dir),
-                6,
-                super::DAYS,
-                now,
-                &mut |path| {
-                    let extension = path.extension().unwrap_or_default();
-                    if match harness {
-                        "Claude Code" | "Codex" => extension == "jsonl",
-                        "Gemini CLI" => extension == "jsonl" || extension == "json",
-                        _ => sessions::accepts(harness, &path),
-                    } {
-                        files.push((path, harness));
-                    }
-                },
-            );
+            usage::recent(&catalog.at_home(home, dir), 6, days, now, &mut |path| {
+                let extension = path.extension().unwrap_or_default();
+                if match harness {
+                    "Claude Code" | "Codex" => extension == "jsonl",
+                    "Gemini CLI" => extension == "jsonl" || extension == "json",
+                    _ => sessions::accepts(harness, &path),
+                } {
+                    files.push((path, harness));
+                }
+            });
         }
     }
     for (path, harness) in DATABASES {
@@ -108,15 +104,15 @@ fn files(
 }
 
 /// Read every file, several at a time.
-fn each(files: &[File], read: impl Fn(&Path, &'static str) + Sync) {
+fn each<T: Sync>(files: &[T], read: impl Fn(&T) + Sync) {
     // Heavy users have gigabytes of logs from one month.
     let next = AtomicUsize::new(0);
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(6));
     std::thread::scope(|scope| {
         for _ in 0..threads.min(files.len()) {
             scope.spawn(|| {
-                while let Some((path, harness)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    read(path, harness);
+                while let Some(file) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    read(file);
                 }
             });
         }
@@ -137,7 +133,8 @@ pub(super) fn read(
         servers,
         logs: &logs,
     };
-    each(&files(home, catalog, harnesses, now), |path, harness| {
+    let files = files(home, catalog, harnesses, super::DAYS, now);
+    each(&files, |&(ref path, harness)| {
         // One unreadable log says nothing about the others.
         let _ = match harness {
             "Claude Code" => reader.claude(path),

@@ -1,5 +1,5 @@
 export type Page =
-  "library" | "discover" | "deploy" | "usage" | "mcp" | "memory";
+  "library" | "discover" | "deploy" | "usage" | "mcp" | "memory" | "sessions";
 export type Modal =
   | "deploy"
   | "share"

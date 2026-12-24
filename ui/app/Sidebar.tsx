@@ -20,6 +20,7 @@ import {
   Search,
   FolderPlus,
   LayoutGrid,
+  MessagesSquare,
   NotebookPen,
   ChevronRight,
   AlertTriangle,
@@ -218,6 +219,13 @@ export function Sidebar({
           onClick={() => changePage("mcp")}
         >
           <Server /> <span>MCP servers</span>
+        </button>
+        <button
+          className={navItem}
+          aria-current={page === "sessions" ? "page" : undefined}
+          onClick={() => changePage("sessions")}
+        >
+          <MessagesSquare /> <span>Sessions</span>
         </button>
         <button
           className={navItem}

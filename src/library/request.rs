@@ -97,6 +97,8 @@ pub(crate) enum Request {
     Commands {
         harnesses: Option<Vec<String>>,
     },
+    /// Search and resume the sessions of every harness.
+    Sessions(super::sessions::Request),
     /// Save, rename or delete a named set of deployments.
     Profile(super::profiles::Request),
     /// Notes that Claude Code keeps for itself in each project.

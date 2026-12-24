@@ -2,7 +2,7 @@
 //! each one adds to the start of a session. Only names, folders and dates
 //! leave the session logs.
 pub(super) mod commands;
-mod logs;
+pub(super) mod logs;
 mod shell;
 mod weight;
 

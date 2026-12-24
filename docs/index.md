@@ -43,6 +43,12 @@ Keep skills and MCP servers in one library, choose which coding agents can use t
 
     [Add a rule →](permissions.md)
 
+-   :material-forum-outline: **Find an earlier session**
+
+    Search what was said in any harness, read it, and continue where it stopped.
+
+    [Search sessions →](sessions.md)
+
 -   :material-notebook-edit-outline: **Correct what Claude Code remembers**
 
     Search its notes from every project, fix them, and give the good ones to every agent.

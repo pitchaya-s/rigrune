@@ -1,5 +1,8 @@
 //! The shell commands in session logs, by how each one starts.
-use super::{super::shell, each, files, lines, text};
+use super::{
+    super::{DAYS, shell},
+    each, files, lines, text,
+};
 use crate::{Catalog, library::usage};
 use anyhow::Result;
 use serde_json::Value;
@@ -34,7 +37,8 @@ pub(in super::super) fn read(
     now: SystemTime,
 ) -> Ran {
     let ran = Mutex::new(Ran::default());
-    each(&files(home, catalog, harnesses, now), |path, harness| {
+    let files = files(home, catalog, harnesses, DAYS, now);
+    each(&files, |&(ref path, harness)| {
         let ran = &ran;
         let reader = Reader {
             harness,

@@ -21,6 +21,7 @@ mod reports;
 mod review;
 mod rows;
 mod run;
+mod sessions;
 mod settings;
 mod sync;
 mod workspace;
@@ -156,6 +157,11 @@ enum Command {
         after_help = "Examples:\n  rigrune memory\n  rigrune memory list ports\n  rigrune memory show commit-rules\n  rigrune memory use commit-rules\n  rigrune memory use commit-rules codex,gemini --delete\n  rigrune memory delete shop/ports\nClaude Code calls this auto memory. It's on unless its settings turn it off. rigrune undo takes back a change."
     )]
     Memory(memory::Command),
+    /// Search, read and resume the sessions of every harness
+    #[command(
+        after_help = "Examples:\n  rigrune sessions\n  rigrune sessions login bug\n  rigrune sessions migration --harness codex --project shop\n  rigrune sessions show 01a2a8c3\n  rigrune sessions resume 01a2a8c3\nA search finds sessions with all of the words. RigRune keeps a copy of the messages on this computer for that, without secrets and tool calls. rigrune settings set sessions:search off deletes it."
+    )]
+    Sessions(sessions::Command),
     /// Run a hook written for another harness
     #[command(subcommand)]
     Hook(HookCommand),
@@ -213,6 +219,7 @@ const TASKS: [(&str, &[&str]); 8] = [
             "collections",
             "collection",
             "organize",
+            "sessions",
             "memory",
             "path",
             "root",
@@ -343,6 +350,7 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::Cleanup(cmd)) => return cleanup::run(&client()?, cmd),
         Some(Command::Run(cmd)) => return run::run(&client()?, cmd),
         Some(Command::Memory(cmd)) => return memory::run(&client()?, cmd),
+        Some(Command::Sessions(cmd)) => return sessions::run(&client()?, cmd),
         Some(Command::Permissions(cmd)) => return permissions::run(&client()?, cmd),
         Some(Command::LoginWorker) => return crate::library::accounts::signin::worker(),
         Some(Command::Limit {

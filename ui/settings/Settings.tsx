@@ -228,7 +228,7 @@ export function Settings({
                   editor:
                     "Choose how source files appear in the built-in editor.",
                   privacy:
-                    "Choose what RigRune shows of passwords, keys and account files on this device.",
+                    "Choose what RigRune shows and keeps of your private data on this device.",
                   machines: "Select a machine to open its library.",
                   deployment:
                     "Choose how RigRune installs skills and other files at new destinations on " +

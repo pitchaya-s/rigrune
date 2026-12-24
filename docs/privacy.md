@@ -35,14 +35,15 @@ The token is sent only to `api.github.com`, passed to `curl` on standard input s
 
 Sign-in runs the harness's own login command. Approval pages open in your browser, and RigRune checks each link against the provider hosts it expects before opening it. RigRune never sees your password.
 
-Usage and account limits come from files and commands of the harnesses on your machine. RigRune does not send them anywhere. **Last used** and **Context** read the same session logs for the names of skills, agents, commands and MCP servers, and keep nothing. **Permissions** reads them for how each shell command starts, and keeps nothing either. For saved sign-ins and where they are kept, see [Accounts and sign-in](accounts.md#where-saved-sign-ins-are-kept).
+Usage and account limits come from files and commands of the harnesses on your machine. RigRune does not send them anywhere. **Last used** and **Context** read the same session logs for the names of skills, agents, commands and MCP servers, and keep nothing. **Permissions** reads them for how each shell command starts, and keeps nothing either. **Sessions** keeps [a copy of the messages](sessions.md#what-rigrune-keeps) on the same computer, without secrets, until you turn it off. For saved sign-ins and where they are kept, see [Accounts and sign-in](accounts.md#where-saved-sign-ins-are-kept).
 
 ## Secrets
 
-RigRune takes passwords, keys and tokens out of two things, and writes `[hidden]` in their place.
+RigRune takes passwords, keys and tokens out of three things, and writes `[hidden]` in their place.
 
 - **What an MCP server writes when its test fails.** RigRune knows the values in the server's own settings and hides those first. It also hides the token formats of common services, values after names such as `password` and `API_KEY`, private keys, sign-in details in addresses, and long random strings.
 - **What you share**, from **Share** or from `rigrune pack` and `rigrune export`. Only what is very likely a secret is taken out here, so an example such as `sk-xxxxxxxx` stays. RigRune lists the files and lines, and the dialog lets you put them back.
+- **The copy of your messages** that [Sessions](sessions.md#what-rigrune-keeps) searches, whatever **Hide secrets** says. The harnesses' own logs still have them.
 
 When you [sync through Git](sync.md#what-stays-on-each-computer), a resource that seems to have a secret in it stays on this computer as a whole.
 

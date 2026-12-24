@@ -88,6 +88,7 @@ const panels = {
   editor: ["file editor", 340, 840],
   mcp: ["MCP details", 240, 840],
   note: ["note", 340, 840],
+  session: ["session", 340, 960],
 } as const;
 
 export function ResizablePanel({

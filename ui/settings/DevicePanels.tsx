@@ -279,13 +279,18 @@ export function EditorSettings() {
 }
 
 export function PrivacySettings() {
-  const { hideSecrets, showPrivate } = usePreferences();
+  const { hideSecrets, searchSessions, showPrivate } = usePreferences();
   return (
     <>
       <Switch
         title="Hide secrets"
         description="Take out passwords, keys and tokens when RigRune shows what an MCP server wrote, or when you share a collection. The text reads [hidden] there."
         setting={hideSecrets}
+      />
+      <Switch
+        title="Search sessions"
+        description="Keep a copy of the messages in your sessions on this computer, without secrets, so that Sessions can search them. Turning this off deletes the copy. The harnesses' own logs stay."
+        setting={searchSessions}
       />
       <Switch
         title="Show private files"

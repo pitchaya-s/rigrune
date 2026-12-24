@@ -75,6 +75,11 @@ const PANELS: [(&str, &[Setting]); 5] = [
                 "Take secrets out of server output and what you share",
             ),
             setting(
+                "sessions:search",
+                ON,
+                "Keep messages on this computer to search sessions",
+            ),
+            setting(
                 "editor:private",
                 OFF,
                 "Open files with account details, read-only",

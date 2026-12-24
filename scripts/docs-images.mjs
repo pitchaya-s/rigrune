@@ -2,6 +2,7 @@
 import { desktop } from "../tests/desktop/fixture.mjs";
 import { forbid } from "./rules.mjs";
 import { notes, settle } from "./notes.mjs";
+import { sessions } from "./sessions.mjs";
 import { repository } from "./repository.mjs";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -482,6 +483,13 @@ try {
   await click("Permissions");
   await page.getByText("git push --force", { exact: true }).waitFor();
   await capture("permissions", page.locator("main:visible"));
+
+  sessions(left.home, left.home + "/code");
+  await click("Sessions");
+  await page.getByLabel("Search sessions").fill("coupon");
+  await page.getByText("Checkout coupon bug").click();
+  await page.getByText("All 42 checkout tests pass").waitFor();
+  await capture("sessions", page.locator("main:visible"));
 } finally {
   for (const f of cleanup) await f();
 }

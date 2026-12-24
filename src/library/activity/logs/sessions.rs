@@ -35,7 +35,7 @@ pub(super) fn accepts(harness: &str, path: &Path) -> bool {
 }
 
 /// The name of the folder this many levels above a file.
-fn above(path: &Path, levels: usize) -> String {
+pub(super) fn above(path: &Path, levels: usize) -> String {
     let folder = path.ancestors().nth(levels).and_then(Path::file_name);
     folder.unwrap_or_default().to_string_lossy().into_owned()
 }
@@ -48,7 +48,7 @@ pub(super) fn json(path: &Path) -> Value {
 }
 
 /// A time as the other logs write it, in UTC.
-fn stamp(time: OffsetDateTime) -> String {
+pub(super) fn stamp(time: OffsetDateTime) -> String {
     let time = time.to_offset(UtcOffset::UTC);
     let (hour, minute, second) = time.to_hms();
     format!("{}T{hour:02}:{minute:02}:{second:02}Z", time.date())
@@ -390,10 +390,8 @@ impl Reader<'_> {
 }
 
 /// The folder, agent and last change of an Antigravity conversation.
-fn conversation(transcript: &Path, id: &str) -> Result<(String, String, String)> {
-    let root = transcript.ancestors().nth(5).unwrap_or(transcript);
-    let db = super::open(&root.join("conversation_summaries.db"))?;
-    let found: (String, String, String) = db.query_row(
+pub(super) fn conversation(transcript: &Path, id: &str) -> Result<(String, String, String)> {
+    let found: (String, String, String) = summaries(transcript)?.query_row(
         "SELECT workspace_uris,agent_name,\
          strftime('%Y-%m-%dT%H:%M:%SZ',substr(last_modified_time,1,19)) \
          FROM conversation_summaries WHERE conversation_id=?1",
@@ -405,9 +403,15 @@ fn conversation(transcript: &Path, id: &str) -> Result<(String, String, String)>
     Ok((folder.unwrap_or_default().to_owned(), found.1, found.2))
 }
 
+/// What Antigravity keeps about its conversations next to the transcripts.
+pub(super) fn summaries(transcript: &Path) -> Result<rusqlite::Connection> {
+    let root = transcript.ancestors().nth(5).unwrap_or(transcript);
+    super::open(&root.join("conversation_summaries.db"))
+}
+
 /// The folder that Cursor calls `home-ana-shop`, as each name keeps only its
 /// letters and digits.
-fn folder(dir: &Path, slug: &str) -> Option<PathBuf> {
+pub(super) fn folder(dir: &Path, slug: &str) -> Option<PathBuf> {
     if slug.is_empty() {
         return Some(dir.to_owned());
     }
@@ -426,7 +430,7 @@ fn folder(dir: &Path, slug: &str) -> Option<PathBuf> {
 }
 
 /// A time such as `Thursday, Sep 3, 2026, 6:52 AM (UTC-7)`.
-fn prompted(text: &str) -> Option<OffsetDateTime> {
+pub(super) fn prompted(text: &str) -> Option<OffsetDateTime> {
     let mut parts = text.split(", ").skip(1);
     let (month, day) = parts.next()?.split_once(' ')?;
     let months = "JanFebMarAprMayJunJulAugSepOctNovDec";

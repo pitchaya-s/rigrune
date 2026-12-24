@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 // then let the shared per-device file win on each launch.
 const synced = "rigrune:preference-keys";
 const shared =
-  /^(theme$|accent$|motion$|machines$|resource:icon-colors-by-type$|mcp:column-widths$|memory:column-widths$|library:|sidebar:|editor:|discover:|deploy:|harness:|usage:|accounts:|account:|baseline:|offline:|pending:|secrets:)/;
+  /^(theme$|accent$|motion$|machines$|resource:icon-colors-by-type$|mcp:column-widths$|memory:column-widths$|sessions:|library:|sidebar:|editor:|discover:|deploy:|harness:|usage:|accounts:|account:|baseline:|offline:|pending:|secrets:)/;
 let ready = false;
 let queue = Promise.resolve();
 const known = new Set<string>();
@@ -26,6 +26,8 @@ function save(key: string, value: unknown) {
       /* Read-only sessions retain their own cache. */
     });
 }
+/** Once everything stored so far is on disk. */
+export const settled = () => queue;
 export function storeDevice(key: string, value: unknown) {
   if (ready && shared.test(key)) save(key, value);
   if (value === null) localStorage.removeItem(key);

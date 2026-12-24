@@ -8,6 +8,7 @@ import {
   LayoutGrid,
   List,
   Monitor,
+  MessagesSquare,
   NotebookPen,
   Plus,
   RefreshCw,
@@ -114,6 +115,12 @@ export function QuickOpen({
       },
       page("Discover", "discover", <Compass />, "install marketplace"),
       page("MCP servers", "mcp", <Server />),
+      page(
+        "Sessions",
+        "sessions",
+        <MessagesSquare />,
+        "resume history chats conversations search",
+      ),
       page("Memory", "memory", <NotebookPen />, "notes claude remember"),
       page(
         "Usage & accounts",

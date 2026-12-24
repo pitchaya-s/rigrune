@@ -27,6 +27,7 @@ fn valid(key: &str, v: &Value) -> bool {
         | "library:compact"
         | "library:confirm-delete"
         | "secrets:hide"
+        | "sessions:search"
         | "discover:hideOwned"
         | "discover:skills.sh"
         | "discover:skillsmp"
@@ -61,7 +62,10 @@ fn valid(key: &str, v: &Value) -> bool {
                     .as_str()
                     .is_some_and(|id| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()))
         }),
-        "library:column-widths" | "mcp:column-widths" | "memory:column-widths" => v
+        "library:column-widths"
+        | "mcp:column-widths"
+        | "memory:column-widths"
+        | "sessions:column-widths" => v
             .as_array()
             .is_some_and(|a| a.len() == 2 && a.iter().all(positive)),
         "resource:icon-colors-by-type" => v.is_object(),
@@ -105,6 +109,7 @@ impl Library {
             Map::new()
         };
         if let Some(changes) = changes {
+            let forget = changes.get("sessions:search") == Some(&json!(false));
             for (key, value) in changes {
                 if value.is_null() {
                     saved.remove(&key);
@@ -122,6 +127,9 @@ impl Library {
             file.as_file().sync_all()?;
             file.persist(path)?;
             lock.sync_all()?;
+            if forget {
+                super::sessions::forget(&self.root)?;
+            }
         }
         Ok(Value::Object(saved))
     }

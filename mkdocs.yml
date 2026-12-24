@@ -66,6 +66,7 @@ nav:
       - Discover and install: discover.md
       - Deploy and recover: deploy.md
       - Runs and subagents: run.md
+      - Sessions: sessions.md
       - Memory: memory.md
       - Shared MCP servers: shared-mcp.md
       - Remote machines: machines.md

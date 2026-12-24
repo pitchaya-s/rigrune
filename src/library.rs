@@ -10,6 +10,7 @@ pub(crate) mod profiles;
 mod projects;
 mod request;
 mod run;
+pub(crate) mod sessions;
 mod snapshot;
 mod storage;
 pub(crate) mod sync;
@@ -135,6 +136,7 @@ impl Library {
                     std::time::SystemTime::now(),
                 );
             }
+            Request::Sessions(request) => return self.sessions(request),
             Request::Accounts { harnesses } => {
                 return accounts::report(&self.root, &self.home, harnesses.as_deref());
             }
@@ -341,6 +343,7 @@ impl Session<'_> {
             | Request::Usage { .. }
             | Request::Activity { .. }
             | Request::Commands { .. }
+            | Request::Sessions(_)
             | Request::Filter { .. }
             | Request::Preferences
             | Request::SetPreferences { .. }

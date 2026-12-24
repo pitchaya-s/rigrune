@@ -33,6 +33,8 @@ type Props = {
   /** After an edit. The pane closes unless this says what to do instead. */
   saved?: () => void;
   hide?: () => void;
+  /** Full screen, for one without a file. */
+  expands?: boolean;
   navigation?: ReactNode;
   children?: ReactNode;
   className?: string;
@@ -53,6 +55,7 @@ export function DetailPane({
   close,
   saved = close,
   hide = close,
+  expands,
   navigation,
   children,
   className,
@@ -112,7 +115,7 @@ export function DetailPane({
               )}
             </div>
             <div className="-mr-2 flex shrink-0 gap-1 text-muted">
-              {file && (
+              {(file || expands) && (
                 <button
                   title={expandLabel}
                   aria-label={expandLabel}
@@ -126,7 +129,7 @@ export function DetailPane({
               )}
             </div>
           </div>
-          {!full && navigation}
+          {(!full || expands) && navigation}
         </div>
       )}
       {file ? (

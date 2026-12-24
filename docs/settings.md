@@ -8,7 +8,7 @@ Press **Ctrl+,** to open Settings. Check the destination shown in the panel befo
 | Interface | Sidebar totals, library density, details panel, deletion confirmation and resource icons |
 | Harnesses | Which harnesses appear and their order |
 | Editor | Source font size and line wrapping |
-| Privacy | [**Hide secrets**](privacy.md#secrets) in server output and shared collections, and **Show private files** for read-only access to files like `~/.claude.json` |
+| Privacy | [**Hide secrets**](privacy.md#secrets) in server output and shared collections, [**Search sessions**](sessions.md#what-rigrune-keeps), and **Show private files** for read-only access to files like `~/.claude.json` |
 | Workspace | Discover directories, related skills, result sorting, deployment layout and saved account switching |
 | Machines | Machines added by address or pairing code |
 | About | The installed version and a check for newer ones |
