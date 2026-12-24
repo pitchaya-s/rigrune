@@ -187,13 +187,23 @@ fn teach(c: &Client, harnesses: &[String], consent: Consent) -> Result<()> {
     )
 }
 
-/// Deploy a collection at home, after its own review.
-pub(super) fn start(c: &Client, group: &str, harnesses: Vec<String>) -> Result<()> {
+/// Deploy a collection, after its own review.
+pub(super) fn start(
+    c: &Client,
+    group: &str,
+    harnesses: Vec<String>,
+    project: Option<PathBuf>,
+    answers: rows::Answers,
+    consent: Consent,
+) -> Result<()> {
     deploy(
         c,
         Choice {
             group: Some(group.into()),
             harnesses,
+            project,
+            answers,
+            consent,
             ..Default::default()
         },
     )
@@ -336,7 +346,9 @@ fn deployments(c: &Client) -> Result<()> {
         return c.print(list);
     }
     if rows.is_empty() {
-        return write_line("Nothing is deployed. Start with rigrune deploy COLLECTION HARNESS");
+        return write_line(
+            c.hint("Nothing is deployed. Start with rigrune deploy COLLECTION HARNESS"),
+        );
     }
     let names = Names::new(c, &scan);
     let now = scan["now"].as_u64().unwrap_or_default();
@@ -368,7 +380,7 @@ fn deployments(c: &Client) -> Result<()> {
     table.sort();
     columns(&table)?;
     if table.iter().any(|row| row[4].contains("update waiting")) {
-        write_line("\nReview an update with rigrune deploy --update")?;
+        write_line(c.hint("\nReview an update with rigrune deploy --update"))?;
     }
     Ok(())
 }
@@ -397,7 +409,8 @@ fn history(c: &Client) -> Result<()> {
     columns(&table)?;
     if let Some(title) = history["restore"]["title"].as_str() {
         let title = safe(title);
-        write_line(format!("\nrigrune undo takes back the latest: {title}"))?;
+        let undo = c.hint("rigrune undo");
+        write_line(format!("\n{undo} takes back the latest: {title}"))?;
     }
     Ok(())
 }
@@ -424,7 +437,8 @@ fn undo(c: &Client, id: Option<String>, yes: bool) -> Result<()> {
             yes,
         ),
     };
-    let title = safe(text(&latest["title"]));
+    let title = super::names::compact(text(&latest["title"]), text(&scan["home"]));
+    let title = safe(&title);
     confirm(&format!("Undo this change? {title}"), yes)?;
     let after = c.call(Request::Restore { id })?;
     c.say(&after, || format!("Undone: {title}"))
@@ -445,14 +459,14 @@ pub(super) fn columns<const N: usize>(rows: &[[String; N]]) -> Result<()> {
 }
 
 /// Shown after a collection changed that is deployed somewhere.
-pub(super) fn reminder(after: &Value, group: &str) -> Option<String> {
+pub(super) fn reminder(c: &Client, after: &Value, group: &str) -> Option<String> {
     let list = after["assignments"].as_array()?;
     list.iter()
         .any(|a| a["target"]["group"] == group && outdated(a, after))
         .then(|| {
-            format!(
+            c.hint(format!(
                 "Update where it's deployed with rigrune deploy {} --update",
                 typed(group)
-            )
+            ))
         })
 }

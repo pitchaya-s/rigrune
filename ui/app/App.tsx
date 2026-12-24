@@ -310,6 +310,12 @@ export function App() {
                 sharing={false}
                 setWorking={setBusy}
                 deployments={() => showSwitch()}
+                deploy={(rows, { group, folder }) => {
+                  if (rows.length) setStaged(rows);
+                  const harness = layout.preferred;
+                  const open = { group, harness, project: folder };
+                  showSwitch(rows.length ? undefined : open, group);
+                }}
                 setUp={(entry) => {
                   setSetup(entry);
                   open("create");

@@ -135,6 +135,7 @@ mod memory;
 mod merge;
 mod packages;
 mod permissions;
+mod project;
 mod recovery;
 mod refresh;
 mod sync;

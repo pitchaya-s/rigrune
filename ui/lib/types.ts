@@ -80,6 +80,8 @@ export type Snapshot = {
   identity?: string;
   /** Folders other agent apps have opened that aren't registered here. */
   suggestedProjects?: string[];
+  /** Projects with an `apm.yml`, and the collection each was set up in. */
+  projectFiles?: { path: string; group: string | null }[];
   /** Projects whose folder was moved or deleted. */
   missingProjects?: string[];
   /** One value per distinct content, for resources that share a name. */

@@ -15,6 +15,7 @@ export type Modal =
   | "suggest"
   | "issues"
   | "test"
+  | "project"
   | "remove";
 /** A path as people write it. Library folders named by digest are cut short. */
 export const short = (path: string, home: string) =>

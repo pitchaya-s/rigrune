@@ -66,6 +66,7 @@ nav:
       - Discover and install: discover.md
       - Test a skill: skill-test.md
       - Deploy and recover: deploy.md
+      - Project setup: projects.md
       - Runs and subagents: run.md
       - Sessions: sessions.md
       - Memory: memory.md

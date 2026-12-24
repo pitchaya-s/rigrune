@@ -4,6 +4,7 @@ import {
   type Snapshot,
   type Target,
 } from "../lib/types";
+import type { Installed } from "../discover/ProjectReview";
 import { type Row, type Station } from "./stations";
 
 /** What a deployment holds against what its collection asks for now. */
@@ -76,6 +77,23 @@ export const refresh = (station: Station, active: Assignment): Row => ({
   exclude: membership(station.data.memberships, active.target.group, active)
     .excluded,
 });
+
+/** What it takes to have a collection in these harnesses of a project. */
+export const deployments = (
+  station: Station,
+  { group, folder, harnesses }: Installed,
+): Row[] =>
+  harnesses.flatMap((harness) => {
+    const target = { group, project: folder, harness };
+    const active = station.data.assignments.find(
+      ({ target: t }) =>
+        t.group === group && t.project === folder && t.harness === harness,
+    );
+    if (!active) return { station, target, action: "enable", adopt: false };
+    return pending(station.data.memberships, active)
+      ? refresh(station, active)
+      : [];
+  });
 
 export const removal = (station: Station, target: Target): Row => ({
   station,

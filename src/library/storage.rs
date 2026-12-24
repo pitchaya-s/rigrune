@@ -37,6 +37,9 @@ pub(crate) struct State {
     /// Named sets of what is deployed in Home.
     #[serde(default, skip_serializing_if = "super::profiles::Profiles::is_empty")]
     pub(crate) profiles: super::profiles::Profiles,
+    /// The collections that projects with an `apm.yml` were set up in.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) setups: BTreeMap<PathBuf, package::Setup>,
     /// Git repositories that collections sync with, by address.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) repositories: BTreeMap<String, super::sync::Repository>,

@@ -51,6 +51,11 @@ pub(super) fn manifest(dir: &Path) -> Result<BTreeMap<String, String>> {
     Ok(hashes)
 }
 
+/// What the files of an import are like. It differs once someone edits them.
+pub(super) fn fingerprint(dir: &Path) -> Result<String> {
+    Ok(deploy::hash(serde_json::to_vec(&manifest(dir)?)?))
+}
+
 pub fn record(
     root: &Path,
     pack: &Package,
@@ -58,7 +63,7 @@ pub fn record(
     state: &mut crate::State,
 ) -> Result<std::path::PathBuf> {
     let dir = pack.install(root, &mut state.catalog, group)?;
-    let fingerprint = deploy::hash(serde_json::to_vec(&manifest(&dir)?)?);
+    let fingerprint = fingerprint(&dir)?;
     state.imported.insert(
         dir.clone(),
         Imported {
@@ -108,7 +113,7 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
         "Source is no longer registered"
     );
     ensure!(
-        previous.fingerprint == deploy::hash(serde_json::to_vec(&manifest(source)?)?),
+        previous.fingerprint == fingerprint(source)?,
         "Local edits detected. Save this revision as a separate collection."
     );
     let inv = crate::inventory::scan_source(source)?;
@@ -161,25 +166,37 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
             dest.to_str().context("Invalid name")?,
             1,
         );
+        moved.insert(item.id.clone(), id);
+    }
+    follow(state, &moved);
+    state.catalog.sources.remove(source);
+    state.catalog.origins.remove(source);
+    for setup in state.setups.values_mut() {
+        if setup.imports.remove(source) {
+            setup.imports.insert(dest.clone());
+        }
+    }
+    Ok(())
+}
+
+/// Give resources that replace others their labels, deployments and History.
+pub(super) fn follow(state: &mut crate::State, moved: &deploy::Ids) {
+    for (old, new) in moved {
         for recipe in state.catalog.recipes.values_mut() {
-            if recipe.omit.remove(&item.id) {
-                recipe.omit.insert(id.clone());
+            if recipe.omit.remove(old) {
+                recipe.omit.insert(new.clone());
             }
         }
-        if let Some(meta) = state.catalog.labels.remove(&item.id) {
-            let target = state.catalog.labels.entry(id.clone()).or_default();
+        if let Some(meta) = state.catalog.labels.remove(old) {
+            let target = state.catalog.labels.entry(new.clone()).or_default();
             target.tags.extend(meta.tags);
             target.groups = meta.groups;
             target.favorite |= meta.favorite;
             target.icon = target.icon.take().or(meta.icon);
             target.icon_color = target.icon_color.take().or(meta.icon_color);
         }
-        moved.insert(item.id.clone(), id);
     }
     // Deployments stay as they are on disk. The next scan marks them for an
     // update, which goes through a review like any other.
-    state.rekey(&moved);
-    state.catalog.sources.remove(source);
-    state.catalog.origins.remove(source);
-    Ok(())
+    state.rekey(moved);
 }

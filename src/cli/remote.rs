@@ -201,7 +201,7 @@ pub(super) fn handshake(
     let timeout = Duration::from_secs(
         if matches!(
             request,
-            Request::Upgrade { .. } | Request::Sync(_) | Request::Trial(_)
+            Request::Upgrade { .. } | Request::Sync(_) | Request::Trial(_) | Request::Project(_)
         ) {
             300
         } else {

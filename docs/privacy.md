@@ -7,9 +7,9 @@ RigRune has no account, no telemetry and no crash reporting. It reads and writes
 | When | Host | What is sent |
 | --- | --- | --- |
 | Searching in **Discover** | `skills.sh`, `skillsmp.com`, `www.agentskills.in`, `claudeskills.info` | Your search text |
-| Searching MCP servers | `registry.modelcontextprotocol.io`, `api.mcp.github.com` | Your search text |
+| Searching MCP servers, or [setting up a project](projects.md) whose file names a listed one | `registry.modelcontextprotocol.io`, `api.mcp.github.com` | Your search text, or the server's name |
 | Searching the lists that RigRune downloads whole | `raw.githubusercontent.com` for Claude Code plugins, `awesome-copilot.github.com`, `www.aitmpl.com`, `desktop.docker.com` | A request for the list. RigRune searches it on your machine, so your search text stays there. |
-| Opening or installing a skill from GitHub | `api.github.com`, `codeload.github.com`, `raw.githubusercontent.com` | The repository, path and revision. A GitHub token if one is available, see below. |
+| Opening or installing a skill from GitHub, or setting up a project that uses one | `api.github.com`, `codeload.github.com`, `raw.githubusercontent.com` | The repository, path and revision. A GitHub token if one is available, see below. |
 | Syncing with a [Git repository](sync.md) you connected | The host of that repository, such as `github.com` | The collections you chose, after you review them, and Claude Code's [notes](memory.md#sync-notes-between-computers) only if you turned that on. Git signs in the way it does in a terminal, and puts your Git name and email in the commit. |
 | Choosing **Check for updates** in **Settings → About**, or running `rigrune self-update` | `index.crates.io` | A request for the RigRune version index. Applying an upgrade from the command line also runs Cargo to download and build the selected release. |
 | Checking harness versions | `registry.npmjs.org` | The npm package name of each harness |

@@ -103,6 +103,8 @@ pub(crate) enum Request {
     Trial(super::run::trial::Request),
     /// Save, rename or delete a named set of deployments.
     Profile(super::profiles::Request),
+    /// Set up a project from its `apm.yml`, or write one.
+    Project(package::project::Request),
     /// Notes that Claude Code keeps for itself in each project.
     Memory(crate::memory::Request),
     /// Add or remove a machine. Runs on this computer only.

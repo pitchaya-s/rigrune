@@ -144,6 +144,40 @@ impl Package {
         Ok(())
     }
 
+    /// The files of a package's only resource.
+    pub(crate) fn only(&self) -> Result<Contents> {
+        let entries = self.entries();
+        let [(kind, name)] = entries.as_slice() else {
+            bail!("Expected one resource");
+        };
+        let inside = |path: &str| {
+            path.strip_prefix(name)?
+                .strip_prefix('/')
+                .map(str::to_owned)
+        };
+        let one = |text: &String| Contents::from([(String::new(), text.clone().into_bytes())]);
+        Ok(match *kind {
+            "Skill" => {
+                let texts = self.skills[name].iter();
+                let texts = texts.map(|(path, text)| (path.clone(), text.clone().into_bytes()));
+                let assets = self.assets.iter();
+                let assets = assets.filter_map(|(path, data)| Some((inside(path)?, data.clone())));
+                texts.chain(assets).collect()
+            }
+            "MCP" => server(&self.servers[name]),
+            "Agent" => one(&self.agents[name]),
+            "Command" => one(&self.commands[name]),
+            _ => {
+                let scripts = self.hook_files.iter();
+                let scripts = scripts
+                    .filter_map(|(path, text)| Some((inside(path)?, text.clone().into_bytes())));
+                let mut files = scripts.collect::<Contents>();
+                files.insert(String::new(), hook(&self.hooks[&format!("{name}.json")])?);
+                files
+            }
+        })
+    }
+
     /// Every resource in it, as a kind and a name.
     pub(crate) fn entries(&self) -> Vec<(&'static str, String)> {
         let named = |kind, names: Vec<&String>| {

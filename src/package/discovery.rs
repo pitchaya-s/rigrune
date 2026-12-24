@@ -1,3 +1,7 @@
+mod bundle;
+
+pub(super) use bundle::{Bundle, github, local};
+
 use crate::package::{
     Package,
     abilities::{self, Ability},
@@ -207,6 +211,10 @@ pub(super) fn document_kind(path: &str) -> Option<&'static str> {
         return (!config && parents().any(|dir| dir == "hooks")).then_some("Hook");
     }
     let stem = file.strip_suffix(".md")?.to_ascii_lowercase();
+    // What APM calls a command.
+    if stem.ends_with(".prompt") && dirs.split('/').any(|dir| dir == ".apm") {
+        return parents().any(|dir| dir == "prompts").then_some("Command");
+    }
     if matches!(
         stem.as_str(),
         "" | "readme" | "changelog" | "contributing" | "license" | "index" | "claude" | "agents"
@@ -807,6 +815,12 @@ impl Repository {
             }
             if let Some(kind) = self.document(dir) {
                 let name = dir.rsplit('/').next().unwrap_or(dir).to_owned();
+                // APM's own folders name them `review.agent.md`.
+                let stem = [".agent.md", ".prompt.md"]
+                    .iter()
+                    .find_map(|end| name.strip_suffix(end))
+                    .filter(|_| dir.split('/').any(|part| part == ".apm"));
+                let name = stem.map_or(name.clone(), |stem| format!("{stem}.md"));
                 remaining = remaining
                     .checked_sub(self.files[dir].unwrap_or_default())
                     .context("Selection exceeds 64 MiB")?;
@@ -863,6 +877,42 @@ impl Repository {
 }
 
 impl Repository {
+    /// The skills and documents in a plugin's folder that a harness reads.
+    fn usual(&self, folder: &str) -> BTreeSet<&str> {
+        let documents = self.documents();
+        let inside = |path: &str| match folder {
+            "." => Some(path.to_owned()),
+            _ if path == folder => Some(".".into()),
+            _ => path
+                .strip_prefix(folder)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .map(str::to_owned),
+        };
+        let all = self
+            .paths
+            .iter()
+            .map(String::as_str)
+            .chain(documents.keys().copied())
+            .filter_map(|path| Some((path, inside(path)?)))
+            .collect::<Vec<_>>();
+        // Claude Code reads these folders. Others hold tests and examples, unless
+        // the plugin says otherwise.
+        let usual = |path: &str| {
+            path == "."
+                || ["skills/", "agents/", "commands/", "hooks/"]
+                    .iter()
+                    .any(|dir| path.starts_with(dir))
+        };
+        let any = all.iter().any(|(_, path)| usual(path));
+        // Hook files beside this one are for other tools, in their own format.
+        let hooks = all.iter().any(|(_, path)| path == "hooks/hooks.json");
+        let other = |path: &str| hooks && path.starts_with("hooks/") && path != "hooks/hooks.json";
+        all.iter()
+            .filter(|(_, path)| (!any || usual(path)) && !other(path))
+            .map(|(path, _)| *path)
+            .collect()
+    }
+
     /// What the resources at `paths` can do, by their place in the repository.
     fn abilities(&self, paths: &BTreeSet<String>) -> Result<Vec<Ability>> {
         let mut found = Vec::new();
@@ -1011,38 +1061,7 @@ pub fn plugin(repo: &str, revision: Option<String>, folder: &str) -> Result<Valu
         })
         .or_else(|_| repository(repo, rev, true))?;
     let documents = tree.documents();
-    let inside = |path: &str| match folder {
-        "." => Some(path.to_owned()),
-        _ if path == folder => Some(".".into()),
-        _ => path
-            .strip_prefix(folder)
-            .and_then(|rest| rest.strip_prefix('/'))
-            .map(str::to_owned),
-    };
-    let all = tree
-        .paths
-        .iter()
-        .map(String::as_str)
-        .chain(documents.keys().copied())
-        .filter_map(|path| Some((path, inside(path)?)))
-        .collect::<Vec<_>>();
-    // Claude Code reads these folders. Others hold tests and examples, unless
-    // the plugin says otherwise.
-    let usual = |path: &str| {
-        path == "."
-            || ["skills/", "agents/", "commands/", "hooks/"]
-                .iter()
-                .any(|dir| path.starts_with(dir))
-    };
-    let any = all.iter().any(|(_, path)| usual(path));
-    // Hook files beside this one are for other tools, in their own format.
-    let hooks = all.iter().any(|(_, path)| path == "hooks/hooks.json");
-    let other = |path: &str| hooks && path.starts_with("hooks/") && path != "hooks/hooks.json";
-    let paths = all
-        .iter()
-        .filter(|(_, path)| (!any || usual(path)) && !other(path))
-        .map(|(path, _)| *path)
-        .collect::<BTreeSet<_>>();
+    let paths = tree.usual(folder);
     let kinds = documents
         .iter()
         .filter(|(path, _)| paths.contains(*path))

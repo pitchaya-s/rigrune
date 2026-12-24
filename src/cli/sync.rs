@@ -351,7 +351,14 @@ fn follow_up(c: &Client, suggested: &Value, after: &Value, yes: bool) -> Result<
         let question =
             format!("\n{shown} is in {place} on another computer. Deploy it here too? [y/N] ");
         if agreed(&prompt(&question)?) {
-            deploy::start(c, group, tools)?;
+            deploy::start(
+                c,
+                group,
+                tools,
+                None,
+                Default::default(),
+                Consent::default(),
+            )?;
         }
     }
     if deploy::waiting(after) {

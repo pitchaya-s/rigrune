@@ -11,7 +11,7 @@ export type Found = {
   text: string;
   notable: boolean;
 };
-type Group = {
+export type Group = {
   what: string;
   notable: boolean;
   /** The text alone says enough, such as a file or a web address. */
@@ -62,6 +62,31 @@ export function Abilities({
       current = false;
     };
   }, [machine, query, attempt]);
+  return (
+    <AbilityGroups
+      {...{ groups, error, updating, several, open }}
+      retry={() => retry(attempt + 1)}
+    />
+  );
+}
+
+/** The same for abilities that came with something else. */
+export function AbilityGroups({
+  groups,
+  error,
+  retry,
+  updating,
+  several = false,
+  open,
+}: {
+  /** Missing while its files are read. */
+  groups?: Group[];
+  error?: string;
+  retry?: () => void;
+  updating?: boolean;
+  several?: boolean;
+  open?: (found: Found) => void;
+}) {
   const heading = updating ? "What this update adds" : "What this can do";
   return (
     <section className="my-5" aria-label={heading}>
@@ -72,7 +97,7 @@ export function Abilities({
             <span className="min-w-0 flex-1 text-warn wrap-anywhere">
               {error}
             </span>
-            <button onClick={() => retry(attempt + 1)}>Retry</button>
+            <button onClick={retry}>Retry</button>
           </p>
         ) : !groups ? (
           <p
@@ -172,7 +197,9 @@ function Kind({
                     {place(one)}
                   </button>
                 ) : (
-                  <span className="shrink-0 text-muted">{place(one)}</span>
+                  place(one) && (
+                    <span className="shrink-0 text-muted">{place(one)}</span>
+                  )
                 )}
                 <code className="min-w-0 bg-transparent p-0 wrap-anywhere">
                   {one.text}

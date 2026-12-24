@@ -434,7 +434,10 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
                 ensure!(catalog.filters.remove(&name).is_some(), "Unknown filter");
                 done = format!("Deleted the filter {name}.");
             } else {
-                done = format!("Saved. Use it with rigrune list --filter {}", typed(&name));
+                done = c.hint(format!(
+                    "Saved. Use it with rigrune list --filter {}",
+                    typed(&name)
+                ));
                 catalog.filters.insert(
                     name,
                     crate::catalog::Filter {
@@ -474,10 +477,10 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
                         !catalog.groups.contains(&name),
                         "You already have a collection called {name}"
                     );
-                    done = format!(
+                    done = c.hint(format!(
                         "Created {name}. Fill it with rigrune collection add {} RESOURCE",
                         typed(&name)
-                    );
+                    ));
                     catalog.add_group(&name)
                 }
                 Add { name, ids } => {
@@ -684,7 +687,9 @@ fn collections(c: &Client) -> Result<()> {
         }));
     }
     if groups.is_empty() {
-        return write_line("No collections yet. Start one with rigrune collection create NAME");
+        return write_line(
+            c.hint("No collections yet. Start one with rigrune collection create NAME"),
+        );
     }
     let table = groups.iter().map(|group| {
         let members = s["memberships"][text(group)].as_object();
@@ -711,7 +716,7 @@ fn imported(c: &Client, imports: &Value, check: bool) -> Result<()> {
         return c.print(imports);
     }
     if rows.is_empty() {
-        return write_line("Nothing imported. Find something with rigrune search");
+        return write_line(c.hint("Nothing imported. Find something with rigrune search"));
     }
     let home = c.home()?;
     let table = rows.iter().map(|entry| {
@@ -829,7 +834,7 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
                     write_line(safe(line))?;
                 }
                 let group = group.and_then(|name| Names::new(c, &after).group(&name).ok());
-                if let Some(next) = group.and_then(|name| reminder(&after, &name)) {
+                if let Some(next) = group.and_then(|name| reminder(c, &after, &name)) {
                     write_line(next)?;
                 }
                 if paths {

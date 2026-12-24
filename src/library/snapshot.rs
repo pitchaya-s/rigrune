@@ -129,6 +129,7 @@ impl Session<'_> {
                 })
             })
             .collect::<Vec<_>>();
+        let suggested = projects::suggested(&self.library.home, &state.catalog);
         Ok(json!({
             "version": state.version,
             "now": self.now,
@@ -148,7 +149,8 @@ impl Session<'_> {
             "missingProjects": missing,
             "guide": self.guide(),
             "profiles": super::profiles::list(state, &memberships),
-            "suggestedProjects": projects::suggested(&self.library.home, &state.catalog),
+            "projectFiles": crate::package::project::known(state, suggested.iter()),
+            "suggestedProjects": suggested,
         }))
     }
 }

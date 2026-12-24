@@ -4,11 +4,20 @@ import { CollectionField } from "../components/CollectionChoice";
 import { DialogActions } from "../components/Dialog";
 import { CollectionReview, type Hidden, type Secret } from "./CollectionReview";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Compass, FolderGit2, FileJson, RefreshCw } from "lucide-react";
+import {
+  Compass,
+  FolderCode,
+  FolderGit2,
+  FileJson,
+  RefreshCw,
+} from "lucide-react";
+import { ProjectFiles } from "./ProjectFiles";
+import { ProjectReview, type Installed } from "./ProjectReview";
 import { RepositoryContents, type Tree } from "./RepositoryContents";
 import { SkillReview, type Selection } from "./SkillReview";
 import { latest, Updates, type Import, type Update } from "./Updates";
-import { waiting } from "../deploy/updates";
+import { deployments as projectRows, waiting } from "../deploy/updates";
+import type { Row } from "../deploy/stations";
 import { useHarnesses } from "../settings/preferences";
 import { Marketplace } from "./Marketplace";
 import {
@@ -54,6 +63,8 @@ type Input = {
   done: (snapshot: Snapshot, group: string, stay?: boolean) => void;
   /** Opens the deployments, for ones that an update left behind. */
   deployments?: () => void;
+  /** Opens the review of these deployments, or a row to choose from. */
+  deploy?: (rows: Row[], installed: Installed) => void;
   /** Asks for what an MCP server needs before it can run. */
   setUp?: (entry: Entry) => void;
 };
@@ -68,8 +79,14 @@ function parse(text: string): Pack {
     "This isn't a complete RigRune export. Copy all of the text and paste it again.",
   );
 }
-const sources = ["Browse", "GitHub", "Import JSON", "Updates"];
-const icons = [Compass, FolderGit2, FileJson, RefreshCw];
+const sources = {
+  Browse: Compass,
+  GitHub: FolderGit2,
+  "Import JSON": FileJson,
+  "Project setup": FolderCode,
+  Updates: RefreshCw,
+};
+type Source = keyof typeof sources;
 export function Exchange({
   machine,
   known,
@@ -81,14 +98,16 @@ export function Exchange({
   close = () => {},
   done,
   deployments,
+  deploy,
   setUp,
 }: Input) {
-  const [source, setSource] = useState(sources[0]);
+  const [source, setSource] = useState<Source>("Browse");
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState(collection);
   const [repo, setRepo] = useState("");
   const [tree, setTree] = useState<Tree>();
   const [paths, setPaths] = useState<string[]>([]);
+  const [project, setProject] = useState("");
   /** The plugin whose folder `tree` lists. */
   const [plugin, setPlugin] = useState<Entry>();
   const [review, setReview] = useState("");
@@ -272,6 +291,22 @@ export function Exchange({
       setPaths(tree.paths);
       setPlugin(entry);
     });
+  const installProject = async (request: object, installed: Installed) => {
+    let saved = false;
+    await withProgress(async () => {
+      const next = checkSnapshot(await call<Snapshot>(machine, request));
+      saved = true;
+      done(next, installed.group, true);
+      setProject("");
+      const rows = projectRows({ machine, data: next }, installed);
+      if (rows.length || !installed.harnesses.length) deploy?.(rows, installed);
+      else
+        setSent(
+          `${installed.group} has everything the project asks for, and it is deployed there.`,
+        );
+    });
+    return saved;
+  };
   const preview = (save: (plan: import("../lib/types").Plan) => void) =>
     withProgress(async () => {
       const dest = machines.find((m) => m.alias === target)!;
@@ -322,8 +357,8 @@ export function Exchange({
     >
       {!sharing && (
         <WorkspaceBar title="Discover">
-          {sources.map((t, i) => {
-            const Icon = icons[i];
+          {(Object.keys(sources) as Source[]).map((t) => {
+            const Icon = sources[t];
             return (
               <button
                 key={t}
@@ -333,6 +368,7 @@ export function Exchange({
                   // The current tab leads back out of a review.
                   setSelection(undefined);
                   setTree(undefined);
+                  setProject("");
                   setReview("");
                   setMessage("");
                   if (source === t) return;
@@ -381,9 +417,7 @@ export function Exchange({
         </p>
       )}
       {!sharing && (
-        <div
-          hidden={!!selection || !!tree || !!review || source !== sources[0]}
-        >
+        <div hidden={!!selection || !!tree || !!review || source !== "Browse"}>
           <Marketplace
             machine={machine}
             {...actions}
@@ -513,11 +547,30 @@ export function Exchange({
           }
           actions={{ ...actions, setUp }}
         />
+      ) : project ? (
+        <ProjectReview
+          machine={machine}
+          snapshot={snapshot}
+          folder={project}
+          back={() => {
+            setProject("");
+            setMessage("");
+          }}
+          install={installProject}
+        />
       ) : (
         <div className={panel}>
-          {source === sources[3] ? (
+          {source === "Project setup" ? (
+            <ProjectFiles
+              snapshot={snapshot}
+              open={(folder) => {
+                setSent("");
+                setProject(folder);
+              }}
+            />
+          ) : source === "Updates" ? (
             <Updates machine={machine} snapshot={snapshot} review={check} />
-          ) : source === sources[2] ? (
+          ) : source === "Import JSON" ? (
             <>
               <p>
                 Paste the text someone shared with you, or the output of{" "}
@@ -537,7 +590,7 @@ export function Exchange({
                 Review import
               </button>
             </>
-          ) : source === sources[1] ? (
+          ) : source === "GitHub" ? (
             <>
               <h2 className="mt-4.5">Browse a GitHub repository</h2>
               <p>

@@ -606,6 +606,9 @@ pub(crate) fn rename(state: &mut State, from: &str, to: &str) -> Result<()> {
     }
     state.journal.rename(from, to);
     state.profiles.rename_group(from, to);
+    for setup in state.setups.values_mut() {
+        setup.group = crate::catalog::renamed(&setup.group, from, to);
+    }
     for repository in state.repositories.values_mut() {
         repository.rename(from, to);
     }

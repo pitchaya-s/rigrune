@@ -26,6 +26,7 @@ async function capture(name, target = page) {
       sync: 640,
       settings: 595,
       permissions: 645,
+      projects: 790,
       "shared-mcp": 520,
     }[name];
     const clip = height
@@ -537,6 +538,92 @@ try {
     .first()
     .click();
   await capture("skill-test", page.getByRole("dialog"));
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+
+  // The repositories are made up, so the answer is too.
+  await page.evaluate((folder) => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    const item = (kind, name, from, commit, state = "new") => ({
+      kind,
+      name,
+      from,
+      commit,
+      state,
+    });
+    const [web, checks] = ["4be17a90c2d3", "91d0c6e8a7f5"];
+    const found = {
+      folder,
+      name: "storefront",
+      group: "storefront",
+      shared: false,
+      exists: false,
+      harnesses: ["Codex", "Claude Code"],
+      items: [
+        item("Skill", "browser-testing", "studio/web", web),
+        item("Skill", "design-tokens", "studio/web", web),
+        item("Skill", "accessibility-audit", "example/checks", checks),
+        item("Skill", "house-style", null, null),
+        item("Command", "ship.md", null, null),
+        item("MCP", "docs-search", null, null),
+      ],
+      removed: [],
+      left: [
+        {
+          name: "tone.instructions.md",
+          why: "RigRune doesn't install instructions. apm compile adds them to AGENTS.md and CLAUDE.md",
+          kept: false,
+        },
+      ],
+      can: [
+        {
+          what: "Adds an MCP server",
+          notable: false,
+          brief: false,
+          more: 0,
+          found: [
+            {
+              file: ".mcp.json",
+              text: "docs-search: npx -y docs-search-mcp@1.2.0",
+              notable: false,
+            },
+          ],
+        },
+        {
+          what: "Has files an agent could run",
+          notable: false,
+          brief: true,
+          more: 0,
+          found: ["scripts/serve.py", "scripts/contrast.mjs"].map((text) => ({
+            file: text,
+            text,
+            notable: false,
+          })),
+        },
+      ],
+      files: [],
+      blocked: false,
+      changes: true,
+      review: "sample",
+    };
+    window.__TAURI_INTERNALS__.invoke = async (cmd, params) => {
+      if (params.request?.action === "project") return found;
+      const result = await invoke(cmd, params);
+      if (params.request?.action === "scan")
+        result.guide.ready = found.harnesses;
+      return result;
+    };
+  }, left.home + "/code/storefront");
+  await page.setViewportSize({ width: 1160, height: 900 });
+  await click("Rescan");
+  await click("Discover");
+  await click("Project setup");
+  await page
+    .getByLabel(/^(Project folder|Another project)$/)
+    .fill("~/code/storefront");
+  await click("Review");
+  await page.getByText("What it asks for").waitFor();
+  await capture("projects", page.locator("main:visible"));
 } finally {
   for (const f of cleanup) await f();
 }

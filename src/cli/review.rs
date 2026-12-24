@@ -97,7 +97,10 @@ pub(super) fn finish(
     c.say(
         &json!({"applied": plan["review"], "title": title, "changes": plan["changes"]}),
         || match title {
-            Some(title) => format!("Done: {}\nTake it back with rigrune undo", safe(title)),
+            Some(title) => {
+                let undo = c.hint("Take it back with rigrune undo");
+                format!("Done: {}\n{undo}", safe(&compact(title, home)))
+            }
             None => "Done.".into(),
         },
     )

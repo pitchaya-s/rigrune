@@ -137,6 +137,7 @@ impl Library {
                 );
             }
             Request::Sessions(request) => return self.sessions(request),
+            Request::Project(request) => return self.project(request),
             Request::Trial(request) => return self.trial(request),
             Request::Accounts { harnesses } => {
                 return accounts::report(&self.root, &self.home, harnesses.as_deref());
@@ -279,6 +280,58 @@ impl Library {
         })
     }
 
+    /// Reading what a project asks for can take a while, so the library is only
+    /// locked for the comparison.
+    fn project(&self, request: package::project::Request) -> Result<Value> {
+        use package::project::{self, Request};
+        match request {
+            Request::Install {
+                folder,
+                group,
+                review,
+            } => {
+                let wanted = project::fetch(&folder)?;
+                let mut session = self.session()?;
+                let inv = session.scan();
+                let store = &mut session.store;
+                let plan = project::plan(&self.home, &store.state, &inv, wanted, group)?;
+                let Some(review) = review else {
+                    return Ok(plan.shown);
+                };
+                ensure!(
+                    review == plan.review && !plan.blocked,
+                    "The project or the library changed. Review it again."
+                );
+                project::install(&self.root, plan, &mut store.state)?;
+                persist(&store.path, &mut store.state)?;
+                session.snapshot()
+            }
+            Request::Save {
+                folder,
+                group,
+                harnesses,
+                review,
+            } => {
+                let hide = self.hides_secrets()?;
+                let mut session = self.session()?;
+                let inv = session.scan();
+                let state = &mut session.store.state;
+                let wanted = (&*folder, &*group, &harnesses);
+                let saved = project::save(&self.home, state, &inv, wanted, hide)?;
+                let Some(review) = review else {
+                    return Ok(saved.shown);
+                };
+                ensure!(review == saved.plan.review, "Stale review. Preview again.");
+                saved.remember(state);
+                let created = saved.created();
+                let title = format!("Save {group} to {}", folder.display());
+                let after = session.review_or_apply(saved.plan, Some(review), title)?;
+                project::Saved::open(&created);
+                Ok(after)
+            }
+        }
+    }
+
     /// Lock the library for a request that does more than one thing.
     fn session(&self) -> Result<Session<'_>> {
         let store = LockedLibrary::open(&self.root)?;
@@ -346,6 +399,7 @@ impl Session<'_> {
             | Request::Commands { .. }
             | Request::Sessions(_)
             | Request::Trial(_)
+            | Request::Project(_)
             | Request::Filter { .. }
             | Request::Preferences
             | Request::SetPreferences { .. }
@@ -764,6 +818,10 @@ impl Session<'_> {
                 self.store.state.catalog = catalog;
                 let state = &mut self.store.state;
                 state.profiles.prune(&state.catalog);
+                let groups = &state.catalog.groups;
+                state
+                    .setups
+                    .retain(|_, setup| groups.contains(&setup.group));
             }
             Request::Rename { version, from, to } => {
                 ensure!(

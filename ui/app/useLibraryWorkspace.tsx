@@ -1,5 +1,6 @@
 import {
   Combine,
+  FolderCode,
   FolderOpen,
   Palette,
   Pencil,
@@ -270,6 +271,11 @@ export function useLibraryWorkspace(
       { label: "Compose…", icon: <Combine />, onSelect: go("composition") },
       { label: "Share…", icon: <Share2 />, onSelect: go("share") },
       {
+        label: "Save to a project…",
+        icon: <FolderCode />,
+        onSelect: go("project"),
+      },
+      {
         label: "Deploy…",
         icon: <LayoutGrid />,
         onSelect: () =>
@@ -335,6 +341,7 @@ export function useLibraryWorkspace(
       organize,
       groupAssignments,
       showSwitch,
+      showSettings,
       collectionMenu,
       moveCollection,
     },

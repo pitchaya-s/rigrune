@@ -48,6 +48,8 @@ rigrune deploy --update                            # everything that is behind
 rigrune deploy Research codex --remove
 ```
 
+A project can list what it needs in an `apm.yml`. `rigrune project install` puts that into a collection and deploys it to the project, and `rigrune project save COLLECTION` writes the file from a collection. Both take the project's folder as the last argument. Without `--yes`, `install` only shows what it found: `items`, what it leaves out and why in `left`, and `can`.
+
 `rigrune profile` lists named sets of deployments, and `rigrune profile NAME` switches to one with the same review.
 
 New sessions have what you deployed. A session that is already open may need a restart, and that includes yours.

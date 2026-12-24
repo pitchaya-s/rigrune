@@ -16,6 +16,7 @@ mod pairing;
 mod permissions;
 mod preferences;
 mod profile;
+mod project;
 mod remote;
 mod reports;
 mod review;
@@ -143,6 +144,12 @@ enum Command {
         after_help = "Examples:\n  rigrune profile save Frontend\n  rigrune profile Writing\n  rigrune profile\nA profile is what is deployed in Home: which collections, in which harnesses. Switching removes and deploys what differs, after one review, and rigrune undo takes it back. Projects keep what they have. Sessions that are open may need a restart."
     )]
     Profile(profile::Command),
+    /// Set up a project from its apm.yml, or write one from a collection
+    #[command(
+        subcommand,
+        after_help = "Examples:\n  rigrune project install\n  rigrune project install ~/work/shop --harness codex\n  rigrune project save Frontend ~/work/shop\napm.yml is the project file of Microsoft's Agent Package Manager (APM). It lists the skills, agents, commands and MCP servers that a project uses. Commit it, and others get the same ones with either program."
+    )]
+    Project(project::Command),
     /// Keep skills only in the harnesses that use them
     #[command(
         after_help = "Examples:\n  rigrune cleanup\n  rigrune cleanup --unused\n  rigrune cleanup design --keep codex,claude\nMost harnesses read ~/.agents/skills, so one skill there loads in all of them. This moves skills into RigRune's library and deploys each one only where you used it in the last 30 days, or where --keep says. You review it first, and rigrune undo puts everything back."
@@ -247,6 +254,7 @@ const TASKS: [(&str, &[&str]); 8] = [
         "Deploy",
         &[
             "deploy",
+            "project",
             "profile",
             "cleanup",
             "run",
@@ -354,6 +362,7 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::Mcp(cmd)) => return mcp::run(&client()?, cmd),
         Some(Command::Sync(cmd)) => return sync::run(&client()?, cmd),
         Some(Command::Profile(cmd)) => return profile::run(&client()?, cmd),
+        Some(Command::Project(cmd)) => return project::run(&client()?, cmd),
         Some(Command::Cleanup(cmd)) => return cleanup::run(&client()?, cmd),
         Some(Command::Run(cmd)) => return run::run(&client()?, cmd),
         Some(Command::Test(cmd)) => return trial::run(&client()?, cmd),

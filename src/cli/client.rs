@@ -33,6 +33,14 @@ impl Client {
     pub fn place(&self) -> &str {
         self.host.as_deref().unwrap_or("this computer")
     }
+    /// A sentence that names commands, so that they work on this machine.
+    pub fn hint(&self, text: impl Into<String>) -> String {
+        let text = text.into();
+        match &self.host {
+            Some(host) => text.replace("rigrune ", &format!("rigrune --ssh {host} ")),
+            None => text,
+        }
+    }
     pub fn key(&self) -> String {
         json!([
             self.host.as_deref().unwrap_or(""),
@@ -55,6 +63,9 @@ impl Client {
                 review.clone()
             }
             Request::Memory(request) => request.review().clone(),
+            Request::Project(crate::package::project::Request::Save { review, .. }) => {
+                review.clone()
+            }
             _ => None,
         };
         let outcome = if let Request::Outcome { id } = &req {

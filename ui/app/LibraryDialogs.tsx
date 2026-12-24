@@ -11,6 +11,7 @@ import { DeployDialog } from "../library/DeployDialog";
 import { InboxReview } from "../library/InboxReview";
 import { organizeDraft } from "../library/organization";
 import { OrganizeDialogs } from "../library/OrganizeDialogs";
+import { SaveToProject } from "../library/SaveToProject";
 import { SkillTest } from "../library/SkillTest";
 import { Activity } from "./Activity";
 import { Notices } from "./Notices";
@@ -77,6 +78,7 @@ export function LibraryDialogs({
           deploy: "Deploy " + what(ids),
           issues: "Scan notices",
           test: "Test " + what(ids),
+          project: "Save " + group + " to a project",
         }[modal]
       }
       close={close}
@@ -85,6 +87,8 @@ export function LibraryDialogs({
         {
           collectionIcon: "w-[420px]",
           test: "w-[min(680px,calc(94vw/var(--ui-scale)))]",
+          project:
+            "max-h-[calc(92vh/var(--ui-scale))] w-[min(720px,calc(94vw/var(--ui-scale)))]",
           share: "w-[min(670px,calc(90vw/var(--ui-scale)))]",
           suggest:
             "max-h-[calc(92vh/var(--ui-scale))] w-[min(680px,calc(94vw/var(--ui-scale)))]",
@@ -149,6 +153,7 @@ export function LibraryDialogs({
       {modal === "test" && ids[0] && (
         <SkillTest machine={machine} id={ids[0]} close={close} />
       )}
+      {modal === "project" && <SaveToProject model={model} />}
       <OrganizeDialogs
         key={modal}
         snapshot={snapshot}

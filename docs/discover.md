@@ -131,6 +131,8 @@ Check who publishes a server and what project data it will receive before you ad
 rigrune install-mcp docs https://example.org/mcp --group Frontend
 ```
 
+To install everything that a project lists in its `apm.yml`, see [Set up a project](projects.md).
+
 To make the resource available to a harness, add it to a collection and [deploy the collection](deploy.md).
 
 ## Update what you installed
