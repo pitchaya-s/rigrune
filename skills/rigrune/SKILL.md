@@ -1,0 +1,82 @@
+---
+name: rigrune
+description: Manage this computer's coding agent setup with the rigrune command, and hand work to other coding agents. Use it when the user wants to find, install, share, update or remove a skill, MCP server, subagent, command or hook in Codex, Claude Code, OpenCode, Cursor, GitHub Copilot, Antigravity, Gemini CLI, Kiro, Kilo Code or Grok, asks what is installed or unused, wants to undo such a change, or wants another harness to work on a task as a subagent.
+---
+
+# RigRune
+
+RigRune keeps skills, MCP servers, subagents, commands, hooks and instructions in one library, groups them in collections, and deploys collections to coding harnesses. The app and the `rigrune` command share the same library.
+
+Use it instead of copying files into `~/.claude`, `~/.codex` and similar folders by hand. It writes each harness's own format, shows a review first, and can undo.
+
+## Ground rules
+
+- Look before you change something: `rigrune list WORDS`, `rigrune collections`, `rigrune deployments`.
+- Changes to harness files need a review. Run the command without `--yes`. It prints a plan as JSON and changes nothing.
+- Read `changes` and `blocked`, and tell the user in a sentence or two what would happen and where.
+- If the user asked for exactly that, apply it by repeating the same command with `--apply` and the plan's `review` value. If the plan does more than they asked, ask them first.
+- `rigrune undo --yes` takes back the latest change. Run `rigrune history` first to see which one that is.
+- Skills, hooks and MCP servers from the internet run with the user's permissions. Read them with `rigrune browse` before you install them, and say what they do.
+- If a sandbox stops `rigrune` from writing or going online, ask the user to approve the command. Don't work around it.
+- Never print a harness's sign-in files. RigRune switches accounts itself, with `rigrune account`.
+
+Every command explains itself with `--help`. Add `--json` for output you want to parse.
+
+## Find and install
+
+```bash
+rigrune search "pdf forms" --hide-owned      # skills, agents and plugins
+rigrune search postgres --mcp                # MCP servers
+rigrune browse OWNER/REPO                    # what a repository has
+rigrune browse OWNER/REPO --path skills/pdf --file SKILL.md
+rigrune install OWNER/REPO --path skills/pdf --group Documents
+rigrune mcp add --group Work --name docs -- npx -y some-docs-server
+rigrune imports --check                      # updates for what was installed
+```
+
+Installing puts a resource in the library. No harness has it until you deploy its collection.
+
+## Organize and deploy
+
+```bash
+rigrune collection create Research
+rigrune collection add Research arxiv citations
+rigrune deploy Research codex claude               # prints the plan
+rigrune deploy Research codex claude --apply TOKEN # applies that plan
+rigrune deploy Research codex --project ~/work/paper
+rigrune deploy --update                            # everything that is behind
+rigrune deploy Research codex --remove
+```
+
+New sessions have what you deployed. A session that is already open may need a restart, and that includes yours.
+
+To write a new skill, run `rigrune create skill NAME --description "When to use it"` and edit the file it names.
+
+## Hand work to another harness
+
+`rigrune run` starts a harness that has a collection for this one run. Nothing is deployed, and the harness keeps the user's settings and sign-in. Use it to get a second opinion from another model, or to give a task to an agent that has skills and MCP servers you don't.
+
+```bash
+rigrune run codex --with Review -p "Review the last commit. List real bugs only, with file and line."
+rigrune run claude --with Research --with arxiv -p - < task.md
+rigrune run gemini --with Docs -p "Summarize docs/api.md" -- --model gemini-3.5-flash
+```
+
+- The other agent knows nothing about this conversation. Write the whole task into the prompt: the goal, the paths, what to leave alone, and the form of the answer.
+- It works in the current folder. Change to the right one first, and don't let two agents edit the same files.
+- With `-p` it answers on standard output and exits. Runs can take minutes, so use a long timeout or run it in the background.
+- Without a terminal nobody can approve anything, so the harness refuses what its settings don't allow. Pass its own options after `--` to allow more, such as `-- --sandbox workspace-write` for Codex. Never pass an option that skips all approvals unless the user asked for it.
+- Each run uses the user's quota for that harness. Tell the user before you start several.
+- Check what comes back before you rely on it.
+
+`rigrune harnesses` lists the names, and `rigrune accounts` shows which ones are signed in.
+
+## Look after the setup
+
+```bash
+rigrune context               # what loads at the start of each session, in tokens
+rigrune context --unused      # what no session used in 30 days
+rigrune usage --days 7        # tokens and estimated cost
+rigrune permissions block "git push --force"   # in every harness
+rigrune memory                # notes Claude Code keeps for itself
+```

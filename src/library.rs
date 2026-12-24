@@ -3,9 +3,11 @@ pub(crate) mod accounts;
 mod activity;
 mod assignments;
 mod checkout;
+mod guide;
 mod preferences;
 mod projects;
 mod request;
+mod run;
 mod snapshot;
 mod storage;
 pub(crate) mod sync;
@@ -58,13 +60,14 @@ impl Library {
             .iter()
             .find(|(_, s)| s.key == key)
             .context("Unknown or retired MCP deployment")?;
+        let claims = |claim: &String| claim == id || setting.members.contains_key(claim);
         ensure!(
             setting.members.values().any(|m| m.standalone.is_some())
-                || state.assignments.iter().any(|a| a
-                    .claims
-                    .values()
-                    .flatten()
-                    .any(|claim| claim == id || setting.members.contains_key(claim))),
+                || state
+                    .assignments
+                    .iter()
+                    .any(|a| a.claims.values().flatten().any(claims))
+                || run::uses(&self.root, claims),
             "This server isn't deployed"
         );
         // A home deployment can be launched from any directory. Use the
@@ -680,6 +683,7 @@ impl Session<'_> {
                 };
                 package::create(root, draft, &inv, &mut self.store.state)?;
             }
+            Request::Teach => self.teach()?,
             Request::McpAdd {
                 version,
                 group,

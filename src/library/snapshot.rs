@@ -146,6 +146,7 @@ impl Session<'_> {
             "home": self.library.home,
             "variants": variants(&inventory),
             "missingProjects": missing,
+            "guide": self.guide(),
             "suggestedProjects": projects::suggested(&self.library.home, &state.catalog),
         }))
     }

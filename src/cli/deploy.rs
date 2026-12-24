@@ -21,6 +21,17 @@ pub(super) enum Changes {
         after_help = "Examples:\n  rigrune deploy Frontend codex claude\n  rigrune deploy Frontend codex --project ~/work/shop\n  rigrune deploy --update\n  rigrune deploy Frontend codex --remove"
     )]
     Deploy(Choice),
+    /// Teach your agents to use RigRune, with a skill that comes with it
+    #[command(
+        after_help = "Examples:\n  rigrune teach\n  rigrune teach codex claude\nThe skill explains how to find, install and deploy things and how to start another harness with rigrune run. The harness's own permissions decide what an agent may do without asking. After you update RigRune, run this again."
+    )]
+    Teach {
+        /// Such as codex or claude. Leave it out for all of yours
+        #[arg(value_name = "HARNESS", value_delimiter = ',')]
+        harnesses: Vec<String>,
+        #[command(flatten)]
+        consent: Consent,
+    },
     /// List what is deployed, and where an update is waiting
     #[command(alias = "assignments")]
     Deployments,
@@ -137,6 +148,7 @@ fn outdated(assignment: &Value, scan: &Value) -> bool {
 pub(super) fn run(c: &Client, cmd: Changes) -> Result<()> {
     match cmd {
         Changes::Deploy(choice) => deploy(c, choice),
+        Changes::Teach { harnesses, consent } => teach(c, &harnesses, consent),
         Changes::Deployments => deployments(c),
         Changes::History => history(c),
         Changes::Undo { id, yes } => undo(c, id, yes),
@@ -153,6 +165,30 @@ pub(super) fn run(c: &Client, cmd: Changes) -> Result<()> {
             c.say(&after, || format!("{} left.", counted(left, "deployment")))
         }
     }
+}
+
+fn teach(c: &Client, harnesses: &[String], consent: Consent) -> Result<()> {
+    let mut scan = c.call(Request::Scan)?;
+    if scan["guide"]["status"] != "current" {
+        scan = c.call(Request::Teach)?;
+    }
+    let guide = &scan["guide"];
+    let mut names = enabled(harnesses, &preferences()?)?;
+    if harnesses.is_empty() {
+        let ready = guide["ready"].as_array().context("Missing harnesses")?;
+        names.retain(|name| ready.contains(&json!(name)));
+    }
+    ensure!(!names.is_empty(), "No harness is set up on {}", c.place());
+    let group = guide["group"].as_str().context("Missing collection")?;
+    deploy(
+        c,
+        Choice {
+            group: Some(group.into()),
+            harnesses: names,
+            consent,
+            ..Default::default()
+        },
+    )
 }
 
 /// Deploy a collection at home, after its own review.

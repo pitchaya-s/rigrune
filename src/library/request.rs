@@ -239,6 +239,9 @@ pub(crate) enum Request {
         #[serde(default)]
         group: String,
     },
+    /// Put the skill that teaches agents to use RigRune in the library, or
+    /// bring it up to date.
+    Teach,
     Save {
         version: u64,
         catalog: Catalog,

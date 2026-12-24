@@ -1,0 +1,245 @@
+//! Start a harness with some resources for one run only. The deploy planner
+//! fills a private folder as if it were an empty home, and each harness is told
+//! to read that folder as well. Nothing in the user's own setup changes.
+mod overlay;
+mod wiring;
+
+use super::{Library, State, storage::LockedLibrary};
+use crate::{
+    Target,
+    catalog::Labels,
+    deploy::{self, Action, Options, recovery},
+    inventory::{self, Resource},
+};
+use anyhow::{Context, Result, bail, ensure};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+/// The collection the planner sees. Nobody else does.
+const GROUP: &str = "This run";
+/// What the planner did, in the private folder.
+const FILE: &str = "library-v1.json";
+
+pub(crate) struct Run {
+    program: PathBuf,
+    /// Arguments that make the harness read the private folder.
+    pub args: Vec<OsString>,
+    pub env: BTreeMap<&'static str, OsString>,
+    /// What the harness gets, by kind, and what it had already.
+    pub added: Vec<(&'static str, String)>,
+    pub had: usize,
+    /// Lines of the plan someone should know about.
+    pub notes: Vec<String>,
+    overlay: Option<overlay::Overlay>,
+    // Fields drop in this order, so the folder goes before its lock.
+    _area: tempfile::TempDir,
+    _lock: fs::File,
+}
+
+impl Library {
+    /// Prepare a run of `harness` with these resources.
+    pub(crate) fn prepare(
+        &self,
+        harness: &'static str,
+        ids: &BTreeSet<String>,
+        name: &str,
+    ) -> Result<Run> {
+        let binary = super::accounts::TOOLS
+            .iter()
+            .find(|(tool, _)| *tool == harness)
+            .map(|(_, binary)| *binary)
+            .context("Unknown harness")?;
+        let program = super::accounts::binary(&self.home, binary)
+            .with_context(|| format!("{harness} isn't installed here. There is no {binary}"))?;
+        let cwd = std::env::current_dir()?;
+        let store = LockedLibrary::open(&self.root)?;
+        ensure!(
+            !store.state.journal.pending(),
+            "An interrupted operation needs review in History."
+        );
+        let (area, lock) = private_folder(&self.root)?;
+        let inv = inventory::scan_state(&self.home, &store.state);
+        let state = &store.state;
+        let (had, new): (Vec<&Resource>, Vec<&Resource>) = inv
+            .items
+            .iter()
+            .filter(|item| ids.contains(&item.id))
+            .partition(|item| loaded(state, item, harness, &cwd));
+        let base = area.path().join("home");
+        let place = area.path().join("library");
+        for folder in [&base, &place] {
+            overlay::folder(folder)?;
+        }
+        let mut notes = vec![];
+        let mut added = vec![];
+        if !new.is_empty() {
+            let mut private = State::default();
+            // Plugin loaders skip links.
+            private.catalog.copy_deployments = true;
+            private.catalog.groups.insert(GROUP.into());
+            private.sharing = state.sharing.clone();
+            for item in &new {
+                let labels = Labels {
+                    groups: BTreeSet::from([GROUP.to_owned()]),
+                    ..Default::default()
+                };
+                private.catalog.labels.insert(item.id.clone(), labels);
+            }
+            let target = Target {
+                group: GROUP.into(),
+                harness: harness.into(),
+                project: None,
+            };
+            let mut plan = deploy::plan_among(
+                &base,
+                &private,
+                &inv,
+                &[],
+                &[],
+                target,
+                Action::Enable,
+                &Options::default(),
+            )?;
+            notes = std::mem::take(&mut plan.changes);
+            notes.retain(|line| {
+                ["Left out · ", "Not carried over · ", "Tool limits removed"]
+                    .iter()
+                    .any(|start| line.starts_with(start))
+            });
+            for note in &mut notes {
+                *note = note.replacen(" · ", ": ", 2);
+            }
+            let claimed = plan.next.iter().flat_map(|a| a.claims.values().flatten());
+            let claimed = claimed.cloned().collect::<BTreeSet<_>>();
+            if claimed.is_empty() && !notes.is_empty() {
+                // The plan only says that there is nothing to install.
+                bail!("{harness} can't use any of this\n{}", notes.join("\n"));
+            }
+            ensure!(plan.blocked.is_empty(), "{}", plan.blocked.join("\n"));
+            for item in &new {
+                if claimed.contains(&item.id) {
+                    added.push((item.kind, item.name.clone()));
+                }
+            }
+            let review = plan.review.clone();
+            let file = place.join(FILE);
+            recovery::apply(&file, &mut private, plan, &review, GROUP.into())?;
+        }
+        let mut wiring = wiring::Wiring::new(&self.home, &state.catalog, area.path(), name);
+        if !added.is_empty() {
+            wiring.connect(harness, &cwd)?;
+        }
+        notes.extend(wiring.notes);
+        Ok(Run {
+            program,
+            args: wiring.args,
+            env: wiring.env,
+            added,
+            had: had.len(),
+            notes,
+            overlay: wiring.overlay,
+            _area: area,
+            _lock: lock,
+        })
+    }
+}
+
+/// A folder only this user can read, which a later run removes if this one
+/// can't. The library's own lock keeps two runs from doing this at once.
+fn private_folder(root: &Path) -> Result<(tempfile::TempDir, fs::File)> {
+    let runs = root.join("runs");
+    overlay::folder(&runs)?;
+    for left in fs::read_dir(&runs)?.flatten() {
+        let lock = fs::File::open(left.path().join("lock"));
+        if lock.is_ok_and(|lock| lock.try_lock().is_ok()) {
+            let _ = fs::remove_dir_all(left.path());
+        }
+    }
+    let area = tempfile::Builder::new().prefix("").tempdir_in(&runs)?;
+    let lock = fs::File::create(area.path().join("lock"))?;
+    lock.lock()?;
+    Ok((area, lock))
+}
+
+/// Whether a run that is still going has a resource that `fits`.
+pub(super) fn uses(root: &Path, fits: impl Fn(&String) -> bool) -> bool {
+    let runs = fs::read_dir(root.join("runs"));
+    runs.into_iter().flatten().flatten().any(|run| {
+        let going = fs::File::open(run.path().join("lock"))
+            .is_ok_and(|lock| matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)));
+        let text = fs::read(run.path().join("library").join(FILE));
+        let state = text.ok().filter(|_| going);
+        let state = state.and_then(|text| serde_json::from_slice::<State>(&text).ok());
+        let mut assignments = state.iter().flat_map(|state| &state.assignments);
+        assignments.any(|a| a.claims.values().flatten().any(&fits))
+    })
+}
+
+/// Whether this harness reads the resource when it starts in `cwd`.
+fn loaded(state: &State, item: &Resource, harness: &str, cwd: &Path) -> bool {
+    let mut places = item.locations.iter();
+    let mut deployed = state.assignments.iter();
+    places.any(|(place, readers)| {
+        readers.contains(&harness) && (place == "Home" || cwd.starts_with(place))
+    }) || deployed.any(|assignment| {
+        let target = &assignment.target;
+        target.harness == harness
+            && target.project.as_ref().is_none_or(|p| cwd.starts_with(p))
+            && assignment.claims.values().any(|ids| ids.contains(&item.id))
+    })
+}
+
+impl Run {
+    /// Run the harness in this terminal and return its exit code. Signals
+    /// go to the harness, and this program stays to clean up after it.
+    pub(crate) fn start(mut self, args: Vec<OsString>) -> Result<i32> {
+        use rustix::process::{Pid, Signal, kill_process};
+        use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM};
+        use std::{os::unix::process::ExitStatusExt, sync::atomic, time::Duration};
+        use wait_timeout::ChildExt;
+
+        let mut stops = vec![];
+        for (signal, pass) in [
+            // The terminal sends these two to the harness by itself.
+            (SIGINT, None),
+            (SIGQUIT, None),
+            (SIGTERM, Some(Signal::TERM)),
+            (SIGHUP, Some(Signal::HUP)),
+        ] {
+            let flag = std::sync::Arc::new(atomic::AtomicBool::new(false));
+            signal_hook::flag::register(signal, flag.clone())?;
+            stops.push((flag, pass));
+        }
+        let mut command = Command::new(&self.program);
+        command.args(args).envs(&self.env);
+        let mut child = command
+            .spawn()
+            .with_context(|| format!("Could not start {}", self.program.display()))?;
+        let status = loop {
+            if let Some(status) = child.wait_timeout(Duration::from_millis(500))? {
+                break status;
+            }
+            for (flag, pass) in &stops {
+                if flag.swap(false, atomic::Ordering::Relaxed)
+                    && let (Some(signal), Some(pid)) = (pass, Pid::from_raw(child.id() as i32))
+                {
+                    let _ = kill_process(pid, *signal);
+                }
+            }
+            if let Some(overlay) = &mut self.overlay {
+                overlay.keep_up();
+            }
+        };
+        if let Some(overlay) = &mut self.overlay {
+            overlay.finish();
+        }
+        Ok(status
+            .code()
+            .unwrap_or(128 + status.signal().unwrap_or_default()))
+    }
+}

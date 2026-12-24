@@ -65,6 +65,7 @@ nav:
       - Library and collections: library.md
       - Discover and install: discover.md
       - Deploy and recover: deploy.md
+      - Runs and subagents: run.md
       - Memory: memory.md
       - Shared MCP servers: shared-mcp.md
       - Remote machines: machines.md

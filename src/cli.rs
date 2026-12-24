@@ -16,6 +16,7 @@ mod preferences;
 mod remote;
 mod reports;
 mod review;
+mod run;
 mod settings;
 mod sync;
 mod workspace;
@@ -131,6 +132,11 @@ enum Command {
         after_help = "Examples:\n  rigrune permissions\n  rigrune permissions block \"git push\"\n  rigrune permissions ask \"npm publish\" claude codex\n  rigrune permissions copy claude\nA rule covers every command that starts with these words. It keeps a harness from doing something by accident. It isn't a wall: the same thing written another way, such as git -C . push, gets past it.\nSome harnesses skip ask when you start them with everything approved. Block always holds."
     )]
     Permissions(permissions::Command),
+    /// Start a harness with a collection it has for this run only
+    #[command(
+        after_help = "Examples:\n  rigrune run codex --with Research\n  rigrune run claude --with Research -p \"Which papers cite this one?\"\n  rigrune run codex --with Review --with docs -p \"Review my last commit\" -- --model gpt-5.5\nThe harness keeps its own settings, sign-in and permissions, and nothing is deployed. A sandboxed or headless harness may refuse to use a tool. Pass its own options after -- to allow it."
+    )]
+    Run(run::Start),
     /// Read, edit and delete the notes that Claude Code keeps for itself
     #[command(
         after_help = "Examples:\n  rigrune memory\n  rigrune memory list ports\n  rigrune memory show commit-rules\n  rigrune memory use commit-rules\n  rigrune memory use commit-rules codex,gemini --delete\n  rigrune memory delete shop/ports\nClaude Code calls this auto memory. It's on unless its settings turn it off. rigrune undo takes back a change."
@@ -213,6 +219,8 @@ const TASKS: [(&str, &[&str]); 8] = [
         "Deploy",
         &[
             "deploy",
+            "run",
+            "teach",
             "deployments",
             "history",
             "undo",
@@ -315,6 +323,7 @@ pub(crate) fn run() -> Result<()> {
         }
         Some(Command::Mcp(cmd)) => return mcp::run(&client()?, cmd),
         Some(Command::Sync(cmd)) => return sync::run(&client()?, cmd),
+        Some(Command::Run(cmd)) => return run::run(&client()?, cmd),
         Some(Command::Memory(cmd)) => return memory::run(&client()?, cmd),
         Some(Command::Permissions(cmd)) => return permissions::run(&client()?, cmd),
         Some(Command::LoginWorker) => return crate::library::accounts::signin::worker(),
