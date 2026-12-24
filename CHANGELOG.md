@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.2
+
+Block risky commands in every harness at once, and keep your collections the same on several computers through Git.
 
 - Keep your collections the same on several computers, or across a team, through a Git repository. Connect a private one in **Deploy & sync → Git** or with `rigrune sync connect OWNER/NAME`, then sync when you want. You review what comes in and what goes out, choose between versions when both sides changed one, and can undo it. Resources that seem to have a secret in them stay on your computer.
 - Block a command such as `git push --force` in all your harnesses at once, or have them ask first. Open **Deploy & sync → Permissions**, or run `rigrune permissions block "git push --force"`. RigRune writes the rule the way each harness needs it, shows the rules you already have, and says when another one would decide instead.
