@@ -20,6 +20,7 @@ import {
   Search,
   FolderPlus,
   LayoutGrid,
+  NotebookPen,
   ChevronRight,
   AlertTriangle,
   Link2,
@@ -217,6 +218,13 @@ export function Sidebar({
           onClick={() => changePage("mcp")}
         >
           <Server /> <span>MCP servers</span>
+        </button>
+        <button
+          className={navItem}
+          aria-current={page === "memory" ? "page" : undefined}
+          onClick={() => changePage("memory")}
+        >
+          <NotebookPen /> <span>Memory</span>
         </button>
         <button
           className={navItem}

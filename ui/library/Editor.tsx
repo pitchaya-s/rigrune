@@ -44,7 +44,11 @@ type Document = {
 type Props = {
   home: string;
   machine: Machine;
-  item: Pick<Resource, "id" | "name" | "kind" | "path"> & { config?: boolean };
+  item: Pick<Resource, "id" | "name" | "kind" | "path"> & {
+    config?: boolean;
+    /** A note of Claude Code's, which isn't a resource. */
+    note?: { text: string; revision: string };
+  };
   done: (snapshot: Snapshot) => void;
   lock: (dirty: boolean) => void;
 };
@@ -65,10 +69,19 @@ export default function Editor({ home, machine, item, done, lock }: Props) {
   const [attempt, retry] = useState(0);
   // MCP servers and hooks share files with other settings. Open on their own
   // entry, and fall back to the whole file when it has no separate entry.
+  const { note } = item;
   const scoped = !item.config && hasConfigEntry(item.kind);
   const [entry, setEntry] = useState(scoped);
   const [fileOnly, setFileOnly] = useState(!scoped);
   useEffect(() => {
+    // Claude Code can change it meanwhile. An unsaved draft stays.
+    if (!note || (doc && draft !== doc.text && draft !== note.text)) return;
+    setDoc({ ...note, path: item.path, editable: true, fields: [] });
+    setDraft(note.text);
+    setReview("");
+  }, [item.path, note?.revision]);
+  useEffect(() => {
+    if (note) return;
     let active = true;
     setError("");
     setDoc(undefined);
@@ -176,7 +189,9 @@ export default function Editor({ home, machine, item, done, lock }: Props) {
       };
       const payload = item.config
         ? { action: "mcpeditconfig", ...shared }
-        : { action: "edit", ...shared, entry: !!doc!.entry };
+        : note
+          ? { action: "memory", operation: "save", ...shared, file: item.path }
+          : { action: "edit", ...shared, entry: !!doc!.entry };
       if (review) done(await call<Snapshot>(machine, payload));
       else setReview((await call<Plan>(machine, payload)).review);
     } catch (e) {

@@ -67,7 +67,7 @@ type Section = {
 };
 // A resource left out or reaching further than asked comes before the rest.
 const attention =
-  /^(Left out|Source missing|Loses skill|Duplicate skill|Not carried over|Tool limits removed|Wider match|Also visible|Check imports|Still applies|Left in place|Linked file|Linked folder|Don't commit)$/;
+  /^(Left out|Source missing|Loses skill|Duplicate skill|Not carried over|Not changed|Tool limits removed|Wider match|Also visible|Check imports|Still applies|Stops reading|Left in place|Linked file|Linked folder|Don't commit)$/;
 const routine =
   /^(Keep|Already there|Already read|Shared|Same copy|Possible readers of .*)$/;
 

@@ -16,6 +16,7 @@ import { type Target } from "../lib/types";
 import { useHarnesses, usePreferences } from "../settings/preferences";
 import { Settings } from "../settings/Settings";
 import { McpPage } from "./McpPage";
+import { Memory } from "../memory/Memory";
 import { Usage } from "../usage/Usage";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { LibraryDialogs } from "./LibraryDialogs";
@@ -243,6 +244,25 @@ export function App() {
             busy={busy}
             setBusy={setBusy}
           />
+        )}
+        {page === "memory" && (
+          <main
+            data-page="memory"
+            className="col-[2/-1] row-[1/-1] flex min-w-0 flex-col overflow-hidden"
+          >
+            <Memory
+              key={machine.alias}
+              machine={machine}
+              snapshot={source}
+              changed={setSnapshot}
+              busy={busy}
+              setBusy={setBusy}
+              restore={(id, after) =>
+                void load({ action: "restore", id }, after)
+              }
+              notice={error(pageError)}
+            />
+          </main>
         )}
         <PageNotice value={!modal && error("mt-0 mb-3")}>
           {page === "usage" && (

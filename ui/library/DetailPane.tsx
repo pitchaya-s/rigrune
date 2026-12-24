@@ -24,11 +24,14 @@ type Props = {
   file?: Pick<Resource, "id" | "path" | "name" | "kind"> & {
     /** A shared MCP server's config instead of the resource's file. */
     config?: boolean;
+    note?: { text: string; revision: string };
   };
   changed: (snapshot: Snapshot) => void;
   setBusy: (busy: boolean) => void;
   busy: boolean;
   close: () => void;
+  /** After an edit. The pane closes unless this says what to do instead. */
+  saved?: () => void;
   hide?: () => void;
   navigation?: ReactNode;
   children?: ReactNode;
@@ -48,6 +51,7 @@ export function DetailPane({
   setBusy,
   busy,
   close,
+  saved = close,
   hide = close,
   navigation,
   children,
@@ -136,7 +140,7 @@ export function DetailPane({
             done={(next) => {
               changed(checkSnapshot(next));
               setFull(false);
-              close();
+              saved();
             }}
           />
         </Suspense>

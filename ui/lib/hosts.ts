@@ -24,6 +24,7 @@ export async function call<T>(machine: Machine, payload: object): Promise<T> {
       "mcpeditconfig",
       "compat",
       "permissions",
+      "memory",
     ].includes(action ?? "") &&
     (machine.alias || action === "batch")
       ? "pending:" + hostKey(machine) + ":" + review
