@@ -23,6 +23,16 @@ use std::{
 pub(crate) use variables::harmless;
 
 pub fn writable(path: &Path) -> Result<()> {
+    own_file(path)?;
+    ensure!(
+        fs::symlink_metadata(path)?.mode() & 0o111 == 0,
+        "This file is executable, so RigRune won't edit it"
+    );
+    Ok(())
+}
+
+/// Whether an edit can put the file back the way it was, but for its content.
+pub fn own_file(path: &Path) -> Result<()> {
     let meta = fs::symlink_metadata(path)?;
     // A link's target may be kept somewhere RigRune has no reason to touch.
     ensure!(
@@ -40,8 +50,8 @@ pub fn writable(path: &Path) -> Result<()> {
     );
     ensure!(!meta.permissions().readonly(), "This file is read-only");
     ensure!(
-        meta.mode() & 0o7111 == 0,
-        "This file is executable, so RigRune won't edit it"
+        meta.mode() & 0o7000 == 0,
+        "This file has special permissions, so RigRune won't edit it"
     );
     let mut names = [0u8; 4096];
     let len = rustix::fs::listxattr(path, &mut names[..])?;

@@ -26,20 +26,7 @@ pub fn merge(
     let mut reuse = Vec::new();
     let mut changes = Vec::new();
     let mut blocked = Vec::new();
-    let entries = pack
-        .skills
-        .keys()
-        .map(|n| ("Skill", n.clone()))
-        .chain(pack.servers.keys().map(|n| ("MCP", n.clone())))
-        .chain(pack.agents.keys().map(|n| ("Agent", n.clone())))
-        .chain(pack.commands.keys().map(|n| ("Command", n.clone())))
-        .chain(
-            pack.hooks
-                .keys()
-                .map(|n| ("Hook", n.trim_end_matches(".json").to_owned())),
-        )
-        .collect::<Vec<_>>();
-    for (kind, name) in entries {
+    for (kind, name) in pack.entries() {
         let key = format!("{kind}:{name}");
         let existing = inv
             .items

@@ -34,6 +34,9 @@ pub(crate) struct State {
     /// switch is on and follows each deployment.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub(crate) skill_sharing_off: std::collections::BTreeSet<String>,
+    /// Git repositories that collections sync with, by address.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) repositories: BTreeMap<String, super::sync::Repository>,
 }
 
 impl State {
@@ -88,6 +91,11 @@ impl LockedLibrary {
 
 pub(crate) fn persist(path: &Path, state: &mut State) -> Result<()> {
     state.version += 1;
+    save(path, state)
+}
+
+/// Save what no open window shows, so none of them has to refresh first.
+pub(super) fn save(path: &Path, state: &mut State) -> Result<()> {
     let parent = path.parent().context("Invalid library path")?;
     // Shared server configs go to private files before state refers to them.
     let kept = state.journal.digests();

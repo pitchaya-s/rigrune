@@ -1,0 +1,682 @@
+//! Two computers that keep their collections in one Git repository.
+use super::*;
+use crate::library::sync::Request as Sync;
+use anyhow::Context;
+use std::{os::unix::fs::PermissionsExt, process::Command};
+
+struct Desk {
+    lib: Library,
+    remote: PathBuf,
+}
+
+/// A repository and the computers around it.
+struct Desks {
+    tmp: TempDir,
+    remote: PathBuf,
+}
+
+fn git(dir: &Path, args: &[&str]) -> Result<String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=Test", "-c", "user.email=test@localhost"])
+        .args(args)
+        .output()?;
+    ensure!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+impl Desks {
+    fn new() -> Result<Self> {
+        let tmp = tempfile::tempdir()?;
+        let remote = tmp.path().join("setup.git");
+        fs::create_dir(&remote)?;
+        git(&remote, &["init", "-q", "--bare", "-b", "main"])?;
+        Ok(Self { tmp, remote })
+    }
+
+    fn desk(&self, name: &str) -> Result<Desk> {
+        let home = self.tmp.path().join(name);
+        fs::create_dir_all(home.join(".claude/skills"))?;
+        let root = self.tmp.path().join(format!("{name}-library"));
+        Ok(Desk {
+            lib: Library { home, root },
+            remote: self.remote.clone(),
+        })
+    }
+
+    /// Change the repository the way someone without RigRune would.
+    fn commit(&self, edit: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+        let dir = tempfile::tempdir_in(self.tmp.path())?;
+        let url = self.remote.to_str().unwrap();
+        git(dir.path(), &["clone", "-q", url, "."])?;
+        edit(dir.path())?;
+        git(dir.path(), &["add", "-A"])?;
+        git(dir.path(), &["commit", "-q", "-m", "By hand"])?;
+        git(dir.path(), &["push", "-q", "origin", "HEAD:main"])?;
+        Ok(())
+    }
+
+    fn files(&self) -> Result<Vec<String>> {
+        let list = git(&self.remote, &["ls-tree", "-r", "--name-only", "main"])?;
+        Ok(list.lines().map(str::to_owned).collect())
+    }
+
+    fn show(&self, path: &str) -> Result<String> {
+        git(&self.remote, &["show", &format!("main:{path}")])
+    }
+}
+
+fn names(rows: &Value) -> Vec<String> {
+    let rows = rows.as_array().unwrap().iter();
+    rows.map(|r| {
+        format!(
+            "{} {}",
+            r["change"].as_str().unwrap_or("-"),
+            r["key"].as_str().unwrap()
+        )
+    })
+    .collect()
+}
+
+impl Desk {
+    fn url(&self) -> String {
+        self.remote.to_str().unwrap().to_owned()
+    }
+
+    fn sync(&self, request: Sync) -> Result<Value> {
+        self.lib.execute(Request::Sync(request))
+    }
+
+    fn connect(&self, collections: &[&str]) -> Result<Value> {
+        self.sync(Sync::Connect {
+            url: self.url(),
+            all: false,
+            collections: collections.iter().map(|c| (*c).into()).collect(),
+            send: true,
+            deployments: true,
+        })
+    }
+
+    fn check(&self, choices: Value) -> Result<Value> {
+        self.sync(Sync::Check {
+            url: self.url(),
+            choices: serde_json::from_value(choices)?,
+        })
+    }
+
+    fn apply(&self, plan: &Value, choices: Value) -> Result<Value> {
+        self.sync(Sync::Apply {
+            url: self.url(),
+            choices: serde_json::from_value(choices)?,
+            review: plan["review"].as_str().unwrap().into(),
+        })
+    }
+
+    /// Accept whatever a sync would change. Fails when it has a conflict.
+    fn settle(&self) -> Result<Value> {
+        let plan = self.check(json!({}))?;
+        if plan["upToDate"] == true {
+            return Ok(plan);
+        }
+        let done = self.apply(&plan, json!({}))?;
+        assert!(done["problem"].is_null(), "{}", done["problem"]);
+        let after = self.check(json!({}))?;
+        assert_eq!(after["upToDate"], true, "{after:#}");
+        Ok(plan)
+    }
+
+    fn catalog(&self, edit: impl FnOnce(&mut Catalog)) -> Result<()> {
+        let mut snap = self.lib.execute(Request::Scan)?;
+        let mut catalog: Catalog = serde_json::from_value(snap["catalog"].take())?;
+        edit(&mut catalog);
+        self.lib.execute(Request::Save {
+            version: snap["version"].as_u64().unwrap(),
+            catalog,
+        })?;
+        Ok(())
+    }
+
+    fn skill(&self, name: &str) -> PathBuf {
+        self.lib.home.join(".claude/skills").join(name)
+    }
+
+    /// Write a skill into Claude Code's folder and add it to a collection.
+    fn add(&self, group: &str, name: &str, text: &str) -> Result<()> {
+        let dir = self.skill(name);
+        fs::create_dir_all(&dir)?;
+        fs::write(dir.join("SKILL.md"), text)?;
+        self.catalog(|c| {
+            c.add_group(group);
+            let labels = c.labels.entry(dir.to_str().unwrap().into()).or_default();
+            labels.groups.insert(group.into());
+        })
+    }
+
+    /// Where the resource a collection holds is on this computer.
+    fn place(&self, group: &str, name: &str) -> Result<PathBuf> {
+        let snap = self.lib.execute(Request::Scan)?;
+        let members = snap["memberships"][group].as_object();
+        let members = members.context("No such collection")?;
+        let items = snap["inventory"]["items"].as_array().unwrap();
+        let item = items
+            .iter()
+            .find(|i| i["name"] == name && members.contains_key(i["id"].as_str().unwrap()));
+        let path = item.context("Not in the collection")?["path"].as_str();
+        Ok(path.unwrap().into())
+    }
+}
+
+#[test]
+fn a_setup_reaches_another_computer_and_edits_come_back() -> Result<()> {
+    let desks = Desks::new()?;
+    let (one, two) = (desks.desk("one")?, desks.desk("two")?);
+    one.add("Work/Review", "review", "Review it")?;
+    let dir = one.skill("review");
+    let picture = [0x89, b'P', b'N', b'G', 0, 255, 254];
+    fs::write(dir.join("shot.png"), picture)?;
+    fs::create_dir(dir.join("scripts"))?;
+    fs::write(dir.join("scripts/run"), "#!/bin/sh\necho one\n")?;
+    let runs = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(dir.join("scripts/run"), runs)?;
+    // The rest of what a repository can hold, from a folder of someone's own.
+    let own = one.lib.home.parent().unwrap().join("own");
+    fs::create_dir_all(own.join("agents"))?;
+    fs::create_dir_all(own.join("commands"))?;
+    fs::create_dir_all(own.join("hooks/format"))?;
+    fs::write(
+        own.join("agents/tester.md"),
+        "---\nname: tester\ndescription: Tests\n---\nTest",
+    )?;
+    fs::write(own.join("commands/ship.md"), "Ship it")?;
+    fs::write(
+        own.join("hooks/format.json"),
+        r#"{"hooks":{"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/format/run.sh"}]}]}}"#,
+    )?;
+    fs::write(own.join("hooks/format/run.sh"), "#!/bin/sh\n")?;
+    fs::write(
+        own.join(".mcp.json"),
+        r#"{"mcpServers":{"docs":{"command":"docs","args":["-v"]},"web":{"type":"http","url":"https://example.com/mcp"}}}"#,
+    )?;
+    one.catalog(|c| _ = c.sources.insert(own.clone()))?;
+    let snap = one.lib.execute(Request::Scan)?;
+    let items = snap["inventory"]["items"].as_array().unwrap().clone();
+    one.catalog(|c| {
+        for item in items
+            .iter()
+            .filter(|i| i["path"].as_str().unwrap().contains("/own/"))
+        {
+            let labels = c
+                .labels
+                .entry(item["id"].as_str().unwrap().into())
+                .or_default();
+            labels.groups.insert("Work/Review".into());
+            labels.tags.insert("team".into());
+        }
+        c.folder_colors
+            .insert("Work/Review".into(), "#335577".into());
+    })?;
+
+    one.connect(&["Work/Review"])?;
+    let plan = one.settle()?;
+    assert_eq!(plan["new"], true);
+    assert_eq!(plan["incoming"], json!([]));
+    assert_eq!(plan["held"], json!([]));
+    assert_eq!(
+        names(&plan["outgoing"]).len(),
+        7,
+        "{:?}",
+        names(&plan["outgoing"])
+    );
+    assert_eq!(
+        desks.files()?,
+        [
+            ".mcp.json",
+            "agents/tester.md",
+            "commands/ship.md",
+            "hooks/format.json",
+            "hooks/format/run.sh",
+            "rigrune.json",
+            "skills/review/SKILL.md",
+            "skills/review/scripts/run",
+            "skills/review/shot.png",
+        ]
+    );
+    let modes = git(&desks.remote, &["ls-tree", "-r", "main", "skills"])?;
+    assert_eq!(modes.matches("100755").count(), 1, "{modes}");
+
+    // The other computer gets all of it, and has nothing to send back.
+    two.connect(&[])?;
+    let plan = two.settle()?;
+    assert_eq!(plan["outgoing"], json!([]));
+    assert_eq!(names(&plan["incoming"]).len(), 7);
+    let there = two.place("Work/Review", "review")?;
+    assert_eq!(fs::read(there.join("shot.png"))?, picture);
+    let mode = fs::metadata(there.join("scripts/run"))?
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o111, 0o111);
+    let snap = two.lib.execute(Request::Scan)?;
+    assert_eq!(snap["catalog"]["folder_colors"]["Work/Review"], "#335577");
+    assert_eq!(
+        snap["memberships"]["Work/Review"]
+            .as_object()
+            .unwrap()
+            .len(),
+        6
+    );
+    let tagged = snap["catalog"]["labels"].as_object().unwrap().values();
+    assert_eq!(tagged.filter(|l| l["tags"] == json!(["team"])).count(), 5);
+
+    // Edits there change the files here where they are.
+    fs::write(there.join("SKILL.md"), "Review it well")?;
+    fs::write(there.join("shot.png"), [0u8, 200])?;
+    fs::write(there.join("scripts/run"), "#!/bin/sh\necho two\n")?;
+    fs::write(there.join("extra.md"), "More")?;
+    let servers = two.place("Work/Review", "docs")?;
+    fs::write(&servers, fs::read_to_string(&servers)?.replace("-v", "-q"))?;
+    let plan = two.settle()?;
+    assert_eq!(
+        names(&plan["outgoing"]),
+        ["update MCP:docs", "update Skill:review"]
+    );
+    let plan = one.settle()?;
+    assert_eq!(plan["outgoing"], json!([]));
+    assert_eq!(plan["incoming"][1]["places"], json!([dir]));
+    assert_eq!(fs::read_to_string(dir.join("SKILL.md"))?, "Review it well");
+    assert_eq!(fs::read(dir.join("shot.png"))?, [0u8, 200]);
+    assert_eq!(fs::read_to_string(dir.join("extra.md"))?, "More");
+    let mode = fs::metadata(dir.join("scripts/run"))?.permissions().mode();
+    assert_eq!(mode & 0o777, 0o755);
+    let servers = fs::read_to_string(own.join(".mcp.json"))?;
+    assert!(
+        servers.contains("-q") && servers.contains("example.com"),
+        "{servers}"
+    );
+
+    // History takes the files back, and the next review says so.
+    let snap = one.lib.execute(Request::Scan)?;
+    let id = snap["history"]["restore"]["id"].as_str().unwrap().into();
+    one.lib.execute(Request::Restore { id })?;
+    assert_eq!(fs::read_to_string(dir.join("SKILL.md"))?, "Review it");
+    assert_eq!(fs::read(dir.join("shot.png"))?, picture);
+    assert!(!dir.join("extra.md").exists());
+    let plan = one.check(json!({}))?;
+    assert_eq!(
+        names(&plan["outgoing"]),
+        ["update MCP:docs", "update Skill:review"]
+    );
+    assert_eq!(plan["incoming"], json!([]));
+    Ok(())
+}
+
+#[test]
+fn both_sides_change_and_nothing_is_lost() -> Result<()> {
+    let desks = Desks::new()?;
+    let (one, two) = (desks.desk("one")?, desks.desk("two")?);
+    let text = |a: &str, b: &str| format!("{a}\n\nkeep\nkeep\nkeep\n\n{b}\n");
+    one.add("Team", "notes", &text("top", "bottom"))?;
+    one.add("Team", "other", "Other")?;
+    one.connect(&["Team"])?;
+    one.settle()?;
+    two.connect(&[])?;
+    two.settle()?;
+
+    // Different lines of one file go together. New resources go both ways.
+    fs::write(
+        one.skill("notes").join("SKILL.md"),
+        text("top one", "bottom"),
+    )?;
+    one.add("Team", "from-one", "One")?;
+    let notes = two.place("Team", "notes")?.join("SKILL.md");
+    fs::write(&notes, text("top", "bottom two"))?;
+    two.add("Team", "from-two", "Two")?;
+    one.settle()?;
+    let plan = two.settle()?;
+    assert_eq!(
+        names(&plan["incoming"]),
+        ["add Skill:from-one", "update Skill:notes"]
+    );
+    assert_eq!(
+        names(&plan["outgoing"]),
+        ["add Skill:from-two", "update Skill:notes"]
+    );
+    assert_eq!(fs::read_to_string(&notes)?, text("top one", "bottom two"));
+    one.settle()?;
+    let here = one.skill("notes").join("SKILL.md");
+    assert_eq!(fs::read_to_string(&here)?, text("top one", "bottom two"));
+    assert!(one.place("Team", "from-two").is_ok());
+
+    // The same line needs a choice, and nothing changes until it's made.
+    fs::write(&here, text("mine", "bottom two"))?;
+    fs::write(&notes, text("yours", "bottom two"))?;
+    one.settle()?;
+    let plan = two.check(json!({}))?;
+    assert_eq!(names(&plan["conflicts"]), ["- Skill:notes"]);
+    assert!(two.apply(&plan, json!({})).is_err());
+    assert_eq!(fs::read_to_string(&notes)?, text("yours", "bottom two"));
+    let choice = json!({"Skill:notes": "repository"});
+    let plan = two.check(choice.clone())?;
+    assert_eq!(plan["conflicts"], json!([]));
+    // A review holds only for what it showed.
+    fs::write(&notes, text("yours again", "bottom two"))?;
+    assert!(two.apply(&plan, choice).is_err());
+    let choice = json!({"Skill:notes": "here"});
+    let plan = two.check(choice.clone())?;
+    assert_eq!(names(&plan["outgoing"]), ["update Skill:notes"]);
+    two.apply(&plan, choice)?;
+    one.settle()?;
+    assert_eq!(
+        fs::read_to_string(&here)?,
+        text("yours again", "bottom two")
+    );
+
+    // One side took it out while the other changed it.
+    fs::write(&here, text("newest", "bottom two"))?;
+    one.settle()?;
+    let id = two.place("Team", "notes")?.display().to_string();
+    two.catalog(|c| _ = c.labels.get_mut(&id).unwrap().groups.remove("Team"))?;
+    let plan = two.check(json!({}))?;
+    assert_eq!(names(&plan["conflicts"]), ["- Skill:notes"]);
+    assert_eq!(plan["conflicts"][0]["here"], false);
+    let choice = json!({"Skill:notes": "here"});
+    let plan = two.check(choice.clone())?;
+    assert_eq!(names(&plan["outgoing"]), ["remove Skill:notes"]);
+    two.apply(&plan, choice)?;
+    let plan = one.settle()?;
+    assert_eq!(names(&plan["incoming"]), ["remove Skill:notes"]);
+    // It only leaves the collection.
+    assert!(here.is_file() && one.place("Team", "notes").is_err());
+    Ok(())
+}
+
+#[test]
+fn what_cannot_be_sent_stays_and_is_never_deleted_there() -> Result<()> {
+    let desks = Desks::new()?;
+    let (one, two) = (desks.desk("one")?, desks.desk("two")?);
+    let key = ["ghp", "a8Kd03mQz7La8Kd03mQz7La8Kd03mQz7L"].join("_");
+    one.add("Team", "leaky", &format!("Use {key}"))?;
+    one.add("Team", "notes", "First")?;
+    one.add("Private", "diary", "Dear diary")?;
+    one.connect(&["Team"])?;
+    let plan = one.settle()?;
+    assert_eq!(names(&plan["held"]), ["- Skill:leaky"]);
+    assert!(
+        plan["held"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("GitHub token")
+    );
+    let history = git(&desks.remote, &["log", "-p", "--all"])?;
+    assert!(
+        !history.contains(&key) && !history.contains("diary"),
+        "{history}"
+    );
+    assert!(!desks.show("rigrune.json")?.contains("leaky"));
+    two.connect(&[])?;
+    two.settle()?;
+
+    // Its files are gone for now, as on a drive that isn't connected.
+    let aside = one.lib.home.join("aside");
+    fs::rename(one.skill("notes"), &aside)?;
+    let plan = one.check(json!({}))?;
+    assert_eq!(plan["outgoing"], json!([]), "{plan:#}");
+    assert!(names(&plan["held"]).contains(&"- Skill:notes".to_owned()));
+    // Meanwhile the other side moves on. That waits as well.
+    fs::write(two.place("Team", "notes")?.join("SKILL.md"), "Second")?;
+    two.settle()?;
+    let plan = one.settle()?;
+    assert_eq!(
+        (&plan["incoming"], &plan["outgoing"]),
+        (&json!([]), &json!([]))
+    );
+    // Back again, it gets the change instead of undoing it for everyone.
+    fs::rename(&aside, one.skill("notes"))?;
+    let plan = one.settle()?;
+    assert_eq!(names(&plan["incoming"]), ["update Skill:notes"]);
+    assert_eq!(plan["outgoing"], json!([]));
+    assert_eq!(
+        fs::read_to_string(one.skill("notes").join("SKILL.md"))?,
+        "Second"
+    );
+    Ok(())
+}
+
+#[test]
+fn collections_follow_a_rename_and_stay_while_deployed() -> Result<()> {
+    let desks = Desks::new()?;
+    let (one, two) = (desks.desk("one")?, desks.desk("two")?);
+    one.add("Work", "notes", "Notes")?;
+    one.add("Old", "stale", "Stale")?;
+    one.connect(&["Work", "Old"])?;
+    one.settle()?;
+    // The other computer hears where they are used. It deploys nothing.
+    two.connect(&[])?;
+    let plan = two.settle()?;
+    let suggested = plan["suggested"].as_array().unwrap();
+    assert_eq!(suggested.len(), 2, "{suggested:?}");
+    let snap = two.lib.execute(Request::Scan)?;
+    assert_eq!(snap["assignments"], json!([]));
+    let deploy = |desk: &Desk, group: &str| {
+        let switch = |review| {
+            desk.lib.execute(Request::Switch {
+                minutes: None,
+                adopt: false,
+                existing: Default::default(),
+                exclude: Default::default(),
+                target: Target {
+                    group: group.into(),
+                    project: None,
+                    harness: "Claude Code".into(),
+                },
+                enable: true,
+                review,
+            })
+        };
+        let plan = switch(None)?;
+        switch(Some(plan["review"].as_str().unwrap().into()))
+    };
+    deploy(&two, "Work")?;
+    deploy(&two, "Old")?;
+    two.settle()?;
+    assert!(desks.show("rigrune.json")?.contains("Claude Code"));
+
+    let snap = one.lib.execute(Request::Scan)?;
+    one.lib.execute(Request::Rename {
+        version: snap["version"].as_u64().unwrap(),
+        from: "Work".into(),
+        to: "Team/Work".into(),
+    })?;
+    one.catalog(|c| {
+        c.groups.remove("Old");
+        for labels in c.labels.values_mut() {
+            labels.groups.remove("Old");
+        }
+    })?;
+    one.settle()?;
+    two.settle()?;
+    let snap = two.lib.execute(Request::Scan)?;
+    let groups = snap["assignments"].as_array().unwrap().iter();
+    let groups = groups.map(|a| a["target"]["group"].as_str().unwrap());
+    assert_eq!(groups.collect::<BTreeSet<_>>(), ["Old", "Team/Work"].into());
+    assert!(snap["memberships"]["Work"].is_null());
+    assert_eq!(snap["memberships"]["Old"].as_object().unwrap().len(), 1);
+    // It stayed here, and doesn't go back to everyone else.
+    let plan = one.check(json!({}))?;
+    assert_eq!(plan["upToDate"], true, "{plan:#}");
+    Ok(())
+}
+
+#[test]
+fn a_race_and_a_refused_push_keep_the_changes_here() -> Result<()> {
+    let desks = Desks::new()?;
+    let (one, two) = (desks.desk("one")?, desks.desk("two")?);
+    one.add("Team", "notes", "Notes")?;
+    one.connect(&["Team"])?;
+    one.settle()?;
+    two.connect(&[])?;
+    two.settle()?;
+    // Someone else sends theirs between this review and its push.
+    one.add("Team", "mine", "Mine")?;
+    let plan = one.check(json!({}))?;
+    two.add("Team", "theirs", "Theirs")?;
+    two.settle()?;
+    let done = one.apply(&plan, json!({}))?;
+    assert_eq!(done["sent"], false);
+    assert!(
+        done["problem"].as_str().unwrap().contains("Sync again"),
+        "{done:#}"
+    );
+    let plan = one.settle()?;
+    assert_eq!(names(&plan["incoming"]), ["add Skill:theirs"]);
+    assert_eq!(names(&plan["outgoing"]), ["add Skill:mine"]);
+    assert_eq!(names(&two.settle()?["incoming"]), ["add Skill:mine"]);
+
+    // A repository that takes nothing.
+    let hook = desks.remote.join("hooks/pre-receive");
+    fs::create_dir_all(hook.parent().unwrap())?;
+    fs::write(&hook, "#!/bin/sh\necho closed >&2\nexit 1\n")?;
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755))?;
+    fs::write(one.skill("mine").join("SKILL.md"), "Mine too")?;
+    let plan = one.check(json!({}))?;
+    let done = one.apply(&plan, json!({}))?;
+    assert_eq!(done["sent"], false);
+    let plan = one.check(json!({}))?;
+    assert_eq!(names(&plan["outgoing"]), ["update Skill:mine"]);
+    // Someone who only receives has nothing left to do.
+    one.sync(Sync::Connect {
+        url: one.url(),
+        all: false,
+        collections: Default::default(),
+        send: false,
+        deployments: true,
+    })?;
+    assert_eq!(one.check(json!({}))?["upToDate"], true);
+    Ok(())
+}
+
+#[test]
+fn a_repository_someone_else_made_is_read_with_care() -> Result<()> {
+    let desks = Desks::new()?;
+    let desk = desks.desk("one")?;
+    desks.commit(|dir| {
+        for (path, text) in [
+            ("README.md", "Mine"),
+            ("skills/good/SKILL.md", "Good"),
+            ("skills/good/.gitignore", "tmp"),
+            ("skills/linked/SKILL.md", "Linked"),
+            ("skills/hidden/SKILL.md", "Hidden"),
+            ("skills/hidden/.env", "A=1"),
+            ("skills/empty/notes.md", "No SKILL.md"),
+            ("skills/hooks/SKILL.md", "Taken name"),
+            ("agents/broken.md", "---\nname: [\n---\n"),
+            (".mcp.json", r#"{"note":"keep","mcpServers":{"ok":{"command":"ok"},"bad":{"command":"/home/x/run"}}}"#),
+            ("rigrune.json", r##"{"format":1,"collections":{"Team":{"color":"red","resources":["Skill:good","Skill:hidden","Skill:gone"],"harnesses":["Claude Code","Unknown"]},"../x":{"resources":["Skill:good"]},"a//b":{"resources":[]}}}"##),
+        ] {
+            let file = dir.join(path);
+            fs::create_dir_all(file.parent().unwrap())?;
+            fs::write(file, text)?;
+        }
+        symlink("/etc/passwd", dir.join("skills/linked/secret"))?;
+        Ok(())
+    })?;
+    desk.connect(&[])?;
+    let plan = desk.settle()?;
+    let skipped = names(&plan["skipped"]);
+    for name in [
+        "Skill:linked",
+        "Skill:hidden",
+        "Skill:empty",
+        "Skill:hooks",
+        "MCP:bad",
+    ] {
+        assert!(
+            skipped.contains(&format!("- {name}")),
+            "{name}: {skipped:?}"
+        );
+    }
+    let incoming = names(&plan["incoming"]);
+    assert!(incoming.contains(&"add Skill:good".into()) && incoming.contains(&"add MCP:ok".into()));
+    let snap = desk.lib.execute(Request::Scan)?;
+    assert!(snap["memberships"]["a//b"].is_null());
+    assert_eq!(snap["catalog"]["folder_colors"], Value::Null);
+    let good = desk.place("Team", "good")?;
+    assert!(good.starts_with(&desk.lib.root) && !good.join("secret").exists());
+
+    // Sending something back leaves alone what RigRune didn't read.
+    fs::write(good.join("SKILL.md"), "Better")?;
+    desk.settle()?;
+    assert_eq!(desks.show("README.md")?, "Mine");
+    assert_eq!(desks.show("skills/good/.gitignore")?, "tmp");
+    assert_eq!(desks.show("skills/hidden/.env")?, "A=1");
+    desk.add("Team", "new", "New")?;
+    let servers = desk.place("setup", "ok")?;
+    fs::write(
+        &servers,
+        fs::read_to_string(&servers)?.replace("\"ok\"\n", "\"fine\"\n"),
+    )?;
+    desk.settle()?;
+    let text = desks.show(".mcp.json")?;
+    assert!(
+        text.contains("keep") && text.contains("/home/x/run") && text.contains("fine"),
+        "{text}"
+    );
+    assert!(desks.show("rigrune.json")?.contains("Skill:hidden"));
+    assert!(desks.files()?.contains(&"skills/linked/secret".into()));
+
+    // A file that breaks later isn't a deleted one.
+    desks.commit(|dir| {
+        fs::write(dir.join("skills/good/.env"), "B=2")?;
+        fs::write(dir.join("rigrune.json"), "{")?;
+        Ok(())
+    })?;
+    assert!(
+        desk.check(json!({}))
+            .unwrap_err()
+            .to_string()
+            .contains("rigrune.json")
+    );
+    desks.commit(|dir| Ok(fs::remove_file(dir.join("rigrune.json"))?))?;
+    let plan = desk.check(json!({}))?;
+    assert!(names(&plan["skipped"]).contains(&"- Skill:good".into()));
+    assert!(!format!("{}{}", plan["incoming"], plan["outgoing"]).contains("Skill:good"));
+    Ok(())
+}
+
+#[test]
+fn addresses_hold_no_password() -> Result<()> {
+    let desks = Desks::new()?;
+    let desk = desks.desk("one")?;
+    for url in [
+        "https://me:secret@example.com/me/setup.git",
+        "--upload-pack=touch x",
+        "ext::sh -c x",
+        "git://example.com/a/b",
+        "http://example.com/a/b",
+        "",
+    ] {
+        let connected = desk.sync(Sync::Connect {
+            url: url.into(),
+            all: false,
+            collections: Default::default(),
+            send: true,
+            deployments: true,
+        });
+        assert!(connected.is_err(), "{url}");
+    }
+    // Names in the address of a repository that isn't there stay readable.
+    let missing = desk.sync(Sync::Connect {
+        url: desks.tmp.path().join("nowhere").to_str().unwrap().into(),
+        all: false,
+        collections: Default::default(),
+        send: true,
+        deployments: true,
+    });
+    assert!(missing.unwrap_err().to_string().contains("no repository"));
+    assert_eq!(desk.sync(Sync::List)?["repositories"], json!([]));
+    Ok(())
+}

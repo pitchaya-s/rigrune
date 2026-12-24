@@ -41,7 +41,7 @@ pub(super) enum Changes {
     Expire,
 }
 
-#[derive(clap::Args)]
+#[derive(clap::Args, Default)]
 pub(super) struct Choice {
     /// The collection. Leave it out to update every deployment that needs it
     #[arg(value_name = "COLLECTION", required_unless_present = "update")]
@@ -143,6 +143,24 @@ pub(super) fn run(c: &Client, cmd: Changes) -> Result<()> {
             c.say(&after, || format!("{} left.", counted(left, "deployment")))
         }
     }
+}
+
+/// Deploy a collection at home, after its own review.
+pub(super) fn start(c: &Client, group: &str, harnesses: Vec<String>) -> Result<()> {
+    deploy(
+        c,
+        Choice {
+            group: Some(group.into()),
+            harnesses,
+            ..Default::default()
+        },
+    )
+}
+
+/// Whether an update waits for any deployment.
+pub(super) fn waiting(scan: &Value) -> bool {
+    let list = scan["assignments"].as_array().into_iter().flatten();
+    list.into_iter().any(|a| outdated(a, scan))
 }
 
 fn deploy(c: &Client, choice: Choice) -> Result<()> {
@@ -444,15 +462,8 @@ fn history(c: &Client) -> Result<()> {
     let table = events
         .iter()
         .map(|event| {
-            let age = now.saturating_sub(event["time"].as_u64().unwrap_or(now));
-            let ago = match age {
-                0..60 => "just now".into(),
-                60..3600 => counted((age / 60) as usize, "minute") + " ago",
-                3600..86400 => counted((age / 3600) as usize, "hour") + " ago",
-                _ => counted((age / 86400) as usize, "day") + " ago",
-            };
             [
-                ago,
+                ago(now, event["time"].as_u64().unwrap_or(now)),
                 text(&event["status"]).to_owned(),
                 super::names::compact(text(&event["title"]), text(&scan["home"])),
             ]
@@ -464,6 +475,17 @@ fn history(c: &Client) -> Result<()> {
         write_line(format!("\nrigrune undo takes back the latest: {title}"))?;
     }
     Ok(())
+}
+
+pub(super) fn ago(now: u64, time: u64) -> String {
+    let age = now.saturating_sub(time);
+    let some = |seconds: u64, noun| counted((age / seconds) as usize, noun) + " ago";
+    match age {
+        0..60 => "just now".into(),
+        60..3600 => some(60, "minute"),
+        3600..86400 => some(3600, "hour"),
+        _ => some(86400, "day"),
+    }
 }
 
 fn undo(c: &Client, id: Option<String>, yes: bool) -> Result<()> {

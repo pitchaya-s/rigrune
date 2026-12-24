@@ -34,7 +34,7 @@ impl Operation {
             | Self::Forget(p)
             | Self::PutBack(p)
             | Self::Remove(p) => p,
-            Self::Copy { path, .. } | Self::Write { path, .. } => path,
+            Self::Copy { path, .. } | Self::Write { path, .. } | Self::Put { path, .. } => path,
             Self::Replace(_, next) | Self::Rebase(_, next) => next.destination(),
         }
     }

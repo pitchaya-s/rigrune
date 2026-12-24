@@ -60,6 +60,10 @@ fn about(parent: &str, command: &str, id: &str, value: &str) -> &'static str {
         ("mcp", "consolidate", "idle") => "Shut down after this many seconds without clients",
         ("mcp", "connect", "key") => "The server's key from its deployed settings",
         ("mcp", "connect", "client") => "The harness's name for rigrune mcp status",
+        ("sync", "disconnect", "repository") => "A name from rigrune sync list",
+        ("sync", "connect", "collections") => {
+            "Collections to send. Leave them out to only get what is there"
+        }
         ("hook", "run", "from") => "The harness it was written for",
         ("hook", "run", "to") => "The harness that runs it",
         ("hook", "run", "command") => "The hook's command, after --",

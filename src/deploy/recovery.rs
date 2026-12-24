@@ -312,19 +312,19 @@ fn body_digest(path: &Path) -> Result<Option<Owned>> {
     if !path.try_exists()? {
         return Ok(None);
     }
-    Ok(Some(Owned::Document(hash(crate::inventory::read_text(
+    Ok(Some(Owned::Document(hash(crate::inventory::read_bytes(
         path,
     )?))))
 }
 
-fn write_private(path: &Path, text: &str) -> Result<fs::File> {
+fn write_private(path: &Path, bytes: &[u8]) -> Result<fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
     let mut file = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
         .mode(0o600)
         .open(path)?;
-    file.write_all(text.as_bytes())?;
+    file.write_all(bytes)?;
     file.sync_all()?;
     Ok(file)
 }
@@ -401,7 +401,7 @@ pub fn apply(
         let (original, op) = match op {
             Operation::Rebase(text, next) => {
                 let file = area.path().join(format!("{index}.original"));
-                write_private(&file, &text)?;
+                write_private(&file, text.as_bytes())?;
                 (Some((file, hash(&text))), *next)
             }
             op => (None, op),
@@ -466,7 +466,7 @@ pub fn apply(
                 after,
             } => {
                 if let Some(text) = body {
-                    let file = write_private(&slot, &text)?;
+                    let file = write_private(&slot, text.as_bytes())?;
                     if expected.is_some() {
                         let real = plan.links.get(&live).unwrap_or(&live);
                         crate::mcp::writable(real)?;
@@ -496,6 +496,27 @@ pub fn apply(
                 }
                 let staged = body_digest(&slot)?;
                 (live, before, staged)
+            }
+            Operation::Put {
+                path: live,
+                expected,
+                body,
+            } => {
+                if let Some(bytes) = body {
+                    let mode = if expected.is_some() {
+                        crate::mcp::own_file(&live)?;
+                        fs::metadata(&live)?.permissions()
+                    } else if crate::package::executable(&live.to_string_lossy(), &bytes) {
+                        fs::Permissions::from_mode(0o755)
+                    } else {
+                        fs::Permissions::from_mode(0o600)
+                    };
+                    let file = write_private(&slot, &bytes)?;
+                    file.set_permissions(mode)?;
+                    file.sync_all()?;
+                }
+                let staged = body_digest(&slot)?;
+                (live, expected.map(Owned::Document), staged)
             }
             Operation::ArchiveSkill(live, digest) => (
                 live,

@@ -8,6 +8,7 @@ mod projects;
 mod request;
 mod snapshot;
 mod storage;
+pub(crate) mod sync;
 mod usage;
 
 use crate::{
@@ -83,6 +84,7 @@ impl Library {
 
     pub(crate) fn execute(&self, request: Request) -> Result<Value> {
         match request {
+            Request::Sync(request) => return self.sync(request),
             Request::McpStatus => return crate::mcp::shared::instances(&self.root),
             Request::McpRestart { instance } => {
                 return crate::mcp::shared::restart(&self.root, &instance);
@@ -222,15 +224,28 @@ impl Library {
                 "An interrupted operation needs review in History."
             );
         }
+        self.hold(store)?.dispatch(request)
+    }
+
+    fn hold(&self, store: LockedLibrary) -> Result<Session<'_>> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
             .as_secs();
-        Session {
+        Ok(Session {
             library: self,
             store,
             now,
-        }
-        .dispatch(request)
+        })
+    }
+
+    /// Lock the library for a request that does more than one thing.
+    fn session(&self) -> Result<Session<'_>> {
+        let store = LockedLibrary::open(&self.root)?;
+        ensure!(
+            !store.state.journal.pending(),
+            "An interrupted operation needs review in History."
+        );
+        self.hold(store)
     }
 }
 
@@ -293,6 +308,7 @@ impl Session<'_> {
             | Request::Accounts { .. }
             | Request::AccountAction { .. }
             | Request::SignIn(_)
+            | Request::Sync(_)
             | Request::Machine(_)
             | Request::Release { .. }
             | Request::Versions { .. }
@@ -673,11 +689,7 @@ impl Session<'_> {
                     "Library changed. Refresh before editing."
                 );
                 let state = &mut self.store.state;
-                state.catalog.rename(&from, &to)?;
-                for a in &mut state.assignments {
-                    a.target.group = crate::catalog::renamed(&a.target.group, &from, &to);
-                }
-                state.journal.rename(&from, &to);
+                sync::rename(state, &from, &to)?;
                 state.catalog.validate(&self.library.home, state)?;
             }
         }

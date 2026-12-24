@@ -134,4 +134,5 @@ mod merge;
 mod packages;
 mod recovery;
 mod refresh;
+mod sync;
 mod translations;

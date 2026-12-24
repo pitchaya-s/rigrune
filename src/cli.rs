@@ -15,6 +15,7 @@ mod remote;
 mod reports;
 mod review;
 mod settings;
+mod sync;
 mod workspace;
 use client::Client;
 
@@ -128,6 +129,11 @@ enum Command {
     Hook(HookCommand),
     /// Print everything RigRune knows on this machine
     Scan,
+    /// Keep collections the same on several computers through a Git repository
+    #[command(
+        after_help = "Start with an empty private repository:\n  rigrune sync connect OWNER/NAME\nRun the same command on the next computer. After that, rigrune sync is enough."
+    )]
+    Sync(sync::Command),
     /// Write a collection to stdout to share it
     ///
     /// RigRune takes out what looks like a secret and says where. Read it
@@ -209,7 +215,9 @@ const TASKS: [(&str, &[&str]); 8] = [
     ),
     (
         "Machines",
-        &["machines", "machine", "pair", "compare", "pack", "merge"],
+        &[
+            "machines", "machine", "pair", "compare", "sync", "pack", "merge",
+        ],
     ),
     (
         "Settings",
@@ -292,6 +300,7 @@ pub(crate) fn run() -> Result<()> {
             };
         }
         Some(Command::Mcp(cmd)) => return mcp::run(&client()?, cmd),
+        Some(Command::Sync(cmd)) => return sync::run(&client()?, cmd),
         Some(Command::LoginWorker) => return crate::library::accounts::signin::worker(),
         Some(Command::Limit {
             grace,

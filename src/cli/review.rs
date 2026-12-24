@@ -9,7 +9,7 @@ use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 
 /// How a reviewed change goes ahead.
-#[derive(clap::Args)]
+#[derive(clap::Args, Default)]
 pub(super) struct Consent {
     /// Apply without asking
     #[arg(long, short, conflicts_with = "apply")]
@@ -171,7 +171,7 @@ pub(super) fn choose(conflict: &Value, home: &str) -> Result<crate::deploy::Exis
 }
 
 /// The lines between the first and the last that differ, for each file.
-fn differences(files: &Value) {
+pub(super) fn differences(files: &Value) {
     let files = files.as_array().map(Vec::as_slice).unwrap_or_default();
     if files.is_empty() {
         eprintln!("There is nothing to compare here.");

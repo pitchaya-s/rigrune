@@ -1,5 +1,5 @@
 use super::{Operation, Owned, hash};
-use crate::inventory::{links, read_settings, read_text};
+use crate::inventory::{links, read_bytes, read_settings, read_text};
 use anyhow::{Result, bail, ensure};
 use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
 use sha2::{Digest, Sha256};
@@ -19,7 +19,7 @@ pub fn matches_receipt(path: &Path, owned: &Owned) -> bool {
         Owned::Patch { .. } | Owned::Native { .. } => {
             read_settings(path).is_ok_and(|text| crate::mcp::intact(path, &text, owned))
         }
-        Owned::Document(digest) => read_text(path).is_ok_and(|s| hash(s) == *digest),
+        Owned::Document(digest) => read_bytes(path).is_ok_and(|s| hash(s) == *digest),
         Owned::Hooks { entries, .. } => read_settings(path).is_ok_and(|text| {
             crate::hooks::contains(
                 &text,

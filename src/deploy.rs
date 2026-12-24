@@ -282,6 +282,13 @@ pub enum Operation {
         body: Option<String>,
         after: Option<Owned>,
     },
+    /// Change one file of a resource where it is, whatever it holds. The
+    /// digest is of the content it has now.
+    Put {
+        path: PathBuf,
+        expected: Option<String>,
+        body: Option<Vec<u8>>,
+    },
     Remove(PathBuf),
     /// Remove it and restore what was there before.
     PutBack(PathBuf),

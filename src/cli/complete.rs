@@ -48,6 +48,7 @@ fn completed(command: clap::Command, parent: &str) -> clap::Command {
                 ("project" | "location", _) => projects,
                 ("ssh", _) => machines,
                 (_, Some("SETTING")) => settings,
+                (_, Some("REPOSITORY")) if name == "disconnect" => repositories,
                 ("filter", _) => filters,
                 _ => return arg,
             };
@@ -157,6 +158,12 @@ fn harnesses() -> Vec<Candidate> {
         Candidate::new(word).help(Some((*name).into()))
     });
     candidates.collect()
+}
+
+fn repositories() -> Vec<Candidate> {
+    let known = Library::local().map(|library| super::sync::known(&library));
+    let known = known.unwrap_or_default().into_iter();
+    known.map(|name| Candidate::new(safe(&name))).collect()
 }
 
 fn machines() -> Vec<Candidate> {

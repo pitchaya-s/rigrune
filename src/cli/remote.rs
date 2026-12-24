@@ -198,11 +198,13 @@ pub(super) fn handshake(
         "{} serve-stdio",
         super::machines::shell_word(&program)
     ));
-    let timeout = Duration::from_secs(if matches!(request, Request::Upgrade { .. }) {
-        300
-    } else {
-        45
-    });
+    let timeout = Duration::from_secs(
+        if matches!(request, Request::Upgrade { .. } | Request::Sync(_)) {
+            300
+        } else {
+            45
+        },
+    );
     let mut reply = exchange(
         host,
         label,

@@ -86,6 +86,8 @@ pub(crate) enum Request {
         latest: String,
     },
     SignIn(super::accounts::signin::Request),
+    /// Keep collections the same as in a Git repository.
+    Sync(super::sync::Request),
     /// Add or remove a machine. Runs on this computer only.
     Machine(MachineSetup),
     AccountAction {

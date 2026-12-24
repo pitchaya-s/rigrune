@@ -1,6 +1,7 @@
 //! Portable collection format, validation, export and installation.
 mod catalogs;
 mod comparison;
+pub(crate) mod contents;
 mod create;
 pub(crate) mod directories;
 pub(crate) mod discovery;
@@ -152,6 +153,10 @@ fn visit_files(
 ) -> Result<()> {
     for e in fs::read_dir(root.join(rel))? {
         let e = e?;
+        // Finder leaves one in folders it shows.
+        if e.file_name() == ".DS_Store" {
+            continue;
+        }
         let file = rel.join(e.file_name());
         let key = file.to_str().context("Non UTF-8 filename")?;
         ensure!(
@@ -440,35 +445,14 @@ impl Package {
         let dest = store.join(&digest);
         let temp = tempfile::tempdir_in(&store)?;
         let output = self.files()?;
-        let mut tags = BTreeMap::new();
-        for name in self.skills.keys() {
-            tags.insert(
-                dest.join(name).to_string_lossy().to_string(),
-                format!("Skill:{name}"),
-            );
-        }
-        for ((folder, kind), (_, documents)) in crate::native::LIBRARY.iter().zip(self.documents())
-        {
-            for name in documents.keys() {
-                tags.insert(
-                    format!("native:{}", dest.join(folder).join(name).display()),
-                    format!("{kind}:{name}"),
-                );
-            }
-        }
-        for name in self.hooks.keys() {
-            let stem = name.trim_end_matches(".json");
-            tags.insert(
-                format!("hook:{}#{stem}", dest.join("hooks").join(name).display()),
-                format!("Hook:{stem}"),
-            );
-        }
-        for name in self.servers.keys() {
-            tags.insert(
-                format!("mcp:{}/.mcp.json#{name}", dest.display()),
-                format!("MCP:{name}"),
-            );
-        }
+        let tags = self
+            .entries()
+            .into_iter()
+            .map(|(kind, name)| {
+                let id = contents::installed_id(&dest, kind, &name);
+                (id, format!("{kind}:{name}"))
+            })
+            .collect::<BTreeMap<_, _>>();
         // Installing the same revision again brings back what was deleted from
         // it. Files that changed since are never replaced.
         let present = if dest.try_exists()? {
