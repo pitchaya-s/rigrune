@@ -348,7 +348,9 @@ fn indexed_skill(item: &Value) -> Option<Value> {
     }
     let mut result = json!({"name":name,"repo":repo,"path":path});
     if let Some(text) = item["description"].as_str() {
-        result["description"] = json!(clip(text));
+        // AgentSkills.in cuts them in the middle of a word.
+        let cut = text.chars().count() == 120 && !text.ends_with(['.', '!', '?', '…']);
+        result["description"] = json!(if cut { whole(text) } else { clip(text) });
     }
     Some(result)
 }
@@ -461,8 +463,11 @@ fn clip(text: &str) -> String {
     let Some((end, _)) = text.char_indices().nth(600) else {
         return text.into();
     };
-    let cut = &text[..end];
-    let cut = cut.rsplit_once(' ').map_or(cut, |(whole, _)| whole);
+    whole(&text[..end])
+}
+
+fn whole(cut: &str) -> String {
+    let cut = cut.rsplit_once(' ').map_or(cut, |(words, _)| words);
     format!("{}…", cut.trim_end_matches([' ', ',', '.', ';', ':']))
 }
 
