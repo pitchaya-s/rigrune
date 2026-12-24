@@ -5,6 +5,8 @@ import { about, instructions, sessions } from "./readme-sample.mjs";
 import { forbid } from "./rules.mjs";
 import { notes, settle } from "./notes.mjs";
 import { repository } from "./repository.mjs";
+import { projectFile, trials } from "./answers.mjs";
+import { sessions as talks } from "./sessions.mjs";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -543,6 +545,37 @@ try {
   await page.locator(".cm-content").waitFor();
   await settle(page, left.home);
   await capture("memory");
+  talks(left.home, left.home + "/code");
+  await go("Sessions");
+  await page.getByLabel("Search sessions").fill("coupon");
+  await page.getByText("Checkout coupon bug").click();
+  await page.getByText("All 42 checkout tests pass").waitFor();
+  await capture("sessions");
+  await trials(page);
+  await go("All resources");
+  await page.getByText("release-notes", { exact: true }).first().click();
+  await page.getByRole("button", { name: "More actions" }).first().click();
+  await page.getByRole("menuitem", { name: "Test with prompts…" }).click();
+  await page
+    .getByLabel("Prompts")
+    .fill(
+      "Write the notes for version 2.4\nWhat changed since the last release?\nWhy does the build fail on main?",
+    );
+  await click("Start");
+  await page
+    .getByRole("button", { name: "Cursor: Didn’t open the skill" })
+    .first()
+    .click();
+  await capture("test");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await projectFile(page, left.home + "/code/storefront");
+  await go("Discover");
+  await click("Project setup");
+  await page.getByLabel("Project folder").fill("~/code/storefront");
+  await click("Review");
+  await page.getByText("What it asks for").waitFor();
+  await capture("project");
 } finally {
   for (const f of cleanup) await f();
 }

@@ -53,7 +53,7 @@ New here? Start with [your first deployment](docs/quickstart.md).
 
 ### Deploy anywhere
 
-Stage a collection for any harness, project or machine. Before anything is written you see each link, copy and config edit, and you can undo it from History afterwards. When a different version is already there, compare the two and choose. Agents, commands and hooks are translated into each harness's own format, and one `CLAUDE.md` or `AGENTS.md` can serve them all.
+Stage a collection for any harness, project or machine. Before anything is written you see each link, copy and config edit, and you can undo it from History afterwards. When a different version is already there, compare the two and choose. Agents, commands and hooks are translated into each harness's own format, and one `CLAUDE.md` or `AGENTS.md` can serve them all. Save a set of deployments as a [profile](docs/deploy.md#switch-between-profiles) and switch between them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-places-dark.png">
@@ -62,7 +62,7 @@ Stage a collection for any harness, project or machine. Before anything is writt
 
 ### One library
 
-RigRune scans the folders you already have and groups skills, MCP servers, agents, commands and hooks into collections. See which harnesses read each one, and which ones you never use.
+RigRune scans the folders you already have and groups skills, MCP servers, agents, commands and hooks into collections. See which harnesses read each one and which ones you never use, and [clean up](docs/usage.md#keep-skills-only-where-you-use-them) where they only take up context.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-library-dark.png">
@@ -87,6 +87,15 @@ Keep your collections in a [private Git repository](docs/sync.md) and get them o
   <img src="docs/assets/readme-sync-light.png" alt="A sync review, with a new collection coming from a Git repository and one going to it">
 </picture>
 
+### Project setup
+
+A repository can [list what it needs](docs/projects.md) in an `apm.yml`, the project file of Microsoft's Agent Package Manager. Whoever clones it gets the same skills, agents, commands and MCP servers in one step, at the same commits. RigRune writes the file from a collection too.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-project-dark.png">
+  <img src="docs/assets/readme-project-light.png" alt="What a project asks for: skills from two repositories at exact commits, a command and an MCP server, and what they can do">
+</picture>
+
 ### Shared MCP servers
 
 Several harnesses can use [one running MCP server](docs/shared-mcp.md) instead of starting their own, in one project or in all of them. See what is running and how much memory it takes, test the connection and list its tools.
@@ -105,6 +114,15 @@ Several harnesses can use [one running MCP server](docs/shared-mcp.md) instead o
   <img src="docs/assets/readme-permissions-light.png" alt="Permissions, a table of commands such as git push --force and whether each of ten harnesses blocks them or asks first">
 </picture>
 
+### Sessions
+
+[Search what was said](docs/sessions.md) in any of the ten harnesses, read it, and continue where it stopped.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-sessions-dark.png">
+  <img src="docs/assets/readme-sessions-light.png" alt="Sessions that mention a coupon, from three harnesses, with one open next to the list">
+</picture>
+
 ### Memory
 
 Claude Code writes notes for itself in every project. [Search and correct them](docs/memory.md) in one place, turn a good one into an instruction for every harness, and sync them between computers if you like.
@@ -121,6 +139,15 @@ Search directories of skills, agents, commands and hooks, Claude Code plugins, a
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-discover-dark.png">
   <img src="docs/assets/readme-discover-light.png" alt="Search results for frontend, mixing skills and MCP servers">
+</picture>
+
+### Skill tests
+
+Write a few prompts and [see which harnesses open a skill](docs/skill-test.md) for them. When one doesn't, its answer shows why.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-test-dark.png">
+  <img src="docs/assets/readme-test-light.png" alt="A test of a skill, with three prompts against six harnesses. Cursor did not open it for one of them">
 </picture>
 
 ### Usage and accounts
@@ -146,6 +173,15 @@ See which account each harness is signed in with and how much of its limit is le
   <img src="docs/assets/readme-accounts-light.png" alt="Accounts, with the harness that uses each one and its five-hour and weekly limits">
 </picture>
 
+### Runs and subagents
+
+[Start a harness with a collection](docs/run.md) that it has for one run, without deploying anything. With `-p` it answers and exits, so one agent can hand a task to another. `rigrune teach` shows your agents how.
+
+```console
+$ rigrune run codex --with Review
+$ rigrune run claude --with Research -p "Which papers disagree with this one?"
+```
+
 ### The command line
 
 Everything is also available from `rigrune`. It shows the same changes and asks first.
@@ -153,6 +189,7 @@ Everything is also available from `rigrune`. It shows the same changes and asks 
 ```console
 $ rigrune deploy Review codex gemini
 $ rigrune permissions block "git push --force"
+$ rigrune sessions coupon refresh
 $ rigrune compare build-server
 $ rigrune sync
 $ rigrune usage

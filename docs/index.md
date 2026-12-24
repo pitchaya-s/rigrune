@@ -31,11 +31,23 @@ Keep skills and MCP servers in one library, choose which coding agents can use t
 
     [Sync through Git →](sync.md)
 
+-   :material-folder-cog-outline: **Set up a project**
+
+    Install what a repository asks for in one step, or write the file for others.
+
+    [Set up a project →](projects.md)
+
 -   :material-server-network-outline: **Share MCP servers**
 
     Run a local server once for all your agents, and test its connection.
 
     [Set up sharing →](shared-mcp.md)
+
+-   :material-robot-outline: **Hand work to another agent**
+
+    Start a harness with a collection for one run, or let one agent call another.
+
+    [Start a run →](run.md)
 
 -   :material-shield-lock-outline: **Block risky commands**
 
@@ -54,6 +66,12 @@ Keep skills and MCP servers in one library, choose which coding agents can use t
     Search its notes from every project, fix them, and give the good ones to every agent.
 
     [Open Memory →](memory.md)
+
+-   :material-clipboard-check-outline: **Test a skill**
+
+    Write a few prompts and see which harnesses open the skill for them.
+
+    [Run a test →](skill-test.md)
 
 -   :material-account-switch-outline: **Change accounts**
 
