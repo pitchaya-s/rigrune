@@ -45,7 +45,7 @@ export function StagedChanges({
     (target.project ? " in " + short(target.project, station.data.home) : "") +
     (several ? " on " + inSentence(station.machine.alias) : "");
   return (
-    <div className="sticky bottom-3 z-5 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface py-2.5 pr-3 pl-4 shadow-[0_4px_16px_color-mix(in_srgb,var(--shade)_10%,transparent)] dark:shadow-[0_4px_16px_#0006]">
+    <div className="sticky -bottom-7 z-5 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface py-2.5 pr-3 pl-4 shadow-[0_4px_16px_color-mix(in_srgb,var(--shade)_10%,transparent)] dark:shadow-[0_4px_16px_#0006]">
       <h2 className="m-0 flex items-center gap-2 text-md">
         Staged changes
         <em key={rows.length} className="inline-block motion-full:animate-tick">
