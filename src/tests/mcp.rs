@@ -307,7 +307,7 @@ fn scope_readers_distinguish_assigned_servers_and_linked_skills() -> Result<()> 
     let server = &rows.iter().find(|i| i["name"] == "docs").unwrap()["locations"];
     assert_eq!(
         server[project],
-        json!(["Claude Code", "Copilot CLI", "Grok"])
+        json!(["Claude Code", "GitHub Copilot", "Grok"])
     );
     assert_eq!(server["Source"], json!(["Local folder"]));
     let inactive = f.apply("Work", false)?;
@@ -420,7 +420,7 @@ fn project_mcp_shows_shared_visibility_but_uninstalled_sources_do_not() -> Resul
             .as_array()
             .unwrap()
             .iter()
-            .any(|s| s.as_str().unwrap().contains("Copilot CLI"))
+            .any(|s| s.as_str().unwrap().contains("GitHub Copilot"))
     );
     fs::write(
         f.project.join(".mcp.json"),
@@ -437,7 +437,7 @@ fn project_mcp_shows_shared_visibility_but_uninstalled_sources_do_not() -> Resul
     };
     assert_eq!(
         readers("project"),
-        json!(["Claude Code", "Copilot CLI", "Grok"])
+        json!(["Claude Code", "GitHub Copilot", "Grok"])
     );
     assert_eq!(readers("docs"), json!(["Local folder"]));
     Ok(())

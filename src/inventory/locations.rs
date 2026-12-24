@@ -37,7 +37,7 @@ impl Locations {
             }
             if !project {
                 configs.extend([
-                    (".copilot/mcp-config.json", "Copilot CLI", "mcpServers"),
+                    (".copilot/mcp-config.json", "GitHub Copilot", "mcpServers"),
                     (
                         ".gemini/config/mcp_config.json",
                         "Antigravity",
@@ -46,7 +46,7 @@ impl Locations {
                 ]);
             } else {
                 configs.extend([
-                    (".github/mcp.json", "Copilot CLI", "mcpServers"),
+                    (".github/mcp.json", "GitHub Copilot", "mcpServers"),
                     (".vscode/mcp.json", "Copilot · VS Code", "servers"),
                 ]);
             }

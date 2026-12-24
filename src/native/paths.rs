@@ -71,7 +71,7 @@ const FILES: &[Native] = &[
         ".copilot/mcp-config.json",
         ".github/mcp.json",
         "Settings",
-        "Copilot CLI",
+        "GitHub Copilot",
     ),
     ("", ".vscode/mcp.json", "Settings", "Copilot · VS Code"),
     (".cursor/mcp.json", ".cursor/mcp.json", "Settings", "Cursor"),

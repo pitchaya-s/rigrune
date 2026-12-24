@@ -161,7 +161,7 @@ fn servers_in<'a>(
 
 pub(super) fn mcp_readers(h: &'static str, project: bool) -> Vec<&'static str> {
     match h {
-        "Claude Code" if project => vec![h, "Copilot CLI", "Grok"],
+        "Claude Code" if project => vec![h, "GitHub Copilot", "Grok"],
         "Claude Code" | "Cursor" => vec![h, "Grok"],
         _ => vec![h],
     }

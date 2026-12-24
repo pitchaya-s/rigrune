@@ -46,14 +46,7 @@ impl Member {
             None
         } else {
             let reader = item.readers.first().context("Missing harness")?;
-            Some(
-                if *reader == "Copilot CLI" {
-                    "GitHub Copilot"
-                } else {
-                    reader
-                }
-                .to_string(),
-            )
+            Some(reader.to_string())
         };
         Ok(Self {
             path: item.path.clone(),
