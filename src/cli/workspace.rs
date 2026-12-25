@@ -772,10 +772,8 @@ fn imported(c: &Client, imports: &Value, check: bool) -> Result<()> {
     let home = c.home()?;
     let table = rows.iter().map(|entry| {
         let paths = entry["paths"].as_array().into_iter().flatten();
-        let names = paths.map(|path| {
-            let last = text(path).rsplit('/').next();
-            last.unwrap_or_default().to_owned()
-        });
+        let repo = text(&entry["origin"]).split('@').next().unwrap_or_default();
+        let names = paths.map(|path| crate::package::discovery::folder(text(path), repo));
         let changed = entry["changed"].as_array().map_or(0, Vec::len);
         let state = match entry["error"].as_str() {
             _ if !check => String::new(),

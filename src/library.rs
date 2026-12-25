@@ -197,7 +197,8 @@ impl Library {
                 ..
             } => {
                 self.imported(&source)?;
-                let (revision, package) = discovery::revision(&repo, revision, paths)?;
+                let (revision, mut package) = discovery::revision(&repo, revision, paths)?;
+                discovery::keep_names(&mut package, &source);
                 return Ok(json!({
                     "revision":revision,
                     "differences":package::differences(&source, &package)?,
@@ -233,7 +234,10 @@ impl Library {
                 paths,
                 name,
             } => {
-                let package = discovery::download(&repo, revision, paths, name)?;
+                let mut package = discovery::download(&repo, revision, paths, name)?;
+                if let Some(source) = &source {
+                    discovery::keep_names(&mut package, source);
+                }
                 return self.execute(match source {
                     Some(source) => Request::Update {
                         version,

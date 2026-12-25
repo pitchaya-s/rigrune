@@ -81,6 +81,19 @@ export function publisher(entry: Entry) {
   }
 }
 
+/** What the library calls the skill in a folder. `skill` alone says nothing, so
+ * such a folder takes the name above it. */
+export function folderName(repo: string, path: string) {
+  const parts = `${repo}/${path}`
+    .split("/")
+    .filter((part) => part && part !== ".")
+    .reverse();
+  const named = parts.find(
+    (part, i) => !/^skills?$/.test(part) && (i === 0 || !part.startsWith(".")),
+  );
+  return named ?? parts[0];
+}
+
 export function repositoryEntries(
   repo: string,
   revision: string,
@@ -93,7 +106,7 @@ export function repositoryEntries(
     // after the plugin.
     const owner =
       kind === "Hook" ? path.replace(/\/?hooks\/hooks\.json$/, "") : path;
-    const name = (["", "."].includes(owner) ? repo : owner).split("/").at(-1)!;
+    const name = folderName(repo, owner);
     return {
       repo,
       revision,

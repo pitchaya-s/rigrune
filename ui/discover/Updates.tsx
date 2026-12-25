@@ -11,6 +11,7 @@ import {
 } from "../components/ui";
 import { call, type Machine } from "../lib/hosts";
 import type { Difference, Snapshot } from "../lib/types";
+import { folderName } from "./catalog";
 
 export type Import = Snapshot["imports"][number];
 export type Update = { revision: string; differences: Difference[] };
@@ -26,9 +27,9 @@ export const latest = (machine: Machine, entry: Import) =>
   });
 
 /** What an import holds, such as "skill-creator" or "skill-creator and 2 more". */
-function contents({ paths, origin }: Import) {
-  const [first, ...rest] = paths.map((path) =>
-    path === "." ? origin!.split("@")[0].split("/")[1] : path.split("/").at(-1),
+function contents(entry: Import) {
+  const [first, ...rest] = entry.paths.map((path) =>
+    folderName(repository(entry), path),
   );
   return rest.length ? `${first} and ${rest.length} more` : first;
 }

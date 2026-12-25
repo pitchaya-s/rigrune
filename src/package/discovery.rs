@@ -189,9 +189,50 @@ pub(super) fn valid_revision(rev: &str) -> bool {
     rev.len() == 40 && rev.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
-fn folder(path: &str, repo: &str) -> String {
-    let path = if path == "." { repo } else { path };
-    path.rsplit('/').next().unwrap().to_owned()
+/// The folders from this one up to the repository and its owner.
+fn upward<'a>(path: &'a str, repo: &'a str) -> impl Iterator<Item = &'a str> {
+    let parts = path.rsplit('/').chain(repo.rsplit('/'));
+    parts.filter(|part| *part != ".")
+}
+
+/// What to call the skill in this folder. `skill` alone says nothing, so such
+/// a folder takes the name above it.
+pub(crate) fn folder(path: &str, repo: &str) -> String {
+    let general = |part: &str| matches!(part, "skill" | "skills");
+    let own = upward(path, repo).next().unwrap_or_default();
+    upward(path, repo)
+        .find(|part| !general(part) && (*part == own || !part.starts_with('.')))
+        .unwrap_or(own)
+        .into()
+}
+
+/// Imports from before skills took the name above a `skill` folder still have
+/// that folder, and an update goes to the same place.
+pub fn keep_names(pack: &mut Package, source: &Path) {
+    let Some((repo, _)) = pack.origin.as_deref().and_then(|o| o.split_once('@')) else {
+        return;
+    };
+    for path in &pack.paths {
+        let (old, new) = (
+            upward(path, repo).next().unwrap_or_default(),
+            folder(path, repo),
+        );
+        if old == new || !source.join(old).join("SKILL.md").is_file() {
+            continue;
+        }
+        let Some(files) = pack.skills.remove(&new) else {
+            continue;
+        };
+        pack.skills.insert(old.into(), files);
+        let inside = format!("{new}/");
+        for (file, body) in std::mem::take(&mut pack.assets) {
+            let file = match file.strip_prefix(&inside) {
+                Some(rest) => format!("{old}/{rest}"),
+                None => file,
+            };
+            pack.assets.insert(file, body);
+        }
+    }
 }
 
 /// An agent or command in a repository: a Markdown file in a folder named
@@ -1356,6 +1397,43 @@ mod tests {
         assert_ne!(pack.check()?, changed.check()?);
         fs::write(dir.join("taste-skill/assets/image.png"), b"\xffedited")?;
         assert!(crate::package::update(root.path(), &dir, changed, &mut state).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_skill_folder_takes_the_name_above_it_and_old_imports_keep_theirs() -> Result<()> {
+        for (path, name) in [
+            ("skills/pdf", "pdf"),
+            (".", "tools"),
+            ("skill", "tools"),
+            ("skills/icons/skill", "icons"),
+            (".claude/skills", "tools"),
+        ] {
+            assert_eq!(folder(path, "example/tools"), name);
+        }
+        assert_eq!(folder(".", "example/skills"), "example");
+
+        let mut tree = fixture(&[("skill/SKILL.md", b"One"), ("skill/icon.png", b"\xff1")])?;
+        let paths = BTreeSet::from(["skill".to_owned()]);
+        let root = tempfile::tempdir()?;
+        let mut state = crate::State::default();
+        // As versions before this one saved it.
+        let mut old = tree.package(paths.clone())?;
+        let files = old.skills.remove("tools").unwrap();
+        old.skills.insert("skill".into(), files);
+        let icon = old.assets.remove("tools/icon.png").unwrap();
+        old.assets.insert("skill/icon.png".into(), icon);
+        let dir = crate::package::record(root.path(), &old, "Test", &mut state)?;
+
+        tree.contents
+            .insert("skill/SKILL.md".into(), b"Two".to_vec());
+        let mut new = tree.package(paths)?;
+        assert!(new.skills.contains_key("tools"));
+        keep_names(&mut new, &dir);
+        crate::package::update(root.path(), &dir, new, &mut state)?;
+        let (now, _) = state.imported.iter().next().unwrap();
+        assert_eq!(fs::read(now.join("skill/SKILL.md"))?, b"Two");
+        assert!(now.join("skill/icon.png").is_file());
         Ok(())
     }
 
