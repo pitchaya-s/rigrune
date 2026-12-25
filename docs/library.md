@@ -109,6 +109,8 @@ rigrune organize
 - **Sort:** choose **…** beside **Collections**, then **Name**, **Most resources**, **Last used** or **Custom order**. In the custom order, drag a collection between two others, or right-click it and choose **Move up** or **Move down**. The Deploy page and the collection menus use the same order.
 - **Folders:** choose **…** and then **New folder…**, name it and select the collections to put in it. To move one later, right-click it and choose **Move to folder…**, or drag it onto the folder. To take it out, drag it onto the **Collections** heading.
 
+Click the arrow before a folder to open or close it. The sidebar and the Deploy page show the same folders open. With more than 40 collections, all folders start closed. On the Deploy page, a closed folder says how many collections inside it are deployed.
+
 A folder is a collection too. Opening it shows everything inside, and deploying it deploys everything inside. A collection that you move keeps its icon, color, resources and deployments.
 
 ```bash

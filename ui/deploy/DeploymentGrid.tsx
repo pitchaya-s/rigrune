@@ -16,7 +16,11 @@ import { ViewToggle } from "../components/ViewToggle";
 import { type Machine } from "../lib/hosts";
 import { type Target } from "../lib/types";
 import type { Activity } from "../library/activity";
-import { useHarnesses, usePreferences } from "../settings/preferences";
+import {
+  useClosedFolders,
+  useHarnesses,
+  usePreferences,
+} from "../settings/preferences";
 import { AssignmentRow } from "./Activation";
 import {
   DeploymentLocations,
@@ -87,6 +91,9 @@ export function DeploymentGrid({
     collectionSort: [sort],
     deployView: [view, setView],
   } = usePreferences();
+  const [closed, setClosed] = useClosedFolders([
+    ...new Set(stations.flatMap((s) => s.data.catalog.groups)),
+  ]);
   const [query, setQuery] = useState("");
   const [onlyActive, setOnlyActive] = useState(false);
   const [details, setDetails] = useState(false);
@@ -220,6 +227,8 @@ export function DeploymentGrid({
     columns,
     hiddenGroups,
     setHiddenGroups,
+    closed,
+    setClosed,
     query,
     onlyActive,
     draft,

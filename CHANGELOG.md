@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Pin, sort and group collections. **Pin to top** keeps a collection in its own section of the sidebar. **…** beside **Collections** sorts by name, size, last use or an order that you drag, and **New folder…** puts several collections in one folder that you can also deploy as one. The Deploy page follows the same order, and folders stay closed when you restart. In the terminal, use `rigrune collection pin` and `rigrune collection move Rust Python --to Code`. See [Pin, sort and group collections](https://pitchaya-s.github.io/rigrune/library/#pin-sort-and-group-collections).
+- Pin, sort and group collections. **Pin to top** keeps a collection in its own section of the sidebar. **…** beside **Collections** sorts by name, size, last use or an order that you drag, and **New folder…** puts several collections in one folder that you can also deploy as one. The Deploy page has the same order and folders, and folders stay closed when you restart. In the terminal, use `rigrune collection pin` and `rigrune collection move Rust Python --to Code`. See [Pin, sort and group collections](https://pitchaya-s.github.io/rigrune/library/#pin-sort-and-group-collections).
 - Commands accept the short name of a collection in a folder, such as `Rust` for `Code/Rust`. A collection keeps its color when you move it.
 - Keep instructions with your skills and agents. RigRune lists the Markdown files in the `instructions/` folder of a source, and deploys them under the name each harness reads, such as `CLAUDE.md` or `AGENTS.md`. See [Share instructions between harnesses](https://pitchaya-s.github.io/rigrune/deploy/#share-instructions-between-harnesses).
 - **Usage & accounts → Context** and `rigrune context` count what the plugins of Claude Code add to each session. One plugin with 40 skills can add over 4,000 tokens, and RigRune left them out before.
@@ -11,6 +11,7 @@
 - A skill comes with the skills inside its own folder, which it may open. RigRune left them out before.
 - Skills, agents and commands install from large repositories, such as [scientific-agent-skills](https://github.com/K-Dense-AI/scientific-agent-skills). RigRune downloads only the files you chose. It used to stop with **Download exceeds the 33554432 byte limit** or **Incomplete archive**.
 - A plugin's hook comes with all the scripts it needs. RigRune left out scripts over 256 KB, those beside a script in the plugin's own folder, and all of them when the command said `${CLAUDE_PLUGIN_ROOT:-.}` or found the folder itself, as in [ponytail](https://github.com/DietrichGebert/ponytail). The hook then failed each time it ran. **If you installed such a hook, install it again.**
+- Large libraries respond faster. With 7,600 resources in 430 collections, opening a collection takes 40 ms and not a second.
 - Packs with many files install faster. One with 100 skills takes 5 seconds and not 12.
 - `rigrune imports` shows the name of each MCP server. It said **nothing** before.
 - A long description ends after a whole word with **…** in the details of a skill. It used to stop in the middle of a word.

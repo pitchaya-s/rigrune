@@ -1,5 +1,6 @@
 import {
   Check,
+  ChevronRight,
   CornerDownRight,
   FolderCode,
   FolderX,
@@ -17,7 +18,9 @@ import { cn } from "../components/ui";
 import {
   depthOf,
   foldersOf,
+  inOpenFolder,
   leafOf,
+  openable,
   sortCollections,
   type CollectionSort,
 } from "../lib/collections";
@@ -25,6 +28,7 @@ import { inSentence, type Machine } from "../lib/hosts";
 import type { Activity } from "../library/activity";
 import {
   assignmentSkills,
+  toggle,
   type Assignment,
   type Resource,
   type Target,
@@ -116,6 +120,8 @@ export function buildDeploymentRows({
   columns,
   hiddenGroups,
   setHiddenGroups,
+  closed,
+  setClosed,
   query,
   onlyActive,
   draft,
@@ -133,6 +139,8 @@ export function buildDeploymentRows({
   columns: { name: string }[];
   hiddenGroups: string[];
   setHiddenGroups: (groups: string[]) => void;
+  closed: string[];
+  setClosed: (folders: string[]) => void;
   query: string;
   onlyActive: boolean;
   draft: Record<string, Row>;
@@ -265,21 +273,28 @@ export function buildDeploymentRows({
   );
   const visibleGroups = groups.filter((g) => !hiddenGroups.includes(g));
   const q = query.trim().toLowerCase();
-  const listed = visibleGroups.filter(
-    (g) =>
-      g.toLowerCase().includes(q) &&
-      (!onlyActive ||
-        shown.some((p) =>
-          columns.some(({ name: harness }) => {
-            const key = rowKey(p.station.machine, {
-              group: g,
-              project: p.project,
-              harness,
-            });
-            return index.has(key) || !!draft[key];
-          }),
-        )),
+  const used = (g: string) =>
+    shown.some((p) =>
+      columns.some(({ name: harness }) => {
+        const key = rowKey(p.station.machine, {
+          group: g,
+          project: p.project,
+          harness,
+        });
+        return index.has(key) || !!draft[key];
+      }),
+    );
+  const matching = visibleGroups.filter(
+    (g) => g.toLowerCase().includes(q) && (!onlyActive || used(g)),
   );
+  // A filter looks inside closed folders. A hidden folder can't be opened.
+  const visibleShelf = { ...shelf, groups: visibleGroups };
+  const openables = q || onlyActive ? new Set() : openable(visibleShelf);
+  const shut = closed.filter(
+    (g) => openables.has(g) && visibleGroups.includes(g),
+  );
+  const listed = matching.filter((g) => inOpenFolder(shelf, g, shut));
+  const folding = visibleGroups.some((g) => openables.has(g));
   // Cells register what selecting them stages, so a drag can reuse it.
   const stageable = new Map<string, Row>();
   // What the cells show, for a legend that explains only that.
@@ -469,10 +484,15 @@ export function buildDeploymentRows({
     const members = shown
       .map((p) => p.station.data.memberships[group])
       .find(Boolean);
+    const inside = shut.includes(group)
+      ? matching.filter(
+          (g) => g.startsWith(group + "/") && !listed.includes(g) && used(g),
+        ).length
+      : 0;
     return (
       <div
         className="flex flex-col items-start gap-0.5"
-        style={{ paddingLeft: depthOf(shelf, group) * 16 }}
+        style={{ paddingLeft: depthOf(shelf, group) * 16 + (folding ? 10 : 0) }}
       >
         <span title={group} className="flex items-center gap-2">
           <CollectionFolder
@@ -486,8 +506,32 @@ export function buildDeploymentRows({
           {members && (
             <small className={labelCount}>{Object.keys(members).length}</small>
           )}
+          {inside > 0 && (
+            <small className={labelCount}>{inside} deployed inside</small>
+          )}
         </span>
       </div>
+    );
+  }
+  /** Opens a folder. `left` is where the label of a top-level row starts. */
+  function chevron(group: string, left: number) {
+    if (!openables.has(group)) return null;
+    const open = !shut.includes(group);
+    return (
+      <button
+        className="absolute inset-y-0 z-1 m-0 w-5 justify-center p-0 text-muted hover:bg-transparent hover:text-ink"
+        style={{ left: left + depthOf(shelf, group) * 16 - 12 }}
+        aria-label={"Expand or collapse " + group}
+        aria-expanded={open}
+        onClick={() => setClosed(toggle(closed, group))}
+      >
+        <ChevronRight
+          className={cn(
+            "size-2.5! [transition:rotate_0.15s]",
+            open && "rotate-90",
+          )}
+        />
+      </button>
     );
   }
   // A location label names its machine in that machine's colour. In the grid,
@@ -570,6 +614,7 @@ export function buildDeploymentRows({
           scope="row"
           className={cn(gridRowHead, !byCollection && mark(group), "p-0")}
         >
+          {!byCollection && chevron(group, multi ? 24 : 14)}
           <button
             className={cn(
               "w-full justify-start rounded-none px-3.5 py-2 text-left font-medium hover:bg-pale hover:text-purple disabled:opacity-100",
@@ -629,7 +674,10 @@ export function buildDeploymentRows({
             colSpan={columns.length + 1}
             className={cn(groupHead, mark(g))}
           >
-            {collection(g)}
+            <div>
+              {chevron(g, 0)}
+              {collection(g)}
+            </div>
           </th>
         </tr>
         {shown.map((p) => deploymentRow(p, g, true))}

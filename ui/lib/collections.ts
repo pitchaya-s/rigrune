@@ -22,8 +22,13 @@ export function foldersOf(group: string) {
   return list;
 }
 /** Folders are the collections with others inside. */
-export const folders = (groups: string[]) =>
-  groups.filter((g) => groups.some((other) => folderOf(other) === g));
+export function folders(groups: string[]) {
+  const parents = new Set(groups.map(folderOf));
+  return groups.filter((g) => parents.has(g));
+}
+/** Folders that open and close. A pinned collection shows outside its own. */
+export const openable = ({ groups, pinned = [] }: Shelf) =>
+  new Set(groups.filter((g) => !pinned.includes(g)).map(folderOf));
 /** The pinned collection that this one shows with, which can be itself. */
 export const pinOf = ({ pinned = [] }: Shelf, group: string) =>
   [group, ...foldersOf(group)].find((g) => pinned.includes(g));
@@ -31,6 +36,15 @@ export const pinOf = ({ pinned = [] }: Shelf, group: string) =>
 export function depthOf(shelf: Shelf, group: string) {
   const pin = pinOf(shelf, group);
   return foldersOf(group).length - (pin ? foldersOf(pin).length : 0);
+}
+/** Whether every folder that it shows in is open. */
+export function inOpenFolder(shelf: Shelf, group: string, closed: string[]) {
+  const pin = pinOf(shelf, group);
+  if (pin === group) return true;
+  const outside = pin ? foldersOf(pin) : [];
+  return !foldersOf(group).some(
+    (f) => closed.includes(f) && !outside.includes(f),
+  );
 }
 /** Collections that show side by side, in one folder. */
 export function siblings(shelf: Shelf, group: string) {

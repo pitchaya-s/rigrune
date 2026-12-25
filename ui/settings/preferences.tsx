@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useView } from "../components/ViewToggle";
 import { harnessLayout } from "../lib/harnesses";
-import { collectionSorts } from "../lib/collections";
+import { collectionSorts, folders } from "../lib/collections";
 import type { Snapshot } from "../lib/types";
 import { isStrings, useStored } from "../lib/stored";
 import { useMotion } from "../lib/motion";
@@ -61,6 +61,12 @@ function useDevicePreferences() {
     "sidebar:sort",
     "name",
     oneOf(collectionSorts.map((s) => s.value)),
+  );
+  // Missing until someone opens or closes a folder.
+  const closedFolders = useStored<string[] | null>(
+    "sidebar:closed-folders",
+    null,
+    (v): v is string[] | null => v === null || isStrings(v),
   );
   const confirmDelete = useFlag("library:confirm-delete", true);
   const compact = useFlag("library:compact", false);
@@ -146,6 +152,7 @@ function useDevicePreferences() {
     inspector,
     counts,
     collectionSort,
+    closedFolders,
     compact,
     confirmDelete,
     wrap,
@@ -187,4 +194,14 @@ export function useHarnesses(all: Snapshot["harnesses"]) {
     harnessOrder: [order],
   } = usePreferences();
   return useMemo(() => harnessLayout(all, hidden, order), [all, hidden, order]);
+}
+
+/** The folders that are closed in the sidebar and on the Deploy page. */
+export function useClosedFolders(groups: string[]) {
+  const {
+    closedFolders: [saved, save],
+  } = usePreferences();
+  // A long list is easier to take in with its folders closed.
+  const closed = saved ?? (groups.length > 40 ? folders(groups) : []);
+  return [closed, save] as const;
 }

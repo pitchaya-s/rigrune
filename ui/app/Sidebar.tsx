@@ -3,7 +3,11 @@ import { NavigationButton } from "../components/WorkspacePanels";
 import { CollectionFolder } from "../components/CollectionFolder";
 import { isStrings, useStored } from "../lib/stored";
 import { waiting } from "../deploy/updates";
-import { useHarnesses, usePreferences } from "../settings/preferences";
+import {
+  useClosedFolders,
+  useHarnesses,
+  usePreferences,
+} from "../settings/preferences";
 import { RuneMark } from "../components/RuneMark";
 import {
   BookMarked,
@@ -37,10 +41,11 @@ import { notices } from "./scanNotices";
 import {
   collectionSorts,
   depthOf,
-  folderOf,
   folders,
   foldersOf,
+  inOpenFolder,
   leafOf,
+  openable,
   pinOf,
   siblings,
 } from "../lib/collections";
@@ -48,7 +53,13 @@ import { shortcut } from "../lib/shortcuts";
 import { type Snapshot, type Resource, toggle } from "../lib/types";
 import { cn, line, sidebar, sidebarItem as railItem } from "../components/ui";
 
-import { useEffect, useState, type DragEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from "react";
 import {
   anchorOf,
   ContextMenu,
@@ -138,11 +149,9 @@ export function Sidebar({
     [],
     isStrings,
   );
-  const [collapsed, setCollapsed] = useStored<string[]>(
-    "sidebar:closed-folders",
-    [],
-    isStrings,
-  );
+  const parents = folders(snapshot.catalog.groups);
+  const openables = openable(snapshot.catalog);
+  const [collapsed, setCollapsed] = useClosedFolders(snapshot.catalog.groups);
   const [target, setTarget] = useState<Drop>();
   const [dragging, setDragging] = useState("");
   const [renaming, setRenaming] = useState("");
@@ -162,7 +171,15 @@ export function Sidebar({
   const isPinned = (g: string) => !!c.pinned?.includes(g);
   const pinned = c.groups.filter((g) => pinOf(c, g));
   const loose = c.groups.filter((g) => !pinOf(c, g));
-  const parents = folders(c.groups);
+  const sizes = useMemo(() => {
+    const ids = new Set(items.map((r) => r.id));
+    return new Map(
+      Object.entries(snapshot.memberships).map(([g, rows]) => [
+        g,
+        Object.keys(rows).filter((id) => ids.has(id)).length,
+      ]),
+    );
+  }, [snapshot]);
   /** Put one beside another in the custom order. */
   function reorder(g: string, beside: string, after: boolean) {
     const list = c.groups.filter((other) => other !== g);
@@ -318,8 +335,6 @@ export function Sidebar({
     },
   };
   function collectionRow(g: string) {
-    const nested = c.groups.some((x) => folderOf(x) === g && !isPinned(x));
-    const size = items.filter((r) => inView(r, "group:" + g)).length;
     return (
       <div
         key={g}
@@ -336,7 +351,7 @@ export function Sidebar({
         }}
         {...dropTarget(g)}
       >
-        {nested ? (
+        {openables.has(g) ? (
           <button
             className="m-0 -ml-2 w-4.5 flex-none justify-center self-stretch p-0 text-muted hover:bg-transparent hover:text-ink"
             aria-label={"Expand or collapse " + g}
@@ -386,20 +401,13 @@ export function Sidebar({
           >
             <CollectionFolder name={g} catalog={c} />
             <span>{leafOf(g)}</span>
-            {counts && <small className={count}>{size}</small>}
+            {counts && <small className={count}>{sizes.get(g) ?? 0}</small>}
           </button>
         )}
       </div>
     );
   }
-  const shown = (g: string) => {
-    const pin = pinOf(c, g);
-    const top = pin ? foldersOf(pin) : [];
-    return (
-      pin === g ||
-      !foldersOf(g).some((f) => collapsed.includes(f) && !top.includes(f))
-    );
-  };
+  const shown = (g: string) => inOpenFolder(c, g, collapsed);
   // Scan notices need the room that the names take in a narrow sidebar.
   const footerLabel = warnings.length ? "@max-[200px]:sr-only" : "";
   return (
