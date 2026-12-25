@@ -27,16 +27,18 @@ for (const file of readdirSync(dir).sort()) {
   const title = svg.match(/<title>([^<]+)<\/title>/)?.[1] ?? name;
   add("Lobe", slug, [title, ...variants].join(" "), svg);
 }
+/** The names on lucide.dev, with those it replaced, as [name, slug]. */
+export const names = [];
 for (const [name, icon] of Object.entries(icons)) {
   const title = name
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/([a-zA-Z])(\d+)/g, "$1 $2");
-  add(
-    "Lucide",
-    title.toLowerCase().replaceAll(" ", "-"),
-    title,
-    renderToStaticMarkup(createElement(icon)),
-  );
+  const slug = title.toLowerCase().replaceAll(" ", "-");
+  const svg = renderToStaticMarkup(createElement(icon));
+  add("Lucide", slug, title, svg);
+  // An icon has all its names as classes.
+  for (const [, other] of svg.matchAll(/\blucide-([a-z0-9-]+)/g))
+    if (other !== slug) names.push([other, slug]);
 }
 
 export async function loadGlyph(index) {
@@ -59,6 +61,7 @@ export function iconLibrary() {
     load(id) {
       if (id.endsWith("/scripts/icon-library.mjs")) {
         return `export const entries=${JSON.stringify(entries)};
+          export const names=${JSON.stringify(names)};
           const pages=[${pages.map((page) => '()=>import("' + page + '")').join(",")}];
           export async function loadGlyph(i){
             const page=await pages[Math.floor(i/${size})]();

@@ -1,4 +1,4 @@
-import { entries } from "../../../scripts/icon-library.mjs";
+import { entries, names } from "../../../scripts/icon-library.mjs";
 import type { Catalog, Resource } from "../../lib/types";
 
 import { aliases, familiarBrands, topics } from "./iconTopics.ts";
@@ -70,6 +70,11 @@ export const icons: Icon[] = entries.map(([source, slug, title], index) => {
     if (term && !target.has(term)) target.set(term, icon);
   return icon;
 });
+// A saved icon keeps working after Lucide renames it.
+for (const [name, slug] of names) {
+  const icon = byId.get("lucide:" + slug);
+  if (icon && !byId.has("lucide:" + name)) byId.set("lucide:" + name, icon);
+}
 
 for (const [id, slug, words] of topics) {
   const icon = byId.get(id);
@@ -97,6 +102,10 @@ const searchable = icons.map(
 );
 for (const [term, icon] of [...keywords, ...brands]) {
   searchable[icon.index] += " " + term;
+}
+for (const [name] of names) {
+  const icon = byId.get("lucide:" + name);
+  if (icon) searchable[icon.index] += " " + key(name);
 }
 export function searchIcons(query: string) {
   const term = key(

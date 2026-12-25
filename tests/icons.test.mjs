@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadGlyph, entries } from "../scripts/icon-library.mjs";
 import {
+  iconById,
   icons,
   searchIcons,
   resolveIcon,
@@ -123,6 +124,8 @@ test("search, tag matching and file defaults", () => {
   assert.equal(searchIcons("k8s")[0].id, "kubernetes");
   assert.equal(searchIcons("playwright")[0].id, "testing");
   assert.equal(searchIcons("C++")[0].id, "cplusplus");
+  // Lucide calls it eighth-notes now.
+  assert.equal(iconById("lucide:music"), iconById("lucide:eighth-notes"));
   assert.equal(
     searchIcons("openai").some((icon) => icon.source === "Lobe"),
     true,
