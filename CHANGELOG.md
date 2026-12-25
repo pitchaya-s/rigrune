@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Keep instructions with your skills and agents. RigRune lists the Markdown files in the `instructions/` folder of a source, and deploys them under the name each harness reads, such as `CLAUDE.md` or `AGENTS.md`. See [Share instructions between harnesses](https://pitchaya-s.github.io/rigrune/deploy/#share-instructions-between-harnesses).
+
 ## 0.1.0-beta.4
 
 Search and resume your past sessions, see what a skill can do before you install it and which harnesses open it, and let one agent start another with a collection of its own.

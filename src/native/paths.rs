@@ -272,17 +272,20 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
 }
 
 /// Library folders keep agents and commands in Claude Code's format, as in a
-/// Claude Code plugin: `agents/NAME.md` and `commands/NAME.md`. A folder that
-/// is itself a skill keeps them as part of that skill.
+/// Claude Code plugin: `agents/NAME.md` and `commands/NAME.md`. Instructions
+/// that you keep for several harnesses are in `instructions/NAME.md`. A folder
+/// that is itself a skill keeps them as part of that skill.
 pub const LIBRARY: [(&str, &str); 2] = [("agents", "Agent"), ("commands", "Command")];
 
 pub fn discover_library(inv: &mut Inventory, root: &Path) {
     if root.join("SKILL.md").exists() {
         return;
     }
-    for (folder, kind) in LIBRARY {
+    let instructions = ("instructions", super::instructions::KIND);
+    for (folder, kind) in LIBRARY.into_iter().chain([instructions]) {
         let path = root.join(folder);
-        if !path.is_dir() {
+        // A skill can have the name of a folder.
+        if !path.is_dir() || path.join("SKILL.md").exists() {
             continue;
         }
         if path.canonicalize().ok().as_ref() != Some(&path) {
@@ -297,11 +300,16 @@ pub fn discover_library(inv: &mut Inventory, root: &Path) {
             let item = entry.path();
             if !entry.file_type().is_ok_and(|t| t.is_file())
                 || item.extension().is_none_or(|e| e != "md")
+                // GitHub Copilot's rules for some files, not for a whole project.
+                || item.to_string_lossy().ends_with(".instructions.md")
             {
                 continue;
             }
             let description = crate::inventory::read_text(&item)
-                .and_then(|text| super::translate::inspect(kind, &text))
+                .and_then(|text| match kind {
+                    super::instructions::KIND => Ok(String::new()),
+                    _ => super::translate::inspect(kind, &text),
+                })
                 .unwrap_or_else(|error| {
                     format!("Cannot read this {}: {error}", kind.to_lowercase())
                 });
