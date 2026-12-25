@@ -3,7 +3,7 @@ import { short } from "../app/navigation";
 import { cn, seg, segButton } from "../components/ui";
 import { type Machine } from "../lib/hosts";
 import { isStrings, useStored } from "../lib/stored";
-import { hostKey, label, type Station } from "./stations";
+import { hostKey, label, type Row, type Station } from "./stations";
 import { connect as connectButton, tone as toneClass } from "./styles";
 
 // A place is one machine's Home or one of its projects.
@@ -53,9 +53,14 @@ export function useDeploymentLocations(stations: Station[], all: Machine[]) {
     for (const key of keys) visible ? next.add(key) : next.delete(key);
     if (places.some((p) => next.has(p.key))) setChosen([...next]);
   }
+  /** Brings the places of deployments chosen elsewhere into view. */
+  function reveal(rows: Row[]) {
+    const keys = rows.map((r) => placeKey(r.station.machine, r.target.project));
+    setChosen([...new Set([...chosen, ...keys])]);
+  }
 
   const connected = new Set(stations.map((s) => hostKey(s.machine)));
-  return { tone, places, shown, inView, multi, show, connected };
+  return { tone, places, shown, inView, multi, show, reveal, connected };
 }
 export type Locations = ReturnType<typeof useDeploymentLocations>;
 export function DeploymentLocations({

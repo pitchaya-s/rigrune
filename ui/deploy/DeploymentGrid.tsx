@@ -106,6 +106,7 @@ export function DeploymentGrid({
       stations.some((s) => s.data.version === row.station.data.version);
     if (!staged?.every(scanned)) return;
     reviewed();
+    locations.reveal(staged);
     void preview(staged);
   }, [staged, stations]);
   useEffect(() => {
