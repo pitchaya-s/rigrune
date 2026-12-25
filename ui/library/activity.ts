@@ -18,7 +18,23 @@ export type Activity = {
   /** Harnesses with recent sessions that record what they use. */
   recorded: string[];
   items: Record<string, ActivityItem>;
+  /** Plugins that a harness installs itself. Missing before beta.5. */
+  plugins?: Plugin[];
 };
+type Plugin = {
+  harness: string;
+  name: string;
+  path: string;
+  parts: Partial<Record<keyof typeof partNames, number>>;
+  tokens: number;
+  last?: string;
+};
+const partNames = {
+  Skill: ["skill", "skills"],
+  Agent: ["agent", "agents"],
+  Command: ["command", "commands"],
+  MCP: ["MCP server", "MCP servers"],
+} as const;
 
 /** Read session logs in the background once the library is on screen. */
 export function useActivity(
@@ -85,7 +101,33 @@ export type Loaded = {
   /** Undefined for MCP servers, whose tools aren't on disk. */
   tokens?: number;
   use?: ActivityItem;
+  /** What a plugin has, as in "44 skills, 3 agents". */
+  contents?: string;
 };
+
+function pluginRow({ name, path, parts, tokens, last }: Plugin): Loaded {
+  const contents = Object.entries(partNames)
+    .map(([kind, [one, many]]) => {
+      const n = parts[kind as keyof typeof partNames];
+      return n && n + " " + (n === 1 ? one : many);
+    })
+    .filter(Boolean)
+    .join(", ");
+  return {
+    item: {
+      id: "plugin:" + name,
+      name,
+      kind: "Plugins",
+      path,
+      description: "",
+      scope: "",
+      readers: [],
+    },
+    tokens: tokens || undefined,
+    use: { last },
+    contents,
+  };
+}
 
 /** What a harness loads when a session starts in Home or in a project. */
 export function loadedAt(
@@ -110,6 +152,11 @@ export function loadedAt(
       if (!tokens && item.kind !== "MCP") return [];
       return repeated(item) ? [] : [{ item, tokens, use }];
     })
+    .concat(
+      (activity.plugins ?? [])
+        .filter((plugin) => plugin.harness === harness)
+        .map(pluginRow),
+    )
     .sort(
       (a, b) =>
         (b.tokens ?? 0) - (a.tokens ?? 0) ||

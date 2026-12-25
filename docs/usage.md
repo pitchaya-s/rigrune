@@ -41,7 +41,7 @@ If a harness is missing, check **Settings → Harnesses**. Explicit harness argu
 
 ## See what loads before you type
 
-Every skill, agent and instruction file adds text to the start of each session. Open **Usage & accounts → Context** to see how much, for each harness, in Home or in a project. Select a harness to list what it loads, largest first, and select a row to open it in the library.
+Every skill, agent and instruction file adds text to the start of each session. Open **Usage & accounts → Context** to see how much, for each harness, in Home or in a project. Select a harness to list what it loads, largest first, and select a row to open it in the library. Plugins aren't in the library, so their rows don't open.
 
 The numbers are estimates at about four characters per token.
 
@@ -49,6 +49,7 @@ The numbers are estimates at about four characters per token.
 | --- | --- |
 | Skills, agents, and commands in Claude Code and Grok | The name and description. Codex 0.176 and later lists skills by name and location only, unless you set `omit_skill_descriptions = false`. If two folders have a skill by the same name, only Codex counts both. |
 | `CLAUDE.md`, `AGENTS.md` and rules that always apply | The full text, with files a `CLAUDE.md` imports |
+| Plugins of Claude Code that are on for every project | The name and description of each skill, agent and command in them, added up in one row. Turn a plugin off with `/plugin` in Claude Code. |
 | MCP servers | Not counted, because each server decides what its tools add. **Test connection** on the **MCP servers** page shows an estimate. |
 
 Skills that you turned off in Codex or Claude Code, or that only you can start there, count nothing. A skill with `disable-model-invocation: true` counts nothing in Claude Code, Cursor, GitHub Copilot, Grok and Antigravity. The other harnesses ignore that line and list the skill anyway.

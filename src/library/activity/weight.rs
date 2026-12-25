@@ -17,6 +17,7 @@ const CLAUDE_LISTING: usize = 1536;
 
 /// Skills that a harness doesn't list, because someone turned them off there
 /// or kept them for people to start.
+#[derive(Default)]
 pub(super) struct Off {
     /// Codex applies these in order, so the last match counts.
     codex: Vec<Value>,

@@ -639,7 +639,28 @@ fn a_session_starts_with_listings_and_whole_instructions() -> Result<()> {
     h.put(".claude/more.md", "z".repeat(400))?;
     h.put(".claude/rules/always.md", "r".repeat(40))?;
     h.put(".claude/rules/some.md", "---\npaths: ['src/**']\n---\nRule")?;
+    // Skills add to the usual folder, and listed commands replace it.
+    let plugin = ".claude/plugins/cache/tools/kit/1.0";
+    h.skill(&format!("{plugin}/skills/short"), &long)?;
+    h.skill(&format!("{plugin}/more/short"), &long)?;
+    h.put(&format!("{plugin}/commands/notes.md"), "Not a command")?;
+    h.put(
+        &format!("{plugin}/.claude-plugin/plugin.json"),
+        json!({"skills": "./more/", "commands": []}).to_string(),
+    )?;
+    h.put(
+        ".claude/settings.json",
+        json!({"enabledPlugins": {"kit@tools": true, "off@tools": false}}).to_string(),
+    )?;
+    let entry = json!([{"scope": "user", "installPath": h.path().join(plugin)}]);
+    h.put(
+        ".claude/plugins/installed_plugins.json",
+        json!({"version": 2, "plugins": {"kit@tools": entry, "off@tools": entry}}).to_string(),
+    )?;
     let report = h.report(0)?;
+    assert_eq!(report["plugins"].as_array().map(Vec::len), Some(1));
+    assert_eq!(report["plugins"][0]["parts"], json!({"Skill": 2}));
+    assert_eq!(report["plugins"][0]["tokens"], 22);
     let tokens = |id: &str| report["items"][id]["tokens"]["Claude Code"].as_u64();
     assert_eq!(tokens(".claude/skills/short"), Some(10), "{report:#}");
     assert_eq!(tokens(".claude/skills/huge1"), Some(386));

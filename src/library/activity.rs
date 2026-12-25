@@ -3,6 +3,7 @@
 //! leave the session logs.
 pub(super) mod commands;
 pub(super) mod logs;
+mod plugins;
 mod shell;
 mod weight;
 
@@ -206,11 +207,16 @@ pub(super) fn report(
             found.insert(&item.id, entry);
         }
     }
+    let plugins = match harnesses {
+        Some(list) if !list.iter().any(|name| name == "Claude Code") => vec![],
+        _ => plugins::read(home, catalog, logs.calls.iter().map(|(c, (_, at))| (c, at))),
+    };
     Ok(json!({
         "days": DAYS,
         "since": since,
         "recorded": logs.sessions,
         "items": found,
+        "plugins": plugins,
     }))
 }
 

@@ -461,6 +461,24 @@ fn thousands(n: impl ToString) -> String {
     out
 }
 
+/// What a plugin has, as in `44 skills, 3 agents`.
+fn contents(parts: &Value) -> String {
+    let kinds = [
+        ("Skill", "skill"),
+        ("Agent", "agent"),
+        ("Command", "command"),
+        ("MCP", "MCP server"),
+    ];
+    let words = kinds.iter().filter_map(|(kind, word)| {
+        let count = parts[kind].as_u64()?;
+        Some(format!(
+            "{count} {word}{}",
+            if count == 1 { "" } else { "s" }
+        ))
+    });
+    words.collect::<Vec<_>>().join(", ")
+}
+
 fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: bool) -> Result<()> {
     let tools = enabled(harnesses, &preferences()?)?;
     let scan = c.call(Request::Scan)?;
@@ -507,6 +525,17 @@ fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: b
             }
         }
     }
+    // Plugins are the harness's own, so they have no resource to clean up.
+    let plugins = report["plugins"].take();
+    report.as_object_mut().map(|map| map.remove("plugins"));
+    for plugin in plugins.as_array().into_iter().flatten().filter(|_| !unused) {
+        let tokens = plugin["tokens"].as_u64().filter(|n| *n > 0);
+        rows.push(json!({
+            "harness": plugin["harness"], "name": plugin["name"], "kind": "Plugin",
+            "path": plugin["path"], "parts": plugin["parts"],
+            "tokens": tokens, "last": plugin["last"],
+        }));
+    }
     if c.json {
         report["items"] = json!(rows);
         return c.print(&report);
@@ -549,11 +578,13 @@ fn context(c: &Client, harnesses: &[String], project: Option<PathBuf>, unused: b
                 .map_or("not counted".into(), |n| n.to_string());
             let day = r["last"].as_str().and_then(|time| time.get(..10));
             let last = day.map(|day| format!("last used {day}"));
+            let notes = [contents(&r["parts"]), last.unwrap_or_default()];
+            let notes = notes.into_iter().filter(|note| !note.is_empty());
             let line = format!(
                 "  {count:>11}  {:12}  {:wide$}  {}",
                 text(&r["kind"]),
                 safe(super::names::title(r)),
-                last.unwrap_or_default()
+                notes.collect::<Vec<_>>().join(", ")
             );
             write_line(line.trim_end())?
         }

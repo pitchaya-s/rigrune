@@ -108,6 +108,7 @@ export function Context({
     count(["Agent"], "agent", "agents"),
     count(["Command"], "command", "commands"),
     count(["MCP"], "MCP server", "MCP servers"),
+    count(["Plugins"], "plugin", "plugins"),
   ];
   return (
     <>
@@ -128,7 +129,7 @@ export function Context({
           />
         )}
         <p className="m-0 mr-auto max-w-[62ch] text-sm text-muted">
-          Estimated tokens your own files add to every session
+          Estimated tokens your files and plugins add to every session
           {place ? " in this project" : ""}, before the first message.
         </p>
         {(unused > 0 || idle) && (
@@ -185,17 +186,9 @@ export function Context({
                 </div>
               ))}
             </div>
-            {list.map(({ item, tokens, use }) => (
-              <div
-                key={item.id}
-                style={grid}
-                className={cn(gridRow(false, false), "px-0")}
-                onClick={() => show(item.id)}
-              >
-                <button
-                  title={"Show " + displayName(item) + " in the library"}
-                  className="justify-start gap-2 p-0 text-left font-medium text-ink hover:bg-transparent hover:text-purple"
-                >
+            {list.map(({ item, tokens, use, contents }) => {
+              const label = (
+                <>
                   <ResourceIcon
                     className="-ml-1"
                     kind={item.kind}
@@ -205,38 +198,69 @@ export function Context({
                   <span className="min-w-0">
                     <span className="block truncate">{displayName(item)}</span>
                     <small
-                      className="mt-0.5 block truncate text-xs"
+                      className="mt-0.5 block truncate text-xs text-muted"
                       title={item.path}
                     >
-                      {short(
-                        item.kind === "MCP"
-                          ? item.path
-                          : item.path.slice(0, item.path.lastIndexOf("/")),
-                        home,
-                      )}
+                      {contents ??
+                        short(
+                          item.kind === "MCP"
+                            ? item.path
+                            : item.path.slice(0, item.path.lastIndexOf("/")),
+                          home,
+                        )}
                     </small>
                   </span>
-                </button>
-                <span className="text-muted">{kindName(item.kind)}</span>
-                <span className="tabular-nums">
-                  {tokens ? (
-                    tokenCount(tokens)
-                  ) : (
-                    <span className="text-muted">Not counted</span>
+                </>
+              );
+              // Plugins aren't in the library, so there is nothing to open.
+              const plugin = contents !== undefined;
+              return (
+                <div
+                  key={item.id}
+                  style={grid}
+                  className={cn(
+                    gridRow(false, false),
+                    "px-0",
+                    plugin && "cursor-default hover:bg-transparent",
                   )}
-                </span>
-                <span className="text-muted">
-                  {use?.last ? ago(use.last) : use?.unused ? "Unused" : ""}
-                </span>
-              </div>
-            ))}
+                  onClick={plugin ? undefined : () => show(item.id)}
+                >
+                  {plugin ? (
+                    <span className="flex min-w-0 items-center gap-2 font-medium">
+                      {label}
+                    </span>
+                  ) : (
+                    <button
+                      title={"Show " + displayName(item) + " in the library"}
+                      className="justify-start gap-2 p-0 text-left font-medium text-ink hover:bg-transparent hover:text-purple"
+                    >
+                      {label}
+                    </button>
+                  )}
+                  <span className="text-muted">
+                    {plugin ? "Plugin" : kindName(item.kind)}
+                  </span>
+                  <span className="tabular-nums">
+                    {tokens ? (
+                      tokenCount(tokens)
+                    ) : (
+                      <span className="text-muted">Not counted</span>
+                    )}
+                  </span>
+                  <span className="text-muted">
+                    {use?.last ? ago(use.last) : use?.unused ? "Unused" : ""}
+                  </span>
+                </div>
+              );
+            })}
           </div>
           <p className="mt-3 text-xs text-muted">
             About four characters make a token. Skills, agents and commands add
             their name and description, and Codex lists skills by name and
             location only. Instructions add their full text. Each MCP server
-            decides what its tools add, so test its connection to see. The
-            harness’s own prompt isn’t included.
+            decides what its tools add, so test its connection to see. Turn a
+            plugin off with <code>/plugin</code> in Claude Code. The harness’s
+            own prompt isn’t included.
           </p>
         </>
       )}
