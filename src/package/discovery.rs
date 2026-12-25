@@ -123,7 +123,7 @@ pub(crate) fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
     let (code, redirect) = metadata.split_once(' ').unwrap_or_default();
     let code = code.parse::<u16>().unwrap_or(0);
     if bytes.len() > limit || exit.code() == Some(63) {
-        anyhow::bail!("Download exceeds the {limit} byte limit.");
+        anyhow::bail!("The download is larger than {} MB.", limit / 1_000_000);
     }
     if exit.code() == Some(28) {
         anyhow::bail!("Download timed out. Check your connection and retry.");
@@ -282,7 +282,7 @@ fn hook_name(path: &str, repo: &str) -> String {
 
 // The fast path holds just a Git tree. An archive supplies the same index
 // plus file contents for installation or resolving nonstandard folder names.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Repository {
     repo: String,
     revision: String,
@@ -447,13 +447,62 @@ impl Repository {
         if let Some(data) = self.contents.get(&key) {
             return Ok(data.clone());
         }
-        let encoded = encode_path(&key);
-        fetch(
-            &format!(
-                "https://raw.githubusercontent.com/{}/{}/{encoded}",
-                self.repo, self.revision
-            ),
-            2_000_000,
+        fetch(&self.raw(&key), READ_LIMIT as usize)
+    }
+
+    /// Download only the files of a selection, several at a time.
+    fn fill(mut self, paths: &BTreeSet<String>) -> Result<Self> {
+        let mut wanted = BTreeMap::new();
+        for path in paths {
+            if self.document(path).is_some() {
+                wanted.insert(path.clone(), self.files[path]);
+            } else {
+                let members = self.members(path);
+                wanted.extend(members.map(|(file, size)| (within(path, file), size)));
+            }
+        }
+        wanted.retain(|_, size| size.is_some_and(|size| size <= READ_LIMIT));
+        let dir = tempfile::tempdir()?;
+        let mut list = String::new();
+        for (i, path) in wanted.keys().enumerate() {
+            let url = self.raw(path);
+            let file = dir.path().join(i.to_string());
+            let file = file.to_str().context("Unsupported temporary folder")?;
+            list += &format!("url = {url:?}\noutput = {file:?}\n");
+        }
+        let mut child = Command::new(crate::system::tool("curl"))
+            .args(["-q", "--fail", "--silent", "--proto", "=https"])
+            .args(["--connect-timeout", "6", "--max-time", "60"])
+            .args(["--retry", "2", "--user-agent", "RigRune"])
+            .args(["--parallel", "--parallel-max", "24", "--config", "-"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .context("Install curl to browse online sources")?;
+        {
+            use std::io::Write;
+            let mut config = child.stdin.take().unwrap();
+            config.write_all(list.as_bytes())?;
+        }
+        child.wait()?;
+        for (i, (path, size)) in wanted.into_iter().enumerate() {
+            let bytes = std::fs::read(dir.path().join(i.to_string())).unwrap_or_default();
+            ensure!(
+                Some(bytes.len() as u64) == size,
+                "Couldn't download {path}. Check your connection and retry."
+            );
+            self.contents.insert(path, bytes);
+        }
+        Ok(self)
+    }
+
+    fn raw(&self, path: &str) -> String {
+        format!(
+            "https://raw.githubusercontent.com/{}/{}/{}",
+            self.repo,
+            self.revision,
+            encode_path(path)
         )
     }
 
@@ -963,14 +1012,11 @@ impl Repository {
 pub fn abilities(
     repo: &str,
     revision: Option<String>,
-    mut paths: BTreeSet<String>,
+    paths: BTreeSet<String>,
     name: Option<String>,
     source: Option<&Path>,
 ) -> Result<Value> {
-    let tree = selection_tree(repo, revision.as_deref().unwrap_or("HEAD"), &paths)?;
-    if paths.is_empty() {
-        paths.insert(tree.resolve(&name.context("Choose a skill")?)?.0);
-    }
+    let (tree, paths) = selected(repo, revision, paths, name)?;
     let mut found = tree.abilities(&paths)?;
     if let Some(source) = source {
         found = abilities::added(&abilities::installed(source)?, found);
@@ -1036,20 +1082,52 @@ fn selection_tree(repo: &str, rev: &str, paths: &BTreeSet<String>) -> Result<Arc
     {
         return Ok(tree);
     }
+    // Images and videos can make an archive too large to unpack here.
+    const LARGE: u64 = 24 * 1024 * 1024;
+    if !paths.is_empty()
+        && let Ok(tree) = repository(repo, rev, false)
+        && tree.contents.is_empty()
+        && tree.files.values().flatten().sum::<u64>() > LARGE
+    {
+        // Some paths may be gone. Packaging says which.
+        let known = |path: &&String| tree.files.contains_key(*path) || tree.paths.contains(*path);
+        let known = paths.iter().filter(known).cloned().collect();
+        return Ok(Arc::new(Repository::clone(&tree).fill(&known)?));
+    }
     repository(repo, rev, true)
+}
+
+/// The selection by path, or the one skill with this name.
+fn selected(
+    repo: &str,
+    revision: Option<String>,
+    mut paths: BTreeSet<String>,
+    name: Option<String>,
+) -> Result<(Arc<Repository>, BTreeSet<String>)> {
+    let rev = revision.as_deref().unwrap_or("HEAD");
+    if !paths.is_empty() {
+        return Ok((selection_tree(repo, rev, &paths)?, paths));
+    }
+    let name = name.context("Choose a skill")?;
+    // Only a skill whose folder has another name needs every file.
+    let mut tree = repository(repo, rev, false)
+        .ok()
+        .filter(|tree| tree.exact(&name).is_some())
+        .map_or_else(|| repository(repo, rev, true), Ok)?;
+    paths.insert(tree.resolve(&name)?.0);
+    if tree.contents.is_empty() {
+        tree = selection_tree(repo, &tree.revision, &paths)?;
+    }
+    Ok((tree, paths))
 }
 
 pub fn download(
     repo: &str,
     revision: Option<String>,
-    mut paths: BTreeSet<String>,
+    paths: BTreeSet<String>,
     name: Option<String>,
 ) -> Result<Package> {
-    let rev = revision.as_deref().unwrap_or("HEAD");
-    let tree = selection_tree(repo, rev, &paths)?;
-    if paths.is_empty() {
-        paths.insert(tree.resolve(&name.context("Choose a skill")?)?.0);
-    }
+    let (tree, paths) = selected(repo, revision, paths, name)?;
     tree.package(paths)
 }
 
