@@ -115,14 +115,19 @@ impl Package {
 
 fn safe_part(part: &str) -> bool {
     !part.is_empty()
-        && !part.starts_with('.')
         && part.len() <= 200
         && part.chars().all(|c| !c.is_control() && c != '\\')
-        && !matches!(
+        && !private_part(part)
+}
+
+/// Hidden files and those that usually hold a key.
+fn private_part(part: &str) -> bool {
+    part.starts_with('.')
+        || matches!(
             part,
             "id_rsa" | "id_ed25519" | "credentials.json" | "auth.json"
         )
-        && ![".env", ".key", ".pem", ".p12"]
+        || [".env", ".key", ".pem", ".p12"]
             .iter()
             .any(|e| part.ends_with(e))
 }

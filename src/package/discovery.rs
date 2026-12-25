@@ -334,6 +334,8 @@ struct Repository {
     files: BTreeMap<String, Option<u64>>,
     contents: BTreeMap<String, Vec<u8>>,
     executables: BTreeSet<String>,
+    /// Links to a file in the same repository, and that file.
+    links: BTreeMap<String, String>,
 }
 
 /// Files an agent could run: executables, scripts and native binaries.
@@ -429,6 +431,7 @@ impl Repository {
             ..Default::default()
         };
         let mut remaining = 96u64 * 1024 * 1024;
+        let mut links = Vec::new();
         for (i, entry) in archive.entries()?.enumerate() {
             ensure!(i < 40_000, "Repository contains too many files");
             let mut file = entry?;
@@ -457,6 +460,12 @@ impl Repository {
                 tree.executables.insert(path.clone());
             }
             tree.add(path.clone(), ty.is_file().then_some(file.size()))?;
+            if ty.is_symlink()
+                && let Some(target) = file.link_name()?
+                && let Some(target) = target.to_str()
+            {
+                links.push((path.clone(), target.to_owned()));
+            }
             if ty.is_file() && file.size() <= FILE_LIMIT {
                 remaining = remaining
                     .checked_sub(file.size())
@@ -475,7 +484,33 @@ impl Repository {
             valid_revision(&tree.revision) && (rev == "HEAD" || rev == tree.revision),
             "Archive commit mismatch"
         );
+        for (link, target) in links {
+            tree.follow(link, &target);
+        }
         Ok(tree)
+    }
+
+    /// Remember the file a link leads to. Links to folders, to other links and
+    /// out of the repository don't count.
+    fn follow(&mut self, link: String, target: &str) {
+        let mut parts = link.split('/').collect::<Vec<_>>();
+        parts.pop();
+        for part in target.split('/') {
+            match part {
+                "." => {}
+                ".." if !parts.is_empty() => _ = parts.pop(),
+                "" | ".." => return,
+                part => parts.push(part),
+            }
+        }
+        let file = parts.join("/");
+        let known = matches!(self.files.get(&file), Some(Some(_)));
+        if known && parts.last().is_some_and(|name| safe_path(name)) {
+            if self.executables.contains(&file) {
+                self.executables.insert(link.clone());
+            }
+            self.links.insert(link, file);
+        }
     }
 
     fn read(&self, path: &str, file: &str) -> Result<Vec<u8>> {
@@ -488,6 +523,7 @@ impl Repository {
         } else {
             format!("{path}/{file}")
         };
+        let key = self.links.get(&key).cloned().unwrap_or(key);
         ensure!(
             matches!(self.files.get(&key), Some(Some(size)) if *size <= limit),
             "Missing, linked or oversized file: {key}"
@@ -507,6 +543,15 @@ impl Repository {
             } else {
                 let members = self.members(path);
                 wanted.extend(members.map(|(file, size)| (within(path, file), size)));
+            }
+        }
+        let links = wanted.iter().filter(|(_, size)| size.is_none());
+        for link in links.map(|(link, _)| link.clone()).collect::<Vec<_>>() {
+            // GitHub answers with where it leads. Submodules have no answer.
+            let target = fetch(&self.raw(&link), 4096).unwrap_or_default();
+            self.follow(link.clone(), &String::from_utf8_lossy(&target));
+            if let Some(file) = self.links.get(&link) {
+                wanted.insert(file.clone(), self.files[file]);
             }
         }
         wanted.retain(|_, size| size.is_some_and(|size| size <= FILE_LIMIT));
@@ -671,8 +716,9 @@ impl Repository {
         self.files.iter().filter_map(move |(key, size)| {
             let sub = key.strip_prefix(&prefix)?;
             // Hidden files such as `.gitignore` are for the repository, and so
-            // are links such as `CLAUDE.md` when all of it is one skill.
-            if sub.split('/').any(|part| part.starts_with('.')) || path == "." && size.is_none() {
+            // are links such as `CLAUDE.md` when all of it is one skill. Its
+            // tests may have an `example.env` or a certificate.
+            if sub.split('/').any(super::private_part) || path == "." && size.is_none() {
                 return None;
             }
             if apart.iter().any(|skill| key.starts_with(skill)) {
@@ -968,6 +1014,8 @@ impl Repository {
             let name = folder(dir, &self.repo);
             let mut files = BTreeMap::new();
             for (sub, size) in self.members(dir) {
+                let linked = self.links.get(&within(dir, sub));
+                let size = linked.map_or(size, |file| self.files[file]);
                 ensure!(
                     safe_path(sub) && size.is_some(),
                     "Selected skill contains a link or unsafe file: {sub}"
@@ -1135,7 +1183,9 @@ fn selection_tree(repo: &str, rev: &str, paths: &BTreeSet<String>) -> Result<Arc
         && let Some(path) = paths.first()
         && path != "."
         && let Ok(tree) = Repository::tree(repo, rev, Some(index_folder(path)))
-        && (tree.document(path).is_some() || tree.members(path).take(7).count() <= 6)
+        && (tree.document(path).is_some()
+            || tree.members(path).take(7).count() <= 6
+                && tree.members(path).all(|(_, size)| size.is_some()))
     {
         return Ok(Arc::new(tree));
     }
@@ -1538,13 +1588,26 @@ mod tests {
         tree.add("CLAUDE.md".into(), None)?;
         let pack = tree.package(BTreeSet::from([".".into()]))?;
         assert_eq!(pack.skills["tools"].len(), 1);
-        for path in ["broken", "unsafe", "unknown"] {
+        let pack = tree.package(BTreeSet::from(["unsafe".into()]))?;
+        assert_eq!(pack.skills["unsafe"].len(), 1);
+        for path in ["broken", "unknown"] {
             assert!(tree.package(BTreeSet::from([path.into()])).is_err());
         }
         let pack = tree.package(BTreeSet::from(["child".into()]))?;
         assert_eq!(pack.skills["child"].len(), 1);
         tree.add("child/link".into(), None)?;
-        assert!(tree.package(BTreeSet::from(["child".into()])).is_err());
+        for outside in [
+            "/etc/passwd",
+            "../../x",
+            "../unsafe",
+            "../unsafe/server.key",
+        ] {
+            tree.follow("child/link".into(), outside);
+            assert!(tree.package(BTreeSet::from(["child".into()])).is_err());
+        }
+        tree.follow("child/link".into(), "../unsafe/SKILL.md");
+        let pack = tree.package(BTreeSet::from(["child".into()]))?;
+        assert_eq!(pack.skills["child"]["link"], "test");
         Ok(())
     }
     #[test]
