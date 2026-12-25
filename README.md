@@ -30,19 +30,19 @@ RigRune keeps one library and deploys it to each harness as links or copies, on 
 
 ## Install
 
-**Linux.** [Download a package](https://github.com/pitchaya-s/rigrune/releases/tag/v0.1.0-beta.3) for x86-64 with glibc 2.39 or newer: `.deb`, `.rpm`, Arch `.pkg.tar.zst` or `.tar.gz`, with the desktop app or the command line only.
+**Linux.** [Download a package](https://github.com/pitchaya-s/rigrune/releases/tag/v0.1.0-beta.4) for x86-64 with glibc 2.39 or newer: `.deb`, `.rpm`, Arch `.pkg.tar.zst` or `.tar.gz`, with the desktop app or the command line only.
 
 **Mac, or from source.** Use a current stable Rust toolchain, a C compiler and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/):
 
 ```sh
-cargo install --locked --version 0.1.0-beta.3 --features desktop rigrune
+cargo install --locked --version 0.1.0-beta.4 --features desktop rigrune
 rigrune
 ```
 
 **Command line only,** which is all a remote machine needs:
 
 ```sh
-cargo install --locked --version 0.1.0-beta.3 rigrune
+cargo install --locked --version 0.1.0-beta.4 rigrune
 ```
 
 The [installation guide](https://pitchaya-s.github.io/rigrune/install/) has the commands for each package, checksums, [Arch Linux](docs/install.md#arch-linux) and what works on a [Mac](docs/install.md#macos). Sign in with the [GitHub CLI](https://cli.github.com/) (`gh auth login`) or set `GH_TOKEN` so Discover isn't limited to 60 GitHub requests an hour. RigRune uses the token you already have and [never stores it](docs/install.md#connect-github-recommended).

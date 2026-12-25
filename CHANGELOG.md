@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.4
+
+Search and resume your past sessions, see what a skill can do before you install it and which harnesses open it, and let one agent start another with a collection of its own.
 
 - Search the sessions of all ten harnesses in one place, read them, and press **Resume** to continue one in its harness. Open the new **Sessions** page, or run `rigrune sessions login redirect`. RigRune keeps a copy of the messages on your computer for this, without passwords, keys and tokens. **Search sessions** in **Settings → Privacy** turns it off and deletes the copy. See [Sessions](https://pitchaya-s.github.io/rigrune/sessions/).
 - Test which harnesses open a skill. Write a few prompts, and RigRune starts each harness with them in an empty folder where it can only read, and shows where the skill opened. Choose **Test with prompts…** in the menu of a skill, or run `rigrune test pdf-forms "Fill in this form"`. The sessions use your quota, so RigRune says how many there are first. Codex 0.176 and later chooses skills by name only, and the result says so when a skill stays closed there. See [Test a skill](https://pitchaya-s.github.io/rigrune/skill-test/).
