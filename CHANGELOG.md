@@ -8,6 +8,7 @@
 - Skills, agents and commands install from large repositories, such as [scientific-agent-skills](https://github.com/K-Dense-AI/scientific-agent-skills). RigRune downloads only the files you chose. It used to stop with **Download exceeds the 33554432 byte limit** or **Incomplete archive**.
 - A plugin's hook comes with all the scripts it needs. RigRune left out scripts over 256 KB, those beside a script in the plugin's own folder, and all of them when the command said `${CLAUDE_PLUGIN_ROOT:-.}`, and the hook then failed each time it ran. **If you installed such a hook, install it again.**
 - `rigrune imports` shows the name of each MCP server. It said **nothing** before.
+- `rigrune mcp doctor` says that a remote server has nothing to start. It used to say that only local servers can be shared.
 
 ## 0.1.0-beta.4
 

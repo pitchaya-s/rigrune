@@ -40,6 +40,13 @@ impl Probe {
         project: Option<&Path>,
     ) -> Result<Self> {
         let item = consolidate::source(inv, id)?;
+        let address = |server: &serde_json::Value| Some(server["url"].as_str()?.to_owned());
+        if let Some(url) = item.server.as_ref().and_then(address) {
+            bail!(
+                "{} runs at {url}, so there is nothing to start here",
+                item.name
+            );
+        }
         let setting = consolidate::lookup(&state.sharing, id);
         // A shared server starts from its shared config.
         let mut definition = match setting {
