@@ -20,6 +20,8 @@ type Result = {
   opened?: boolean;
   /** The answer, when the skill stayed closed. */
   said?: string;
+  /** Why this harness may not find the skill. */
+  note?: string;
   problem?: string;
   stopped?: boolean;
   seconds?: number;
@@ -303,6 +305,11 @@ export function SkillTest({
           {(detail.problem || detail.said) && (
             <p className="mt-1.5 mb-0 max-h-40 overflow-auto text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
               {detail.problem || detail.said}
+            </p>
+          )}
+          {detail.note && (
+            <p className="mt-2 mb-0 text-sm leading-relaxed text-muted wrap-anywhere">
+              {detail.note}
             </p>
           )}
         </section>

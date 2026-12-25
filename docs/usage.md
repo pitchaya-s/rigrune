@@ -47,7 +47,7 @@ The numbers are estimates at about four characters per token.
 
 | Resource | What counts |
 | --- | --- |
-| Skills, agents, and commands in Claude Code and Grok | The name and description. Codex lists skills by name and location only. If two folders have a skill by the same name, only Codex counts both. |
+| Skills, agents, and commands in Claude Code and Grok | The name and description. Codex 0.176 and later lists skills by name and location only, unless you set `omit_skill_descriptions = false`. If two folders have a skill by the same name, only Codex counts both. |
 | `CLAUDE.md`, `AGENTS.md` and rules that always apply | The full text, with files a `CLAUDE.md` imports |
 | MCP servers | Not counted, because each server decides what its tools add. **Test connection** on the **MCP servers** page shows an estimate. |
 

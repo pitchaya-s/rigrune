@@ -160,6 +160,14 @@ fn show(harnesses: &[String], prompts: &[String], columns: &[Vec<Value>]) -> Res
             }
         }
     }
+    for column in columns {
+        // A skill that opened for some prompt is one that it can find.
+        if column.iter().all(|result| result["opened"] != true)
+            && let Some(note) = column.iter().find_map(|result| result["note"].as_str())
+        {
+            write_line(format!("\n{note}"))?;
+        }
+    }
     let opened = columns.iter().flatten().filter(|r| r["opened"] == true);
     write_line(format!(
         "\nOpened in {} of {}",

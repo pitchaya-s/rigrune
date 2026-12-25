@@ -51,6 +51,10 @@ pub(crate) enum Request {
     },
 }
 
+const NAMES_ONLY: &str = "Codex goes by the name of a skill, because it no longer reads \
+descriptions up front. Choose a name that says what the skill does, or set \
+omit_skill_descriptions = false under [features] in ~/.codex/config.toml.";
+
 /// Whether a session or its log is from a trial.
 pub(crate) fn is_trial(path: &Path) -> bool {
     // Some harnesses make one name out of a whole path.
@@ -90,12 +94,17 @@ impl Library {
         let names = [skill.name.clone(), folder.to_string_lossy().into_owned()];
         let run = self.prepare(harness, &[id].into(), &skill.name, true)?;
         fs::write(run.area.path().join("batch"), batch)?;
-        run.attempt(harness, prompt.trim(), |run, start, printed| {
+        let program = run.program.clone();
+        let mut result = run.attempt(harness, prompt.trim(), |run, start, printed| {
             opened(self, &catalog, harness, run, start, printed)
                 .iter()
                 // A plugin's skill comes with the name of the plugin.
                 .any(|name| names.iter().any(|n| name.rsplit(':').next() == Some(n)))
-        })
+        })?;
+        if harness == "Codex" && result["opened"] == false && names_only(&program) {
+            result["note"] = NAMES_ONLY.into();
+        }
+        Ok(result)
     }
 
     fn skill(&self, id: &str) -> Result<(Resource, Catalog)> {
@@ -116,6 +125,22 @@ impl Library {
         }
         Ok(json!({}))
     }
+}
+
+/// Whether this Codex lists skills without their descriptions, which it does
+/// since 0.176 unless someone turned that off.
+fn names_only(codex: &Path) -> bool {
+    let features = system::limited(codex, 1, 10)
+        .args(["features", "list"])
+        .stdin(Stdio::null())
+        .output();
+    let features = features.map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
+    features.is_ok_and(|text| {
+        text.lines().any(|line| {
+            let mut words = line.split_whitespace();
+            words.next() == Some("omit_skill_descriptions") && words.next_back() == Some("true")
+        })
+    })
 }
 
 /// The skills it has opened so far.

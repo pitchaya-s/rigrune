@@ -20,6 +20,8 @@ const CLAUDE_LISTING: usize = 1536;
 pub(super) struct Off {
     /// Codex applies these in order, so the last match counts.
     codex: Vec<Value>,
+    /// Codex lists descriptions too, as it did before 0.176.
+    described: bool,
     claude: Value,
 }
 
@@ -34,6 +36,7 @@ impl Off {
                 .as_array()
                 .cloned()
                 .unwrap_or_default(),
+            described: codex["features"]["omit_skill_descriptions"] == false,
             claude: claude["skillOverrides"].clone(),
         }
     }
@@ -168,6 +171,9 @@ pub(super) fn tokens(
                 }
                 // Codex lists names and locations since 0.176.
                 ("Skill", "Codex") if off.codex(item, name) => return None,
+                ("Skill", "Codex") if off.described => {
+                    listing(&format!("{place}{}", field("description")))
+                }
                 ("Skill", "Codex") => listing(&place),
                 ("Skill", _) => listing(field("description")),
                 ("Agent", _) => listing(field("description")),

@@ -1,6 +1,6 @@
 # Test a skill
 
-A harness reads only the description of a skill until it decides to open it. If the description doesn't fit the way you ask, the skill never helps. **Test with prompts** shows which harnesses open a skill for which prompts.
+Until a harness decides to open a skill, it knows only the name and the description, and Codex 0.176 and later only the name. If those don't fit the way you ask, the skill never helps. **Test with prompts** shows which harnesses open a skill for which prompts.
 
 ![Three prompts tested in six harnesses, with the answer of one that didn't open the skill](assets/skill-test-light.png#only-light){ .preview loading=lazy }
 ![Three prompts tested in six harnesses, with the answer of one that didn't open the skill](assets/skill-test-dark.png#only-dark){ .preview loading=lazy }
@@ -25,6 +25,7 @@ The same prompt can give another result the next time. Run a test again before y
 ## When a skill stays closed
 
 - Say in the description what the skill does and when to use it, with the words you use yourself. "Fill in, merge and split PDF files. Use it for forms and scans" works better than "PDF helper".
+- For Codex, choose a name that says what the skill does, such as `fill-pdf-forms`. Or have Codex read the descriptions again, which takes more room in every session: set `omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml`. See [Build skills](https://learn.chatgpt.com/docs/build-skills) in the Codex documentation.
 - Look for another skill with a similar description. The harness may have opened that one.
 - Remove `disable-model-invocation` from the top of the file if it's there. It means that only you can start the skill.
 

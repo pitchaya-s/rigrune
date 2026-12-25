@@ -32,6 +32,8 @@ pub(super) struct Wiring<'a> {
     pub limits: Vec<OsString>,
     pub env: BTreeMap<&'static str, OsString>,
     pub notes: Vec<String>,
+    /// What the harness can't get this way: a kind, and which one if not all.
+    pub left: Vec<(&'static str, Option<String>)>,
     pub overlay: Option<Overlay>,
 }
 
@@ -56,6 +58,7 @@ impl<'a> Wiring<'a> {
             limits: vec![],
             env: BTreeMap::new(),
             notes: vec![],
+            left: vec![],
             overlay: None,
         }
     }
@@ -110,6 +113,13 @@ impl<'a> Wiring<'a> {
                 limits.extend(["--strict-mcp-config", "--tools=Skill,Read,Glob,Grep"]);
             }
             "Codex" => {
+                // It lists skills from here by itself, as it does once they
+                // are deployed. How it lists them decides what it opens.
+                let skills = self.base.join(".codex/skills");
+                if skills.exists() {
+                    folder(&cwd.join(".agents"))?;
+                    fs::rename(skills, cwd.join(".agents/skills"))?;
+                }
                 limits.extend(["--sandbox", "read-only", "--skip-git-repo-check"]);
                 limits.extend([
                     "-c",
@@ -344,6 +354,7 @@ impl<'a> Wiring<'a> {
                 self.notes.push(format!(
                     "Left out: {name}: Codex already has a server with this name"
                 ));
+                self.left.push(("MCP", Some(name.clone())));
                 continue;
             }
             // Others can see arguments. What RigRune deploys never holds a
@@ -363,6 +374,7 @@ impl<'a> Wiring<'a> {
         if root.join("hooks.json").exists() {
             self.notes
                 .push("Left out: hooks: Codex only runs hooks from its own settings".into());
+            self.left.push(("Hook", None));
         }
         let mut parts = vec![];
         let skills = entries(&root.join("skills"));

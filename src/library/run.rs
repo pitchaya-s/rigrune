@@ -170,6 +170,12 @@ impl Library {
             wiring.connect(harness, &cwd)?;
         }
         notes.extend(wiring.notes);
+        let left = wiring.left;
+        added.retain(|(kind, name)| {
+            let gone =
+                |(k, n): &(_, Option<String>)| k == kind && n.as_ref().is_none_or(|n| n == name);
+            !left.iter().any(gone)
+        });
         Ok(Run {
             program,
             args: wiring.args,
