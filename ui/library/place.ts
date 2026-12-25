@@ -18,7 +18,7 @@ export function place(
       kind === "MCP" ? path : path.slice(0, path.lastIndexOf("/")),
       home,
     );
-  // "owner/repository@commit" or "MCP registry / server name".
+  // "owner/repository@commit" or "mcp.example.com / server name".
   const origin = source.origin?.split(/@| \/ /)[0];
   return origin ? "From " + origin : "In your library";
 }

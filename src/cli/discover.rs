@@ -658,11 +658,14 @@ pub(super) fn run(c: &Client, cmd: Discover) -> Result<()> {
         }
         Discover::InstallMcp { name, url, group } => {
             let done = format!("Added {}.", safe(&name));
+            let host = url.split_once("://").map_or(&*url, |(_, rest)| rest);
+            let host = host.split(['/', '?', '#']).next().unwrap_or_default();
+            let host = host.rsplit('@').next().unwrap_or_default();
             let after = c.call(Request::Import {
                 version: c.version(None)?,
                 group,
                 package: serde_json::from_value(
-                    json!({"format":1,"origin":format!("MCP registry / {name}"),"skills":{},"servers":{name:{"type":"http","url":url}}}),
+                    json!({"format":1,"origin":format!("{host} / {name}"),"skills":{},"servers":{name:{"type":"http","url":url}}}),
                 )?,
             })?;
             c.say(&after, || done)

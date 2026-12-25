@@ -12,6 +12,7 @@
 - A long description ends after a whole word with **…** in the details of a skill. It used to stop in the middle of a word.
 - `rigrune run codex --with Review -p "PROMPT"` answers when another agent calls it. Codex waited forever for the end of a pipe that the agent kept open. What you pipe in still reaches the harness.
 - `rigrune collection icon` takes the names on [lucide.dev](https://lucide.dev/icons/), such as `lucide:cloud`. Some of them showed as a folder.
+- An MCP server that you add with `rigrune install-mcp` shows the site it is from. It said **From MCP registry** before.
 - `rigrune mcp doctor` says that a remote server has nothing to start. It used to say that only local servers can be shared.
 
 ## 0.1.0-beta.4

@@ -734,7 +734,7 @@ fn imported(c: &Client, imports: &Value, check: bool) -> Result<()> {
             None => "up to date".into(),
         };
         let origin = text(&entry["origin"]);
-        // "owner/repository@commit" or "MCP registry / server name".
+        // "owner/repository@commit" or "mcp.example.com / server name".
         let (from, server) = origin.split_once(" / ").unwrap_or((origin, ""));
         let names = match names.collect::<Vec<_>>() {
             none if none.is_empty() => server.to_owned(),
