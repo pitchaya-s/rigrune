@@ -734,9 +734,15 @@ fn imported(c: &Client, imports: &Value, check: bool) -> Result<()> {
             None => "up to date".into(),
         };
         let origin = text(&entry["origin"]);
+        // "owner/repository@commit" or "MCP registry / server name".
+        let (from, server) = origin.split_once(" / ").unwrap_or((origin, ""));
+        let names = match names.collect::<Vec<_>>() {
+            none if none.is_empty() => server.to_owned(),
+            names => listed(&names),
+        };
         [
-            origin.split('@').next().unwrap_or(origin).to_owned(),
-            listed(&names.collect::<Vec<_>>()),
+            from.split('@').next().unwrap_or(from).to_owned(),
+            names,
             state,
             compact(text(&entry["path"]), &home),
         ]
