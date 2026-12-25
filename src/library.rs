@@ -817,6 +817,7 @@ impl Session<'_> {
                 catalog.validate(&self.library.home, state)?;
                 self.store.state.catalog = catalog;
                 let state = &mut self.store.state;
+                state.catalog.prune();
                 state.profiles.prune(&state.catalog);
                 let groups = &state.catalog.groups;
                 state
@@ -830,6 +831,31 @@ impl Session<'_> {
                 );
                 let state = &mut self.store.state;
                 sync::rename(state, &from, &to)?;
+                state.catalog.validate(&self.library.home, state)?;
+            }
+            Request::Move {
+                version,
+                names,
+                folder,
+            } => {
+                ensure!(
+                    version == state.version,
+                    "Library changed. Refresh before editing."
+                );
+                let state = &mut self.store.state;
+                if !folder.is_empty() {
+                    state.catalog.add_group(&folder);
+                }
+                for from in names {
+                    let name = from.rsplit('/').next().unwrap_or(&from);
+                    let to = match &*folder {
+                        "" => name.to_owned(),
+                        folder => format!("{folder}/{name}"),
+                    };
+                    if to != from {
+                        sync::rename(state, &from, &to)?;
+                    }
+                }
                 state.catalog.validate(&self.library.home, state)?;
             }
         }

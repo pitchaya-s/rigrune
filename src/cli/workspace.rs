@@ -225,6 +225,23 @@ pub(super) enum Collection {
     Rename { name: String, to: String },
     /// Start a collection. Use Parent/Child for one inside another
     Create { name: String },
+    /// Put collections in a folder, or back at the top level without --to
+    Move {
+        #[arg(required = true, value_name = "COLLECTION")]
+        names: Vec<String>,
+        #[arg(long, value_name = "FOLDER")]
+        to: Option<String>,
+    },
+    /// Keep collections at the top
+    Pin {
+        #[arg(required = true, value_name = "COLLECTION")]
+        names: Vec<String>,
+    },
+    /// Put pinned collections back in their place
+    Unpin {
+        #[arg(required = true, value_name = "COLLECTION")]
+        names: Vec<String>,
+    },
     /// Add resources by name, path or ID
     Add {
         name: String,
@@ -457,6 +474,11 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
             use Collection::*;
             match &mut op {
                 Create { .. } => {}
+                Move { names: all, .. } | Pin { names: all } | Unpin { names: all } => {
+                    for name in all {
+                        *name = names.group(name)?;
+                    }
+                }
                 Rename { name, .. }
                 | Add { name, .. }
                 | Remove { name, .. }
@@ -471,6 +493,31 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
                     let from = name;
                     let after = c.call(Request::Rename { version, from, to })?;
                     return Ok((after, done));
+                }
+                Move { names: all, to } => {
+                    let folder = match to {
+                        Some(to) => names.group(&to).unwrap_or(to),
+                        None => String::new(),
+                    };
+                    let place = match &*folder {
+                        "" => "the top level",
+                        folder => folder,
+                    };
+                    let done = format!("Moved {} to {place}.", listed(&all));
+                    let after = c.call(Request::Move {
+                        version,
+                        names: all,
+                        folder,
+                    })?;
+                    return Ok((after, done));
+                }
+                Pin { names: all } => {
+                    done = format!("Pinned {}.", listed(&all));
+                    catalog.pinned.extend(all);
+                }
+                Unpin { names: all } => {
+                    done = format!("Unpinned {}.", listed(&all));
+                    catalog.pinned.retain(|name| !all.contains(name));
                 }
                 Create { name } => {
                     ensure!(
@@ -691,7 +738,10 @@ fn collections(c: &Client) -> Result<()> {
             c.hint("No collections yet. Start one with rigrune collection create NAME"),
         );
     }
-    let table = groups.iter().map(|group| {
+    let pinned = s["catalog"]["pinned"].as_array();
+    let pinned = |group: &Value| pinned.is_some_and(|all| all.contains(group));
+    let (first, rest): (Vec<_>, Vec<_>) = groups.iter().partition(|group| pinned(group));
+    let table = first.into_iter().chain(rest).map(|group| {
         let members = s["memberships"][text(group)].as_object();
         let harnesses = s["assignments"].as_array().into_iter().flatten();
         let harnesses = harnesses
@@ -705,6 +755,7 @@ fn collections(c: &Client) -> Result<()> {
                 0 => String::new(),
                 _ => listed(&harnesses.into_iter().collect::<Vec<_>>()),
             },
+            if pinned(group) { "pinned" } else { "" }.to_owned(),
         ]
     });
     columns(&table.collect::<Vec<_>>())

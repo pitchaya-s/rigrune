@@ -289,6 +289,13 @@ pub(crate) enum Request {
         from: String,
         to: String,
     },
+    /// Put collections in a folder, which is a collection too. An empty name
+    /// is the top level. Their deployments follow.
+    Move {
+        version: u64,
+        names: Vec<String>,
+        folder: String,
+    },
     Restore {
         id: String,
     },

@@ -792,6 +792,31 @@ fn collection_icons_follow_renames_and_reset_independently() {
 }
 
 #[test]
+fn collections_keep_their_pin_and_place_in_a_folder() {
+    let r = Rig::new();
+    for name in ["Rust", "Python", "Notes"] {
+        r.run(&["collection", "create", name]);
+    }
+    r.run(&["collection", "pin", "Rust", "Notes"]);
+    r.run(&["collection", "move", "Rust", "Python", "--to", "Code"]);
+    let catalog = &r.run(&["catalog"])["catalog"];
+    assert_eq!(
+        catalog["groups"],
+        json!(["Code", "Code/Python", "Code/Rust", "Notes"])
+    );
+    assert_eq!(catalog["pinned"], json!(["Code/Rust", "Notes"]));
+    // One in a folder also goes by its own name.
+    r.run(&["collection", "move", "rust"]);
+    r.run(&["collection", "unpin", "Notes"]);
+    assert_eq!(r.run(&["catalog"])["catalog"]["pinned"], json!(["Rust"]));
+    r.run(&["collection", "delete", "Rust"]);
+    let catalog = &r.run(&["catalog"])["catalog"];
+    assert!(catalog.get("pinned").is_none());
+    let into_itself = ["collection", "move", "Code", "--to", "Code/Python"];
+    assert!(!r.call(&into_itself, "").status.success());
+}
+
+#[test]
 fn time_limit_stops_a_command_and_what_it_started() {
     use std::time::{Duration, Instant};
     let r = Rig::new();

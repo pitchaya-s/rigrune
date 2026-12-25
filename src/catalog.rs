@@ -49,6 +49,12 @@ pub(crate) struct Catalog {
     pub(crate) folder_colors: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) folder_icons: BTreeMap<String, String>,
+    /// Collections kept at the top.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) pinned: BTreeSet<String>,
+    /// The order someone dragged collections into, for "Custom order".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) order: Vec<String>,
     pub(crate) labels: BTreeMap<String, Labels>,
     pub(crate) projects: BTreeSet<PathBuf>,
     pub(crate) sources: BTreeSet<PathBuf>,
@@ -91,6 +97,8 @@ impl Catalog {
                 .map(|(name, value)| (new(&name), value))
                 .collect();
         }
+        self.pinned = self.pinned.iter().map(new).collect();
+        self.order = self.order.iter().map(new).collect();
         for labels in self.labels.values_mut() {
             labels.rename(from, to);
         }
@@ -113,6 +121,12 @@ impl Catalog {
             name.push_str(segment);
             self.groups.insert(name.clone());
         }
+    }
+
+    /// Forget the place of collections that are gone.
+    pub(crate) fn prune(&mut self) {
+        self.pinned.retain(|name| self.groups.contains(name));
+        self.order.retain(|name| self.groups.contains(name));
     }
 
     pub(crate) fn members<'a>(&'a self, group: &'a str) -> impl Iterator<Item = &'a String> {

@@ -210,16 +210,28 @@ impl<'a> Names<'a> {
         let similar = |name: &&&str| name.eq_ignore_ascii_case(word);
         let mut close = groups.iter().filter(similar);
         match (close.next(), close.next()) {
-            (Some(name), None) => Ok((*name).into()),
-            _ if groups.is_empty() => bail!(self.c.hint(format!(
-                "No collection called {word}. Create it with rigrune collection create {}",
-                typed(word)
-            ))),
+            (Some(name), None) => return Ok((*name).into()),
+            (Some(_), Some(_)) => {}
+            // One in a folder also goes by its own name.
             _ => {
-                let names = groups.iter().map(|s| safe(s)).collect::<Vec<_>>();
-                bail!("No collection called {word}. You have {}", listed(&names))
+                let own = |name: &&&str| {
+                    let last = name.rsplit_once('/').map(|(_, last)| last);
+                    last.is_some_and(|last| last.eq_ignore_ascii_case(word))
+                };
+                let mut inside = groups.iter().filter(own);
+                if let (Some(name), None) = (inside.next(), inside.next()) {
+                    return Ok((*name).into());
+                }
             }
         }
+        if groups.is_empty() {
+            bail!(self.c.hint(format!(
+                "No collection called {word}. Create it with rigrune collection create {}",
+                typed(word)
+            )));
+        }
+        let names = groups.iter().map(|s| safe(s)).collect::<Vec<_>>();
+        bail!("No collection called {word}. You have {}", listed(&names))
     }
 
     /// A project from its path, or from the end of it: `web`, `packages/web`.

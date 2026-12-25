@@ -35,6 +35,9 @@ fn about(parent: &str, command: &str, id: &str, value: &str) -> &'static str {
         // Its own meaning in one command.
         ("collection", "create", "name") => "What to call it",
         ("collection", "rename", "to") => "Its new name. Parent/Child moves it inside Parent",
+        ("collection", "move", "to") => {
+            "The folder, made if you don't have it. Leave it out for the top level"
+        }
         ("collection", "icon", "icon") => "An icon's name, such as rocket",
         ("collection", "color", "color") => "Such as #335577",
         ("account", "label", "label") => "What to show instead of the name",
