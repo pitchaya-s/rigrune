@@ -609,13 +609,24 @@ impl Repository {
     }
 
     // A skill has everything in its folder, with the skills it opens from there.
-    // Only a skill at the top of a repository stands beside the others in it.
+    // One at the top of a repository stands beside the others in it, and one
+    // with links is the same skill again, laid out for a plugin.
     fn members<'a>(&'a self, path: &str) -> impl Iterator<Item = (&'a str, Option<u64>)> {
         let prefix = if path == "." {
             String::new()
         } else {
             format!("{path}/")
         };
+        let apart: Vec<_> = self
+            .paths
+            .iter()
+            .filter(|skill| *skill != "." && skill.starts_with(&prefix))
+            .map(|skill| format!("{skill}/"))
+            .filter(|skill| {
+                let mut files = self.files.iter();
+                path == "." || files.any(|(key, size)| size.is_none() && key.starts_with(skill))
+            })
+            .collect();
         self.files.iter().filter_map(move |(key, size)| {
             let sub = key.strip_prefix(&prefix)?;
             // Hidden files such as `.gitignore` are for the repository, and so
@@ -623,11 +634,7 @@ impl Repository {
             if sub.split('/').any(|part| part.starts_with('.')) || path == "." && size.is_none() {
                 return None;
             }
-            if path == "."
-                && sub
-                    .match_indices('/')
-                    .any(|(i, _)| self.paths.contains(&key[..i]))
-            {
+            if apart.iter().any(|skill| key.starts_with(skill)) {
                 return None;
             }
             Some((sub, *size))
@@ -1303,6 +1310,9 @@ mod tests {
             ("skills/taste-skill/sub/SKILL.md", b"Nested"),
             ("other/SKILL.md", b"Sibling"),
         ])?;
+        // The same skill again, as a link in a plugin's folder.
+        tree.add("skills/taste-skill/plugin/SKILL.md".into(), Some(0))?;
+        tree.add("skills/taste-skill/plugin/assets".into(), None)?;
         let name = "design-taste-frontend";
         let preview = tree.preview(Some(name), &BTreeSet::new(), None)?;
         assert_eq!(preview["path"], "skills/taste-skill");
