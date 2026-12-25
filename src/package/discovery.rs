@@ -732,13 +732,19 @@ impl Repository {
     /// The scripts a plugin's hooks run, and the files beside them that they
     /// may load.
     fn plugin_scripts(&self, path: &str, hooks: &Value) -> Result<Vec<Script>> {
-        let mut named = BTreeSet::new();
+        let (mut named, mut loose) = (BTreeSet::new(), Vec::new());
         crate::hooks::each(hooks, &mut |command| {
             named.extend(crate::hooks::plugin_files(command).map(str::to_owned));
+            loose.extend(crate::hooks::loose_files(command).map(str::to_owned));
         });
-        let Some(root) = plugin_root(path).filter(|_| !named.is_empty()) else {
+        let Some(root) = plugin_root(path) else {
             return Ok(vec![]);
         };
+        let file = |name: &String| plain(name) && self.files.contains_key(&within(root, name));
+        named.extend(loose.into_iter().filter(file));
+        if named.is_empty() {
+            return Ok(vec![]);
+        }
         for name in &named {
             ensure!(plain(name), "Unsupported script path: {name}");
             ensure!(
@@ -1390,6 +1396,29 @@ mod tests {
             ["kit/guard.js", "kit/lib/rules.js"]
         );
         assert!(pack.hooks["kit.json"].contains("${CLAUDE_PLUGIN_ROOT}/hooks/kit/guard.js"));
+        // A command that reads the plugin's folder itself, as ponytail's does.
+        let node = "node -e \"require(path.join(process.env.CLAUDE_PLUGIN_ROOT,process.argv[1]))\"";
+        let hook = json!({"hooks": {"Stop": [{"hooks": [
+            {"type": "command", "command": format!("{node} hooks/stop.js")},
+        ]}]}})
+        .to_string();
+        let pack = fixture(&[
+            ("hooks/hooks.json", hook.as_bytes()),
+            ("hooks/stop.js", b"require('./lib')\n"),
+            ("hooks/lib.js", b"1\n"),
+        ])?
+        .package(["hooks/hooks.json".into()].into())?;
+        assert_eq!(
+            pack.hook_files.keys().collect::<Vec<_>>(),
+            ["tools/hooks/lib.js", "tools/hooks/stop.js"]
+        );
+        let doc: Value = serde_json::from_str(&pack.hooks["tools.json"])?;
+        assert_eq!(
+            doc["hooks"]["Stop"][0]["hooks"][0]["command"],
+            format!(
+                "CLAUDE_PLUGIN_ROOT=\"${{CLAUDE_PLUGIN_ROOT}}/hooks/tools\" {node} hooks/stop.js"
+            )
+        );
         // A script that isn't there would fail each time the hook runs.
         let missing = fixture(&files[..1])?.package(["kit/hooks/hooks.json".into()].into());
         assert!(missing.is_err());

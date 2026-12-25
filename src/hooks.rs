@@ -115,6 +115,39 @@ pub(crate) fn plugin_files(command: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+/// Whether a command reads its plugin's folder from the environment, as in
+/// `node -e "require(process.env.CLAUDE_PLUGIN_ROOT + …)" hooks/run.js`.
+fn reads_folder(command: &str) -> bool {
+    command
+        .match_indices(PLUGIN_ROOT)
+        .any(|(at, _)| !command[..at].ends_with(['$', '{']))
+}
+
+/// Words that may be files in the plugin's folder, when the command puts the
+/// two together itself.
+pub(crate) fn loose_files(command: &str) -> impl Iterator<Item = &str> {
+    let words = reads_folder(command).then(|| command.split_whitespace());
+    let words = words.into_iter().flatten();
+    words.map(|word| word.trim_matches(['"', '\'']).trim_start_matches("./"))
+}
+
+/// Whether a command is only one, so that setting a variable before it works.
+fn single(command: &str) -> bool {
+    let mut quote = None;
+    let mut chars = command.chars();
+    while let Some(c) = chars.next() {
+        match quote {
+            Some(end) if c == end => quote = None,
+            Some('"') | None if c == '\\' => _ = chars.next(),
+            Some(_) => (),
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if ";&|()`\n".contains(c) => return false,
+            None => (),
+        }
+    }
+    true
+}
+
 /// Point a plugin's command at the scripts the library keeps in
 /// `hooks/NAME/`. A script that looks for the plugin itself finds that folder.
 pub(crate) fn replant(command: &str, name: &str, reads_root: bool) -> String {
@@ -126,8 +159,7 @@ pub(crate) fn replant(command: &str, name: &str, reads_root: bool) -> String {
     {
         out.insert_str(slash, &format!("/hooks/{name}"));
     }
-    let simple = !command.contains([';', '&', '|', '(', ')', '`', '\n']);
-    if reads_root && simple && out != command {
+    if (reads_root && out != command || reads_folder(command)) && single(command) {
         out = format!("{PLUGIN_ROOT}=\"${{{PLUGIN_ROOT}}}/hooks/{name}\" {out}");
     }
     out
