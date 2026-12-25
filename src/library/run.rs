@@ -18,7 +18,7 @@ use std::{
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
 };
 
 /// The collection the planner sees. Nobody else does.
@@ -240,7 +240,7 @@ fn loaded(state: &State, item: &Resource, harness: &str, cwd: &Path) -> bool {
 impl Run {
     /// Run the harness in this terminal and return its exit code. Signals
     /// go to the harness, and this program stays to clean up after it.
-    pub(crate) fn start(mut self, args: Vec<OsString>) -> Result<i32> {
+    pub(crate) fn start(mut self, args: Vec<OsString>, input: Stdio) -> Result<i32> {
         use rustix::process::{Pid, Signal, kill_process};
         use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM};
         use std::{os::unix::process::ExitStatusExt, sync::atomic, time::Duration};
@@ -259,7 +259,7 @@ impl Run {
             stops.push((flag, pass));
         }
         let mut command = Command::new(&self.program);
-        command.args(args).envs(&self.env);
+        command.args(args).envs(&self.env).stdin(input);
         let mut child = command
             .spawn()
             .with_context(|| format!("Could not start {}", self.program.display()))?;

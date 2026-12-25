@@ -9,6 +9,7 @@
 - A plugin's hook comes with all the scripts it needs. RigRune left out scripts over 256 KB, those beside a script in the plugin's own folder, and all of them when the command said `${CLAUDE_PLUGIN_ROOT:-.}`, and the hook then failed each time it ran. **If you installed such a hook, install it again.**
 - `rigrune imports` shows the name of each MCP server. It said **nothing** before.
 - A long description ends after a whole word with **…** in the details of a skill. It used to stop in the middle of a word.
+- `rigrune run codex --with Review -p "PROMPT"` answers when another agent calls it. Codex waited forever for the end of a pipe that the agent kept open. What you pipe in still reaches the harness.
 - `rigrune mcp doctor` says that a remote server has nothing to start. It used to say that only local servers can be shared.
 
 ## 0.1.0-beta.4

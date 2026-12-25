@@ -5,7 +5,13 @@ use super::{
 };
 use crate::{Library, Request, library::run::headless};
 use anyhow::{Result, ensure};
-use std::{collections::BTreeSet, ffi::OsString, io::Read};
+use rustix::event;
+use std::{
+    collections::BTreeSet,
+    ffi::OsString,
+    io::{IsTerminal, Read},
+    process::Stdio,
+};
 
 #[derive(clap::Args)]
 pub(super) struct Start {
@@ -65,6 +71,10 @@ pub(super) fn run(c: &Client, start: Start) -> Result<()> {
     for note in &run.notes {
         eprintln!("  {}", safe(&compact(note, text(&scan["home"]))));
     }
+    let input = match prompt {
+        Some(_) => piped(harness),
+        None => Stdio::inherit(),
+    };
     let mut args = run.args.clone();
     match prompt {
         Some(prompt) => args.extend(headless(harness, start.args, &prompt)),
@@ -75,7 +85,28 @@ pub(super) fn run(c: &Client, start: Start) -> Result<()> {
         }
         None => args.extend(start.args),
     }
-    std::process::exit(run.start(args)?)
+    std::process::exit(run.start(args, input)?)
+}
+
+/// What a harness that answers a prompt reads besides it. Some wait for the
+/// end of a pipe, and an agent that calls this may leave its pipe open.
+fn piped(harness: &str) -> Stdio {
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        return Stdio::inherit();
+    }
+    let mut fds = [event::PollFd::new(&stdin, event::PollFlags::IN)];
+    let wait = event::Timespec {
+        tv_sec: 3,
+        tv_nsec: 0,
+    };
+    match event::poll(&mut fds, Some(&wait)) {
+        Ok(0) => {
+            eprintln!("Nothing came in on standard input, so {harness} starts without it");
+            Stdio::null()
+        }
+        _ => Stdio::inherit(),
+    }
 }
 
 fn summary(harness: &str, titles: &[String], added: &[(&str, String)], had: usize) -> String {
