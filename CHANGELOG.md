@@ -12,7 +12,7 @@
 - A skill in a folder that is just called `skill` or `skills` takes the name of the plugin or repository, such as [better-icons](https://github.com/better-auth/better-icons). RigRune called it **skills** before. Those in your library keep their name.
 - Skills, agents and commands install from large repositories, such as [scientific-agent-skills](https://github.com/K-Dense-AI/scientific-agent-skills). RigRune downloads only the files you chose. It used to stop with **Download exceeds the 33554432 byte limit** or **Incomplete archive**.
 - A plugin's hook comes with all the scripts it needs. RigRune left out scripts over 256 KB, those beside a script in the plugin's own folder, and all of them when the command said `${CLAUDE_PLUGIN_ROOT:-.}` or found the folder itself, as in [ponytail](https://github.com/DietrichGebert/ponytail). The hook then failed each time it ran. **If you installed such a hook, install it again.**
-- Large libraries respond faster. With 7,600 resources in 430 collections, opening a collection takes 40 ms and not a second.
+- Large libraries respond faster. With 7,600 resources in 430 collections, opening a collection takes 40 ms and not a second. With 17,000 resources, **Go to…** opens in 0.2 seconds and not 1.7.
 - Packs with many files install faster. One with 100 skills takes 5 seconds and not 12.
 - `rigrune imports` shows the name of each MCP server. It said **nothing** before.
 - A long description ends after a whole word with **…** in the details of a skill. It used to stop in the middle of a word.

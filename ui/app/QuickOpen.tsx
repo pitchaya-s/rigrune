@@ -47,6 +47,23 @@ type Entry = {
   run: () => void;
 };
 
+const wordBreak = /[^\p{L}\p{N}]+/u;
+const wordsOf = new WeakMap<Entry, string>();
+
+/** Every word that finds an entry, each after a space. Splitting is slow. */
+function searchable(entry: Entry) {
+  let words = wordsOf.get(entry);
+  if (words === undefined) {
+    words = ["", entry.label, entry.detail, entry.type, entry.words]
+      .join(" ")
+      .toLowerCase()
+      .split(wordBreak)
+      .join(" ");
+    wordsOf.set(entry, words);
+  }
+  return words;
+}
+
 /** Best match first: the whole name, its start, a word in it, then the rest. */
 function rank(entry: Entry, query: string) {
   const label = entry.label.toLowerCase();
@@ -56,13 +73,8 @@ function rank(entry: Entry, query: string) {
   if (at > 0) return /[a-z0-9]/.test(label[at - 1]) ? 3 : 2;
   // Elsewhere, a term has to start a word. Descriptions are long enough that
   // a few letters would match most of them.
-  const words = [label, entry.detail, entry.type, entry.words]
-    .join(" ")
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u);
-  return query
-    .split(/[^\p{L}\p{N}]+/u)
-    .every((term) => words.some((word) => word.startsWith(term)))
+  const words = searchable(entry);
+  return query.split(wordBreak).every((term) => words.includes(" " + term))
     ? 4
     : -1;
 }
