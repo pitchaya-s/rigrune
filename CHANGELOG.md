@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Keep instructions with your skills and agents. RigRune lists the Markdown files in the `instructions/` folder of a source, and deploys them under the name each harness reads, such as `CLAUDE.md` or `AGENTS.md`. See [Share instructions between harnesses](https://pitchaya-s.github.io/rigrune/deploy/#share-instructions-between-harnesses).
+- Skills that are a whole repository install, such as [humanizer](https://github.com/blader/humanizer). RigRune leaves out the hidden files and links that belong to the repository, such as `.github`. It used to stop with **Selected skill contains a link or unsafe file**.
 
 ## 0.1.0-beta.4
 

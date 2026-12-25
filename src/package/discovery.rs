@@ -558,6 +558,11 @@ impl Repository {
         };
         self.files.iter().filter_map(move |(key, size)| {
             let sub = key.strip_prefix(&prefix)?;
+            // When the whole repository is one skill, hidden files such as
+            // `.github` and links such as `CLAUDE.md` are for the repository.
+            if path == "." && (size.is_none() || sub.split('/').any(|part| part.starts_with('.'))) {
+                return None;
+            }
             if sub
                 .match_indices('/')
                 .any(|(i, _)| self.paths.contains(&key[..prefix.len() + i]))
@@ -1274,6 +1279,7 @@ mod tests {
     fn root_skill_isolated_from_nested_skills_and_invalid_selections_rejected() -> Result<()> {
         let mut tree = fixture(&[
             ("SKILL.md", b"---\nname: custom\n---"),
+            (".github/workflows/ci.yml", b"on: push"),
             ("child/SKILL.md", b"---\nname: custom\n---"),
             ("broken/SKILL.md", b"\xff"),
             ("unsafe/SKILL.md", b"test"),
@@ -1281,6 +1287,7 @@ mod tests {
         ])?;
         assert!(tree.resolve("custom").is_err());
         assert_eq!(tree.resolve("tools")?.0, ".");
+        tree.add("CLAUDE.md".into(), None)?;
         let pack = tree.package(BTreeSet::from([".".into()]))?;
         assert_eq!(pack.skills["tools"].len(), 1);
         for path in ["broken", "unsafe", "unknown"] {
