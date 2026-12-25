@@ -113,36 +113,42 @@ impl Package {
     }
 }
 
-fn safe_part(part: &str) -> bool {
-    !part.is_empty()
-        && part.len() <= 200
-        && part.chars().all(|c| !c.is_control() && c != '\\')
-        && !private_part(part)
-}
-
-/// Hidden files and those that usually hold a key.
-fn private_part(part: &str) -> bool {
-    part.starts_with('.')
-        || matches!(
-            part,
-            "id_rsa" | "id_ed25519" | "credentials.json" | "auth.json"
-        )
-        || [".env", ".key", ".pem", ".p12"]
-            .iter()
-            .any(|e| part.ends_with(e))
-}
-
-pub fn safe_path(path: &str) -> bool {
+/// A visible file inside a skill. One that comes from a public repository may
+/// have any name, such as `prod.env` with settings or a certificate for tests.
+pub fn plain_path(path: &str) -> bool {
+    let plain = |part: &str| {
+        !part.is_empty()
+            && !part.starts_with('.')
+            && part.len() <= 200
+            && part.chars().all(|c| !c.is_control() && c != '\\')
+    };
     path.len() < 1024
         && path.split('/').count() <= 16
-        && path.split('/').all(safe_part)
+        && path.split('/').all(plain)
         && Path::new(path)
             .components()
             .all(|c| matches!(c, Component::Normal(_)))
 }
 
+/// One that leaves this computer can't look like it holds a key.
+pub fn safe_path(path: &str) -> bool {
+    let private = |part: &str| {
+        matches!(
+            part,
+            "id_rsa" | "id_ed25519" | "credentials.json" | "auth.json"
+        ) || [".env", ".key", ".pem", ".p12"]
+            .iter()
+            .any(|e| part.ends_with(e))
+    };
+    plain_path(path) && !path.split('/').any(private)
+}
+
 pub fn collect(root: &Path, rel: &Path, files: &mut Files, limit: &mut usize) -> Result<()> {
     visit_files(root, rel, &mut |key, path| {
+        ensure!(
+            safe_path(key),
+            "{key} may hold a key. Review its contents before export."
+        );
         ensure!(files.len() < 512, "Too many files for a portable skill");
         let text =
             read_text(path).context("Only UTF-8 resources under 2 MB per file can be shared")?;
@@ -168,7 +174,7 @@ fn visit_files(
         let file = rel.join(e.file_name());
         let key = file.to_str().context("Non UTF-8 filename")?;
         ensure!(
-            safe_path(key),
+            plain_path(key),
             "Hidden or unsafe file in skill. Review its contents before export."
         );
         let ty = e.file_type()?;
@@ -231,7 +237,7 @@ impl Package {
             );
             for (path, body) in files {
                 ensure!(
-                    safe_path(path) && body.len() <= 2_000_000 && !body.contains('\0'),
+                    plain_path(path) && body.len() <= 2_000_000 && !body.contains('\0'),
                     "Invalid path or binary content"
                 );
             }
@@ -300,7 +306,7 @@ impl Package {
         for (key, bytes) in &self.assets {
             let (skill, path) = key.split_once('/').context("Invalid asset path")?;
             ensure!(
-                safe_path(path)
+                plain_path(path)
                     && self
                         .skills
                         .get(skill)

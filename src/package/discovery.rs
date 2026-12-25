@@ -6,7 +6,7 @@ use crate::deploy::files::{MAX_BYTES, MAX_FILES};
 use crate::package::{
     Package,
     abilities::{self, Ability},
-    safe_path,
+    plain_path, safe_path,
 };
 use anyhow::{Context, Result, ensure};
 use flate2::read::GzDecoder;
@@ -490,8 +490,8 @@ impl Repository {
         Ok(tree)
     }
 
-    /// Remember the file a link leads to. Links to folders, to other links and
-    /// out of the repository don't count.
+    /// Remember the file a link leads to, or put the files of a folder in its
+    /// place. Links to other links and out of the repository don't count.
     fn follow(&mut self, link: String, target: &str) {
         let mut parts = link.split('/').collect::<Vec<_>>();
         parts.pop();
@@ -503,13 +503,23 @@ impl Repository {
                 part => parts.push(part),
             }
         }
-        let file = parts.join("/");
-        let known = matches!(self.files.get(&file), Some(Some(_)));
-        if known && parts.last().is_some_and(|name| safe_path(name)) {
-            if self.executables.contains(&file) {
-                self.executables.insert(link.clone());
+        let target = parts.join("/");
+        if matches!(self.files.get(&target), Some(Some(_))) {
+            self.links.insert(link, target);
+            return;
+        }
+        let folder = format!("{target}/");
+        let inside = |(file, size): (&String, &Option<u64>)| {
+            let rest = size.and(file.strip_prefix(&folder))?;
+            Some((format!("{link}/{rest}"), file.clone()))
+        };
+        let copies = self.files.iter().filter_map(inside).collect::<Vec<_>>();
+        if !copies.is_empty() && self.files.len() + copies.len() < 40_000 {
+            self.files.remove(&link);
+            for (copy, file) in copies {
+                self.files.insert(copy.clone(), None);
+                self.links.insert(copy, file);
             }
-            self.links.insert(link, file);
         }
     }
 
@@ -549,11 +559,10 @@ impl Repository {
         for link in links.map(|(link, _)| link.clone()).collect::<Vec<_>>() {
             // GitHub answers with where it leads. Submodules have no answer.
             let target = fetch(&self.raw(&link), 4096).unwrap_or_default();
-            self.follow(link.clone(), &String::from_utf8_lossy(&target));
-            if let Some(file) = self.links.get(&link) {
-                wanted.insert(file.clone(), self.files[file]);
-            }
+            self.follow(link, &String::from_utf8_lossy(&target));
         }
+        let targets = self.links.values();
+        wanted.extend(targets.map(|file| (file.clone(), self.files[file])));
         wanted.retain(|_, size| size.is_some_and(|size| size <= FILE_LIMIT));
         let dir = tempfile::tempdir()?;
         let mut list = String::new();
@@ -716,9 +725,8 @@ impl Repository {
         self.files.iter().filter_map(move |(key, size)| {
             let sub = key.strip_prefix(&prefix)?;
             // Hidden files such as `.gitignore` are for the repository, and so
-            // are links such as `CLAUDE.md` when all of it is one skill. Its
-            // tests may have an `example.env` or a certificate.
-            if sub.split('/').any(super::private_part) || path == "." && size.is_none() {
+            // are links such as `CLAUDE.md` when all of it is one skill.
+            if sub.split('/').any(|part| part.starts_with('.')) || path == "." && size.is_none() {
                 return None;
             }
             if apart.iter().any(|skill| key.starts_with(skill)) {
@@ -1017,7 +1025,7 @@ impl Repository {
                 let linked = self.links.get(&within(dir, sub));
                 let size = linked.map_or(size, |file| self.files[file]);
                 ensure!(
-                    safe_path(sub) && size.is_some(),
+                    plain_path(sub) && size.is_some(),
                     "Selected skill contains a link or unsafe file: {sub}"
                 );
                 count += 1;
@@ -1095,7 +1103,9 @@ impl Repository {
             let pack = self.package(BTreeSet::from([path.clone()]))?;
             let executable = |file: &str| {
                 let inside = file.split_once('/').map_or(file, |(_, rest)| rest);
-                self.executables.contains(&within(path, inside))
+                let file = within(path, inside);
+                self.executables
+                    .contains(self.links.get(&file).unwrap_or(&file))
             };
             for ability in pack.abilities(executable)? {
                 let file = self.place(path, &ability.file);
@@ -1589,25 +1599,24 @@ mod tests {
         let pack = tree.package(BTreeSet::from([".".into()]))?;
         assert_eq!(pack.skills["tools"].len(), 1);
         let pack = tree.package(BTreeSet::from(["unsafe".into()]))?;
-        assert_eq!(pack.skills["unsafe"].len(), 1);
+        assert_eq!(pack.skills["unsafe"].len(), 2);
         for path in ["broken", "unknown"] {
             assert!(tree.package(BTreeSet::from([path.into()])).is_err());
         }
         let pack = tree.package(BTreeSet::from(["child".into()]))?;
         assert_eq!(pack.skills["child"].len(), 1);
         tree.add("child/link".into(), None)?;
-        for outside in [
-            "/etc/passwd",
-            "../../x",
-            "../unsafe",
-            "../unsafe/server.key",
-        ] {
+        for outside in ["/etc/passwd", "../../x", "../nowhere", "link"] {
             tree.follow("child/link".into(), outside);
             assert!(tree.package(BTreeSet::from(["child".into()])).is_err());
         }
         tree.follow("child/link".into(), "../unsafe/SKILL.md");
         let pack = tree.package(BTreeSet::from(["child".into()]))?;
         assert_eq!(pack.skills["child"]["link"], "test");
+        tree.links.clear();
+        tree.follow("child/link".into(), "../unsafe");
+        let pack = tree.package(BTreeSet::from(["child".into()]))?;
+        assert_eq!(pack.skills["child"]["link/SKILL.md"], "test");
         Ok(())
     }
     #[test]
