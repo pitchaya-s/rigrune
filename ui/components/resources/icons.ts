@@ -60,6 +60,8 @@ export const icons: Icon[] = entries.map(([source, slug, title], index) => {
     color: source === "Lobe" && slug.endsWith("-color"),
   };
   byId.set(id, icon);
+  // The command line takes the names from lucide.dev.
+  if (symbol) byId.set("lucide:" + slug, icon);
   // Only a plain mark can win automatic matching. Color and text variants
   // remain available as explicit choices.
   if (source === "Lobe" && slug.includes("-")) return icon;
