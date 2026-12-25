@@ -17,6 +17,7 @@
 - `rigrune imports` shows the name of each MCP server. It said **nothing** before.
 - A long description ends after a whole word with **…** in the details of a skill. It used to stop in the middle of a word.
 - `rigrune run codex --with Review -p "PROMPT"` answers when another agent calls it. Codex waited forever for the end of a pipe that the agent kept open. What you pipe in still reaches the harness.
+- `rigrune collection create` also takes the icon and the resources, as in `rigrune collection create Frontend review --icon palette`. That is one command and not three, which counts when a script fills a large library.
 - `rigrune collection icon` takes the names on [lucide.dev](https://lucide.dev/icons/), such as `lucide:cloud`, and the older names that Lucide replaced, such as `lucide:accessibility`. Some of them showed as a folder.
 - An MCP server that you add with `rigrune install-mcp` shows the site it is from. It said **From MCP registry** before.
 - `rigrune mcp doctor` says that a remote server has nothing to start. It used to say that only local servers can be shared.

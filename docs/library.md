@@ -97,8 +97,8 @@ Create a collection with the **+** next to **Collections**, then drag a resource
 Click the collection name in the toolbar once or double-click it in the sidebar to rename it. Press **Enter** or click away to save. Press **Esc** to cancel.
 
 ```bash
-rigrune collection create Frontend
-rigrune collection add Frontend review reviewer
+rigrune collection create Frontend review --icon palette
+rigrune collection add Frontend reviewer
 rigrune collections
 rigrune organize
 ```

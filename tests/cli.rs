@@ -203,8 +203,14 @@ fn resources_catalog_and_reviewed_mutations() {
     .unwrap();
     let items = r.run(&["list", "panel"]);
     let id = items["items"][0]["id"].as_str().unwrap();
-    r.run(&["collection", "create", "Dev/Frontend"]);
-    r.run(&["collection", "add", "Dev/Frontend", id]);
+    r.run(&[
+        "collection",
+        "create",
+        "Dev/Frontend",
+        id,
+        "--icon",
+        "palette",
+    ]);
     r.run(&["label", id, "--tag", "ui", "--favorite", "true"]);
     let matches = r.run(&["list", "#ui", "--group", "Dev", "--favorites"]);
     assert_eq!(matches["items"][0]["id"], id);

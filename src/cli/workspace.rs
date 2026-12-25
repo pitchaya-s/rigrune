@@ -224,7 +224,15 @@ pub(super) enum Collection {
     /// Rename or move a collection. Its deployments follow
     Rename { name: String, to: String },
     /// Start a collection. Use Parent/Child for one inside another
-    Create { name: String },
+    Create {
+        name: String,
+        /// What to put in it, by name, path or ID
+        #[arg(value_name = "RESOURCE")]
+        ids: Vec<String>,
+        /// An icon's name, such as rocket
+        #[arg(long)]
+        icon: Option<String>,
+    },
     /// Put collections in a folder, or back at the top level without --to
     Move {
         #[arg(required = true, value_name = "COLLECTION")]
@@ -430,6 +438,23 @@ fn notices(scan: &Value) {
     }
 }
 
+/// Add resources to a collection, and say which.
+fn put(
+    catalog: &mut Catalog,
+    names: &Names,
+    group: &str,
+    words: Vec<String>,
+) -> Result<Vec<String>> {
+    let mut added = vec![];
+    for word in words {
+        let id = names.resource(&word)?;
+        added.push(names.of(&id));
+        let labels = catalog.labels.entry(id).or_default();
+        labels.groups.insert(group.to_owned());
+    }
+    Ok(added)
+}
+
 /// Change the catalog, and say what changed.
 fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
     let mut catalog: Catalog = serde_json::from_value(scan["catalog"].clone())?;
@@ -519,29 +544,27 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
                     done = format!("Unpinned {}.", listed(&all));
                     catalog.pinned.retain(|name| !all.contains(name));
                 }
-                Create { name } => {
+                Create { name, ids, icon } => {
                     ensure!(
                         !catalog.groups.contains(&name),
                         "You already have a collection called {name}"
                     );
-                    done = c.hint(format!(
-                        "Created {name}. Fill it with rigrune collection add {} RESOURCE",
-                        typed(&name)
-                    ));
-                    catalog.add_group(&name)
+                    done = if ids.is_empty() {
+                        c.hint(format!(
+                            "Created {name}. Fill it with rigrune collection add {} RESOURCE",
+                            typed(&name)
+                        ))
+                    } else {
+                        let added = put(&mut catalog, &names, &name, ids)?;
+                        format!("Created {name} with {}.", listed(&added))
+                    };
+                    catalog.add_group(&name);
+                    if let Some(icon) = icon {
+                        catalog.folder_icons.insert(name, icon);
+                    }
                 }
                 Add { name, ids } => {
-                    let mut added = vec![];
-                    for word in ids {
-                        let id = names.resource(&word)?;
-                        added.push(names.of(&id));
-                        catalog
-                            .labels
-                            .entry(id)
-                            .or_default()
-                            .groups
-                            .insert(name.clone());
-                    }
+                    let added = put(&mut catalog, &names, &name, ids)?;
                     done = format!("Added {} to {name}.", listed(&added));
                 }
                 Remove { name, ids } => {
