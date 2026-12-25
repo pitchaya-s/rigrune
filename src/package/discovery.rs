@@ -236,6 +236,9 @@ fn index_folder(path: &str) -> &str {
     }
 }
 
+/// The largest file to read from a repository.
+const READ_LIMIT: u64 = 2_000_000;
+
 /// A script that comes with a hook.
 struct Script {
     /// As the review lists it. The library keeps it at `hooks/NAME/` this.
@@ -438,7 +441,7 @@ impl Repository {
             format!("{path}/{file}")
         };
         ensure!(
-            matches!(self.files.get(&key), Some(Some(0..=2_000_000))),
+            matches!(self.files.get(&key), Some(Some(0..=READ_LIMIT))),
             "Missing, linked or oversized file"
         );
         if let Some(data) = self.contents.get(&key) {
@@ -652,7 +655,8 @@ impl Repository {
             .ok()
             .context("Hooks must be UTF-8 text")?;
         crate::hooks::parse_library(&text)?;
-        let doc: Value = serde_json::from_str(&text)?;
+        let mut doc: Value = serde_json::from_str(&text)?;
+        crate::hooks::rewrite(&mut doc["hooks"], &crate::hooks::no_fallback);
         let dir = path.rsplit_once('/').map_or(".", |(dir, _)| dir);
         let mut scripts = Vec::new();
         for item in doc["supportingFiles"].as_array().into_iter().flatten() {
@@ -689,32 +693,37 @@ impl Repository {
                 "This hook runs {name}, which isn't a file in the repository"
             );
         }
-        let beside = |deep: bool| {
-            let folders = named.iter().filter_map(|name| name.rsplit_once('/'));
-            let folders = folders.map(|(dir, _)| dir).collect::<BTreeSet<_>>();
-            let mut found = named.clone();
-            for folder in folders {
-                let prefix = within(root, folder) + "/";
-                found.extend(
-                    self.files
-                        .iter()
-                        .filter(|(file, size)| {
-                            *file != path && size.is_some_and(|size| size <= 256 * 1024)
-                        })
-                        .filter_map(|(file, _)| Some((file, file.strip_prefix(&prefix)?)))
-                        .filter(|(_, rest)| deep || !rest.contains('/'))
-                        .filter(|(file, _)| self.loadable(file))
-                        .map(|(_, rest)| format!("{folder}/{rest}"))
-                        .filter(|name| plain(name)),
-                );
-            }
-            found
+        let folders: BTreeSet<_> = named
+            .iter()
+            .map(|name| name.rsplit_once('/').map_or(".", |(dir, _)| dir))
+            .collect();
+        let beside = |folder: &str, deep: bool| {
+            let prefix = match (root, folder) {
+                (".", ".") => String::new(),
+                (_, ".") => format!("{root}/"),
+                _ => within(root, folder) + "/",
+            };
+            self.files
+                .iter()
+                .filter(|(file, size)| *file != path && size.is_some_and(|size| size <= READ_LIMIT))
+                .filter_map(|(file, _)| Some((file, file.strip_prefix(&prefix)?)))
+                .filter(|(_, rest)| deep || !rest.contains('/'))
+                .filter(|(file, _)| self.loadable(file))
+                .map(|(_, rest)| within(folder, rest))
+                .filter(|name| plain(name))
+                .collect::<BTreeSet<_>>()
         };
-        let few = |found: &BTreeSet<String>| found.len() <= 40;
-        let found = Some(beside(true))
-            .filter(few)
-            .or_else(|| Some(beside(false)).filter(few))
-            .unwrap_or_else(|| named.clone());
+        // Folders before the ones they are in, whose files can be too many.
+        let mut found = named.clone();
+        for folder in folders.into_iter().rev() {
+            for deep in [true, false] {
+                let more: BTreeSet<_> = found.union(&beside(folder, deep)).cloned().collect();
+                if more.len() <= 40 {
+                    found = more;
+                    break;
+                }
+            }
+        }
         Ok(found
             .into_iter()
             .map(|name| Script {
@@ -1269,6 +1278,24 @@ mod tests {
             commands[1]["command"],
             "a=1; node ${CLAUDE_PLUGIN_ROOT}/hooks/kit/scripts/note.mjs"
         );
+        // A script at the plugin's top, with a bundle as large as a build makes.
+        let hook = json!({"hooks": {"Stop": [{"hooks": [
+            {"type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT:-.}/guard.js\""},
+        ]}]}})
+        .to_string();
+        let bundle = vec![b' '; 500_000];
+        let pack = fixture(&[
+            ("kit/hooks/hooks.json", hook.as_bytes()),
+            ("kit/guard.js", b"require('./lib/rules')\n"),
+            ("kit/lib/rules.js", &bundle),
+            ("other/run.sh", b"echo\n"),
+        ])?
+        .package(["kit/hooks/hooks.json".into()].into())?;
+        assert_eq!(
+            pack.hook_files.keys().collect::<Vec<_>>(),
+            ["kit/guard.js", "kit/lib/rules.js"]
+        );
+        assert!(pack.hooks["kit.json"].contains("${CLAUDE_PLUGIN_ROOT}/hooks/kit/guard.js"));
         // A script that isn't there would fail each time the hook runs.
         let missing = fixture(&files[..1])?.package(["kit/hooks/hooks.json".into()].into());
         assert!(missing.is_err());

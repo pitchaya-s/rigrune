@@ -90,6 +90,20 @@ fn plugin_slashes(command: &str) -> impl Iterator<Item = usize> {
     })
 }
 
+/// Leave out what a command falls back to without its plugin's folder, as in
+/// `${CLAUDE_PLUGIN_ROOT:-.}/run.sh`. A library hook always has the folder.
+pub(crate) fn no_fallback(command: &str) -> String {
+    let start = format!("${{{PLUGIN_ROOT}:-");
+    let mut out = command.to_owned();
+    while let Some(at) = out.find(&start) {
+        let Some(end) = out[at..].find('}') else {
+            break;
+        };
+        out.replace_range(at + start.len() - 2..at + end, "");
+    }
+    out
+}
+
 /// The files a plugin's command names, relative to the plugin's folder.
 pub(crate) fn plugin_files(command: &str) -> impl Iterator<Item = &str> {
     plugin_slashes(command).filter_map(|slash| {

@@ -5,6 +5,7 @@
 - Keep instructions with your skills and agents. RigRune lists the Markdown files in the `instructions/` folder of a source, and deploys them under the name each harness reads, such as `CLAUDE.md` or `AGENTS.md`. See [Share instructions between harnesses](https://pitchaya-s.github.io/rigrune/deploy/#share-instructions-between-harnesses).
 - **Usage & accounts → Context** and `rigrune context` count what the plugins of Claude Code add to each session. One plugin with 40 skills can add over 4,000 tokens, and RigRune left them out before.
 - Skills that are a whole repository install, such as [humanizer](https://github.com/blader/humanizer). RigRune leaves out the hidden files and links that belong to the repository, such as `.github`. It used to stop with **Selected skill contains a link or unsafe file**.
+- A plugin's hook comes with all the scripts it needs. RigRune left out scripts over 256 KB, those beside a script in the plugin's own folder, and all of them when the command said `${CLAUDE_PLUGIN_ROOT:-.}`, and the hook then failed each time it ran. **If you installed such a hook, install it again.**
 - `rigrune imports` shows the name of each MCP server. It said **nothing** before.
 
 ## 0.1.0-beta.4
