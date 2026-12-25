@@ -9,6 +9,11 @@ use std::{
     os::fd::OwnedFd,
     path::{Component, Path, PathBuf},
 };
+
+/// The most that one skill or import can have.
+pub(crate) const MAX_FILES: usize = 16_384;
+pub(crate) const MAX_BYTES: usize = 256_000_000;
+
 pub fn matches_receipt(path: &Path, owned: &Owned) -> bool {
     match owned {
         Owned::Copy { digest, skill } => {
@@ -112,7 +117,7 @@ fn walk_skill(root: &Path, destination: Option<&Path>) -> Result<String> {
     let mut directories = vec![];
     let mut copies = vec![];
     let mut entries = BTreeMap::new();
-    let mut remaining = 64 * 1024 * 1024;
+    let mut remaining = MAX_BYTES;
     while let Some(dir) = pending.pop() {
         ensure!(dir.canonicalize()? == dir, "Skill directory changed");
         for entry in fs::read_dir(&dir)? {
@@ -120,7 +125,7 @@ fn walk_skill(root: &Path, destination: Option<&Path>) -> Result<String> {
             let path = entry.path();
             let rel = path.strip_prefix(root)?;
             ensure!(
-                entries.len() < 4096 && rel.components().count() <= 32,
+                entries.len() < MAX_FILES && rel.components().count() <= 32,
                 "Too many skill files or nested folders"
             );
             let meta = fs::symlink_metadata(&path)?;
@@ -157,7 +162,7 @@ fn walk_skill(root: &Path, destination: Option<&Path>) -> Result<String> {
                     if n == 0 {
                         break;
                     }
-                    ensure!(n <= remaining, "Skill exceeds the 64 MiB review limit");
+                    ensure!(n <= remaining, "Skill exceeds the 256 MB review limit");
                     remaining -= n;
                     digest.update(&buffer[..n]);
                     if let Some(file) = &mut copy {

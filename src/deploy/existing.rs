@@ -6,6 +6,7 @@
 use super::{
     Owned, Planner, Target,
     difference::{self, Difference},
+    files::{MAX_BYTES, MAX_FILES},
     files::{matches_receipt, skill_fingerprint},
     hash,
 };
@@ -67,11 +68,11 @@ pub(super) fn skill_files(root: &Path) -> Result<BTreeMap<PathBuf, (bool, String
                 continue;
             }
             ensure!(
-                kind.is_file() && files.len() < 4096,
+                kind.is_file() && files.len() < MAX_FILES,
                 "Review linked or special files"
             );
             let meta = entry.metadata()?;
-            ensure!(meta.len() <= 64 * 1024 * 1024, "File exceeds 64 MiB");
+            ensure!(meta.len() <= MAX_BYTES as u64, "File exceeds 256 MB");
             files.insert(
                 path.strip_prefix(root)?.to_owned(),
                 (

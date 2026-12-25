@@ -1,6 +1,7 @@
 //! Track installed revisions and preserve local catalog metadata on update.
 use super::{Package, discovery::FILE_LIMIT, visit_files};
 use crate::{
+    deploy::files::{MAX_BYTES, MAX_FILES},
     deploy::{self, difference::Difference},
     inventory::{read_text, read_up_to},
 };
@@ -23,7 +24,7 @@ pub struct Imported {
 pub(super) fn manifest(dir: &Path) -> Result<BTreeMap<String, String>> {
     ensure!(dir.canonicalize()? == dir, "Linked library path");
     let mut hashes = BTreeMap::new();
-    let mut remaining = 64usize * 1024 * 1024;
+    let mut remaining = MAX_BYTES;
     for e in fs::read_dir(dir)? {
         let e = e?;
         let path = e.path();
@@ -32,11 +33,11 @@ pub(super) fn manifest(dir: &Path) -> Result<BTreeMap<String, String>> {
             let mut count = 0;
             visit_files(&path, Path::new(""), &mut |key, file| {
                 count += 1;
-                ensure!(count <= 4096, "Too many imported files");
+                ensure!(count <= MAX_FILES, "Too many imported files");
                 let bytes = read_up_to(file, FILE_LIMIT)?;
                 remaining = remaining
                     .checked_sub(bytes.len())
-                    .context("Import exceeds 64 MiB")?;
+                    .context("Import exceeds 256 MB")?;
                 hashes.insert(format!("{name}/{key}"), deploy::hash(bytes));
                 Ok(())
             })?;

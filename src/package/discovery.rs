@@ -2,6 +2,7 @@ mod bundle;
 
 pub(super) use bundle::{Bundle, github, local};
 
+use crate::deploy::files::{MAX_BYTES, MAX_FILES};
 use crate::package::{
     Package,
     abilities::{self, Ability},
@@ -607,7 +608,8 @@ impl Repository {
         })
     }
 
-    // A nested SKILL.md starts a separate skill, including in root-level repositories.
+    // A skill has everything in its folder, with the skills it opens from there.
+    // Only a skill at the top of a repository stands beside the others in it.
     fn members<'a>(&'a self, path: &str) -> impl Iterator<Item = (&'a str, Option<u64>)> {
         let prefix = if path == "." {
             String::new()
@@ -621,9 +623,10 @@ impl Repository {
             if sub.split('/').any(|part| part.starts_with('.')) || path == "." && size.is_none() {
                 return None;
             }
-            if sub
-                .match_indices('/')
-                .any(|(i, _)| self.paths.contains(&key[..prefix.len() + i]))
+            if path == "."
+                && sub
+                    .match_indices('/')
+                    .any(|(i, _)| self.paths.contains(&key[..i]))
             {
                 return None;
             }
@@ -839,7 +842,7 @@ impl Repository {
             paths,
             ..Default::default()
         };
-        const TOTAL_LIMIT: u64 = 64 * 1024 * 1024;
+        const TOTAL_LIMIT: u64 = MAX_BYTES as u64;
         const PORTABLE_LIMIT: u64 = 6 * 1024 * 1024;
         let mut remaining = TOTAL_LIMIT;
         let mut count = 0;
@@ -858,7 +861,7 @@ impl Repository {
                     let size = self.files.get(&file).copied().flatten();
                     remaining = remaining
                         .checked_sub(size.unwrap_or_default())
-                        .context("Selection exceeds 64 MiB")?;
+                        .context("Selection exceeds 256 MB")?;
                     let body = String::from_utf8(self.read(".", &file)?)
                         .ok()
                         .filter(|s| !s.contains('\0'))
@@ -898,7 +901,7 @@ impl Repository {
                 let name = stem.map_or(name.clone(), |stem| format!("{stem}.md"));
                 remaining = remaining
                     .checked_sub(self.files[dir].unwrap_or_default())
-                    .context("Selection exceeds 64 MiB")?;
+                    .context("Selection exceeds 256 MB")?;
                 let text = String::from_utf8(self.read(".", dir)?)
                     .ok()
                     .context("Agents and commands must be UTF-8 text")?;
@@ -922,10 +925,10 @@ impl Repository {
                     "Selected skill contains a link or unsafe file: {sub}"
                 );
                 count += 1;
-                ensure!(count <= 4096, "Too many skill files");
+                ensure!(count <= MAX_FILES, "Too many skill files");
                 remaining = remaining
                     .checked_sub(size.unwrap())
-                    .context("Selection exceeds 64 MiB")?;
+                    .context("Selection exceeds 256 MB")?;
                 let bytes = self.read_up_to(FILE_LIMIT, dir, sub)?;
                 let text = std::str::from_utf8(&bytes)
                     .ok()
@@ -1305,7 +1308,12 @@ mod tests {
         assert_eq!(preview["path"], "skills/taste-skill");
         assert_eq!(
             preview["files"],
-            json!(["SKILL.md", "assets/image.png", "assets/program.js"])
+            json!([
+                "SKILL.md",
+                "assets/image.png",
+                "assets/program.js",
+                "sub/SKILL.md"
+            ])
         );
         assert_eq!(preview["document"], std::str::from_utf8(doc)?);
         let paths = BTreeSet::from(["skills/taste-skill".into()]);
@@ -1321,9 +1329,10 @@ mod tests {
             program
         );
         assert!(!dir.join("other").exists());
-        assert!(!dir.join("taste-skill/sub").exists());
+        assert!(dir.join("taste-skill/sub/SKILL.md").exists());
         assert_eq!(state.imported[&dir].paths, paths);
         let inventory = crate::inventory::scan_source(&dir)?;
+        assert_eq!(inventory.items.len(), 1);
         assert_eq!(inventory.declared_names[&inventory.items[0].id], name);
         assert_eq!(
             crate::package::record(root.path(), &pack, "Test", &mut state)?,
