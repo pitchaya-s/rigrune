@@ -202,17 +202,20 @@ pub(super) fn accounts(
             let window = limit["label"]
                 .as_str()
                 .map(str::to_owned)
-                .unwrap_or_else(|| format!("{} min", limit["minutes"]));
-            let reset = limit["reset"]
-                .as_i64()
-                .and_then(|t| OffsetDateTime::from_unix_timestamp(t).ok())
-                .map(|t| format!("resets {t}"))
-                .unwrap_or_else(|| text(&limit["resetLabel"]).into());
-            write_line(safe(&format!(
+                .unwrap_or_else(|| span(limit["minutes"].as_i64().unwrap_or_default()));
+            let left = limit["reset"].as_i64();
+            let left = left.map(|t| (t - OffsetDateTime::now_utc().unix_timestamp()) / 60);
+            let reset = match left {
+                Some(left) if left > 0 => format!("resets in {}", span(left)),
+                Some(_) => "has reset".into(),
+                None => text(&limit["resetLabel"]).into(),
+            };
+            let line = format!(
                 "  {}{window}  {percent:.1}% used  {reset} {}",
                 if percent >= threshold { "! " } else { "" },
                 text(&limit["detail"])
-            )))?;
+            );
+            write_line(safe(line.trim_end()))?;
         }
         for (key, label) in [
             ("savedAccounts", "Saved"),
@@ -245,6 +248,17 @@ pub(super) fn accounts(
         }
     }
     Ok(())
+}
+
+/// Minutes in the largest unit that says enough.
+fn span(minutes: i64) -> String {
+    let (n, unit) = match minutes {
+        2880.. => (minutes / 1440, "day"),
+        120.. => (minutes / 60, "hour"),
+        _ => (minutes, "minute"),
+    };
+    let more = if n == 1 { "" } else { "s" };
+    format!("{n} {unit}{more}")
 }
 
 #[derive(Default, serde::Serialize)]

@@ -187,7 +187,7 @@ pub(super) fn handshake(
     if !matches!(request, Request::Scan) {
         ensure!(
             identity.is_some(),
-            "Inspect this host before making changes. Supply --identity from scan."
+            "Add this machine first, with rigrune machine add {label}. A script can pass --identity instead"
         )
     }
     let mut ssh = ssh(host, &[])?;
