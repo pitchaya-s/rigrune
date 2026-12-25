@@ -367,9 +367,9 @@ test("server paths open the editor alongside the list and full screen preserves 
     JSON.stringify({ docs: config.mcpServers.docs }, null, 2),
   );
   await pane.getByText("Unsaved changes").waitFor();
-  assert.ok(
-    await pane.getByRole("button", { name: "Details panel" }).isDisabled(),
-  );
+  await pane
+    .getByRole("button", { name: "Details panel", disabled: true })
+    .waitFor();
   await click("Full screen");
   assert.equal((await pane.boundingBox()).width, 980);
   await page.keyboard.press("Escape");
