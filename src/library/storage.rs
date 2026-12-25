@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     fs,
-    io::Write,
+    io::{ErrorKind, Write},
     os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
 };
@@ -64,22 +64,32 @@ impl State {
 pub(super) struct LockedLibrary {
     pub path: PathBuf,
     pub state: State,
-    _lock: fs::File,
+    _lock: Option<fs::File>,
 }
 
 impl LockedLibrary {
     pub fn open(root: &Path) -> Result<Self> {
-        fs::DirBuilder::new()
+        let made = fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
-            .create(root)?;
-        ensure!(root.canonicalize()? == root, "Linked state directory");
-        let lock = fs::File::options()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(root.join("lock"))?;
-        lock.lock()?;
+            .create(root);
+        let lock = made.and_then(|()| {
+            let mut options = fs::File::options();
+            options.write(true).create(true).truncate(false);
+            options.open(root.join("lock"))
+        });
+        let lock = match lock {
+            // The sandboxes of coding agents allow reading, and a lock doesn't
+            // take more. Without the file there is no library to lock.
+            Err(e) if e.kind() == ErrorKind::ReadOnlyFilesystem => {
+                fs::File::open(root.join("lock")).ok()
+            }
+            lock => Some(lock?),
+        };
+        if let Some(lock) = &lock {
+            ensure!(root.canonicalize()? == root, "Linked state directory");
+            lock.lock()?;
+        }
         let path = root.join("library-v1.json");
         let mut state: State = if path.try_exists()? {
             // Reading from the file itself would ask for one byte at a time.

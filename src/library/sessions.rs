@@ -10,12 +10,13 @@ use super::{
 use crate::{Catalog, hooks::quote, secrets};
 use anyhow::{Context, Result, ensure};
 use memchr::memmem::Finder;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OpenFlags, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
     fs,
+    io::ErrorKind,
     os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::Path,
     sync::Mutex,
@@ -79,11 +80,20 @@ impl Library {
             } => {
                 let catalog = LockedLibrary::open(&self.root)?.state.catalog;
                 let mut db = self.database()?;
-                let left = self.update(&mut db, &catalog)?;
+                // A sandbox can keep it from being written. It then has what
+                // was there the last time someone searched.
+                let behind = db.is_readonly("main")?;
+                let left = match behind {
+                    true => 0,
+                    false => self.update(&mut db, &catalog)?,
+                };
                 let project = project.as_deref();
                 let limit = limit.unwrap_or(SHOWN);
                 let mut found = list(&db, &query, harnesses.as_deref(), project, limit)?;
                 found["left"] = left.into();
+                if behind {
+                    found["behind"] = true.into();
+                }
                 Ok(found)
             }
             Request::Read { harness, id } => {
@@ -147,11 +157,21 @@ impl Library {
             .create(&self.root)?;
         let path = self.root.join(FILE);
         // Nobody else may read it, from before there is anything in it.
-        fs::OpenOptions::new()
+        let writable = fs::OpenOptions::new()
             .create(true)
             .append(true)
             .mode(0o600)
-            .open(&path)?;
+            .open(&path);
+        if let Err(e) = writable {
+            if e.kind() == ErrorKind::ReadOnlyFilesystem && path.is_file() {
+                let db = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
+                if version == VERSION {
+                    return Ok(db);
+                }
+            }
+            return Err(e.into());
+        }
         let db = Connection::open(&path)?;
         // The window and a command can use it at the same time.
         db.busy_timeout(Duration::from_secs(20))?;

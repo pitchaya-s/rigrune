@@ -91,6 +91,9 @@ fn call(c: &Client, request: impl Fn() -> sessions::Request) -> Result<Value> {
             eprint!("\r\x1b[K");
         }
         if left == 0 {
+            if found["behind"] == true && live {
+                eprintln!("RigRune can't write here, so the latest sessions may be missing.");
+            }
             return Ok(found);
         }
         if live {
