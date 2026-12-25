@@ -1,3 +1,5 @@
+mod merge;
+
 use crate::{
     State,
     catalog::Labels,
@@ -88,6 +90,53 @@ impl Step {
             (&self.before, &self.after)
         };
         Entry::matches(live.as_ref(), &self.live) && Entry::matches(slot.as_ref(), &self.slot)
+    }
+    /// What this step wrote, for when something else writes there too.
+    fn written(&self) -> PathBuf {
+        self.slot.with_extension("after")
+    }
+    /// The step that takes only this change back, if the file has others by now.
+    fn rebase(&self) -> Option<Self> {
+        let intact = |entry: &Entry, path: &Path| matches_receipt(path, &entry.content);
+        let Some(
+            after @ Entry {
+                content: Owned::Document(_),
+                ..
+            },
+        ) = &self.after
+        else {
+            return None;
+        };
+        let written = self.written();
+        let read = |path: &Path| crate::inventory::read_text(path).ok();
+        let before = match &self.before {
+            Some(before) => intact(before, &self.slot).then(|| read(&self.slot))??,
+            None => String::new(),
+        };
+        let after = intact(after, &written).then(|| read(&written))??;
+        let now = read(&self.live)?;
+        let text = merge::undo(&self.live, &before, &after, &now)?;
+        let slot = self.slot.with_extension("undo");
+        fs::remove_file(&slot).ok();
+        // A file that only existed for this change goes away.
+        let empty = self.before.is_none() && merge::empty(&self.live, &text);
+        let before = match empty {
+            true => None,
+            false => {
+                let file = write_private(&slot, text.as_bytes()).ok()?;
+                let mode = fs::metadata(&self.live).ok()?.permissions();
+                file.set_permissions(mode).ok()?;
+                file.sync_all().ok()?;
+                Some(Entry::read(&slot, Owned::Document(hash(&text))).ok()?)
+            }
+        };
+        Some(Self {
+            live: self.live.clone(),
+            link: self.link.clone(),
+            slot,
+            before,
+            after: Some(Entry::read(&self.live, Owned::Document(hash(&now))).ok()?),
+        })
     }
     fn transition(&self, forward: bool) -> Result<()> {
         let live = directory(self.live.parent().context("Invalid live destination")?)?;
@@ -244,7 +293,7 @@ impl Journal {
 pub fn restore(path: &Path, state: &mut State, id: &str) -> Result<()> {
     let journal = &mut state.journal;
     let interrupted = journal.pending.is_some();
-    let record = journal
+    let mut record = journal
         .pending
         .as_ref()
         .or_else(|| journal.past.last())
@@ -254,7 +303,13 @@ pub fn restore(path: &Path, state: &mut State, id: &str) -> Result<()> {
         id == record.id,
         "History changed. Refresh before restoring."
     );
-    for s in &record.steps {
+    for s in &mut record.steps {
+        if !interrupted
+            && !s.at(true)
+            && let Some(step) = s.rebase()
+        {
+            *s = step;
+        }
         ensure!(
             s.leads(),
             "Restore blocked. {} leads to another file now",
@@ -262,7 +317,7 @@ pub fn restore(path: &Path, state: &mut State, id: &str) -> Result<()> {
         );
         ensure!(
             s.at(true) || (interrupted && s.at(false)),
-            "Restore blocked. Changed file or backup for {}",
+            "Restore blocked. What this changed in {} is different by now",
             s.live.display()
         );
     }
@@ -653,6 +708,14 @@ pub fn apply(
             step.leads() && step.at(false),
             "Destination changed since review"
         );
+        if let Some(Entry {
+            content: Owned::Document(_),
+            ..
+        }) = &step.after
+            && merge::possible(&step.live)
+        {
+            fs::copy(&step.slot, step.written())?;
+        }
         fsync(directory(step.slot.parent().unwrap())?)?;
         record.steps.push(step);
     }

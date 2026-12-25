@@ -84,7 +84,7 @@ Check the machine and paths in the dialog. Deleting a skill moves its entire fol
 ![Delete resource dialog showing the entire browser-testing skill folder and the Never show again option](assets/delete-resource-light.png#only-light){ .preview loading=lazy }
 ![Delete resource dialog showing the entire browser-testing skill folder and the Never show again option](assets/delete-resource-dark.png#only-dark){ .preview loading=lazy }
 
-Choose **Undo** after deletion or open **History → Restore previous state**. A batch restores in one step, including collection memberships, tags and favorites. RigRune checks for conflicting edits before restoring.
+Choose **Undo** after deletion or open **History → Restore previous state**. A batch restores in one step, including collection memberships, tags and favorites. If a harness or another program has written to the same settings file since, RigRune takes back only its own entries and keeps theirs. It stops when one of those entries was edited.
 
 **Never show again** skips future deletion prompts on this device, including for connected machines. To bring them back, turn on **Settings → Interface → Confirm resource deletion**.
 

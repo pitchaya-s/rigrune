@@ -9,7 +9,7 @@ mod render;
 
 pub use adapter::run;
 pub(crate) use discover::{commands, discover, discover_library, parse_library};
-pub(crate) use patch::{Entry, contains, empty, insert, remove};
+pub(crate) use patch::{Entry, contains, empty, input, insert, remove};
 pub(crate) use render::{Destination, Rendered, destination, patched, render};
 
 use serde::{Deserialize, Serialize};

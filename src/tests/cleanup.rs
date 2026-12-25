@@ -94,9 +94,16 @@ fn skills_move_out_of_the_shared_folder_and_back() -> Result<()> {
             assert!(Path::new(path).exists(), "{path}");
         }
 
+        // `npx skills update` writes the same file.
+        fs::write(&lock, tracked.replace("a/b", "c/d"))?;
         let id = plan["review"].as_str().unwrap().to_owned();
         let after = f.lib.execute(Request::Restore { id })?;
-        assert_eq!(tree(home)?, before);
+        let mut now = tree(home)?;
+        let both = serde_json::from_str::<Value>(&now[&lock])?;
+        assert_eq!(both["skills"]["Kept"]["source"], "a/b");
+        assert_eq!(both["skills"]["other"]["source"], "c/d");
+        now.insert(lock.clone(), before[&lock].clone());
+        assert_eq!(now, before);
         assert_eq!(after["catalog"], catalog);
         assert_eq!(after["assignments"].as_array().unwrap().len(), 2);
     }

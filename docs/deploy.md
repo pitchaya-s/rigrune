@@ -312,4 +312,4 @@ Renaming or moving a collection doesn't touch its files. Its deployments and res
 
 If a connection drops, the machine may already have applied the change. In **Deploy & sync → Machines**, use **Check outcome** before retrying. The CLI equivalent is `rigrune outcome REVIEW_TOKEN` on that machine.
 
-For a completed operation, open **History** and inspect the latest restore point. From the command line, `rigrune history` lists the changes and `rigrune undo` takes back the latest one after you confirm it.
+For a completed operation, open **History** and inspect the latest restore point. From the command line, `rigrune history` lists the changes and `rigrune undo` takes back the latest one after you confirm it. What a harness or another program has written to the same settings file since then stays. If it edited an entry that RigRune would take back, the undo stops and names the file.
