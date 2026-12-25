@@ -32,7 +32,7 @@ pub(super) fn description(text: &str) -> String {
         .or_else(|| field(text, "description:"))
         .unwrap_or_default();
     let words = full.split_whitespace().collect::<Vec<_>>();
-    words.join(" ").chars().take(400).collect()
+    crate::package::directories::clip(&words.join(" "), 400)
 }
 
 impl Inventory {

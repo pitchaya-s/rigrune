@@ -156,7 +156,7 @@ fn indexed_skill(item: &Value) -> Option<Value> {
     if let Some(text) = item["description"].as_str() {
         // AgentSkills.in cuts them in the middle of a word.
         let cut = text.chars().count() == 120 && !text.ends_with(['.', '!', '?', '…']);
-        result["description"] = json!(if cut { whole(text) } else { clip(text) });
+        result["description"] = json!(if cut { whole(text) } else { clip(text, 600) });
     }
     Some(result)
 }
@@ -181,8 +181,9 @@ fn directory(source: &str, page: u32, doc: &Value) -> Result<Value> {
     Ok(json!({"source":source,"results":results,"more":more && !skills.is_empty()}))
 }
 
-fn clip(text: &str) -> String {
-    let Some((end, _)) = text.char_indices().nth(600) else {
+/// The first `length` characters, cut after a whole word.
+pub(crate) fn clip(text: &str, length: usize) -> String {
+    let Some((end, _)) = text.char_indices().nth(length) else {
         return text.into();
     };
     whole(&text[..end])
@@ -203,7 +204,7 @@ pub(super) fn summary(text: Option<&str>) -> Option<String> {
         .min()
         .unwrap_or(text.len());
     let text = text[..end].split_whitespace().collect::<Vec<_>>().join(" ");
-    (!text.is_empty()).then(|| clip(&text))
+    (!text.is_empty()).then(|| clip(&text, 600))
 }
 
 /// A directory entry for an agent or command file on GitHub. As with skill
