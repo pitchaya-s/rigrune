@@ -86,9 +86,11 @@ export function Agents({
           <div className="min-w-0 flex-1">
             <b className="block">RigRune skill</b>
             <p className="mt-1 mb-0 text-sm leading-relaxed text-muted">
-              Teaches your agents to find, install and deploy resources for you,
-              and to start another harness as a subagent. Each harness's own
-              permissions decide what they may do without asking.
+              An ordinary skill that shows your agents how to find, install and
+              deploy resources for you, and how to start another harness as a
+              subagent. Each harness's own permissions decide what they may do
+              without asking. Codex chooses skills by name, so mention RigRune
+              there.
             </p>
           </div>
           <button

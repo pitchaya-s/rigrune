@@ -25,7 +25,7 @@ rigrune run codex --with Review -p "Review my last commit"
 rigrune run claude --with Research -p - < task.md
 ```
 
-Nobody can approve anything in such a run, so the harness refuses what your settings don't allow. Pass its own options after `--` to allow more, such as `-- --sandbox workspace-write` for Codex. The run uses your quota for that harness, and its exit code is the harness's own.
+Nobody can approve anything in such a run, so the harness refuses what your settings don't allow. Pass its own options after `--` to allow more, such as `-- --sandbox workspace-write` for Codex. Outside a Git repository, Codex also wants `-- --skip-git-repo-check`. The run uses your quota for that harness, and its exit code is the harness's own.
 
 ## Let agents use RigRune
 
@@ -38,7 +38,9 @@ rigrune teach codex claude
 
 In the app, open **Settings → Agents** and select **Add skill**.
 
-You review it like any deployment. The skill goes into a collection called **RigRune**, so you can remove it or deploy it elsewhere like any other. Run `rigrune teach` again after you update RigRune to get the matching version.
+This is an ordinary skill, one `SKILL.md` that comes with RigRune and explains its commands. RigRune puts it into a collection called **RigRune** and deploys that to your harnesses, as a link such as `~/.claude/skills/rigrune`. You review it first, and can remove it like any other deployment. An agent sees the name of the skill when a session starts, and opens it when your request fits. Nothing else is added to your prompts or settings.
+
+Run `rigrune teach` again after you update RigRune to get the matching version.
 
 Then ask for things in your own words:
 
@@ -46,7 +48,11 @@ Then ask for things in your own words:
 - "Let Codex review this with my Review collection, then fix what it finds."
 - "Which of my skills has no session used this month?"
 
+Codex 0.176 and later chooses skills by name only, so mention RigRune there: "Use RigRune to have Claude Code review this."
+
 An agent runs `rigrune` like any other command, so the permissions of its harness decide what it may do without asking you. The skill tells agents to show you a plan before they change harness files. That is guidance, not a lock. To be asked every time, run `rigrune permissions ask "rigrune deploy"`. See [Permission rules](permissions.md).
+
+In its read-only sandbox, Codex can look things up with RigRune. For a change or a run it asks you to approve the command, and can remember your answer for commands that start the same way.
 
 ## What each harness gets
 

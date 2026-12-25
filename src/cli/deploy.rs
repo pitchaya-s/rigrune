@@ -24,7 +24,7 @@ pub(super) enum Changes {
     Deploy(Choice),
     /// Teach your agents to use RigRune, with a skill that comes with it
     #[command(
-        after_help = "Examples:\n  rigrune teach\n  rigrune teach codex claude\nThe skill explains how to find, install and deploy things and how to start another harness with rigrune run. The harness's own permissions decide what an agent may do without asking. After you update RigRune, run this again."
+        after_help = "Examples:\n  rigrune teach\n  rigrune teach codex claude\nThis deploys an ordinary skill, a SKILL.md that explains how to find, install and deploy things and how to start another harness with rigrune run. An agent opens it when your request fits. Codex chooses skills by name, so mention RigRune there. The harness's own permissions decide what an agent may do without asking. After you update RigRune, run this again."
     )]
     Teach {
         /// Such as codex or claude. Leave it out for all of yours
