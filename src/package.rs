@@ -470,28 +470,30 @@ impl Package {
         } else {
             None
         };
-        for (path, text) in &output {
-            if present.as_ref().is_some_and(|p| p.contains_key(path)) {
-                continue;
-            }
-            let file = temp.path().join(path);
+        let new = output
+            .iter()
+            .filter(|(path, _)| !present.as_ref().is_some_and(|p| p.contains_key(*path)))
+            .map(|(path, text)| (temp.path().join(path), path, text))
+            .collect::<Vec<_>>();
+        for (file, path, text) in &new {
             fs::create_dir_all(file.parent().unwrap())?;
-            let mut handle = fs::File::create_new(&file)?;
+            let mut handle = fs::File::create_new(file)?;
             handle.write_all(text)?;
             // Skills and hooks may run their scripts directly.
             if executable(path, text) {
                 use std::os::unix::fs::PermissionsExt;
                 handle.set_permissions(fs::Permissions::from_mode(0o755))?;
             }
-            handle.sync_all()?;
-            if present.is_some() {
-                let place = dest.join(path);
-                fs::create_dir_all(place.parent().unwrap())?;
-                fs::rename(&file, place)?;
-            }
         }
+        deploy::files::flush(&new.iter().map(|(file, ..)| file).collect::<Vec<_>>())?;
         if present.is_none() {
             fs::rename(temp.path(), &dest)?;
+        } else {
+            for (file, path, _) in &new {
+                let place = dest.join(path);
+                fs::create_dir_all(place.parent().unwrap())?;
+                fs::rename(file, place)?;
+            }
         }
         catalog.sources.insert(dest.clone());
         if let Some(origin) = &self.origin {

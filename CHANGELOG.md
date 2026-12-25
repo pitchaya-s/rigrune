@@ -10,6 +10,7 @@
 - Skills with a file over 2 MB install, such as [archify](https://github.com/tt-a1i/archify). RigRune used to stop with **Missing, linked or oversized file**. The limit is now 32 MB for a file and 64 MB for the skill.
 - Skills, agents and commands install from large repositories, such as [scientific-agent-skills](https://github.com/K-Dense-AI/scientific-agent-skills). RigRune downloads only the files you chose. It used to stop with **Download exceeds the 33554432 byte limit** or **Incomplete archive**.
 - A plugin's hook comes with all the scripts it needs. RigRune left out scripts over 256 KB, those beside a script in the plugin's own folder, and all of them when the command said `${CLAUDE_PLUGIN_ROOT:-.}` or found the folder itself, as in [ponytail](https://github.com/DietrichGebert/ponytail). The hook then failed each time it ran. **If you installed such a hook, install it again.**
+- Packs with many files install faster. One with 100 skills takes 5 seconds and not 12.
 - `rigrune imports` shows the name of each MCP server. It said **nothing** before.
 - A long description ends after a whole word with **…** in the details of a skill. It used to stop in the middle of a word.
 - `rigrune run codex --with Review -p "PROMPT"` answers when another agent calls it. Codex waited forever for the end of a pipe that the agent kept open. What you pipe in still reaches the harness.

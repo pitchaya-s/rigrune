@@ -81,6 +81,23 @@ pub(super) fn stage_copy(source: &Path, slot: &Path, skill: bool, expected: &str
     Ok(())
 }
 
+/// Write new files out to the disk. All at once, because a disk's journal takes
+/// as long for one file as for many.
+pub(crate) fn flush(files: &[impl AsRef<Path> + Sync]) -> std::io::Result<()> {
+    std::thread::scope(|scope| {
+        let parts = files.chunks(files.len().div_ceil(32).max(1)).map(|part| {
+            scope.spawn(|| {
+                part.iter()
+                    .try_for_each(|file| fs::File::open(file)?.sync_all())
+            })
+        });
+        let threads: Vec<_> = parts.collect();
+        threads
+            .into_iter()
+            .try_for_each(|thread| thread.join().expect("a thread that only syncs"))
+    })
+}
+
 // The harness will see the whole directory, including scripts and binary assets.
 pub(super) fn skill_fingerprint(root: &Path) -> Result<String> {
     walk_skill(root, None)
@@ -93,6 +110,7 @@ fn walk_skill(root: &Path, destination: Option<&Path>) -> Result<String> {
     let mut buffer = [0u8; 16384];
     let mut pending = vec![root.to_owned()];
     let mut directories = vec![];
+    let mut copies = vec![];
     let mut entries = BTreeMap::new();
     let mut remaining = 64 * 1024 * 1024;
     while let Some(dir) = pending.pop() {
@@ -133,7 +151,7 @@ fn walk_skill(root: &Path, destination: Option<&Path>) -> Result<String> {
                 let mut f = fs::File::from(fd);
                 ensure!(f.metadata()?.is_file(), "Skill file changed");
                 let mut digest = Sha256::new();
-                let mut copy = output.map(fs::File::create_new).transpose()?;
+                let mut copy = output.as_ref().map(fs::File::create_new).transpose()?;
                 loop {
                     let n = f.read(&mut buffer)?;
                     if n == 0 {
@@ -148,7 +166,7 @@ fn walk_skill(root: &Path, destination: Option<&Path>) -> Result<String> {
                 }
                 if let Some(file) = copy {
                     file.set_permissions(meta.permissions())?;
-                    file.sync_all()?;
+                    copies.extend(output);
                 }
                 Some(format!("{:x}", digest.finalize()))
             };
@@ -160,6 +178,7 @@ fn walk_skill(root: &Path, destination: Option<&Path>) -> Result<String> {
         "Missing SKILL.md"
     );
     if let Some(root) = destination {
+        flush(&copies)?;
         for (dir, permissions) in directories.into_iter().rev() {
             let file = fs::File::open(dir)?;
             file.set_permissions(permissions)?;
