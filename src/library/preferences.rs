@@ -15,10 +15,11 @@ fn valid(key: &str, v: &Value) -> bool {
         "editor:fontSize" => matches!(v.as_u64(), Some(12 | 14 | 16 | 18)),
         "discover:sort" => choice(&["", "name", "publisher", "installs"]),
         "discover:view" | "deploy:view" => choice(&["grid", "list"]),
+        "sidebar:sort" => choice(&["name", "size", "used", "custom"]),
         "deploy:group" => choice(&["collection", "location"]),
         "discover:relatedCount" => v.as_u64().is_some_and(|n| n > 0 && n <= 9007199254740991),
         "sidebar:closed-sections" => {
-            list(|s| matches!(s.as_str(), Some("Library" | "Collections")))
+            list(|s| matches!(s.as_str(), Some("Library" | "Pinned" | "Collections")))
         }
         "sidebar:counts"
         | "editor:wrap"
@@ -52,6 +53,7 @@ fn valid(key: &str, v: &Value) -> bool {
             })
         }),
         "harness:order"
+        | "sidebar:closed-folders"
         | "deploy:hidden-harnesses"
         | "deploy:where"
         | "deploy:hidden-collections" => list(Value::is_string),

@@ -12,6 +12,7 @@ import {
 import { AddMachineDialog } from "../app/AddMachineDialog";
 import { Activation } from "./Activation";
 import { call, checkSnapshot, local, type Machine } from "../lib/hosts";
+import type { Activity } from "../library/activity";
 import type { Snapshot, Target } from "../lib/types";
 import { useHarnesses } from "../settings/preferences";
 import { MachineStatus } from "./MachineStatus";
@@ -51,6 +52,7 @@ type Props = {
   selectAssignment: (target?: Target) => void;
   remember: (machines: Machine[]) => void;
   current: Station;
+  activity?: Activity;
   known: Machine[];
   initial: string;
   busy: boolean;
@@ -64,6 +66,7 @@ export function Workspace({
   selectAssignment,
   remember,
   current,
+  activity,
   known,
   initial,
   manageHarnesses,
@@ -251,6 +254,7 @@ export function Workspace({
         <DeploymentGrid
           key={generation}
           stations={stations}
+          activity={activity}
           all={all}
           initial={initial}
           manageHarnesses={manageHarnesses}

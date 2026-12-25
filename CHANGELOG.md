@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pin, sort and group collections. **Pin to top** keeps a collection in its own section of the sidebar. **…** beside **Collections** sorts by name, size, last use or an order that you drag, and **New folder…** puts several collections in one folder that you can also deploy as one. The Deploy page follows the same order, and folders stay closed when you restart. In the terminal, use `rigrune collection pin` and `rigrune collection move Rust Python --to Code`. See [Pin, sort and group collections](https://pitchaya-s.github.io/rigrune/library/#pin-sort-and-group-collections).
+- Commands accept the short name of a collection in a folder, such as `Rust` for `Code/Rust`. A collection keeps its color when you move it.
 - Keep instructions with your skills and agents. RigRune lists the Markdown files in the `instructions/` folder of a source, and deploys them under the name each harness reads, such as `CLAUDE.md` or `AGENTS.md`. See [Share instructions between harnesses](https://pitchaya-s.github.io/rigrune/deploy/#share-instructions-between-harnesses).
 - **Usage & accounts → Context** and `rigrune context` count what the plugins of Claude Code add to each session. One plugin with 40 skills can add over 4,000 tokens, and RigRune left them out before.
 - Skills with a hidden file such as `.gitignore` install, without that file. RigRune used to stop with **Selected skill contains a link or unsafe file**. Skills that are a whole repository install too, such as [humanizer](https://github.com/blader/humanizer).

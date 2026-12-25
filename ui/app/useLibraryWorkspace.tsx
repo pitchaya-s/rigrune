@@ -1,15 +1,19 @@
 import {
   Combine,
   FolderCode,
+  FolderInput,
   FolderOpen,
   Palette,
   Pencil,
+  Pin,
+  PinOff,
   LayoutGrid,
   Share2,
   Trash2,
 } from "lucide-react";
 import React, { useState } from "react";
 import { type MenuItem } from "../components/ContextMenu";
+import { leafOf, sortCollections } from "../lib/collections";
 import { libraryView } from "../lib/harnesses";
 import {
   getLabels,
@@ -43,7 +47,10 @@ export function useLibraryWorkspace(
 ) {
   const { machine, snapshot: source, setProblem, busy, load } = library;
   const { changePage, showSettings } = navigation;
-  const { inspector: preferredInspector } = usePreferences();
+  const {
+    inspector: preferredInspector,
+    collectionSort: [sort],
+  } = usePreferences();
   const [narrow, setNarrow] = useState(false);
   const compactInspector = useState(false);
   const [, setOverlay] = compactInspector;
@@ -62,10 +69,14 @@ export function useLibraryWorkspace(
   const [inspector, setInspector] = narrow
     ? compactInspector
     : preferredInspector;
-  const snapshot = React.useMemo(
-    () => source && libraryView(source, layout),
-    [source, layout],
-  );
+  const used = sort === "used" ? activity : undefined;
+  const snapshot = React.useMemo(() => {
+    if (!source) return;
+    const shown = libraryView(source, layout);
+    // Every list of collections follows the order in the sidebar.
+    const groups = sortCollections(source, sort, used);
+    return { ...shown, catalog: { ...shown.catalog, groups } };
+  }, [source, layout, sort, used]);
   const [view, setView] = useState(all);
   const [query, setQuery] = useState("");
   const [kinds, setKinds] = useState<string[]>([]);
@@ -248,8 +259,24 @@ export function useLibraryWorkspace(
       },
     );
   }
+  const putInFolder = (names: string[], folder: string) =>
+    load({ action: "move", version, names, folder }, () => {
+      const moved = names.find((name) => group && belongs([group], name));
+      const at = folder && folder + "/";
+      if (moved)
+        setView("group:" + at + leafOf(moved) + group.slice(moved.length));
+      setModal(undefined);
+    });
+  const pinCollection = (name: string, on: boolean) =>
+    save((d) => {
+      const others = (d.pinned ?? []).filter((g) => g !== name);
+      d.pinned = on ? [...others, name] : others;
+    });
+  const orderCollections = (groups: string[]) =>
+    save((d) => (d.order = groups));
   const groupAssignments = assignments.filter((a) => a.target.group === group);
   const collectionMenu = (g: string): MenuItem[] => {
+    const pinned = !!c.pinned?.includes(g);
     const go = (m: Modal) => () => {
       navigate("group:" + g);
       open(m);
@@ -261,6 +288,11 @@ export function useLibraryWorkspace(
         icon: <FolderOpen />,
         onSelect: () => navigate("group:" + g),
       },
+      {
+        label: pinned ? "Unpin" : "Pin to top",
+        icon: pinned ? <PinOff /> : <Pin />,
+        onSelect: () => pinCollection(g, !pinned),
+      },
       "separator",
       {
         label: "Change collection icon…",
@@ -268,6 +300,11 @@ export function useLibraryWorkspace(
         onSelect: go("collectionIcon"),
       },
       { label: "Rename…", icon: <Pencil />, onSelect: go("rename") },
+      {
+        label: "Move to folder…",
+        icon: <FolderInput />,
+        onSelect: go("move"),
+      },
       { label: "Compose…", icon: <Combine />, onSelect: go("composition") },
       { label: "Share…", icon: <Share2 />, onSelect: go("share") },
       {
@@ -344,6 +381,9 @@ export function useLibraryWorkspace(
       showSettings,
       collectionMenu,
       moveCollection,
+      putInFolder,
+      pinCollection,
+      orderCollections,
     },
   };
 }

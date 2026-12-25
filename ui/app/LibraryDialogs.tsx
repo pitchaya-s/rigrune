@@ -4,10 +4,12 @@ import { cn, dangerous, dialogScope } from "../components/ui";
 import { Exchange } from "../discover/Exchange";
 import { serverName, type Entry } from "../discover/catalog";
 import { checkSnapshot } from "../lib/hosts";
+import { leafOf } from "../lib/collections";
 import { displayName } from "../lib/kinds";
 import { belongs } from "../lib/types";
 import { CreateDialog } from "../library/CreateDialog";
 import { DeployDialog } from "../library/DeployDialog";
+import { MoveToFolder, NewFolder } from "../library/FolderDialogs";
 import { InboxReview } from "../library/InboxReview";
 import { organizeDraft } from "../library/organization";
 import { OrganizeDialogs } from "../library/OrganizeDialogs";
@@ -45,7 +47,7 @@ export function LibraryDialogs({
     filters: { query, kinds, locations, readers },
     selection: { selected, setSelected, ids },
     dialogs: { setModal, value, setValue, open, close },
-    actions: { save, update, navigate, organize, moveCollection },
+    actions: { save, update, navigate, organize, moveCollection, putInFolder },
   } = model;
   const c = snapshot.catalog;
   const inside = c.groups.filter((g) => g !== group && belongs([g], group));
@@ -70,6 +72,8 @@ export function LibraryDialogs({
           rename: "Rename collection",
           history: "History",
           new: "New collection",
+          folder: "New folder",
+          move: "Move " + leafOf(group) + " to a folder",
           create: setup ? "Set up " + serverName(setup) : "New resource",
           composition: "Compose " + group,
           organize: "Organize " + what(ids),
@@ -154,6 +158,18 @@ export function LibraryDialogs({
         <SkillTest machine={machine} id={ids[0]} close={close} />
       )}
       {modal === "project" && <SaveToProject model={model} />}
+      {modal === "folder" && (
+        <NewFolder catalog={c} busy={busy} close={close} move={putInFolder} />
+      )}
+      {modal === "move" && (
+        <MoveToFolder
+          catalog={c}
+          group={group}
+          busy={busy}
+          close={close}
+          move={putInFolder}
+        />
+      )}
       <OrganizeDialogs
         key={modal}
         snapshot={snapshot}

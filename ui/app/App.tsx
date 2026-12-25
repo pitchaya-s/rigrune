@@ -145,7 +145,15 @@ export function App() {
     filters: { view },
     selection: { selected, setSelected },
     dialogs: { modal, setModal, open },
-    actions: { savePaths, navigate, organize, collectionMenu, moveCollection },
+    actions: {
+      savePaths,
+      navigate,
+      organize,
+      collectionMenu,
+      moveCollection,
+      pinCollection,
+      orderCollections,
+    },
   } = model;
   async function connect(next: Machine) {
     if (!(await switchMachine(next))) return false;
@@ -218,6 +226,8 @@ export function App() {
               selected={selected}
               organize={organize}
               moveCollection={moveCollection}
+              pinCollection={pinCollection}
+              orderCollections={orderCollections}
             />
           </ResizablePanel>
         )}
@@ -340,6 +350,7 @@ export function App() {
               className={pageClass}
             >
               <Workspace
+                activity={activity.data}
                 manageHarnesses={() => showSettings("harnesses")}
                 addProject={() => showSettings("projects")}
                 start={{

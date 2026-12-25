@@ -11,6 +11,9 @@ export type Catalog = {
   copy_into_projects?: boolean;
   folder_icons?: Record<string, string>;
   folder_colors?: Record<string, string>;
+  pinned?: string[];
+  /** For the custom order. Collections missing here come last. */
+  order?: string[];
   roots: Record<string, string>;
   recipes: Record<string, Recipe>;
   filters: Record<string, import("../library/organization").Filter>;

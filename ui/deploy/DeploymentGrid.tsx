@@ -15,6 +15,7 @@ import {
 import { ViewToggle } from "../components/ViewToggle";
 import { type Machine } from "../lib/hosts";
 import { type Target } from "../lib/types";
+import type { Activity } from "../library/activity";
 import { useHarnesses, usePreferences } from "../settings/preferences";
 import { AssignmentRow } from "./Activation";
 import {
@@ -47,6 +48,7 @@ type Props = {
   staged?: Row[];
   reviewed: () => void;
   stations: Station[];
+  activity?: Activity;
   all: Machine[];
   initial: string;
   connect: (m: Machine) => void;
@@ -57,6 +59,7 @@ type Props = {
 };
 export function DeploymentGrid({
   stations,
+  activity,
   all,
   initial,
   manageHarnesses,
@@ -81,6 +84,7 @@ export function DeploymentGrid({
     hiddenHarnesses: [, setHidden],
     hiddenCollections: [hiddenGroups, setHiddenGroups],
     grouping: [grouping, setGrouping],
+    collectionSort: [sort],
     deployView: [view, setView],
   } = usePreferences();
   const [query, setQuery] = useState("");
@@ -231,6 +235,8 @@ export function DeploymentGrid({
     },
     initial,
     grouping,
+    sort,
+    activity,
     stacked,
     current,
     enabled,
@@ -425,7 +431,8 @@ export function DeploymentGrid({
               )
               .sort(
                 (a, b) =>
-                  a.target.group.localeCompare(b.target.group) ||
+                  groups.indexOf(a.target.group) -
+                    groups.indexOf(b.target.group) ||
                   compare(a.target.harness, b.target.harness),
               );
             return (

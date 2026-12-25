@@ -14,7 +14,15 @@ import { type ReactNode } from "react";
 import { CollectionFolder } from "../components/CollectionFolder";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { cn } from "../components/ui";
+import {
+  depthOf,
+  foldersOf,
+  leafOf,
+  sortCollections,
+  type CollectionSort,
+} from "../lib/collections";
 import { inSentence, type Machine } from "../lib/hosts";
+import type { Activity } from "../library/activity";
 import {
   assignmentSkills,
   type Assignment,
@@ -44,19 +52,6 @@ function itemsOf(data: Station["data"]) {
   }
   return items;
 }
-
-// Nearest parent first: "A/B/C" gives "A/B", then "A".
-const parents = (group: string) =>
-  group
-    .split("/")
-    .slice(1)
-    .map((_, i) =>
-      group
-        .split("/")
-        .slice(0, i + 1)
-        .join("/"),
-    )
-    .reverse();
 
 // Grid cells. A cell is on, changed, off or staged; a cell another location
 // already provides shows where it comes from.
@@ -127,6 +122,8 @@ export function buildDeploymentRows({
   stageRow,
   initial,
   grouping,
+  sort,
+  activity,
   stacked,
   current,
   enabled,
@@ -142,6 +139,8 @@ export function buildDeploymentRows({
   stageRow: (keys: string[], undo: boolean) => void;
   initial: string;
   grouping: string;
+  sort: CollectionSort;
+  activity?: Activity;
   stacked: boolean;
   current: RefObject<HTMLTableRowElement | null>;
   enabled: (name: string) => boolean;
@@ -166,11 +165,11 @@ export function buildDeploymentRows({
     harness: string,
   ): { via: string[]; harnesses?: boolean; partial?: boolean } {
     const m = p.station.machine;
-    const parent = parents(group).find((g) =>
+    const parent = foldersOf(group).find((g) =>
       on(m, { group: g, project: p.project, harness }),
     );
     if (parent) return { via: [parent.split("/").at(-1)!] };
-    const lineage = [group, ...parents(group)];
+    const lineage = [group, ...foldersOf(group)];
     if (
       p.project !== null &&
       lineage.some((g) => on(m, { group: g, project: null, harness }))
@@ -248,9 +247,22 @@ export function buildDeploymentRows({
   const inUse = new Set(
     stations.flatMap((s) => s.data.assignments.map((a) => a.target.harness)),
   );
-  const groups = [
-    ...new Set(shown.flatMap((p) => p.station.data.catalog.groups)),
-  ].sort();
+  // As the sidebar lists them. Machines share one list.
+  const catalogs = [...new Set(shown.map((p) => p.station))].map((s) => s.data);
+  const every = (read: (data: Station["data"]) => string[] | undefined) => [
+    ...new Set(catalogs.flatMap((data) => read(data) ?? [])),
+  ];
+  const shelf = {
+    groups: every((data) => data.catalog.groups),
+    pinned: every((data) => data.catalog.pinned),
+    order: every((data) => data.catalog.order),
+  };
+  const memberships = Object.assign({}, ...catalogs.map((d) => d.memberships));
+  const groups = sortCollections(
+    { catalog: shelf, memberships },
+    sort,
+    activity,
+  );
   const visibleGroups = groups.filter((g) => !hiddenGroups.includes(g));
   const q = query.trim().toLowerCase();
   const listed = visibleGroups.filter(
@@ -454,14 +466,13 @@ export function buildDeploymentRows({
       .catalog;
   }
   function collection(group: string, place?: Place) {
-    const parts = group.split("/");
     const members = shown
       .map((p) => p.station.data.memberships[group])
       .find(Boolean);
     return (
       <div
         className="flex flex-col items-start gap-0.5"
-        style={{ paddingLeft: (parts.length - 1) * 16 }}
+        style={{ paddingLeft: depthOf(shelf, group) * 16 }}
       >
         <span title={group} className="flex items-center gap-2">
           <CollectionFolder
@@ -470,7 +481,7 @@ export function buildDeploymentRows({
             className="size-4"
           />
           <span className="max-w-70 overflow-hidden text-ellipsis">
-            {parts.at(-1)}
+            {leafOf(group)}
           </span>
           {members && (
             <small className={labelCount}>{Object.keys(members).length}</small>

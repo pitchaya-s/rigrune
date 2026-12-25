@@ -4,6 +4,7 @@ import {
   ChartNoAxesCombined,
   Compass,
   FolderPlus,
+  Folders,
   History,
   LayoutGrid,
   List,
@@ -165,6 +166,14 @@ export function QuickOpen({
         icon: <FolderPlus />,
         words: "create group",
         run: () => open("new"),
+      },
+      {
+        key: "action:folder",
+        type: "Action",
+        label: "New folder",
+        icon: <Folders />,
+        words: "group collections",
+        run: () => open("folder"),
       },
       {
         key: "action:rescan",

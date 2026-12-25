@@ -6,6 +6,7 @@ import {
   propose,
   suggested,
 } from "../ui/library/organization.ts";
+import { depthOf, sortCollections } from "../ui/lib/collections.ts";
 
 const home = "/home/sam";
 const skill = (name) => ({
@@ -131,4 +132,31 @@ test("a word from the path to home does not match everything kept there", () => 
   assert.equal(found("sam"), false);
   assert.equal(found("~/.claude lint"), true);
   assert.equal(found(home + "/.claude/skills"), true);
+});
+
+test("a pinned collection leaves its folder and every other one keeps its place", () => {
+  const catalog = {
+    groups: ["Code", "Code/Rust", "Code/Rust/Async", "Code/Web", "app", "Zoo"],
+    pinned: ["Zoo", "Code/Rust"],
+    order: ["Zoo", "app", "Code/Web"],
+  };
+  const memberships = { app: { a: [] }, "Code/Web": { a: [], b: [] } };
+  const order = (sort) => sortCollections({ catalog, memberships }, sort);
+  const pinned = ["Code/Rust", "Code/Rust/Async", "Zoo"];
+  assert.deepEqual(order("name"), [...pinned, "app", "Code", "Code/Web"]);
+  assert.deepEqual(order("size"), [...pinned, "app", "Code", "Code/Web"]);
+  assert.deepEqual(order("custom"), [
+    "Zoo",
+    "Code/Rust",
+    "Code/Rust/Async",
+    "app",
+    "Code",
+    "Code/Web",
+  ]);
+  assert.deepEqual(
+    ["Code/Rust", "Code/Rust/Async", "Code/Web"].map((g) =>
+      depthOf(catalog, g),
+    ),
+    [0, 1, 1],
+  );
 });

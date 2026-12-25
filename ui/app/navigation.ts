@@ -9,6 +9,8 @@ export type Modal =
   | "rename"
   | "history"
   | "new"
+  | "folder"
+  | "move"
   | "create"
   | "composition"
   | "organize"

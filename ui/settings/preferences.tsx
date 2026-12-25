@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useView } from "../components/ViewToggle";
 import { harnessLayout } from "../lib/harnesses";
+import { collectionSorts } from "../lib/collections";
 import type { Snapshot } from "../lib/types";
 import { isStrings, useStored } from "../lib/stored";
 import { useMotion } from "../lib/motion";
@@ -56,6 +57,11 @@ function useDevicePreferences() {
   const motion = useMotion();
   const inspector = useFlag("library:details", true);
   const counts = useFlag("sidebar:counts", true);
+  const collectionSort = useStored(
+    "sidebar:sort",
+    "name",
+    oneOf(collectionSorts.map((s) => s.value)),
+  );
   const confirmDelete = useFlag("library:confirm-delete", true);
   const compact = useFlag("library:compact", false);
   const wrap = useFlag("editor:wrap", true);
@@ -139,6 +145,7 @@ function useDevicePreferences() {
     motion,
     inspector,
     counts,
+    collectionSort,
     compact,
     confirmDelete,
     wrap,

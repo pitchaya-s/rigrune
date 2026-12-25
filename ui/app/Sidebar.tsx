@@ -19,6 +19,11 @@ import {
   Plus,
   Search,
   FolderPlus,
+  Folders,
+  FoldVertical,
+  UnfoldVertical,
+  ArrowDown,
+  ArrowUp,
   LayoutGrid,
   MessagesSquare,
   NotebookPen,
@@ -29,14 +34,25 @@ import {
 } from "lucide-react";
 import { type Open, type Navigate, type Page, all } from "./navigation";
 import { notices } from "./scanNotices";
+import {
+  collectionSorts,
+  depthOf,
+  folderOf,
+  folders,
+  foldersOf,
+  leafOf,
+  pinOf,
+  siblings,
+} from "../lib/collections";
 import { shortcut } from "../lib/shortcuts";
 import { type Snapshot, type Resource, toggle } from "../lib/types";
 import { cn, line, sidebar, sidebarItem as railItem } from "../components/ui";
 
-import { useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import {
   anchorOf,
   ContextMenu,
+  MenuButton,
   type MenuAnchor,
   type MenuItem,
 } from "../components/ContextMenu";
@@ -66,8 +82,14 @@ const footerItem = cn(
   "relative w-auto flex-1 justify-center gap-1.75 px-1 py-1.75 text-xs text-(--rail-footer) hover:text-ink",
 );
 const collectionType = "application/x-rigrune-collection";
-const dropHighlight =
-  "bg-(--rail-selected) shadow-[inset_0_0_0_1px_var(--rail-accent)]";
+const dropHighlight = {
+  into: "bg-(--rail-selected) shadow-[inset_0_0_0_1px_var(--rail-accent)]",
+  before: "shadow-[0_-2px_0_var(--rail-accent)]",
+  after: "shadow-[0_2px_0_var(--rail-accent)]",
+};
+// No collection can be called this.
+const pinnedHeading = "/pinned";
+type Drop = { on: string; how: keyof typeof dropHighlight };
 
 export function Sidebar({
   snapshot,
@@ -84,6 +106,8 @@ export function Sidebar({
   selected,
   organize,
   moveCollection,
+  pinCollection,
+  orderCollections,
 }: {
   snapshot: Snapshot;
   machineMenu: ReactNode;
@@ -98,10 +122,13 @@ export function Sidebar({
   inView: (r: Resource, v: string) => boolean;
   selected: string[];
   moveCollection: (from: string, to: string) => void;
+  pinCollection: (name: string, on: boolean) => void;
+  orderCollections: (groups: string[]) => void;
   organize: (ids: string[], g: string) => void;
 }) {
   const {
     counts: [counts],
+    collectionSort: [sort, setSort],
   } = usePreferences();
   const activeView = page === "library" ? view : undefined;
   const { enabled } = useHarnesses(snapshot.harnesses);
@@ -111,8 +138,12 @@ export function Sidebar({
     [],
     isStrings,
   );
-  const [collapsed, setCollapsed] = useState<string[]>([]);
-  const [target, setTarget] = useState<string>();
+  const [collapsed, setCollapsed] = useStored<string[]>(
+    "sidebar:closed-folders",
+    [],
+    isStrings,
+  );
+  const [target, setTarget] = useState<Drop>();
   const [dragging, setDragging] = useState("");
   const [renaming, setRenaming] = useState("");
   const [menu, setMenu] = useState<MenuAnchor & { group: string }>();
@@ -121,7 +152,68 @@ export function Sidebar({
     inventory: { items },
   } = snapshot;
   const warnings = notices(snapshot.inventory.warnings, snapshot.home);
-  function sectionHeading(name: "Library" | "Collections") {
+  // Open the folder of a collection that was opened from somewhere else.
+  const opened = activeView?.startsWith("group:") ? activeView.slice(6) : "";
+  useEffect(() => {
+    const above = foldersOf(opened);
+    if (collapsed.some((g) => above.includes(g)))
+      setCollapsed(collapsed.filter((g) => !above.includes(g)));
+  }, [opened]);
+  const isPinned = (g: string) => !!c.pinned?.includes(g);
+  const pinned = c.groups.filter((g) => pinOf(c, g));
+  const loose = c.groups.filter((g) => !pinOf(c, g));
+  const parents = folders(c.groups);
+  /** Put one beside another in the custom order. */
+  function reorder(g: string, beside: string, after: boolean) {
+    const list = c.groups.filter((other) => other !== g);
+    list.splice(list.indexOf(beside) + (after ? 1 : 0), 0, g);
+    orderCollections(list);
+  }
+  function menuOf(g: string): MenuItem[] {
+    const [first, pin, ...rest] = collectionMenu(g);
+    const near = siblings(c, g);
+    const at = near.indexOf(g);
+    const step = (by: number, label: string, icon: ReactNode): MenuItem => ({
+      label,
+      icon,
+      disabled: !near[at + by],
+      onSelect: () => reorder(g, near[at + by], by > 0),
+    });
+    const order = [
+      step(-1, "Move up", <ArrowUp />),
+      step(1, "Move down", <ArrowDown />),
+    ];
+    return [first, pin, ...(sort === "custom" ? order : []), ...rest];
+  }
+  const allClosed = parents.every((g) => collapsed.includes(g));
+  const options: MenuItem[] = [
+    { heading: "Sort by" },
+    ...collectionSorts.map(({ value, label }) => ({
+      label,
+      checked: sort === value,
+      onSelect: () => {
+        // Start from the order on screen.
+        if (value === "custom" && !c.order?.length) orderCollections(c.groups);
+        setSort(value);
+      },
+    })),
+    "separator",
+    {
+      label: "New folder…",
+      icon: <Folders />,
+      onSelect: () => open("folder"),
+    },
+    ...(parents.length
+      ? [
+          {
+            label: allClosed ? "Expand all folders" : "Collapse all folders",
+            icon: allClosed ? <UnfoldVertical /> : <FoldVertical />,
+            onSelect: () => setCollapsed(allClosed ? [] : parents),
+          },
+        ]
+      : []),
+  ];
+  function sectionHeading(name: "Library" | "Pinned" | "Collections") {
     const expanded = !closedSections.includes(name);
     return (
       <h3 className="m-0 min-w-0 flex-1">
@@ -137,9 +229,11 @@ export function Sidebar({
             )}
           />
           <span>
-            {name === "Collections" && dragging.includes("/")
-              ? "Move to top level"
-              : name}
+            {name === "Collections" && isPinned(dragging)
+              ? "Unpin"
+              : name === "Collections" && dragging.includes("/")
+                ? "Move to top level"
+                : name}
           </span>
         </button>
       </h3>
@@ -147,24 +241,41 @@ export function Sidebar({
   }
   // The empty path is the top level, available on the Collections heading.
   function dropTarget(parent: string) {
-    const leaf = dragging.slice(dragging.lastIndexOf("/") + 1);
+    const leaf = leafOf(dragging);
     const destination = parent ? parent + "/" + leaf : leaf;
+    const unpin = !parent && isPinned(dragging);
     const canMove =
       dragging &&
       parent !== dragging &&
       !parent.startsWith(dragging + "/") &&
-      destination !== dragging;
+      (unpin || destination !== dragging);
+    const beside =
+      !!parent &&
+      sort === "custom" &&
+      dragging !== parent &&
+      siblings(c, parent).includes(dragging);
+    // In the custom order, the edges of a row put a collection beside it.
+    function how(e: DragEvent<HTMLDivElement>): Drop["how"] | undefined {
+      const { top, height } = e.currentTarget.getBoundingClientRect();
+      const at = (e.clientY - top) / height;
+      const shut = !parents.includes(parent) || collapsed.includes(parent);
+      if (beside && at < 0.3) return "before";
+      if (beside && at > 0.7 && shut) return "after";
+      return canMove ? "into" : undefined;
+    }
     return {
       onDragOver(e: DragEvent<HTMLDivElement>) {
-        if (canMove && e.dataTransfer.types.includes(collectionType)) {
-          e.dataTransfer.dropEffect = "move";
-        } else if (
-          !parent ||
-          !e.dataTransfer.types.includes("application/x-rigrune")
-        )
-          return;
+        const { types } = e.dataTransfer;
+        const place = types.includes(collectionType)
+          ? how(e)
+          : parent && types.includes("application/x-rigrune")
+            ? "into"
+            : undefined;
+        if (!place) return setTarget(undefined);
+        if (types.includes(collectionType)) e.dataTransfer.dropEffect = "move";
         e.preventDefault();
-        setTarget(parent);
+        if (target?.on !== parent || target.how !== place)
+          setTarget({ on: parent, how: place });
       },
       onDragLeave(e: DragEvent<HTMLDivElement>) {
         if (!e.currentTarget.contains(e.relatedTarget as Node))
@@ -173,10 +284,16 @@ export function Sidebar({
       onDrop(e: DragEvent<HTMLDivElement>) {
         e.preventDefault();
         setTarget(undefined);
-        if (canMove && e.dataTransfer.getData(collectionType) === dragging) {
+        if (e.dataTransfer.getData(collectionType) === dragging && dragging) {
+          const place = how(e);
           setDragging("");
-          setCollapsed((list) => list.filter((path) => path !== parent));
-          moveCollection(dragging, destination);
+          if (place === "before" || place === "after")
+            reorder(dragging, parent, place === "after");
+          else if (place && unpin) pinCollection(dragging, false);
+          else if (place) {
+            setCollapsed(collapsed.filter((path) => path !== parent));
+            moveCollection(dragging, destination);
+          }
           return;
         }
         const id = e.dataTransfer.getData("application/x-rigrune");
@@ -185,6 +302,104 @@ export function Sidebar({
       },
     };
   }
+  const pinTarget = {
+    onDragOver(e: DragEvent<HTMLDivElement>) {
+      if (!dragging || isPinned(dragging)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      setTarget({ on: pinnedHeading, how: "into" });
+    },
+    onDragLeave: () => setTarget(undefined),
+    onDrop(e: DragEvent<HTMLDivElement>) {
+      e.preventDefault();
+      setTarget(undefined);
+      setDragging("");
+      if (dragging) pinCollection(dragging, true);
+    },
+  };
+  function collectionRow(g: string) {
+    const nested = c.groups.some((x) => folderOf(x) === g && !isPinned(x));
+    const size = items.filter((r) => inView(r, "group:" + g)).length;
+    return (
+      <div
+        key={g}
+        className={cn(
+          "my-px flex items-center rounded-md hover:bg-bg",
+          activeView === "group:" + g && chosen,
+          dragging === g && "opacity-50",
+          target?.on === g && dropHighlight[target.how],
+        )}
+        style={{ paddingLeft: Math.min(50, depthOf(c, g) * 16) }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenu({ ...anchorOf(e), group: g });
+        }}
+        {...dropTarget(g)}
+      >
+        {nested ? (
+          <button
+            className="m-0 -ml-2 w-4.5 flex-none justify-center self-stretch p-0 text-muted hover:bg-transparent hover:text-ink"
+            aria-label={"Expand or collapse " + g}
+            aria-expanded={!collapsed.includes(g)}
+            onClick={() => setCollapsed(toggle(collapsed, g))}
+          >
+            <ChevronRight
+              className={cn(
+                "size-2.5! [transition:rotate_0.15s]",
+                !collapsed.includes(g) && "rotate-90",
+              )}
+            />
+          </button>
+        ) : (
+          <span className="w-2.5 flex-none" />
+        )}
+        {renaming === g ? (
+          <CollectionNameInput
+            path={g}
+            rename={moveCollection}
+            close={() => setRenaming("")}
+            className="flex-1"
+          />
+        ) : (
+          <button
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData(collectionType, g);
+              setDragging(g);
+            }}
+            onDragEnd={() => {
+              setDragging("");
+              setTarget(undefined);
+            }}
+            onDoubleClick={() => setRenaming(g)}
+            onKeyDown={(e) => {
+              if (e.key === "F2") {
+                e.preventDefault();
+                setRenaming(g);
+              }
+            }}
+            className="m-0 flex-1 justify-start gap-2.5 py-1.75 pr-2.5 pl-0 hover:bg-transparent short:py-1.25"
+            title={g}
+            aria-current={activeView === "group:" + g ? "page" : undefined}
+            onClick={() => navigate("group:" + g)}
+          >
+            <CollectionFolder name={g} catalog={c} />
+            <span>{leafOf(g)}</span>
+            {counts && <small className={count}>{size}</small>}
+          </button>
+        )}
+      </div>
+    );
+  }
+  const shown = (g: string) => {
+    const pin = pinOf(c, g);
+    const top = pin ? foldersOf(pin) : [];
+    return (
+      pin === g ||
+      !foldersOf(g).some((f) => collapsed.includes(f) && !top.includes(f))
+    );
+  };
   // Scan notices need the room that the names take in a narrow sidebar.
   const footerLabel = warnings.length ? "@max-[200px]:sr-only" : "";
   return (
@@ -306,15 +521,40 @@ export function Sidebar({
             </button>
           ))}
         </div>
+        {pinned.length > 0 && (
+          <>
+            <div
+              className={cn(
+                "mt-3 mb-0.5 rounded-md short:mt-1.5",
+                target?.on === pinnedHeading && dropHighlight.into,
+              )}
+              {...pinTarget}
+            >
+              {sectionHeading("Pinned")}
+            </div>
+            <div hidden={closedSections.includes("Pinned")}>
+              {pinned.filter(shown).map(collectionRow)}
+            </div>
+          </>
+        )}
         <div
           className={cn(
             line,
             "mt-3 rounded-md short:mt-1.5",
-            target === "" && dropHighlight,
+            target?.on === "" && dropHighlight.into,
           )}
           {...dropTarget("")}
         >
           {sectionHeading("Collections")}
+          {c.groups.length > 0 && (
+            <MenuButton
+              label="Sort and folders"
+              menu="Sort and folders"
+              items={options}
+              end
+              className="m-0 px-1.25 py-1.75 hover:bg-bg short:py-1.25"
+            />
+          )}
           {c.groups.length > 0 && (
             <button
               className="m-0 shrink-0 px-1.25 py-1.75 hover:bg-bg hover:text-ink short:py-1.25"
@@ -337,96 +577,14 @@ export function Sidebar({
               <span>New collection</span>
             </button>
           )}
-          {c.groups
-            .filter((g) => !collapsed.some((t) => g.startsWith(t + "/")))
-            .map((g) => {
-              const parts = g.split("/"),
-                nested = c.groups.some((x) => x.startsWith(g + "/"));
-              return (
-                <div
-                  key={g}
-                  className={cn(
-                    "my-px flex items-center rounded-md hover:bg-bg",
-                    activeView === "group:" + g && chosen,
-                    dragging === g && "opacity-50",
-                    target === g && dropHighlight,
-                  )}
-                  style={{ paddingLeft: Math.min(50, (parts.length - 1) * 16) }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setMenu({ ...anchorOf(e), group: g });
-                  }}
-                  {...dropTarget(g)}
-                >
-                  {nested ? (
-                    <button
-                      className="m-0 -ml-2 w-4.5 flex-none justify-center self-stretch p-0 text-muted hover:bg-transparent hover:text-ink"
-                      aria-label={"Expand or collapse " + g}
-                      aria-expanded={!collapsed.includes(g)}
-                      onClick={() => setCollapsed(toggle(collapsed, g))}
-                    >
-                      <ChevronRight
-                        className={cn(
-                          "size-2.5! [transition:rotate_0.15s]",
-                          !collapsed.includes(g) && "rotate-90",
-                        )}
-                      />
-                    </button>
-                  ) : (
-                    <span className="w-2.5 flex-none" />
-                  )}
-                  {renaming === g ? (
-                    <CollectionNameInput
-                      path={g}
-                      rename={moveCollection}
-                      close={() => setRenaming("")}
-                      className="flex-1"
-                    />
-                  ) : (
-                    <button
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.effectAllowed = "move";
-                        e.dataTransfer.setData(collectionType, g);
-                        setDragging(g);
-                      }}
-                      onDragEnd={() => {
-                        setDragging("");
-                        setTarget(undefined);
-                      }}
-                      onDoubleClick={() => setRenaming(g)}
-                      onKeyDown={(e) => {
-                        if (e.key === "F2") {
-                          e.preventDefault();
-                          setRenaming(g);
-                        }
-                      }}
-                      className="m-0 flex-1 justify-start gap-2.5 py-1.75 pr-2.5 pl-0 hover:bg-transparent short:py-1.25"
-                      title={g}
-                      aria-current={
-                        activeView === "group:" + g ? "page" : undefined
-                      }
-                      onClick={() => navigate("group:" + g)}
-                    >
-                      <CollectionFolder name={g} catalog={c} />
-                      <span>{parts.at(-1)}</span>
-                      {counts && (
-                        <small className={count}>
-                          {items.filter((r) => inView(r, "group:" + g)).length}
-                        </small>
-                      )}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+          {loose.filter(shown).map(collectionRow)}
         </div>
       </div>
       {menu && (
         <ContextMenu
           label={"Collection " + menu.group}
           at={menu}
-          items={collectionMenu(menu.group)}
+          items={menuOf(menu.group)}
           onClose={() => setMenu(undefined)}
         />
       )}

@@ -96,14 +96,28 @@ Create a collection with the **+** next to **Collections**, then drag a resource
 
 Click the collection name in the toolbar once or double-click it in the sidebar to rename it. Press **Enter** or click away to save. Press **Esc** to cancel.
 
-Drag a collection onto another collection in the sidebar to make it a child. To move it back to the top level, drag it onto the **Collections** heading. Its children, icons, colors, resource memberships and deployments move with it.
-
 ```bash
 rigrune collection create Frontend
 rigrune collection add Frontend review reviewer
 rigrune collections
 rigrune organize
 ```
+
+### Pin, sort and group collections
+
+- **Pin:** right-click a collection and choose **Pin to top**. Pinned collections have their own section above the others. Choose **Unpin** to put one back.
+- **Sort:** choose **…** beside **Collections**, then **Name**, **Most resources**, **Last used** or **Custom order**. In the custom order, drag a collection between two others, or right-click it and choose **Move up** or **Move down**. The Deploy page and the collection menus use the same order.
+- **Folders:** choose **…** and then **New folder…**, name it and select the collections to put in it. To move one later, right-click it and choose **Move to folder…**, or drag it onto the folder. To take it out, drag it onto the **Collections** heading.
+
+A folder is a collection too. Opening it shows everything inside, and deploying it deploys everything inside. A collection that you move keeps its icon, color, resources and deployments.
+
+```bash
+rigrune collection pin Frontend
+rigrune collection move Rust Python --to Code
+rigrune collection move Rust
+```
+
+Without `--to`, `move` puts the collection back at the top level. Commands also accept the short name of a collection in a folder, such as `Rust` for `Code/Rust`, when no other collection has that name.
 
 To send resources to someone else, select them, or open **Collection actions** (**…**) for a whole collection, and choose **Share**. RigRune [takes out what looks like a secret](privacy.md#secrets) and says where. Read the text through for anything else that is private, then choose **Copy**. They paste it in **Discover → Import JSON**. If you manage other machines, you can send it straight to one of them from the same dialog. An MCP server with a key in its settings can't be shared. One that [refers to an environment variable](deploy.md#servers-that-need-an-api-key) can, and each person sets their own value.
 
