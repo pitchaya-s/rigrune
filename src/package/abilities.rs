@@ -2,7 +2,11 @@
 //! read keys. Fixed rules look for it, line by line. They miss what they don't
 //! know, so nothing here says that something is safe.
 use super::Package;
-use crate::{hooks, inventory::read_bytes, library::accounts::TOOLS};
+use crate::{
+    hooks,
+    inventory::{read_bytes, read_up_to},
+    library::accounts::TOOLS,
+};
 use anyhow::Result;
 use serde::Serialize;
 use serde_json::Value;
@@ -153,7 +157,8 @@ pub(crate) fn installed(source: &Path) -> Result<Vec<Ability>> {
             continue;
         }
         super::visit_files(&entry.path(), Path::new(""), &mut |key, path| {
-            files.insert(format!("{name}/{key}"), Cow::Owned(read_bytes(path)?));
+            let bytes = read_up_to(path, super::discovery::FILE_LIMIT)?;
+            files.insert(format!("{name}/{key}"), Cow::Owned(bytes));
             Ok(())
         })?;
     }

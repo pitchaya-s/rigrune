@@ -1,8 +1,8 @@
 //! Track installed revisions and preserve local catalog metadata on update.
-use super::{Package, visit_files};
+use super::{Package, discovery::FILE_LIMIT, visit_files};
 use crate::{
     deploy::{self, difference::Difference},
-    inventory::read_text,
+    inventory::{read_text, read_up_to},
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -33,7 +33,7 @@ pub(super) fn manifest(dir: &Path) -> Result<BTreeMap<String, String>> {
             visit_files(&path, Path::new(""), &mut |key, file| {
                 count += 1;
                 ensure!(count <= 4096, "Too many imported files");
-                let bytes = crate::inventory::read_bytes(file)?;
+                let bytes = read_up_to(file, FILE_LIMIT)?;
                 remaining = remaining
                     .checked_sub(bytes.len())
                     .context("Import exceeds 64 MiB")?;

@@ -10,6 +10,10 @@ pub fn read_text(path: &Path) -> Result<String> {
 }
 
 pub(crate) fn read_bytes(path: &Path) -> Result<Vec<u8>> {
+    read_up_to(path, 2_000_000)
+}
+
+pub(crate) fn read_up_to(path: &Path, limit: u64) -> Result<Vec<u8>> {
     ensure!(
         fs::symlink_metadata(path)?.is_file(),
         "expected a regular file"
@@ -22,8 +26,12 @@ pub(crate) fn read_bytes(path: &Path) -> Result<Vec<u8>> {
     let file = fs::File::from(fd);
     ensure!(file.metadata()?.is_file(), "unsupported file");
     let mut text = Vec::new();
-    file.take(2_000_001).read_to_end(&mut text)?;
-    ensure!(text.len() <= 2_000_000, "file exceeds 2 MB");
+    file.take(limit + 1).read_to_end(&mut text)?;
+    ensure!(
+        text.len() as u64 <= limit,
+        "file exceeds {} MB",
+        limit / 1_000_000
+    );
     Ok(text)
 }
 

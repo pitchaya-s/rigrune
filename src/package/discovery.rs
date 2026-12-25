@@ -238,6 +238,8 @@ fn index_folder(path: &str) -> &str {
 
 /// The largest file to read from a repository.
 const READ_LIMIT: u64 = 2_000_000;
+/// The largest file in a skill. Some bring a program or a font.
+pub(super) const FILE_LIMIT: u64 = 32_000_000;
 
 /// A script that comes with a hook.
 struct Script {
@@ -413,7 +415,7 @@ impl Repository {
                 tree.executables.insert(path.clone());
             }
             tree.add(path.clone(), ty.is_file().then_some(file.size()))?;
-            if ty.is_file() && file.size() <= 2_000_000 {
+            if ty.is_file() && file.size() <= FILE_LIMIT {
                 remaining = remaining
                     .checked_sub(file.size())
                     .context("Repository is too large")?;
@@ -435,19 +437,23 @@ impl Repository {
     }
 
     fn read(&self, path: &str, file: &str) -> Result<Vec<u8>> {
+        self.read_up_to(READ_LIMIT, path, file)
+    }
+
+    fn read_up_to(&self, limit: u64, path: &str, file: &str) -> Result<Vec<u8>> {
         let key = if path == "." {
             file.into()
         } else {
             format!("{path}/{file}")
         };
         ensure!(
-            matches!(self.files.get(&key), Some(Some(0..=READ_LIMIT))),
-            "Missing, linked or oversized file"
+            matches!(self.files.get(&key), Some(Some(size)) if *size <= limit),
+            "Missing, linked or oversized file: {key}"
         );
         if let Some(data) = self.contents.get(&key) {
             return Ok(data.clone());
         }
-        fetch(&self.raw(&key), READ_LIMIT as usize)
+        fetch(&self.raw(&key), limit as usize)
     }
 
     /// Download only the files of a selection, several at a time.
@@ -461,7 +467,7 @@ impl Repository {
                 wanted.extend(members.map(|(file, size)| (within(path, file), size)));
             }
         }
-        wanted.retain(|_, size| size.is_some_and(|size| size <= READ_LIMIT));
+        wanted.retain(|_, size| size.is_some_and(|size| size <= FILE_LIMIT));
         let dir = tempfile::tempdir()?;
         let mut list = String::new();
         for (i, path) in wanted.keys().enumerate() {
@@ -610,9 +616,9 @@ impl Repository {
         };
         self.files.iter().filter_map(move |(key, size)| {
             let sub = key.strip_prefix(&prefix)?;
-            // When the whole repository is one skill, hidden files such as
-            // `.github` and links such as `CLAUDE.md` are for the repository.
-            if path == "." && (size.is_none() || sub.split('/').any(|part| part.starts_with('.'))) {
+            // Hidden files such as `.gitignore` are for the repository, and so
+            // are links such as `CLAUDE.md` when all of it is one skill.
+            if sub.split('/').any(|part| part.starts_with('.')) || path == "." && size.is_none() {
                 return None;
             }
             if sub
@@ -914,13 +920,14 @@ impl Repository {
                 remaining = remaining
                     .checked_sub(size.unwrap())
                     .context("Selection exceeds 64 MiB")?;
-                let bytes = self.read(dir, sub)?;
+                let bytes = self.read_up_to(FILE_LIMIT, dir, sub)?;
                 let text = std::str::from_utf8(&bytes)
                     .ok()
                     .filter(|s| !s.contains('\0'));
                 if sub == "SKILL.md" {
                     files.insert(sub.into(), skill_text(text)?.to_owned());
                 } else if let Some(text) = text
+                    && text.len() as u64 <= READ_LIMIT
                     && files.len() < 511
                     && remaining >= TOTAL_LIMIT - PORTABLE_LIMIT
                 {
@@ -1279,16 +1286,21 @@ mod tests {
     fn review_matches_frontmatter_and_keeps_binary_assets_out_of_json() -> Result<()> {
         let doc = b"---\nname: 'design-taste-frontend'\n---\nDesign";
         let data = b"\x89PNG\x00\xff";
+        let program = vec![b' '; READ_LIMIT as usize + 1];
         let mut tree = fixture(&[
             ("skills/taste-skill/SKILL.md", doc),
             ("skills/taste-skill/assets/image.png", data),
+            ("skills/taste-skill/assets/program.js", &program),
             ("skills/taste-skill/sub/SKILL.md", b"Nested"),
             ("other/SKILL.md", b"Sibling"),
         ])?;
         let name = "design-taste-frontend";
         let preview = tree.preview(Some(name), &BTreeSet::new(), None)?;
         assert_eq!(preview["path"], "skills/taste-skill");
-        assert_eq!(preview["files"], json!(["SKILL.md", "assets/image.png"]));
+        assert_eq!(
+            preview["files"],
+            json!(["SKILL.md", "assets/image.png", "assets/program.js"])
+        );
         assert_eq!(preview["document"], std::str::from_utf8(doc)?);
         let paths = BTreeSet::from(["skills/taste-skill".into()]);
         assert!(tree.preview(Some(name), &paths, Some("assets/image.png"))?["document"].is_null());
@@ -1298,6 +1310,10 @@ mod tests {
         let pack = tree.package(paths.clone())?;
         let dir = crate::package::record(root.path(), &pack, "Test", &mut state)?;
         assert_eq!(fs::read(dir.join("taste-skill/assets/image.png"))?, data);
+        assert_eq!(
+            fs::read(dir.join("taste-skill/assets/program.js"))?,
+            program
+        );
         assert!(!dir.join("other").exists());
         assert!(!dir.join("taste-skill/sub").exists());
         assert_eq!(state.imported[&dir].paths, paths);
@@ -1386,9 +1402,10 @@ mod tests {
             ("SKILL.md", b"---\nname: custom\n---"),
             (".github/workflows/ci.yml", b"on: push"),
             ("child/SKILL.md", b"---\nname: custom\n---"),
+            ("child/.env", b"private"),
             ("broken/SKILL.md", b"\xff"),
             ("unsafe/SKILL.md", b"test"),
-            ("unsafe/.env", b"private"),
+            ("unsafe/server.key", b"private"),
         ])?;
         assert!(tree.resolve("custom").is_err());
         assert_eq!(tree.resolve("tools")?.0, ".");
@@ -1398,6 +1415,8 @@ mod tests {
         for path in ["broken", "unsafe", "unknown"] {
             assert!(tree.package(BTreeSet::from([path.into()])).is_err());
         }
+        let pack = tree.package(BTreeSet::from(["child".into()]))?;
+        assert_eq!(pack.skills["child"].len(), 1);
         tree.add("child/link".into(), None)?;
         assert!(tree.package(BTreeSet::from(["child".into()])).is_err());
         Ok(())
