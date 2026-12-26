@@ -12,7 +12,13 @@ use crate::{
 use anyhow::{Context, Result, bail, ensure};
 use clap::Subcommand;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::IsTerminal,
+    sync::mpsc,
+    thread,
+    time::Duration,
+};
 
 #[derive(clap::Args)]
 #[command(args_conflicts_with_subcommands = true)]
@@ -82,6 +88,25 @@ enum Action {
 
 fn call(c: &Client, request: Sync) -> Result<Value> {
     c.call(Request::Sync(request))
+}
+
+/// Do something that a large library makes slow, and say so when it is.
+fn slowly(c: &Client, doing: &str, request: Sync) -> Result<Value> {
+    let live = c.words() && std::io::stderr().is_terminal();
+    let (done, waiting) = mpsc::channel::<()>();
+    thread::scope(|scope| {
+        scope.spawn(move || {
+            let slow = waiting.recv_timeout(Duration::from_secs(2));
+            if live && slow == Err(mpsc::RecvTimeoutError::Timeout) {
+                eprint!("{doing} The first time can take several minutes…");
+                let _ = waiting.recv();
+                eprint!("\r\x1b[K");
+            }
+        });
+        let result = call(c, request);
+        drop(done);
+        result
+    })
 }
 
 fn repositories(c: &Client) -> Result<Vec<Value>> {
@@ -237,8 +262,9 @@ fn sync(c: &Client, repository: &Value, answers: &Answers) -> Result<()> {
     let mut choices = BTreeMap::<String, Side>::new();
     let consent = &answers.consent;
     let plan = loop {
-        let plan = call(
+        let plan = slowly(
             c,
+            &format!("Checking {name}."),
             Sync::Check {
                 url: url.clone(),
                 choices: choices.clone(),
@@ -298,8 +324,9 @@ fn sync(c: &Client, repository: &Value, answers: &Answers) -> Result<()> {
         }
     }
     let review = consent.apply.clone();
-    let mut done = call(
+    let mut done = slowly(
         c,
+        &format!("Syncing with {name}."),
         Sync::Apply {
             url,
             choices,
@@ -375,13 +402,21 @@ fn ask(plan: &Value) -> Result<()> {
     loop {
         let answer = prompt("Sync this? [y/N, or d to see what differs] ")?;
         if answer.trim().eq_ignore_ascii_case("d") {
+            let mut hidden = 0;
             for (side, heading) in [("incoming", "From"), ("outgoing", "To")] {
                 for row in plan[side].as_array().into_iter().flatten() {
+                    hidden += usize::from(row["omitted"].is_u64());
                     if row["files"].as_array().is_some_and(|f| !f.is_empty()) {
                         eprintln!("\n{heading} the repository: {}", safe(title(row)));
                         review::differences(&row["files"]);
                     }
                 }
+            }
+            if hidden > 0 {
+                eprintln!(
+                    "\nThe files of {} more are too much to show here.",
+                    counted(hidden, "resource")
+                );
             }
             continue;
         }
@@ -412,6 +447,9 @@ fn choose(conflict: &Value) -> Result<Side> {
         match prompt(options)?.trim().to_lowercase().as_str() {
             "k" | "keep" => return Ok(Side::Here),
             "r" | "replace" => return Ok(Side::Repository),
+            "d" | "diff" if conflict["omitted"].is_u64() => {
+                eprintln!("Its files are too much to show here.");
+            }
             "d" | "diff" => review::differences(&conflict["files"]),
             _ => {}
         }
@@ -425,6 +463,31 @@ fn kind(row: &Value) -> String {
     }
 }
 
+/// How many changes a terminal shows. The first sync has everything in it.
+const MOST: usize = 200;
+
+fn more(rows: usize) -> Result<()> {
+    match rows.saturating_sub(MOST) {
+        0 => Ok(()),
+        left => write_line(format!("  and {left} more")),
+    }
+}
+
+/// Names that more than one resource in a list has.
+fn several(rows: &[Value]) -> BTreeSet<(String, &str)> {
+    let mut seen = BTreeSet::new();
+    let names = rows.iter().map(|row| (kind(row), title(row)));
+    names.filter(|name| !seen.insert(name.clone())).collect()
+}
+
+/// What tells apart two resources by one name.
+fn origin(row: &Value) -> String {
+    match text(&row["from"]) {
+        "" => String::new(),
+        from => format!("(from {})", safe(from)),
+    }
+}
+
 fn show(name: &str, plan: &Value) -> Result<()> {
     for (side, heading) in [
         ("incoming", format!("From {name}")),
@@ -435,7 +498,8 @@ fn show(name: &str, plan: &Value) -> Result<()> {
             continue;
         }
         write_line(format!("\n{heading}\n"))?;
-        let lines = rows.iter().map(|row| {
+        let several = several(rows);
+        let lines = rows.iter().take(MOST).map(|row| {
             let words = |list: &Value| {
                 let list = list.as_array().into_iter().flatten();
                 list.map(|w| safe(text(w))).collect::<Vec<_>>().join(", ")
@@ -451,6 +515,9 @@ fn show(name: &str, plan: &Value) -> Result<()> {
                 true => words(&row["collections"]),
                 false => words(&row["detail"]),
             };
+            if several.contains(&(kind(row), title(row))) {
+                about = [about, origin(row)].join(" ").trim().to_owned();
+            }
             if hook {
                 about += if about.is_empty() { "" } else { ". " };
                 about += "It runs by itself once deployed";
@@ -463,6 +530,7 @@ fn show(name: &str, plan: &Value) -> Result<()> {
             ]
         });
         columns(&lines.collect::<Vec<_>>())?;
+        more(rows.len())?;
     }
     notes(plan)?;
     for line in plan["notes"].as_array().into_iter().flatten() {
@@ -490,11 +558,16 @@ fn notes(plan: &Value) -> Result<()> {
             continue;
         }
         write_line(format!("\n{heading}\n"))?;
-        let rows = rows.iter().map(|row| {
-            let reason = text(&row["reason"]).to_owned();
+        let several = several(rows);
+        let lines = rows.iter().take(MOST).map(|row| {
+            let mut reason = text(&row["reason"]).to_owned();
+            if several.contains(&(kind(row), title(row))) {
+                reason = [reason, origin(row)].join(" ").trim().to_owned();
+            }
             [format!("  {}", title(row)), kind(row), reason]
         });
-        columns(&rows.collect::<Vec<_>>())?;
+        columns(&lines.collect::<Vec<_>>())?;
+        more(rows.len())?;
     }
     Ok(())
 }
