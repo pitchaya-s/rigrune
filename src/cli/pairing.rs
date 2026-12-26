@@ -530,6 +530,7 @@ pub(super) fn revoke(library: &Library, id: &str) -> Result<()> {
 #[derive(PartialEq, Debug)]
 pub(super) enum Admission {
     Continue,
+    Paired,
     Forgotten,
 }
 
@@ -570,7 +571,7 @@ pub(super) fn admit(library: &Library, id: &str, step: Option<&Handshake>) -> Re
         },
     );
     save(library, &entries)?;
-    Ok(Admission::Continue)
+    Ok(Admission::Paired)
 }
 
 pub(super) fn local_name() -> String {
@@ -694,7 +695,7 @@ mod tests {
         };
         assert_eq!(
             admit(&library, id, Some(&accept)).unwrap(),
-            Admission::Continue
+            Admission::Paired
         );
         let text = keys();
         assert!(text.starts_with(other));

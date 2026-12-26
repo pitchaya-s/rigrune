@@ -7,12 +7,18 @@ use std::{
     fs,
     io::{Read, Write},
     process::{Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
     thread,
     time::Duration,
 };
 use wait_timeout::ChildExt;
 
 const MAX: usize = 16 * 1024 * 1024;
+/// A reply can hold a whole library: 17,000 resources take 25 MB.
+const MAX_REPLY: usize = 256 * 1024 * 1024;
 const PROTOCOL: u8 = 2;
 
 #[derive(Serialize, Deserialize)]
@@ -104,6 +110,7 @@ pub(super) fn ssh(alias: &str, first: &[String]) -> Result<Command> {
         "-oBatchMode=yes",
         "-oStrictHostKeyChecking=yes",
         "-oUpdateHostKeys=no",
+        "-oCompression=yes",
         "-oClearAllForwardings=yes",
         "-oPermitLocalCommand=no",
         "-oConnectTimeout=8",
@@ -131,23 +138,44 @@ fn exchange(
     let stdout = child.stdout.take().context("No output stream")?;
     let stderr = child.stderr.take().context("No error stream")?;
     let writer = thread::spawn(move || stdin.write_all(&input));
-    let reader = thread::spawn(move || {
+    let received = Arc::new(AtomicUsize::new(0));
+    let count = received.clone();
+    let reader = thread::spawn(move || -> std::io::Result<Vec<u8>> {
+        let mut stdout = stdout.take(MAX_REPLY as u64 + 1);
         let mut reply = Vec::new();
-        stdout
-            .take(MAX as u64 + 1)
-            .read_to_end(&mut reply)
-            .map(|_| reply)
+        while stdout.by_ref().take(64 * 1024).read_to_end(&mut reply)? > 0 {
+            count.store(reply.len(), Relaxed);
+        }
+        Ok(reply)
     });
     let errors = thread::spawn(move || {
         let mut text = Vec::new();
         let _ = stderr.take(64 * 1024).read_to_end(&mut text);
         String::from_utf8_lossy(&text).into_owned()
     });
-    let Some(status) = child.wait_timeout(timeout)? else {
-        let _ = child.kill();
-        let _ = child.wait();
-        bail!("SSH timeout. A change may have completed. Refresh before retrying.")
+    let mut before = 0;
+    let status = loop {
+        if let Some(status) = child.wait_timeout(timeout)? {
+            break status;
+        }
+        // A large library takes a while on a slow connection. Only stop when
+        // nothing more arrives.
+        let now = received.load(Relaxed);
+        if now == before {
+            let _ = child.kill();
+            let _ = child.wait();
+            bail!("SSH timeout. A change may have completed. Refresh before retrying.")
+        }
+        before = now;
     };
+    let reply = reader
+        .join()
+        .map_err(|_| anyhow::anyhow!("Could not read response"))??;
+    // OpenSSH fails too when nobody reads the rest, so check this first.
+    ensure!(
+        reply.len() <= MAX_REPLY,
+        "The answer from {label} is over 256 MB, which is more than RigRune reads over SSH."
+    );
     if !status.success() {
         let stderr = errors.join().unwrap_or_default();
         if unknown_request(&stderr) {
@@ -157,17 +185,20 @@ fn exchange(
         if let Some(reason) = explain(&stderr, label, super::machines::kind(host) == "paired") {
             bail!("{reason}")
         }
+        let detail = super::client::safe(&super::machines::last_lines(&stderr, 1));
+        if detail.is_empty() {
+            bail!(
+                "{label} ended the connection without an answer. Check that RigRune runs there, and refresh before you retry a change."
+            )
+        }
         bail!(
-            "Connection failed. Verify the SSH alias, host key, login and remote RigRune installation. Refresh before retrying a change."
+            "{label} didn't answer: {}\nRefresh before you retry a change.",
+            detail.chars().take(300).collect::<String>()
         )
     }
     writer
         .join()
         .map_err(|_| anyhow::anyhow!("Could not send request"))??;
-    let reply = reader
-        .join()
-        .map_err(|_| anyhow::anyhow!("Could not read response"))??;
-    ensure!(reply.len() <= MAX, "Response exceeds 16 MiB");
     serde_json::from_slice(&reply).context("Invalid response from remote RigRune")
 }
 
@@ -301,16 +332,36 @@ pub fn serve(paired: Option<String>) -> Result<()> {
         let frame: Frame = serde_json::from_reader(std::io::stdin().take(MAX as u64))?;
 
         let library = Library::local()?;
-        if let Some(id) = &paired
-            && pairing::admit(&library, id, frame.pairing.as_ref())? == Admission::Forgotten
-        {
-            let id = installation(&library)?;
-            return Ok(json!({"protocol":PROTOCOL,"identity":id,"result":{"forgotten":true}}));
+        if let Some(id) = &paired {
+            let done = match pairing::admit(&library, id, frame.pairing.as_ref())? {
+                Admission::Continue => None,
+                // Pairing only needs the identity, not the whole library.
+                Admission::Paired => Some("paired"),
+                Admission::Forgotten => Some("forgotten"),
+            };
+            if let Some(done) = done {
+                let id = installation(&library)?;
+                return Ok(json!({"protocol":PROTOCOL,"identity":id,"result":{done:true}}));
+            }
         }
         respond(library, frame)
     })()
     .unwrap_or_else(|e: anyhow::Error| json!({"protocol":PROTOCOL,"error":format!("{e:#}")}));
     println!("{response}");
+    Ok(())
+}
+
+#[test]
+fn a_whole_library_fits_in_a_reply() -> Result<()> {
+    let ask = |script: &str| {
+        let mut sh = Command::new("sh");
+        sh.args(["-c", script]);
+        exchange("lab", "lab", sh, Vec::new(), Duration::from_secs(20))
+    };
+    let reply = ask("printf '\"'; head -c 30000000 /dev/zero | tr '\\0' a; printf '\"'")?;
+    assert_eq!(reply.as_str().map(str::len), Some(30_000_000));
+    let error = ask("echo 'sh: rigrune: not found' >&2; exit 127").unwrap_err();
+    assert!(error.to_string().contains("rigrune: not found"));
     Ok(())
 }
 

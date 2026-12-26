@@ -252,7 +252,7 @@ fn run(mut cmd: Command, timeout: Duration) -> Result<(Option<i32>, String, Stri
     ))
 }
 
-fn last_lines(text: &str, count: usize) -> String {
+pub(super) fn last_lines(text: &str, count: usize) -> String {
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     lines[lines.len().saturating_sub(count)..].join("\n")
 }
