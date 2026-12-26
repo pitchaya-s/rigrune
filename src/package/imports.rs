@@ -52,6 +52,44 @@ pub(super) fn manifest(dir: &Path) -> Result<BTreeMap<String, String>> {
     Ok(hashes)
 }
 
+/// Whether nobody edited the files of an import.
+pub(crate) fn unchanged(imported: &Imported, dir: &Path) -> bool {
+    fingerprint(dir).is_ok_and(|now| now == imported.fingerprint)
+}
+
+/// The files of an import became what they are at another commit.
+pub(crate) fn follows(
+    state: &mut crate::State,
+    dir: &Path,
+    origin: &str,
+    paths: &BTreeSet<String>,
+) -> Result<()> {
+    let fingerprint = fingerprint(dir)?;
+    if let Some(imported) = state.imported.get_mut(dir) {
+        imported.fingerprint = fingerprint;
+        imported.origin = Some(origin.into());
+        imported.paths = paths.clone();
+        state.catalog.origins.insert(dir.into(), origin.into());
+    }
+    Ok(())
+}
+
+/// Where a resource is in the repository that its import came from.
+pub(crate) fn place<'a>(
+    paths: &'a BTreeSet<String>,
+    repo: &str,
+    kind: &str,
+    name: &str,
+) -> Option<&'a str> {
+    let named = |path: &&String| path.rsplit('/').next() == Some(name);
+    // Some have the name of a folder above them.
+    let called = |path: &&String| super::discovery::called(kind, path, repo) == name;
+    let found = paths.iter().find(named);
+    let found = found.or_else(|| paths.iter().find(called));
+    let found = found.or_else(|| paths.get(".").filter(|_| kind == "Skill"));
+    found.map(String::as_str)
+}
+
 /// What the files of an import are like. It differs once someone edits them.
 pub(super) fn fingerprint(dir: &Path) -> Result<String> {
     Ok(deploy::hash(serde_json::to_vec(&manifest(dir)?)?))

@@ -79,6 +79,16 @@ pub(crate) fn contents(item: &Resource, catalog: &Catalog) -> Result<Contents> {
     })
 }
 
+/// How long a text is in a package, which is JSON.
+fn written(text: &[u8]) -> usize {
+    let more = |byte: &u8| match byte {
+        b'"' | b'\\' | b'\n' | b'\r' | b'\t' => 2,
+        0..=31 => 6,
+        _ => 1,
+    };
+    text.iter().map(more).sum()
+}
+
 pub(crate) fn server(definition: &Value) -> Contents {
     Contents::from([(String::new(), tidy(definition).into_bytes())])
 }
@@ -97,7 +107,8 @@ impl Package {
         }
     }
 
-    pub(crate) fn add(&mut self, kind: &str, name: &str, contents: &Contents) -> Result<()> {
+    /// Take in a resource. Returns about how much text that adds.
+    pub(crate) fn add(&mut self, kind: &str, name: &str, contents: &Contents) -> Result<usize> {
         let text = |path: &str| {
             let bytes = contents.get(path).context("It has no content")?;
             Ok::<_, anyhow::Error>(
@@ -109,17 +120,30 @@ impl Package {
         match kind {
             "Skill" => {
                 let mut files = Files::new();
+                let mut size = contents.get("SKILL.md").map_or(0, |bytes| written(bytes));
                 for (path, bytes) in contents {
-                    match std::str::from_utf8(bytes) {
-                        Ok(text) if !text.contains('\0') => {
+                    let text = std::str::from_utf8(bytes).ok();
+                    let text = text.filter(|text| !text.contains('\0'));
+                    // A package has room for this much text. Other files are
+                    // kept beside it, like images.
+                    let fits = path == "SKILL.md"
+                        || bytes.len() <= 2_000_000
+                            && files.len() < 511
+                            && size + written(bytes) <= 6_000_000;
+                    match text.filter(|_| fits) {
+                        Some(text) => {
+                            if path != "SKILL.md" {
+                                size += written(bytes);
+                            }
                             files.insert(path.clone(), text.into());
                         }
-                        _ => {
+                        None => {
                             self.assets.insert(format!("{name}/{path}"), bytes.clone());
                         }
                     }
                 }
                 self.skills.insert(name.into(), files);
+                return Ok(size);
             }
             "MCP" => {
                 let definition: String = text("")?;
@@ -141,7 +165,7 @@ impl Package {
             }
             kind => bail!("Unknown kind {kind}"),
         }
-        Ok(())
+        Ok(contents.values().map(|bytes| written(bytes)).sum())
     }
 
     /// The files of a package's only resource.

@@ -101,14 +101,6 @@ fn key(path: &str) -> String {
     }
 }
 
-/// Where a resource is in the repository that its import came from.
-fn place<'a>(paths: &'a BTreeSet<String>, item: &Resource) -> Option<&'a str> {
-    let named = |path: &&String| path.rsplit('/').next() == Some(&*item.name);
-    let found = paths.iter().find(named);
-    let root = || paths.get(".").filter(|_| item.kind == "Skill");
-    found.or_else(root).map(String::as_str)
-}
-
 pub(crate) struct Saved {
     pub plan: deploy::Plan,
     pub shown: Value,
@@ -208,7 +200,7 @@ pub(crate) fn save(
         known.then_some(Source {
             repo: Some(repo.into()),
             reference: Some(commit.into()),
-            path: place(&imported.paths, item)?.into(),
+            path: imports::place(&imported.paths, repo, item.kind, &item.name)?.into(),
             skills: None,
         })
     };
@@ -244,7 +236,10 @@ pub(crate) fn save(
                 .filter(|path| old.covers(repo, path))
                 .any(|path| {
                     let mut here = members.iter().filter(|item| item.path.starts_with(dir));
-                    !here.any(|item| theirs(item) && place(paths, item) == Some(path))
+                    !here.any(|item| {
+                        let at = imports::place(paths, repo, item.kind, &item.name);
+                        theirs(item) && at == Some(path)
+                    })
                 })
         });
         // One that RigRune wrote names a single resource.

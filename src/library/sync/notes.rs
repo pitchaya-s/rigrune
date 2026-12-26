@@ -3,7 +3,7 @@
 //! every computer finds the same one. A note goes with its line in the index.
 //! Whatever else the index says is a resource of its own.
 use super::{
-    git,
+    files, git,
     here::Edits,
     setup::{Key, Setup, key, parts},
     text,
@@ -102,7 +102,7 @@ pub(super) fn of(setup: &Setup, project: &str) -> Units {
     let keys = setup.resources.range(start.clone()..);
     keys.take_while(|(key, _)| key.starts_with(&start))
         .filter(|(key, _)| place(key).is_some_and(|(at, _)| at == project))
-        .map(|(key, contents)| (key[start.len()..].to_owned(), contents.clone()))
+        .map(|(key, contents)| (key[start.len()..].to_owned(), files::plain(contents)))
         .collect()
 }
 

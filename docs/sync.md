@@ -76,14 +76,23 @@ You can connect several repositories, such as your own and your team's. A collec
 | `hooks/NAME.json`, `hooks/NAME/` | Hooks and their scripts |
 | `.mcp.json` | MCP servers |
 | `memory/HOST/OWNER/NAME/` | Claude Code's notes about the project with that address, if you sync them |
-| `rigrune.json` | Which collection each resource is in, with colors, icons and tags |
+| `rigrune.json` | Which collection each resource is in, with colors, icons and tags, and which commit on GitHub it is from |
 
 You can edit these files and commit them as in any other repository. A resource that no collection lists goes into the only collection there is, or into one named after the repository. RigRune leaves other files alone, such as a `README.md`.
+
+Two skills from different repositories can both be called `review`. The second one gets a folder with the repository it is from, such as `skills/review--acme-tools/`, and is still called `review` in your library.
+
+Skills from GitHub can [update](discover.md#update-what-you-installed) on every computer, wherever you installed them first. An update that you sync from one computer counts as the installed version on the others.
+
+### Large libraries
+
+A skill can have 16,384 files and 256 MB, with up to 32 MB in one file. There is no limit for the whole repository, but a host can have one: GitHub takes [2 GB in one push](https://docs.github.com/en/get-started/using-git/troubleshooting-the-2-gb-push-limit). The first sync of thousands of skills takes a few minutes. Later ones only send what changed.
 
 ## What stays on each computer
 
 - Resources that aren't in a collection, and collections you didn't choose
 - Instruction files, such as `CLAUDE.md` and `AGENTS.md`
 - The notes Claude Code keeps about your projects, unless you choose to sync them
-- Resources with something that looks like a secret. The review lists them under **Stays on this computer** with the reason. An MCP server can [refer to an environment variable](deploy.md#servers-that-need-an-api-key) instead.
+- Resources with something that looks like a secret. The review lists them under **Stays on this computer** with the reason. An MCP server can [refer to an environment variable](deploy.md#servers-that-need-an-api-key) instead. Unchanged skills from a public GitHub repository are sent, because everyone can read them already. Most have example keys or tests in them.
+- Resources with the same name and different content, when they are not from different repositories. Keep one of them in your collections.
 - Projects, deployments, settings, sign-ins and usage

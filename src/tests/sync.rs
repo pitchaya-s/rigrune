@@ -2,7 +2,7 @@
 use super::*;
 use crate::library::sync::Request as Sync;
 use anyhow::Context;
-use std::{os::unix::fs::PermissionsExt, process::Command};
+use std::{collections::BTreeMap, os::unix::fs::PermissionsExt, process::Command};
 
 mod notes;
 
@@ -85,6 +85,18 @@ fn names(rows: &Value) -> Vec<String> {
     .collect()
 }
 
+fn pack(origin: &str, skills: &[(&str, &str)]) -> package::Package {
+    let paths = skills.iter().map(|(path, _)| *path).collect::<Vec<_>>();
+    let skills = skills.iter().map(|(path, text)| {
+        let name = path.rsplit('/').next().unwrap();
+        (name, json!({"SKILL.md": text}))
+    });
+    let skills = skills.collect::<BTreeMap<_, _>>();
+    let pack =
+        json!({"format": 1, "origin": origin, "paths": paths, "skills": skills, "servers": {}});
+    serde_json::from_value(pack).unwrap()
+}
+
 impl Desk {
     fn url(&self) -> String {
         self.remote.to_str().unwrap().to_owned()
@@ -158,6 +170,36 @@ impl Desk {
             let labels = c.labels.entry(dir.to_str().unwrap().into()).or_default();
             labels.groups.insert(group.into());
         })
+    }
+
+    /// Install skills from one commit of a GitHub repository, by path.
+    fn import(&self, group: &str, origin: &str, skills: &[(&str, &str)]) -> Result<PathBuf> {
+        let snap = self.lib.execute(Request::Scan)?;
+        self.lib.execute(Request::Import {
+            package: pack(origin, skills),
+            version: snap["version"].as_u64().unwrap(),
+            group: group.into(),
+        })?;
+        self.imported(origin)
+    }
+
+    /// Where an import is that has this commit.
+    fn imported(&self, origin: &str) -> Result<PathBuf> {
+        let snap = self.lib.execute(Request::Scan)?;
+        let mut imports = snap["imports"].as_array().unwrap().iter();
+        let found = imports.find(|import| import["origin"] == origin);
+        let found = found.with_context(|| format!("{origin}: {:#}", snap["imports"]))?;
+        Ok(found["path"].as_str().unwrap().into())
+    }
+
+    fn update(&self, old: &str, new: &str, skills: &[(&str, &str)]) -> Result<()> {
+        let snap = self.lib.execute(Request::Scan)?;
+        self.lib.execute(Request::Update {
+            source: self.imported(old)?,
+            package: pack(new, skills),
+            version: snap["version"].as_u64().unwrap(),
+        })?;
+        Ok(())
     }
 
     /// Where the resource a collection holds is on this computer.
@@ -314,6 +356,94 @@ fn a_setup_reaches_another_computer_and_edits_come_back() -> Result<()> {
         ["update MCP:docs", "update Skill:review"]
     );
     assert_eq!(plan["incoming"], json!([]));
+    Ok(())
+}
+
+#[test]
+fn imports_keep_their_name_and_source_on_another_computer() -> Result<()> {
+    let desks = Desks::new()?;
+    let (one, two) = (desks.desk("one")?, desks.desk("two")?);
+    let at = |repo: &str, commit: &str| format!("{repo}@{}", commit.repeat(40));
+    let key = ["ghp", "a8Kd03mQz7La8Kd03mQz7La8Kd03mQz7L"].join("_");
+    let acme = at("acme/tools", "1");
+    let tools = [("skills/review", "Acme"), ("skills/plan", "Plan")];
+    one.import("Team", &acme, &tools)?;
+    one.import("Team", &at("zoo/kit", "1"), &[("review", "Zoo")])?;
+    // Everyone can read an example in a public repository already.
+    let example = [("skills/example", &*key)];
+    one.import("Team", &at("public/docs", "1"), &example)?;
+    let private = format!("Mine is {key}");
+    one.import("Team", &at("acme/inside", "1"), &[("secret", &private)])?;
+    one.connect(&["Team"])?;
+    let plan = one.settle()?;
+    assert_eq!(names(&plan["held"]), ["- Skill:secret"]);
+    let skills = [
+        "skills/example/SKILL.md",
+        "skills/plan/SKILL.md",
+        "skills/review--zoo-kit/SKILL.md",
+        "skills/review/SKILL.md",
+    ];
+    assert_eq!(desks.files()?[1..], skills);
+    let outgoing = plan["outgoing"].as_array().unwrap();
+    assert!(outgoing.iter().any(|row| {
+        row["key"] == "Skill:review--zoo-kit" && row["name"] == "review" && row["from"] == "zoo/kit"
+    }));
+
+    two.connect(&[])?;
+    two.settle()?;
+    let kit = two.imported(&at("zoo/kit", "1"))?;
+    assert_eq!(fs::read_to_string(kit.join("review/SKILL.md"))?, "Zoo");
+    let review = two.imported(&acme)?.join("review/SKILL.md");
+    assert_eq!(fs::read_to_string(&review)?, "Acme");
+
+    // An update there reaches this computer, which can get the next one.
+    let (second, third) = (at("acme/tools", "2"), at("acme/tools", "3"));
+    let tools = [("skills/review", "Acme 2"), ("skills/plan", "Plan")];
+    one.update(&acme, &second, &tools)?;
+    one.settle()?;
+    let plan = two.settle()?;
+    assert_eq!(names(&plan["incoming"]), ["update Skill:review"]);
+    assert_eq!(fs::read_to_string(&review)?, "Acme 2");
+    let tools = [("skills/review", "Acme 2"), ("skills/plan", "Plan 3")];
+    two.update(&second, &third, &tools)?;
+    // Someone's own version of the other one stays apart from it.
+    fs::write(kit.join("review/SKILL.md"), "Zoo, but mine")?;
+    let plan = two.settle()?;
+    let sent = ["update Skill:plan", "update Skill:review--zoo-kit"];
+    assert_eq!(names(&plan["outgoing"]), sent);
+    one.settle()?;
+    let place = one.imported(&third)?;
+    assert_eq!(fs::read_to_string(place.join("plan/SKILL.md"))?, "Plan 3");
+    let theirs = one.imported(&at("zoo/kit", "1"))?.join("review/SKILL.md");
+    assert_eq!(fs::read_to_string(theirs)?, "Zoo, but mine");
+    Ok(())
+}
+
+#[test]
+fn a_large_skill_goes_both_ways() -> Result<()> {
+    let desks = Desks::new()?;
+    let (one, two) = (desks.desk("one")?, desks.desk("two")?);
+    one.add("Team", "large", "Large")?;
+    let dir = one.skill("large");
+    let book = "One more line.\n".repeat(200_000);
+    fs::write(dir.join("book.md"), &book)?;
+    for part in 0..600 {
+        fs::write(dir.join(format!("{part}.md")), part.to_string())?;
+    }
+    one.connect(&["Team"])?;
+    assert_eq!(one.settle()?["held"], json!([]));
+    two.connect(&[])?;
+    two.settle()?;
+    let there = two.place("Team", "large")?;
+    assert_eq!(fs::read_dir(&there)?.count(), 602);
+    fs::write(there.join("book.md"), format!("{book}The end.\n"))?;
+    two.settle()?;
+    // There is no room for the old version in History, so it stays as well.
+    one.settle()?;
+    let new = one.place("Team", "large")?;
+    assert!(new != dir && dir.join("book.md").is_file());
+    let text = fs::read_to_string(new.join("book.md"))?;
+    assert!(text.ends_with("The end.\n"));
     Ok(())
 }
 
@@ -576,7 +706,8 @@ fn a_repository_someone_else_made_is_read_with_care() -> Result<()> {
             ("skills/hidden/SKILL.md", "Hidden"),
             ("skills/hidden/.env", "A=1"),
             ("skills/empty/notes.md", "No SKILL.md"),
-            ("skills/hooks/SKILL.md", "Taken name"),
+            ("skills/hooks/SKILL.md", "A folder's name"),
+            ("skills/binary/SKILL.md", "Not\0text"),
             ("agents/broken.md", "---\nname: [\n---\n"),
             (".mcp.json", r#"{"note":"keep","mcpServers":{"ok":{"command":"ok"},"bad":{"command":"/home/x/run"}}}"#),
             ("rigrune.json", r##"{"format":1,"collections":{"Team":{"color":"red","resources":["Skill:good","Skill:hidden","Skill:gone"],"harnesses":["Claude Code","Unknown"]},"../x":{"resources":["Skill:good"]},"a//b":{"resources":[]}}}"##),
@@ -595,7 +726,7 @@ fn a_repository_someone_else_made_is_read_with_care() -> Result<()> {
         "Skill:linked",
         "Skill:hidden",
         "Skill:empty",
-        "Skill:hooks",
+        "Skill:binary",
         "MCP:bad",
     ] {
         assert!(
@@ -604,7 +735,9 @@ fn a_repository_someone_else_made_is_read_with_care() -> Result<()> {
         );
     }
     let incoming = names(&plan["incoming"]);
-    assert!(incoming.contains(&"add Skill:good".into()) && incoming.contains(&"add MCP:ok".into()));
+    for name in ["Skill:good", "Skill:hooks", "MCP:ok"] {
+        assert!(incoming.contains(&format!("add {name}")), "{incoming:?}");
+    }
     let snap = desk.lib.execute(Request::Scan)?;
     assert!(snap["memberships"]["a//b"].is_null());
     assert_eq!(snap["catalog"]["folder_colors"], Value::Null);

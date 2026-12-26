@@ -150,6 +150,30 @@ pub(crate) fn fetch(url: &str, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Whether everyone can read this file on GitHub, in the repository and at the
+/// commit of `origin`. Nobody signs in for this.
+pub(crate) fn public(origin: &str, path: &str) -> bool {
+    let Some((repo, revision)) = origin.split_once('@') else {
+        return false;
+    };
+    if cfg!(test) {
+        return repo.starts_with("public/");
+    }
+    let asked = Command::new(crate::system::tool("curl"))
+        .args(["-q", "--fail", "--silent", "--head", "--proto", "=https"])
+        .args(["--connect-timeout", "6", "--max-time", "25"])
+        .args(["--user-agent", "RigRune", "--output", "/dev/null", "--"])
+        .arg(raw(repo, revision, path))
+        .stdin(Stdio::null())
+        .status();
+    asked.is_ok_and(|status| status.success())
+}
+
+fn raw(repo: &str, revision: &str, path: &str) -> String {
+    let path = encode_path(path);
+    format!("https://raw.githubusercontent.com/{repo}/{revision}/{path}")
+}
+
 fn encode_path(key: &str) -> String {
     key.bytes()
         .map(|c| {
@@ -162,7 +186,7 @@ fn encode_path(key: &str) -> String {
         .collect::<String>()
 }
 
-pub(super) fn valid_folder(path: &str) -> bool {
+pub(crate) fn valid_folder(path: &str) -> bool {
     path == "."
         || (path.len() <= 4096
             && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
@@ -181,11 +205,11 @@ fn skill_text(text: Option<&str>) -> Result<&str> {
     Ok(text)
 }
 
-pub(super) fn valid_repo(repo: &str) -> bool {
+pub(crate) fn valid_repo(repo: &str) -> bool {
     repo.split('/').count() == 2 && repo.split('/').all(crate::deploy::valid_name)
 }
 
-pub(super) fn valid_revision(rev: &str) -> bool {
+pub(crate) fn valid_revision(rev: &str) -> bool {
     rev.len() == 40 && rev.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
@@ -281,7 +305,7 @@ fn index_folder(path: &str) -> &str {
 /// The largest file to read from a repository.
 const READ_LIMIT: u64 = 2_000_000;
 /// The largest file in a skill. Some bring a program or a font.
-pub(super) const FILE_LIMIT: u64 = 32_000_000;
+pub(crate) const FILE_LIMIT: u64 = 32_000_000;
 
 /// A script that comes with a hook.
 struct Script {
@@ -321,6 +345,22 @@ fn hook_name(path: &str, repo: &str) -> String {
     match plugin_root(path).filter(|_| stem == "hooks") {
         Some(root) => folder(root, repo),
         None => stem.into(),
+    }
+}
+
+/// What the resource at this path is called once it's installed.
+pub(super) fn called(kind: &str, path: &str, repo: &str) -> String {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    match kind {
+        "Skill" => folder(path, repo),
+        "Hook" => hook_name(path, repo),
+        _ => {
+            // APM's own folders name them `review.agent.md`.
+            let mut ends = [".agent.md", ".prompt.md"].iter();
+            let stem = ends.find_map(|end| file.strip_suffix(end));
+            let stem = stem.filter(|_| path.split('/').any(|part| part == ".apm"));
+            stem.map_or(file.into(), |stem| format!("{stem}.md"))
+        }
     }
 }
 
@@ -600,12 +640,7 @@ impl Repository {
     }
 
     fn raw(&self, path: &str) -> String {
-        format!(
-            "https://raw.githubusercontent.com/{}/{}/{}",
-            self.repo,
-            self.revision,
-            encode_path(path)
-        )
+        raw(&self.repo, &self.revision, path)
     }
 
     /// The MCP servers a plugin sets up, from `.mcp.json` or its manifest.
@@ -994,13 +1029,7 @@ impl Repository {
                 continue;
             }
             if let Some(kind) = self.document(dir) {
-                let name = dir.rsplit('/').next().unwrap_or(dir).to_owned();
-                // APM's own folders name them `review.agent.md`.
-                let stem = [".agent.md", ".prompt.md"]
-                    .iter()
-                    .find_map(|end| name.strip_suffix(end))
-                    .filter(|_| dir.split('/').any(|part| part == ".apm"));
-                let name = stem.map_or(name.clone(), |stem| format!("{stem}.md"));
+                let name = called(kind, dir, &self.repo);
                 remaining = remaining
                     .checked_sub(self.files[dir].unwrap_or_default())
                     .context("Selection exceeds 256 MB")?;

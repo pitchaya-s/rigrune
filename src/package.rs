@@ -14,7 +14,7 @@ mod replace;
 
 pub(crate) use comparison::{Side, differences as compare, digests};
 pub(crate) use create::{Added, Draft, add_servers, create};
-pub(crate) use imports::{Imported, differences, record, update};
+pub(crate) use imports::{Imported, differences, follows, place, record, unchanged, update};
 pub(crate) use merge::merge;
 pub(crate) use project::Setup;
 pub(crate) use replace::replace;
@@ -160,7 +160,8 @@ pub fn collect(root: &Path, rel: &Path, files: &mut Files, limit: &mut usize) ->
     })
 }
 
-fn visit_files(
+/// Every file in a folder, with its path in there.
+pub(crate) fn visit_files(
     root: &Path,
     rel: &Path,
     visit: &mut impl FnMut(&str, &Path) -> Result<()>,

@@ -1,6 +1,7 @@
 //! Keep collections the same on several computers, through a Git repository.
 //! Each side is compared with the last commit both had, and every change is
 //! reviewed first, whichever way it goes.
+mod files;
 mod git;
 mod here;
 mod notes;
@@ -8,14 +9,14 @@ mod setup;
 
 use super::{Library, Session, storage::State};
 use crate::{
-    deploy::{difference::Difference, hash},
+    deploy::{Ids, difference::Difference, hash},
     inventory::{Inventory, harnesses},
-    package::contents::Contents,
 };
 use anyhow::{Context, Result, ensure};
+use files::{Blob, Files};
 use git::Git;
-use here::Here;
 pub(super) use here::rename;
+use here::{Followed, Here};
 use notes::Notes;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -57,6 +58,9 @@ pub(crate) struct Repository {
     deployed: BTreeMap<String, BTreeSet<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     synced: Option<u64>,
+    /// Resources that the repository has under another name, by ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    places: BTreeMap<String, Key>,
 }
 
 impl Repository {
@@ -69,6 +73,14 @@ impl Repository {
             .into_iter()
             .map(|(name, tools)| (new(&name), tools))
             .collect();
+    }
+
+    pub(super) fn rekey(&mut self, ids: &Ids) {
+        for (old, new) in ids {
+            if let Some(key) = self.places.remove(old) {
+                self.places.insert(new.clone(), key);
+            }
+        }
     }
 
     fn shown(&self, url: &str) -> Value {
@@ -150,11 +162,11 @@ fn text(bytes: &[u8]) -> Option<String> {
 fn blend(
     git: &Git,
     key: &Key,
-    base: &Contents,
-    ours: &Contents,
-    theirs: &Contents,
-) -> Result<Option<Contents>> {
-    let mut both = Contents::new();
+    base: &Files,
+    ours: &Files,
+    theirs: &Files,
+) -> Result<Option<Files>> {
+    let mut both = Files::new();
     let note = parts(key).0 == notes::KIND;
     for path in ours.keys().chain(theirs.keys()).collect::<BTreeSet<_>>() {
         let (b, o, t) = (base.get(path), ours.get(path), theirs.get(path));
@@ -172,58 +184,131 @@ fn blend(
             let (Some(b), Some(o), Some(t)) = (b, o, t) else {
                 return Ok(None);
             };
-            if !lines || [b, o, t].iter().any(|bytes| text(bytes).is_none()) {
+            if !lines || [b, o, t].iter().any(|file| file.size > LONG) {
                 return Ok(None);
             }
-            let Some(merged) = git.blend(b, o, t)? else {
+            let versions = git.load(&[b, o, t])?;
+            if versions.iter().any(|bytes| text(bytes).is_none()) {
+                return Ok(None);
+            }
+            let Some(merged) = git.blend(&versions[0], &versions[1], &versions[2])? else {
                 return Ok(None);
             };
-            Some(merged)
+            Some(merged.into())
         };
-        if let Some(bytes) = result {
-            both.insert(path.clone(), bytes);
+        if let Some(file) = result {
+            both.insert(path.clone(), file);
         }
     }
     Ok(Some(both))
 }
 
-/// What turns one version of a resource into another, file by file.
-fn differences(key: &Key, before: Option<&Contents>, after: Option<&Contents>) -> Vec<Difference> {
-    let empty = Contents::new();
-    let (old, new) = (before.unwrap_or(&empty), after.unwrap_or(&empty));
-    let paths = old.keys().chain(new.keys()).collect::<BTreeSet<_>>();
-    let paths = paths.into_iter().filter(|p| old.get(*p) != new.get(*p));
-    let name = |path: &String| match (path.as_str(), parts(key)) {
-        ("", ("Hook", name)) => format!("{name}.json"),
-        ("", (notes::KIND, _)) => notes::place(key).map_or("", |(_, file)| file).to_owned(),
-        _ => path.clone(),
+/// The longest file that is compared line by line, and how much a review shows
+/// of all changes together.
+const LONG: usize = 1_000_000;
+const SHOWN: usize = 4_000_000;
+
+/// Add what changes in the files of each resource, for as many as fit in one
+/// review. The others say how many files change.
+fn show(git: &Git, rows: &mut [Value], from: &Setup, to: &Setup, left: &mut usize) -> Result<()> {
+    let empty = Files::new();
+    let sides = |key: &Key| {
+        let of = |setup: &'_ Setup| setup.resources.get(key).cloned();
+        (of(from), of(to))
     };
-    paths
-        .map(|path| {
-            let read = |files: &Contents| files.get(path).map(|bytes| text(bytes));
-            match (read(old), read(new)) {
-                (Some(None), _) | (_, Some(None)) => Difference::unreadable(name(path)),
-                (a, b) => Difference::new(name(path), a.flatten(), b.flatten()),
-            }
-        })
-        .collect()
+    let mut order = (0..rows.len()).collect::<Vec<_>>();
+    order.sort_by_key(|at| rows[*at]["change"] == "add");
+    let mut wanted = vec![];
+    for at in order {
+        let row = &mut rows[at];
+        if row["kind"] == "Collection" || row["change"] == "remove" {
+            continue;
+        }
+        let key = row["key"].as_str().unwrap_or_default().to_owned();
+        let (old, new) = sides(&key);
+        let (old, new) = (
+            old.as_ref().unwrap_or(&empty),
+            new.as_ref().unwrap_or(&empty),
+        );
+        let paths = old.keys().chain(new.keys()).collect::<BTreeSet<_>>();
+        let changed = paths.into_iter().filter(|p| old.get(*p) != new.get(*p));
+        let changed = changed.map(|path| {
+            let name = match (path.as_str(), parts(&key)) {
+                ("", ("Hook", name)) => format!("{name}.json"),
+                ("", (notes::KIND, _)) => notes::place(&key).map_or("", |(_, file)| file).into(),
+                _ => path.clone(),
+            };
+            (name, old.get(path).cloned(), new.get(path).cloned())
+        });
+        let changed = changed.collect::<Vec<_>>();
+        let long = |blob: &&Blob| blob.size <= LONG;
+        let size = changed.iter().map(|(name, old, new)| {
+            let both = old.iter().chain(new).filter(long);
+            200 + name.len() + both.map(|blob| blob.size).sum::<usize>()
+        });
+        let size = size.sum::<usize>();
+        if size > *left {
+            row["files"] = json!([]);
+            row["omitted"] = json!(changed.len());
+            continue;
+        }
+        *left -= size;
+        wanted.push((at, changed));
+    }
+    let files = wanted.iter().flat_map(|(_, changed)| changed);
+    let blobs = files.flat_map(|(_, old, new)| old.iter().chain(new));
+    let blobs = blobs.filter(|blob| blob.size <= LONG).collect::<Vec<_>>();
+    let mut texts = git.load(&blobs)?.into_iter();
+    // None for a file that isn't there, and for one that isn't text.
+    let mut read = |file: &Option<Blob>| match file {
+        None => Some(None),
+        Some(file) if file.size > LONG => None,
+        Some(_) => texts.next().and_then(|bytes| text(&bytes)).map(Some),
+    };
+    for (at, changed) in &wanted {
+        let files = changed
+            .iter()
+            .map(|(name, old, new)| match (read(old), read(new)) {
+                (Some(old), Some(new)) => Difference::new(name.clone(), old, new),
+                _ => Difference::unreadable(name.clone()),
+            });
+        rows[*at]["files"] = json!(files.collect::<Vec<_>>());
+    }
+    Ok(())
 }
 
 /// The kind of a resource, and what people call it.
-fn title(key: &Key) -> (&str, String) {
-    let (kind, name) = parts(key);
+fn title<'a>(key: &'a Key, setups: &[&Setup]) -> (&'a str, String) {
     let note = notes::place(key).map(|(project, file)| notes::title(project, file));
-    (kind, note.unwrap_or_else(|| name.to_owned()))
+    let name = || {
+        setups
+            .iter()
+            .find_map(|setup| setup.names.get(key).cloned())
+    };
+    let (kind, own) = parts(key);
+    (kind, note.or_else(name).unwrap_or_else(|| own.to_owned()))
+}
+
+/// The repository a resource is from.
+fn source(key: &Key, setups: &[&Setup]) -> Option<String> {
+    let mut found = setups.iter().filter_map(|setup| setup.sources.get(key));
+    let (repo, _) = found.next()?.origin.split_once('@')?;
+    Some(repo.to_owned())
 }
 
 /// What changes from one setup to another, one row for each resource and
 /// each collection.
 fn rows(from: &Setup, to: &Setup, places: impl Fn(&Key) -> Vec<String>) -> Vec<Value> {
-    let within = |setup: &Setup, key: &Key| {
-        let names = setup.collections.iter();
-        let names = names.filter(|(_, c)| c.resources.contains(key));
-        names.map(|(n, _)| n.clone()).collect::<BTreeSet<_>>()
-    };
+    fn within(setup: &Setup) -> BTreeMap<&Key, BTreeSet<String>> {
+        let mut found = BTreeMap::<_, BTreeSet<_>>::new();
+        for (name, collection) in &setup.collections {
+            for key in &collection.resources {
+                found.entry(key).or_default().insert(name.clone());
+            }
+        }
+        found
+    }
+    let (mut before, mut after) = (within(from), within(to));
     let mut rows = vec![];
     for name in from
         .collections
@@ -271,7 +356,8 @@ fn rows(from: &Setup, to: &Setup, places: impl Fn(&Key) -> Vec<String>) -> Vec<V
     let keys = from.resources.keys().chain(to.resources.keys());
     for key in keys.collect::<BTreeSet<_>>() {
         let (old, new) = (from.resources.get(key), to.resources.get(key));
-        let (was, is) = (within(from, key), within(to, key));
+        let was = before.remove(key).unwrap_or_default();
+        let is = after.remove(key).unwrap_or_default();
         let mut detail = vec![];
         let change = match (old, new) {
             (None, _) => "add",
@@ -292,11 +378,12 @@ fn rows(from: &Setup, to: &Setup, places: impl Fn(&Key) -> Vec<String>) -> Vec<V
         if change == "organize" && detail.is_empty() {
             continue;
         }
-        let (kind, name) = title(key);
+        let (kind, name) = title(key, &[to, from]);
         rows.push(json!({
             "key": key, "kind": kind, "name": name, "change": change, "detail": detail,
+            "from": source(key, &[to, from]),
             "collections": if new.is_some() { is } else { was },
-            "files": if new.is_some() { differences(key, old, new) } else { vec![] },
+            "files": [],
             "places": if change == "update" { places(key) } else { vec![] },
         }));
     }
@@ -319,11 +406,14 @@ fn message(rows: &[Value]) -> String {
             1,
         )
     };
-    let lines = rows.iter().map(line).collect::<Vec<_>>();
-    match &lines[..] {
-        [only] => only.clone(),
-        lines => format!("Sync {} changes\n\n{}", lines.len(), lines.join("\n")),
+    if let [only] = rows {
+        return line(only);
     }
+    let mut lines = rows.iter().take(100).map(line).collect::<Vec<_>>();
+    if rows.len() > lines.len() {
+        lines.push(format!("And {} more", rows.len() - lines.len()));
+    }
+    format!("Sync {} changes\n\n{}", rows.len(), lines.join("\n"))
 }
 
 impl Prepared {
@@ -342,7 +432,10 @@ impl Prepared {
         let mut there = commit.as_ref().map(read).transpose()?.unwrap_or_default();
         // Without a common commit, both sides are kept.
         let known = repo.base.as_ref().filter(|commit| git.has(commit));
-        let mut base = known.map(read).transpose()?.unwrap_or_default().setup;
+        let mut base = match known {
+            Some(known) if commit.as_ref() == Some(known) => there.setup.clone(),
+            known => known.map(read).transpose()?.unwrap_or_default().setup,
+        };
         for commit in repo.behind.values().collect::<BTreeSet<_>>() {
             let old = commit.as_ref().filter(|commit| git.has(commit));
             let old = old.map(read).transpose()?.unwrap_or_default().setup;
@@ -403,6 +496,7 @@ impl Prepared {
             state,
             inv,
             &names,
+            &repo.places,
             &notes,
             &base,
             [&base, theirs],
@@ -430,6 +524,7 @@ impl Prepared {
             }
             collection.harnesses = listed;
         }
+        there.check(&git, &here.setup)?;
         // Someone has to correct these in the repository. Until then they
         // take no part, or a broken file would read as a deleted one.
         for (key, _) in &there.skipped {
@@ -437,7 +532,7 @@ impl Prepared {
             here.setup.forget(key);
         }
         let (next, conflicts) =
-            setup::merge(&base, &here.setup, theirs, choices, |key, b, o, t| {
+            setup::merge(&base, &here.setup, &there.setup, choices, |key, b, o, t| {
                 blend(&git, key, b, o, t)
             })?;
         let review = hash(serde_json::to_vec(&(
@@ -487,9 +582,11 @@ impl Prepared {
     fn plan(&self, repo: &Repository, session: &Session, inv: &Inventory) -> Result<Value> {
         let state = &session.store.state;
         let held = &self.here.held;
+        let items = inv.items.iter().map(|item| (item.id.as_str(), item));
+        let items = items.collect::<BTreeMap<_, _>>();
         let places = |key: &Key| {
             let ids = self.here.ids.get(key).into_iter().flatten();
-            let items = ids.filter_map(|id| inv.items.iter().find(|item| &item.id == id));
+            let items = ids.filter_map(|id| items.get(id.as_str()));
             items.map(|item| item.path.display().to_string()).collect()
         };
         let mut incoming = rows(&self.here.setup, &self.next, places);
@@ -508,26 +605,32 @@ impl Prepared {
                     json!(["It's deployed here, so it stays on this computer and stops syncing"]);
             }
         }
-        let outgoing = if repo.send {
-            rows(&self.there.setup, &self.next, |_| vec![])
+        let (here, there) = (&self.here.setup, &self.there.setup);
+        let mut outgoing = if repo.send {
+            rows(there, &self.next, |_| vec![])
         } else {
             vec![]
         };
         let conflicts = self.conflicts.iter().map(|key| {
-            let (kind, name) = title(key);
-            let ours = self.here.setup.resources.get(key);
-            let theirs = self.there.setup.resources.get(key);
+            let (kind, name) = title(key, &[here, there]);
+            let ours = here.resources.contains_key(key);
+            let theirs = there.resources.contains_key(key);
             json!({
-                "key": key, "kind": kind, "name": name,
-                "here": ours.is_some(), "repository": theirs.is_some(),
-                "files": differences(key, ours, theirs),
+                "key": key, "kind": kind, "name": name, "files": [],
+                "from": source(key, &[here, there]),
+                "here": ours, "repository": theirs,
             })
         });
-        let conflicts = conflicts.collect::<Vec<_>>();
+        let mut conflicts = conflicts.collect::<Vec<_>>();
+        let mut left = SHOWN;
+        show(&self.git, &mut conflicts, here, there, &mut left)?;
+        show(&self.git, &mut incoming, here, &self.next, &mut left)?;
+        show(&self.git, &mut outgoing, there, &self.next, &mut left)?;
         let reasons = |found: Vec<(&Key, &String)>| {
             let rows = found.into_iter().map(|(key, reason)| {
-                let (kind, name) = title(key);
-                json!({"key": key, "kind": kind, "name": name, "reason": reason})
+                let (kind, name) = title(key, &[here, there]);
+                let from = source(key, &[here, there]);
+                json!({"key": key, "kind": kind, "name": name, "from": from, "reason": reason})
             });
             rows.collect::<Vec<_>>()
         };
@@ -662,7 +765,7 @@ impl Library {
                     found
                         .conflicts
                         .iter()
-                        .map(|key| title(key).1)
+                        .map(|key| title(key, &[&found.next]).1)
                         .collect::<Vec<_>>()
                         .join(", ")
                 );
@@ -681,6 +784,7 @@ impl Library {
                     let mut updated = here::update(
                         &self.root,
                         state,
+                        &found.git,
                         &inv,
                         &found.here,
                         &found.next,
@@ -691,8 +795,13 @@ impl Library {
                     let title = format!("Sync with {}", git::shown(&url));
                     let plan = std::mem::take(&mut updated.plan);
                     here::write(&session.store.path, state, plan, title)?;
+                    for import in &updated.followed {
+                        let Followed { dir, origin, paths } = import;
+                        crate::package::follows(state, dir, origin, paths)?;
+                    }
                     updated
                 };
+                found.here.ids = updated.ids;
                 for (from, to) in updated.renamed {
                     if let Some(tools) = found.here.deployed.remove(&from) {
                         found.here.deployed.insert(to, tools);
@@ -768,6 +877,12 @@ impl Session<'_> {
         repo.collections = found.next.collections.keys().cloned().collect();
         repo.noted = found.notes.folders.keys().cloned().collect();
         repo.left.retain(|name| !repo.collections.contains(name));
+        let names = found.here.setup.names.keys().chain(found.next.names.keys());
+        let ids = names.flat_map(|key| {
+            let ids = found.here.ids.get(key).into_iter().flatten();
+            ids.map(move |id| (id.clone(), key.clone()))
+        });
+        repo.places = ids.collect();
         if done {
             repo.deployed = found.here.deployed.clone();
             repo.synced = Some(now);

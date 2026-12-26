@@ -2,18 +2,23 @@
 //! name, and the collections they are in. A repository keeps it in the layout
 //! of a Claude Code plugin, with the collections in `rigrune.json`.
 use super::{
+    files::{self, Files},
     git::{Changes, Git},
     notes::{self, Notes},
     text,
 };
 use crate::{
-    deploy::{hash, valid_name},
+    deploy::{
+        files::{MAX_BYTES, MAX_FILES},
+        hash, valid_name,
+    },
     inventory::{Resource, harnesses},
     memory::INDEX,
     package::{
         Package,
         contents::{Contents, hook, server, tidy},
-        safe_path,
+        discovery::{FILE_LIMIT, valid_folder, valid_repo, valid_revision},
+        plain_path, safe_path,
     },
 };
 use anyhow::{Context, Result, ensure};
@@ -48,11 +53,32 @@ pub(super) struct Collection {
     pub harnesses: BTreeSet<String>,
 }
 
+/// The repository on GitHub that a resource is from, while it's the same as
+/// there.
+#[derive(Clone, PartialEq)]
+pub(super) struct Source {
+    /// `OWNER/NAME@COMMIT`
+    pub origin: String,
+    pub path: String,
+}
+
+impl Source {
+    /// What it's a version of, at any commit.
+    pub fn of(&self) -> String {
+        let repository = self.origin.split('@').next().unwrap_or_default();
+        format!("{repository}/{}", self.path)
+    }
+}
+
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct Setup {
-    pub resources: BTreeMap<Key, Contents>,
+    pub resources: BTreeMap<Key, Files>,
     pub collections: BTreeMap<String, Collection>,
     pub tags: BTreeMap<Key, BTreeSet<String>>,
+    /// What resources are called whose key is another name, because the
+    /// repository has several by that name.
+    pub names: BTreeMap<Key, String>,
+    pub sources: BTreeMap<Key, Source>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -62,6 +88,11 @@ struct Manifest {
     collections: BTreeMap<String, Collection>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     tags: BTreeMap<Key, BTreeSet<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    names: BTreeMap<Key, String>,
+    /// The path of each resource, by the repository and commit it's from.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    sources: BTreeMap<String, BTreeMap<Key, String>>,
 }
 
 /// A repository at one commit.
@@ -115,21 +146,30 @@ fn file(key: &Key, inside: &str) -> Option<String> {
     })
 }
 
-/// Check one resource by the rules for shared collections, and give it the
-/// form the library reads it back in.
-pub(super) fn checked(key: &Key, mut contents: Contents) -> Result<Contents> {
-    let (kind, name) = parts(key);
+/// Check a resource called `name` by the rules for installing one, and give it
+/// the form the library reads it back in.
+pub(super) fn checked(kind: &str, name: &str, files: Files) -> Result<Files> {
     ensure!(
-        kind != "Skill" || !matches!(name, "agents" | "commands" | "hooks"),
-        "The library uses this name for a folder"
-    );
-    ensure!(
-        valid_name(name)
-            && contents
-                .keys()
-                .all(|path| path.is_empty() || safe_path(path)),
+        valid_name(name) && files.keys().all(|path| path.is_empty() || plain_path(path)),
         "It has a hidden file or a name RigRune can't use"
     );
+    if kind == "Skill" {
+        ensure!(files.contains_key("SKILL.md"), "It has no SKILL.md");
+        ensure!(
+            files.len() <= MAX_FILES,
+            "It has more than {MAX_FILES} files"
+        );
+        let large = files.values().any(|file| file.size as u64 > FILE_LIMIT);
+        ensure!(!large, "It has a file over 32 MB");
+        let size = files.values().map(|file| file.size).sum::<usize>();
+        ensure!(size <= MAX_BYTES, "It is larger than 256 MB");
+        return Ok(files);
+    }
+    ensure!(
+        files.keys().all(|path| path.is_empty() || safe_path(path)),
+        "It has a file that may hold a key"
+    );
+    let mut contents = files::plain(&files);
     match kind {
         "MCP" => {
             let value = serde_json::from_slice(&contents[""])?;
@@ -153,13 +193,12 @@ pub(super) fn checked(key: &Key, mut contents: Contents) -> Result<Contents> {
             let text = hook(std::str::from_utf8(text)?)?;
             contents.insert(String::new(), text);
         }
-        "Skill" => ensure!(contents.contains_key("SKILL.md"), "It has no SKILL.md"),
         _ => (),
     }
     let mut pack = Package::empty();
     pack.add(kind, name, &contents)?;
     pack.check()?;
-    Ok(contents)
+    Ok(files::held(contents))
 }
 
 fn collection_name(name: &str) -> bool {
@@ -173,15 +212,22 @@ impl Setup {
     pub fn forget(&mut self, key: &Key) {
         self.resources.remove(key);
         self.tags.remove(key);
+        self.names.remove(key);
+        self.sources.remove(key);
         for collection in self.collections.values_mut() {
             collection.resources.remove(key);
         }
     }
 
+    /// What a resource is called.
+    pub fn name<'a>(&'a self, key: &'a Key) -> &'a str {
+        self.names.get(key).map_or(parts(key).1, String::as_str)
+    }
+
     /// What tells this setup from any other.
     pub fn digest(&self) -> Result<String> {
         let resources = self.resources.iter().map(|(key, files)| {
-            let files = files.iter().map(|(path, body)| (path, hash(body)));
+            let files = files.iter().map(|(path, file)| (path, file.id));
             (key, files.collect::<BTreeMap<_, _>>())
         });
         let resources = resources.collect::<BTreeMap<_, _>>();
@@ -189,6 +235,7 @@ impl Setup {
             resources,
             &self.collections,
             &self.tags,
+            &self.names,
         ))?))
     }
 }
@@ -198,15 +245,32 @@ impl Snapshot {
     /// resources that no collection lists.
     pub fn read(git: &Git, commit: &str, fallback: &str) -> Result<Self> {
         let listed = git.list(commit)?;
-        let wanted = listed
-            .iter()
-            .filter(|f| f.path == MANIFEST || f.path == SERVERS || place(&f.path).is_some())
-            .collect::<Vec<_>>();
-        let mut files = git.read(&wanted)?;
         let mut found = Self {
             paths: listed.iter().map(|file| file.path.clone()).collect(),
             ..Default::default()
         };
+        // Skills can be large. The rest is read now.
+        let mut links = vec![];
+        let (mut skills, mut wanted) = (vec![], vec![]);
+        for file in listed {
+            let own = file.path == MANIFEST || file.path == SERVERS;
+            match (place(&file.path), file.blob) {
+                (None, _) if !own => (),
+                (at, None) => links.extend(at.map(|(key, _)| (key, file.path))),
+                (Some((key, inside)), Some(blob)) if parts(&key).0 == "Skill" => {
+                    skills.push((key, inside, blob));
+                }
+                (_, Some(blob)) => wanted.push((file.path, blob)),
+            }
+        }
+        let size = wanted.iter().map(|(_, blob)| blob.size).sum::<usize>();
+        ensure!(
+            size <= MAX_BYTES,
+            "The agents, commands and hooks in this repository are too large to sync"
+        );
+        let bytes = git.load(&wanted.iter().map(|(_, blob)| blob).collect::<Vec<_>>())?;
+        let wanted = wanted.into_iter().map(|(path, _)| path);
+        let mut files = wanted.zip(bytes).collect::<Contents>();
         let manifest = match files.remove(MANIFEST) {
             None => Manifest::default(),
             Some(text) => {
@@ -219,7 +283,7 @@ impl Snapshot {
                 manifest
             }
         };
-        let mut resources = BTreeMap::<Key, Contents>::new();
+        let mut resources = BTreeMap::<Key, Files>::new();
         if let Some(text) = files.remove(SERVERS) {
             let text = String::from_utf8(text).context("The repository's .mcp.json isn't text")?;
             let doc = crate::inventory::parse_text(SERVERS.as_ref(), &text)
@@ -227,29 +291,28 @@ impl Snapshot {
             found.servers = doc.as_object().cloned().unwrap_or_default();
             let servers = found.servers.get("mcpServers").and_then(Value::as_object);
             for (name, value) in servers.into_iter().flatten() {
-                resources.insert(key("MCP", name), server(value));
+                resources.insert(key("MCP", name), files::held(server(value)));
             }
         }
-        for (path, bytes) in files {
+        let rest = files.into_iter().filter_map(|(path, bytes)| {
+            let (key, inside) = place(&path)?;
+            Some((key, inside, bytes.into()))
+        });
+        for (key, inside, blob) in rest.chain(skills) {
             // Git's own files, and Finder's.
-            let name = path.rsplit('/').next().unwrap_or_default();
+            let name = inside.rsplit('/').next().unwrap_or_default();
             if matches!(
                 name,
                 ".gitignore" | ".gitattributes" | ".gitkeep" | ".DS_Store"
             ) {
                 continue;
             }
-            if let Some((key, inside)) = place(&path) {
-                resources.entry(key).or_default().insert(inside, bytes);
-            }
+            resources.entry(key).or_default().insert(inside, blob);
         }
         // A link would be missing from the resource it belongs to.
-        for path in wanted.iter().filter(|f| f.is_link()).map(|f| &f.path) {
-            if let Some((key, _)) = place(path)
-                && resources.remove(&key).is_some()
-            {
-                let reason = format!("{path} is a link");
-                found.skipped.push((key, reason));
+        for (key, path) in links {
+            if resources.remove(&key).is_some() {
+                found.skipped.push((key, format!("{path} is a link")));
             }
         }
         let (notes, resources) = resources
@@ -257,7 +320,9 @@ impl Snapshot {
             .partition::<Vec<_>, _>(|(key, _)| parts(key).0 == notes::KIND);
         found.notes(notes);
         for (key, contents) in resources {
-            match checked(&key, contents) {
+            let (kind, slot) = parts(&key);
+            let name = manifest.names.get(&key).map_or(slot, String::as_str);
+            match checked(kind, name, contents) {
                 Ok(contents) => {
                     found.setup.resources.insert(key, contents);
                 }
@@ -268,10 +333,40 @@ impl Snapshot {
         Ok(found)
     }
 
+    /// Leave out skills whose SKILL.md nothing could read. `known` has the
+    /// ones that are on this computer already.
+    pub fn check(&mut self, git: &Git, known: &Setup) -> Result<()> {
+        let skills = self.setup.resources.iter().filter(|(key, files)| {
+            parts(key).0 == "Skill" && known.resources.get(*key) != Some(files)
+        });
+        let skills = skills.map(|(key, files)| (key.clone(), files["SKILL.md"].clone()));
+        let mut wrong = vec![];
+        for skills in skills.collect::<Vec<_>>().chunks(1000) {
+            let small = skills.iter().filter(|(_, file)| file.size <= 2_000_000);
+            let texts = git.load(&small.clone().map(|(_, file)| file).collect::<Vec<_>>())?;
+            let read = small.zip(texts).filter(|(_, bytes)| text(bytes).is_some());
+            let read = read.map(|((key, _), _)| key).collect::<BTreeSet<_>>();
+            let rest = skills.iter().map(|(key, _)| key);
+            wrong.extend(rest.filter(|key| !read.contains(key)).cloned());
+        }
+        for key in wrong {
+            for (name, collection) in &self.setup.collections {
+                if collection.resources.contains(&key) {
+                    let unread = self.unread.entry(name.clone()).or_default();
+                    unread.insert(key.clone());
+                }
+            }
+            self.setup.forget(&key);
+            self.skipped.push((key, "Its SKILL.md isn't text".into()));
+        }
+        Ok(())
+    }
+
     /// Take in the notes, with the lines about them in each project's index.
-    fn notes(&mut self, files: Vec<(Key, Contents)>) {
+    fn notes(&mut self, files: Vec<(Key, Files)>) {
         let mut projects = BTreeMap::<String, BTreeMap<String, String>>::new();
-        for (key, mut contents) in files {
+        for (key, contents) in files {
+            let mut contents = files::plain(&contents);
             let place = notes::place(&key).filter(|(project, file)| notes::valid(project, file));
             let words = contents.remove("").and_then(|bytes| text(&bytes));
             match (place, words) {
@@ -290,7 +385,7 @@ impl Snapshot {
             let index = files.remove(INDEX).unwrap_or_default();
             for (file, contents) in notes::units(&index, &files, []) {
                 let key = key(notes::KIND, &format!("{project}/{file}"));
-                self.setup.resources.insert(key, contents);
+                self.setup.resources.insert(key, files::held(contents));
             }
             self.indexes.insert(project, index);
         }
@@ -331,6 +426,24 @@ impl Snapshot {
             .tags
             .into_iter()
             .filter(|(key, tags)| known(key) && !tags.is_empty())
+            .collect();
+        let names = manifest.names.into_iter();
+        setup.names = names
+            .filter(|(key, name)| known(key) && valid_name(name))
+            .collect();
+        let sources = manifest.sources.into_iter().filter(|(origin, _)| {
+            let parts = origin.split_once('@');
+            parts.is_some_and(|(repo, commit)| valid_repo(repo) && valid_revision(commit))
+        });
+        let sources = sources.flat_map(|(origin, all)| {
+            let all = all.into_iter();
+            all.map(move |(key, path)| {
+                let origin = origin.clone();
+                (key, Source { origin, path })
+            })
+        });
+        setup.sources = sources
+            .filter(|(key, source)| known(key) && valid_folder(&source.path))
             .collect();
         // Someone added these with Git.
         let listed = setup.collections.values().flat_map(|c| &c.resources);
@@ -375,8 +488,11 @@ impl Snapshot {
         }
         let servers = |setup: &Setup| -> Result<Map<String, Value>> {
             let all = setup.resources.iter().filter(|(k, _)| parts(k).0 == "MCP");
-            all.map(|(k, c)| Ok((parts(k).1.to_owned(), serde_json::from_slice(&c[""])?)))
-                .collect()
+            all.map(|(k, c)| {
+                let definition = serde_json::from_slice(&files::only(c)?)?;
+                Ok((parts(k).1.to_owned(), definition))
+            })
+            .collect()
         };
         let (before, after) = (servers(now)?, servers(next)?);
         if before != after {
@@ -393,7 +509,10 @@ impl Snapshot {
                     table.insert(name, value);
                 }
             }
-            changes.insert(SERVERS.into(), Some(tidy(&Value::Object(doc)).into_bytes()));
+            changes.insert(
+                SERVERS.into(),
+                Some(tidy(&Value::Object(doc)).into_bytes().into()),
+            );
         }
         for project in notes.folders.keys() {
             let wanted = notes::of(next, project);
@@ -407,17 +526,25 @@ impl Snapshot {
             };
             let path = format!("{}/{project}/{INDEX}", notes::FOLDER);
             if !index.trim().is_empty() {
-                changes.insert(path, Some(index.into_bytes()));
+                changes.insert(path, Some(index.into_bytes().into()));
             } else if self.paths.contains(&path) {
                 changes.insert(path, None);
             }
         }
-        if now.collections != next.collections || now.tags != next.tags {
+        if (&now.collections, &now.tags) != (&next.collections, &next.tags)
+            || (&now.names, &now.sources) != (&next.names, &next.sources)
+        {
             let mut manifest = Manifest {
                 format: 1,
                 collections: next.collections.clone(),
                 tags: next.tags.clone(),
+                names: next.names.clone(),
+                sources: BTreeMap::new(),
             };
+            for (key, source) in &next.sources {
+                let all = manifest.sources.entry(source.origin.clone()).or_default();
+                all.insert(key.clone(), source.path.clone());
+            }
             // What RigRune can't read there keeps its place.
             for (name, keys) in &self.unread {
                 if let Some(collection) = manifest.collections.get_mut(name) {
@@ -425,7 +552,7 @@ impl Snapshot {
                 }
             }
             let text = tidy(&serde_json::to_value(manifest)?);
-            changes.insert(MANIFEST.into(), Some(text.into_bytes()));
+            changes.insert(MANIFEST.into(), Some(text.into_bytes().into()));
         }
         debug_assert!(
             changes
@@ -468,7 +595,7 @@ pub(super) fn merge(
     ours: &Setup,
     theirs: &Setup,
     choices: &BTreeMap<Key, Side>,
-    blend: impl Fn(&Key, &Contents, &Contents, &Contents) -> Result<Option<Contents>>,
+    blend: impl Fn(&Key, &Files, &Files, &Files) -> Result<Option<Files>>,
 ) -> Result<(Setup, Vec<Key>)> {
     let mut next = Setup::default();
     let empty = Collection::default();
@@ -515,7 +642,7 @@ pub(super) fn merge(
             // Out of one collection, but someone put it in another.
             changed.or(b.filter(|_| listed.contains(key))).cloned()
         } else {
-            let empty = Contents::new();
+            let empty = Files::new();
             let both = match (b, o, t) {
                 (Some(b), Some(o), Some(t)) => blend(key, b, o, t)?,
                 // The same note can have another line in the index.
@@ -573,6 +700,18 @@ pub(super) fn merge(
         let tags = set(&of(base), &of(ours), &of(theirs));
         if !tags.is_empty() {
             next.tags.insert(key.clone(), tags);
+        }
+    }
+    for (key, files) in &next.resources {
+        if let Some(name) = [theirs, ours].iter().find_map(|s| s.names.get(key)) {
+            next.names.insert(key.clone(), name.clone());
+        }
+        // The repository's word counts while it has the same files. Otherwise
+        // two computers that got them separately would correct each other.
+        let same = |s: &&&Setup| s.resources.get(key) == Some(files);
+        let source = |s: &&Setup| s.sources.get(key).cloned();
+        if let Some(source) = [theirs, ours].iter().filter(same).find_map(source) {
+            next.sources.insert(key.clone(), source);
         }
     }
     Ok((next, conflicts))

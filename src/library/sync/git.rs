@@ -1,6 +1,7 @@
 //! The copy RigRune keeps of a repository. It has no working files. Git runs
 //! with the sign-in this computer already uses, and never asks a question.
-use crate::{deploy::hash, package::contents::Contents, system};
+use super::files::Blob;
+use crate::{deploy::hash, system};
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     collections::BTreeMap,
@@ -12,7 +13,10 @@ use std::{
 
 const THEIRS: &str = "refs/rigrune/theirs";
 const NEXT: &str = "refs/rigrune/next";
-const LARGEST: usize = 128 * 1024 * 1024;
+/// How long Git can take, in seconds. The first sync of a large library sends
+/// a lot, and a connection that stands still ends sooner.
+const LONGEST: u64 = 3 * 3600;
+const STILL: [&str; 4] = ["-c", "http.lowSpeedLimit=100", "-c", "http.lowSpeedTime=90"];
 
 /// Variables that point Git at another repository, as inside a Git hook.
 const OUTSIDE: [&str; 6] = [
@@ -139,21 +143,14 @@ pub(super) fn name(url: &str) -> &str {
 }
 
 /// One file to write, or None to delete the path and everything under it.
-pub(super) type Changes = BTreeMap<String, Option<Vec<u8>>>;
+pub(super) type Changes = BTreeMap<String, Option<Blob>>;
 
-/// A file in the repository. Links and submodules have no content here.
+/// A file in the repository.
 pub(super) struct Listed {
     pub path: String,
-    size: usize,
-    object: Option<String>,
+    /// None for a link or a submodule.
+    pub blob: Option<Blob>,
     executable: bool,
-}
-
-impl Listed {
-    /// Whether it's a link or a submodule.
-    pub fn is_link(&self) -> bool {
-        self.object.is_none()
-    }
 }
 
 impl Git {
@@ -210,7 +207,7 @@ impl Git {
     }
 
     fn run(&self, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>> {
-        let (done, out, error) = self.output(self.command(args, 60), input)?;
+        let (done, out, error) = self.output(self.command(args, LONGEST), input)?;
         ensure!(done, "Git failed. {}", last_line(&error));
         Ok(out)
     }
@@ -222,14 +219,17 @@ impl Git {
     }
 
     /// Reach the repository, and explain it in words when that fails.
-    fn network(&self, args: &[&str]) -> Result<Vec<u8>> {
-        let mut command = self.command(args, 180);
+    fn network(&self, args: &[&str], seconds: u64) -> Result<Vec<u8>> {
+        let mut command = self.command(&[&STILL[..], args].concat(), seconds);
         // Someone's own SSH settings for Git come first.
         if std::env::var_os("GIT_SSH_COMMAND").is_none()
             && std::env::var_os("GIT_SSH").is_none()
             && self.line(&["config", "--get", "core.sshCommand"]).is_none()
         {
-            command.env("GIT_SSH_COMMAND", "ssh -oBatchMode=yes -oConnectTimeout=15");
+            command.env(
+                "GIT_SSH_COMMAND",
+                "ssh -oBatchMode=yes -oConnectTimeout=15 -oServerAliveInterval=30",
+            );
         }
         let (done, out, error) = self.output(command, None)?;
         ensure!(done, "{}", self.explain(&error));
@@ -254,6 +254,11 @@ impl Git {
         }
         if has(&["fetch first", "non-fast-forward", "cannot lock ref"]) {
             return "The repository changed in the meantime. Sync again".into();
+        }
+        if has(&["cannot contain secrets"]) {
+            return format!(
+                "{host} found a password, key or token in what you send, and refused it"
+            );
         }
         if has(&["protected branch", "GH006", "GH013"]) {
             return format!("{host} doesn't let you send changes straight to this branch");
@@ -317,7 +322,7 @@ impl Git {
             "HEAD",
             "refs/heads/*",
         ];
-        let listed = String::from_utf8_lossy(&self.network(&args)?).into_owned();
+        let listed = String::from_utf8_lossy(&self.network(&args, 180)?).into_owned();
         let rows = || listed.lines().filter_map(|line| line.split_once('\t'));
         let heads = rows()
             .filter_map(|(commit, name)| Some((name.strip_prefix("refs/heads/")?, commit)))
@@ -344,7 +349,7 @@ impl Git {
             Some(_) => {
                 let refs = format!("+{head}:{THEIRS}");
                 let args = ["fetch", "--quiet", "--no-tags"];
-                self.network(&[&args[..], &["--", &self.url, &refs]].concat())?;
+                self.network(&[&args[..], &["--", &self.url, &refs]].concat(), LONGEST)?;
             }
         }
         Ok(())
@@ -373,50 +378,50 @@ impl Git {
             let [mode, _, object, size] = meta[..] else {
                 bail!("Unexpected reply from Git")
             };
+            let blob = match mode.starts_with("100") {
+                true => Some(
+                    Blob::repository(object, size.parse()?).context("Unexpected reply from Git")?,
+                ),
+                false => None,
+            };
             files.push(Listed {
                 path: path.into(),
-                size: size.parse().unwrap_or(0),
-                object: mode.starts_with("100").then(|| object.into()),
+                blob,
                 executable: mode == "100755",
             });
         }
         Ok(files)
     }
 
-    /// The content of these files. Links and submodules are left out.
-    pub fn read(&self, files: &[&Listed]) -> Result<Contents> {
-        let files = files
-            .iter()
-            .filter_map(|file| Some((file, file.object.as_ref()?)))
-            .collect::<Vec<_>>();
-        ensure!(
-            files.iter().map(|(file, _)| file.size).sum::<usize>() <= LARGEST,
-            "The files in this repository are too large to sync"
-        );
-        let wanted = files.iter().map(|(_, object)| format!("{object}\n"));
-        let wanted = wanted.collect::<String>();
-        let out = self.run(&["cat-file", "--batch"], Some(wanted.as_bytes()))?;
+    /// The content of these files, in the same order.
+    pub fn load(&self, files: &[&Blob]) -> Result<Vec<Vec<u8>>> {
+        let away = files.iter().filter(|file| file.is_away());
+        let wanted = away.map(|file| file.object() + "\n").collect::<String>();
+        let out = match wanted.is_empty() {
+            true => vec![],
+            false => self.run(&["cat-file", "--batch"], Some(wanted.as_bytes()))?,
+        };
         let mut rest = out.as_slice();
-        let mut found = Contents::new();
-        for (file, _) in files {
+        let read = |file: &&Blob| {
+            if !file.is_away() {
+                return file.read();
+            }
             let end = rest.iter().position(|b| *b == b'\n');
-            let (head, body) = rest.split_at(end.context("Unexpected reply from Git")?);
-            let size = std::str::from_utf8(head)?.rsplit(' ').next();
-            let size: usize = size.unwrap_or_default().parse()?;
-            ensure!(body.len() >= size + 2, "Unexpected reply from Git");
-            found.insert(file.path.clone(), body[1..=size].to_vec());
-            rest = &body[size + 2..];
-        }
-        Ok(found)
+            let (_, body) = rest.split_at(end.context("Unexpected reply from Git")?);
+            ensure!(body.len() >= file.size + 2, "Unexpected reply from Git");
+            rest = &body[file.size + 2..];
+            Ok(body[1..=file.size].to_vec())
+        };
+        files.iter().map(read).collect()
     }
 
     /// Record `changes` on top of the repository's newest commit. Nothing
     /// leaves this computer yet.
     pub fn commit(&self, changes: &Changes, message: &str) -> Result<String> {
-        fn data(out: &mut Vec<u8>, bytes: &[u8]) {
-            out.extend(format!("data {}\n", bytes.len()).bytes());
-            out.extend(bytes);
-            out.push(b'\n');
+        fn data(out: &mut impl Write, bytes: &[u8]) -> std::io::Result<()> {
+            writeln!(out, "data {}", bytes.len())?;
+            out.write_all(bytes)?;
+            out.write_all(b"\n")
         }
         let clean = |text: String| {
             let text = text.replace(['<', '>', '\n'], "");
@@ -433,34 +438,52 @@ impl Git {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
             .as_secs();
-        let head = format!("commit {NEXT}\ncommitter {name} <{email}> {now} +0000\n");
-        let mut stream = head.into_bytes();
-        data(&mut stream, message.as_bytes());
-        match &theirs {
-            Some(theirs) => stream.extend(format!("from {theirs}\n").bytes()),
-            // Without this, it would continue an earlier attempt.
-            None => stream.extend(b"deleteall\n"),
-        }
-        // Folders go before the files that take their place.
-        for (path, _) in changes.iter().filter(|(_, body)| body.is_none()) {
-            stream.extend(format!("D {}\n", quoted(path)?).bytes());
-        }
-        for (path, body) in changes {
-            let Some(body) = body else { continue };
-            let known = modes.get(path.as_str()).copied();
-            let runs = known.unwrap_or_else(|| crate::package::executable(path, body));
-            let mode = if runs { "100755" } else { "100644" };
-            stream.extend(format!("M {mode} inline {}\n", quoted(path)?).bytes());
-            data(&mut stream, body);
-        }
-        stream.extend(b"done\n");
         if theirs.is_none() {
             let _ = self.run(&["update-ref", "-d", NEXT], None);
         }
-        self.run(
-            &["fast-import", "--quiet", "--force", "--done"],
-            Some(&stream),
-        )?;
+        let write = |out: &mut dyn Write| -> Result<()> {
+            let mut out = std::io::BufWriter::new(out);
+            writeln!(out, "commit {NEXT}\ncommitter {name} <{email}> {now} +0000")?;
+            data(&mut out, message.as_bytes())?;
+            match &theirs {
+                Some(theirs) => writeln!(out, "from {theirs}")?,
+                // Without this, it would continue an earlier attempt.
+                None => writeln!(out, "deleteall")?,
+            }
+            // Folders go before the files that take their place.
+            for (path, _) in changes.iter().filter(|(_, blob)| blob.is_none()) {
+                writeln!(out, "D {}", quoted(path)?)?;
+            }
+            for (path, blob) in changes {
+                let Some(blob) = blob else { continue };
+                let body = self.load(&[blob])?.remove(0);
+                let known = modes.get(path.as_str()).copied();
+                let runs = known.unwrap_or_else(|| crate::package::executable(path, &body));
+                let mode = if runs { "100755" } else { "100644" };
+                writeln!(out, "M {mode} inline {}", quoted(path)?)?;
+                data(&mut out, &body)?;
+            }
+            writeln!(out, "done")?;
+            Ok(out.flush()?)
+        };
+        let args = ["fast-import", "--quiet", "--force", "--done"];
+        let mut git = self.command(&args, LONGEST);
+        git.stdin(Stdio::piped()).stdout(Stdio::null());
+        let mut git = git.stderr(Stdio::piped()).spawn()?;
+        let written = write(&mut git.stdin.take().context("Could not start Git")?);
+        let out = git.wait_with_output()?;
+        if let Err(error) = written {
+            let io = error.downcast_ref::<std::io::Error>();
+            // Git's own words say more than a closed pipe does.
+            if io.is_none_or(|e| e.kind() != std::io::ErrorKind::BrokenPipe) {
+                return Err(error);
+            }
+        }
+        ensure!(
+            out.status.success(),
+            "Git failed. {}",
+            last_line(&String::from_utf8_lossy(&out.stderr))
+        );
         self.line(&["rev-parse", "--verify", "--quiet", NEXT])
             .context("Git recorded no commit")
     }
@@ -471,7 +494,7 @@ impl Git {
             .line(&["symbolic-ref", "HEAD"])
             .context("Sync again to find the repository's branch")?;
         let refs = format!("{commit}:{head}");
-        self.network(&["push", "--quiet", "--", &self.url, &refs])?;
+        self.network(&["push", "--quiet", "--", &self.url, &refs], LONGEST)?;
         self.run(&["update-ref", THEIRS, commit], None)?;
         Ok(())
     }

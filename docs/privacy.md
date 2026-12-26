@@ -10,7 +10,7 @@ RigRune has no account, no telemetry and no crash reporting. It reads and writes
 | Searching MCP servers, or [setting up a project](projects.md) whose file names a listed one | `registry.modelcontextprotocol.io`, `api.mcp.github.com` | Your search text, or the server's name |
 | Searching the lists that RigRune downloads whole | `raw.githubusercontent.com` for Claude Code plugins, `awesome-copilot.github.com`, `www.aitmpl.com`, `desktop.docker.com` | A request for the list. RigRune searches it on your machine, so your search text stays there. |
 | Opening or installing a skill from GitHub, or setting up a project that uses one | `api.github.com`, `codeload.github.com`, `raw.githubusercontent.com` | The repository, path and revision. A GitHub token if one is available, see below. |
-| Syncing with a [Git repository](sync.md) you connected | The host of that repository, such as `github.com` | The collections you chose, after you review them, and Claude Code's [notes](memory.md#sync-notes-between-computers) only if you turned that on. Git signs in the way it does in a terminal, and puts your Git name and email in the commit. |
+| Syncing with a [Git repository](sync.md) you connected | The host of that repository, such as `github.com` | The collections you chose, after you review them, and Claude Code's [notes](memory.md#sync-notes-between-computers) only if you turned that on. Git signs in the way it does in a terminal, and puts your Git name and email in the commit. When a skill from GitHub seems to have a secret in it, RigRune asks GitHub without signing in whether everyone can read it there. |
 | Choosing **Check for updates** in **Settings → About**, or running `rigrune self-update` | `index.crates.io` | A request for the RigRune version index. Applying an upgrade from the command line also runs Cargo to download and build the selected release. |
 | Checking harness versions | `registry.npmjs.org` | The npm package name of each harness |
 | Checking the Antigravity version | Google's Antigravity update manifest on `run.app` | Your CPU architecture |
@@ -45,7 +45,7 @@ RigRune takes passwords, keys and tokens out of three things, and writes `[hidde
 - **What you share**, from **Share** or from `rigrune pack` and `rigrune export`. Only what is very likely a secret is taken out here, so an example such as `sk-xxxxxxxx` stays. RigRune lists the files and lines, and the dialog lets you put them back.
 - **The copy of your messages** that [Sessions](sessions.md#what-rigrune-keeps) searches, whatever **Hide secrets** says. The harnesses' own logs still have them.
 
-When you [sync through Git](sync.md#what-stays-on-each-computer), a resource that seems to have a secret in it stays on this computer as a whole.
+When you [sync through Git](sync.md#what-stays-on-each-computer), a resource that seems to have a secret in it stays on this computer as a whole, unless it is unchanged from a public repository on GitHub.
 
 No filter finds every secret. Read a collection through before you send it, and an error message before you paste it somewhere public.
 

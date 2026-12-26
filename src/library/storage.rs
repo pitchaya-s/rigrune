@@ -58,6 +58,9 @@ impl State {
         crate::mcp::shared::rekey(&mut self.sharing, ids);
         self.journal.rekey(ids);
         self.profiles.rekey(ids);
+        for repository in self.repositories.values_mut() {
+            repository.rekey(ids);
+        }
     }
 }
 
