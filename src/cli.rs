@@ -157,7 +157,7 @@ enum Command {
     Cleanup(cleanup::Command),
     /// Start a harness with a collection it has for this run only
     #[command(
-        after_help = "Examples:\n  rigrune run codex --with Research\n  rigrune run claude --with Research -p \"Which papers cite this one?\"\n  rigrune run codex --with Review --with docs -p \"Review my last commit\" -- --model gpt-5.5\nThe harness keeps its own settings, sign-in and permissions, and nothing is deployed. A sandboxed or headless harness may refuse to use a tool. Pass its own options after -- to allow it."
+        after_help = "Examples:\n  rigrune run codex --with Research\n  rigrune run claude --with Research -p \"Which papers cite this one?\"\n  rigrune run codex --with Review --with docs -p \"Review my last commit\" -- --model gpt-5.5\n  rigrune run codex --or claude --with Review -p \"Review my last commit\"\n  rigrune run claude --wait -p - < task.md\nThe harness keeps its own settings, sign-in and permissions, and nothing is deployed. A sandboxed or headless harness may refuse to use a tool. Pass its own options after -- to allow it."
     )]
     Run(run::Start),
     /// Try prompts and see which harnesses open a skill

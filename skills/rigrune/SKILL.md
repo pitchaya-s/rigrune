@@ -78,6 +78,7 @@ rigrune run gemini --with Docs -p "Summarize docs/api.md" -- --model gemini-3.5-
 - With `-p` it answers on standard output and exits. Runs can take minutes, so use a long timeout or run it in the background.
 - Without a terminal nobody can approve anything, so the harness refuses what its settings don't allow. Pass its own options after `--` to allow more, such as `-- --sandbox workspace-write` for Codex. Never pass an option that skips all approvals unless the user asked for it.
 - Outside a Git repository, Codex only starts with `-- --skip-git-repo-check`.
+- Add `--or claude` to use another harness when the first one has used up its limits. Add `--wait` to wait until they reset, which can take hours or days, so run that in the background.
 - Each run uses the user's quota for that harness. Tell the user before you start several.
 - Check what comes back before you rely on it.
 

@@ -27,6 +27,24 @@ rigrune run claude --with Research -p - < task.md
 
 Nobody can approve anything in such a run, so the harness refuses what your settings don't allow. Pass its own options after `--` to allow more, such as `-- --sandbox workspace-write` for Codex. Outside a Git repository, Codex also wants `-- --skip-git-repo-check`. The run uses your quota for that harness, and its exit code is the harness's own.
 
+## When your limits are used up
+
+`--or` names another harness to use when the first one has used up its limits. Repeat it for more. `--wait` waits until the limits reset, and then starts.
+
+```bash
+rigrune run codex --or claude --with Review -p "Review my last commit"
+rigrune run claude --wait -p - < task.md
+rigrune run codex --or claude --wait -p "Fix the failing test"
+```
+
+The last one takes Codex or Claude Code, whichever has room, and waits for the first one back if neither has. You can leave out `--with` when you use these options.
+
+- What counts is what your plan includes. Credits that cost extra don't count as room.
+- A harness that doesn't tell its limits counts as having room. A limit on one model, such as Claude's on Sonnet, doesn't count.
+- While it waits, RigRune looks again every 15 minutes, because limits can refill early. Press Ctrl-C to stop.
+- Options after `--` are for the harness you named first. Another one starts without them.
+- RigRune looks only before it starts. A run that hits the limit halfway stops as it always does.
+
 ## Let agents use RigRune
 
 `rigrune teach` gives your agents a skill about RigRune. They can then find, install and deploy resources for you, and start another harness as a subagent with a collection of its own.

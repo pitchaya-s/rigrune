@@ -175,11 +175,12 @@ See which account each harness is signed in with, how much of its limits is left
 
 ### Runs and subagents
 
-[Start a harness with a collection](docs/run.md) that it has for one run, without deploying anything. With `-p` it answers and exits, so one agent can hand a task to another. `rigrune teach` shows your agents how.
+[Start a harness with a collection](docs/run.md) that it has for one run, without deploying anything. With `-p` it answers and exits, so one agent can hand a task to another. With `--or` and `--wait`, it uses another harness or waits [when your limits are used up](docs/run.md#when-your-limits-are-used-up). `rigrune teach` shows your agents how.
 
 ```console
 $ rigrune run codex --with Review
 $ rigrune run claude --with Research -p "Which papers disagree with this one?"
+$ rigrune run codex --or claude --wait -p "Fix the failing test"
 ```
 
 ### The command line

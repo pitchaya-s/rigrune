@@ -2,6 +2,7 @@
 use super::{
     client::*,
     names::{Names, compact, counted, listed},
+    reports::span,
 };
 use crate::{Library, Request, library::run::headless};
 use anyhow::{Result, ensure};
@@ -18,8 +19,15 @@ pub(super) struct Start {
     /// Such as codex or claude
     harness: String,
     /// A collection or one resource to add. Repeat it for more
-    #[arg(long, value_name = "COLLECTION", required = true)]
+    #[arg(long, value_name = "COLLECTION", required_unless_present_any = ["or", "wait"])]
     with: Vec<String>,
+    /// Use this harness instead when the first one has used up its limits.
+    /// Repeat it for more
+    #[arg(long, value_name = "HARNESS")]
+    or: Vec<String>,
+    /// When the limits are used up, wait until they reset
+    #[arg(long)]
+    wait: bool,
     /// Answer this prompt and exit, instead of opening the harness. Use - to
     /// read it from standard input
     #[arg(long, short)]
@@ -34,7 +42,14 @@ pub(super) fn run(c: &Client, start: Start) -> Result<()> {
         c.host.is_none(),
         "This starts a harness on this computer. Run the command on the other machine instead"
     );
-    let harness = tool(&start.harness)?.0;
+    let first = tool(&start.harness)?.0;
+    let mut harnesses = vec![first];
+    for name in &start.or {
+        let harness = tool(name)?.0;
+        if !harnesses.contains(&harness) {
+            harnesses.push(harness);
+        }
+    }
     let scan = c.call(Request::Scan)?;
     let names = Names::new(c, &scan);
     let mut ids = BTreeSet::new();
@@ -53,7 +68,11 @@ pub(super) fn run(c: &Client, start: Start) -> Result<()> {
             }
         }
     }
-    ensure!(!ids.is_empty(), "There is nothing in {}", listed(&titles));
+    ensure!(
+        !ids.is_empty() || start.with.is_empty(),
+        "There is nothing in {}",
+        listed(&titles)
+    );
     let prompt = match start.prompt.as_deref() {
         Some("-") => {
             let mut text = String::new();
@@ -66,8 +85,20 @@ pub(super) fn run(c: &Client, start: Start) -> Result<()> {
         prompt.as_ref().is_none_or(|text| !text.trim().is_empty()),
         "The prompt is empty"
     );
-    let run = Library::local()?.prepare(harness, &ids, &titles[0], false)?;
-    eprintln!("{}", summary(harness, &titles, &run.added, run.had));
+    let mut own = start.args;
+    let harness = match start.or.is_empty() && !start.wait {
+        true => first,
+        false => with_room(c, &harnesses, start.wait)?,
+    };
+    if harness != first && !own.is_empty() {
+        eprintln!("The options after -- are for {first}, so {harness} starts without them");
+        own.clear();
+    }
+    let name = titles.first().map_or("", String::as_str);
+    let run = Library::local()?.prepare(harness, &ids, name, false)?;
+    if !titles.is_empty() {
+        eprintln!("{}", summary(harness, &titles, &run.added, run.had));
+    }
     for note in &run.notes {
         eprintln!("  {}", safe(&compact(note, text(&scan["home"]))));
     }
@@ -77,15 +108,99 @@ pub(super) fn run(c: &Client, start: Start) -> Result<()> {
     };
     let mut args = run.args.clone();
     match prompt {
-        Some(prompt) => args.extend(headless(harness, start.args, &prompt)),
+        Some(prompt) => args.extend(headless(harness, own, &prompt)),
         // Its bare command only prints help.
         None if harness == "Kiro" => {
             args.push("chat".into());
-            args.extend(start.args);
+            args.extend(own);
         }
-        None => args.extend(start.args),
+        None => args.extend(own),
     }
     std::process::exit(run.start(args, input)?)
+}
+
+/// The first of these harnesses that can still work within its plan. One that
+/// doesn't tell its limits can, as far as anyone knows.
+fn with_room(c: &Client, harnesses: &[&'static str], wait: bool) -> Result<&'static str> {
+    let mut told = 0;
+    loop {
+        let names = harnesses.iter().map(|name| name.to_string()).collect();
+        let report = c.call(Request::Accounts {
+            harnesses: Some(names),
+        })?;
+        let account = |name: &str| {
+            let mut accounts = report["accounts"].as_array().into_iter().flatten();
+            accounts.find(|a| a["tool"] == name).cloned()
+        };
+        let mut out = vec![];
+        let mut missing = vec![];
+        for name in harnesses {
+            let Some(account) = account(name) else {
+                return Ok(name);
+            };
+            if account["installed"] == false || account["connected"] == false {
+                missing.push(*name);
+            } else if account["usedUp"].is_null() {
+                if name != &harnesses[0] {
+                    let first = harnesses[0];
+                    let why = match missing.contains(&first) {
+                        true => "isn't ready to use",
+                        false => "has used up its limits",
+                    };
+                    eprintln!("{first} {why}, so {name} starts");
+                }
+                return Ok(name);
+            } else {
+                out.push((account["usedUp"]["until"].as_i64(), *name));
+            }
+        }
+        ensure!(
+            !out.is_empty(),
+            "Install {} and sign in first",
+            listed(
+                &missing
+                    .iter()
+                    .map(|name| name.to_string())
+                    .collect::<Vec<_>>()
+            )
+        );
+        let now = || time::OffsetDateTime::now_utc().unix_timestamp();
+        let next = out
+            .iter()
+            .filter_map(|(until, name)| Some(((*until)?, *name)));
+        let next = next.min();
+        let when = match next {
+            Some((until, name)) => format!("{name} is back in {}", span((until - now()) / 60 + 1)),
+            None => "It isn't known when they reset".into(),
+        };
+        let names = out.iter().map(|(_, name)| name.to_string());
+        let names = listed(&names.collect::<Vec<_>>());
+        let other = match harnesses.len() {
+            1 => ", or --or HARNESS to use another one",
+            _ => "",
+        };
+        ensure!(
+            wait,
+            "The limits of {names} are used up. {when}. Add --wait to start then{other}"
+        );
+        let until = next.map_or(0, |(until, _)| until);
+        // Reset times are a few seconds apart from one reading to the next.
+        if told == 0 || (until - told).abs() > 600 {
+            eprintln!("The limits of {names} are used up. {when}. Waiting, press Ctrl-C to stop");
+            told = until.max(1);
+        }
+        // Look again now and then, because limits can refill early. A laptop
+        // that was asleep has to notice too, so go by the clock.
+        let look = match next {
+            Some((until, _)) if until + 20 > now() => (until + 20).min(now() + 900),
+            _ => now() + 300,
+        };
+        while now() < look {
+            std::thread::sleep(std::time::Duration::from_secs(
+                (look - now()).clamp(1, 20) as u64
+            ));
+        }
+    }
 }
 
 /// What a harness that answers a prompt reads besides it. Some wait for the
