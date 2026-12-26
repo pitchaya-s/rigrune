@@ -27,6 +27,8 @@ type Check = {
   keyType: string | null;
   installed: boolean;
   version: string | null;
+  /** The machine is ahead of this computer, so it needs no update. */
+  newer: boolean;
   current: string;
   install: string;
 };
@@ -57,7 +59,6 @@ export function AddMachineDialog({
   // Without a name, a machine added by address is named after its host.
   const wanted = alias || (mode === "Address" ? hostOf(address) : "");
   const duplicate = !!wanted && known.some((m) => m.alias === wanted);
-  const outdated = !!check?.installed && check.version !== check.current;
   useEffect(() => {
     if (!busy && !check) first.current?.focus();
   }, [busy, check, mode]);
@@ -121,7 +122,7 @@ export function AddMachineDialog({
         address,
         name: alias || null,
       });
-      if (found.fingerprint || !found.installed || outdatedCheck(found)) {
+      if (found.fingerprint || found.version !== found.current) {
         setCheck(found);
         return;
       }
@@ -148,7 +149,6 @@ export function AddMachineDialog({
       {check ? (
         <Review
           check={check}
-          outdated={outdated}
           busy={!!busy}
           working={working}
           error={error}
@@ -286,8 +286,6 @@ export function AddMachineDialog({
   );
 }
 
-const outdatedCheck = (c: Check) => c.installed && c.version !== c.current;
-
 /** The host in `user@host:port`, `[v6]:port` and similar addresses. */
 function hostOf(address: string) {
   const host = address.trim().split("@").pop() ?? "";
@@ -297,7 +295,6 @@ function hostOf(address: string) {
 
 function Review({
   check,
-  outdated,
   busy,
   working,
   error,
@@ -306,7 +303,6 @@ function Review({
   finish,
 }: {
   check: Check;
-  outdated: boolean;
   busy: boolean;
   working: string;
   error: string;
@@ -314,7 +310,8 @@ function Review({
   back: () => void;
   finish: (update: boolean) => void;
 }) {
-  const update = !check.installed || outdated;
+  const differs = check.version !== check.current;
+  const update = differs && !check.newer;
   return (
     <div>
       <p className="mt-2 mb-0 font-medium">{check.address}</p>
@@ -337,7 +334,7 @@ function Review({
           </p>
         </section>
       )}
-      {update && (
+      {differs && (
         <section className="mt-4">
           <h3 className="mt-0 mb-1.5 text-sm font-semibold">
             {check.installed
@@ -348,12 +345,15 @@ function Review({
             {check.installed
               ? `It runs RigRune ${check.version}. This computer runs ${check.current}. `
               : ""}
-            RigRune can {check.installed ? "update" : "install"} it there with
-            Cargo:
+            {update
+              ? `RigRune can ${check.installed ? "update" : "install"} it there with Cargo:`
+              : "If they can’t work together, update RigRune on this computer."}
           </p>
-          <code className="mt-2 block rounded-lg bg-bg p-2.5 text-sm break-all">
-            {check.install}
-          </code>
+          {update && (
+            <code className="mt-2 block rounded-lg bg-bg p-2.5 text-sm wrap-anywhere">
+              {check.install}
+            </code>
+          )}
         </section>
       )}
       {error && (
@@ -373,7 +373,7 @@ function Review({
           Back
         </button>
         <div className={cn(line, "justify-end")}>
-          {outdated && (
+          {update && check.installed && (
             <button
               className={outline}
               disabled={busy}
@@ -390,7 +390,7 @@ function Review({
             {working ||
               (!check.installed
                 ? "Install and connect"
-                : outdated
+                : update
                   ? "Update and connect"
                   : check.fingerprint
                     ? "Trust and connect"

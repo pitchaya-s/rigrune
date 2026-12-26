@@ -18,7 +18,7 @@ Install RigRune on the other machine first. Then open **Settings â†’ Machines â†
     ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
     ```
 
-    If RigRune is missing there, or runs a different version, RigRune can install or update it over SSH with Cargo. The machine needs a recent Rust toolchain for that.
+    If RigRune is missing there, or runs a different version, RigRune can install or update it over SSH with Cargo, to the version this computer runs. The machine needs a recent Rust toolchain for that. If it already runs a newer version, [update RigRune on this computer](install.md) instead.
 
     From the terminal:
 

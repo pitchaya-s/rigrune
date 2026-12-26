@@ -74,7 +74,7 @@ If the terminal says **READ ONLY**, stop the session with **Ctrl+C** and run `./
 
 ## SSH reports a missing command or an unconfirmed change
 
-If the message says that machine runs an older RigRune, update it there. Compare the versions with `rigrune machine status lab` and `rigrune --version`. For a machine added by address, `rigrune machine update lab` installs the latest version there. If you connect through your own SSH alias, make sure a non-interactive shell there can find `rigrune`. If a reply was lost during deployment, [check the outcome](deploy.md#recover-after-an-interruption) before submitting it again.
+If the message says that machine runs an older RigRune, update it there. Compare the versions with `rigrune machine status lab` and `rigrune --version`. For a machine added by address, `rigrune machine update lab` installs the version of this computer there. If you connect through your own SSH alias, make sure a non-interactive shell there can find `rigrune`. If a reply was lost during deployment, [check the outcome](deploy.md#recover-after-an-interruption) before submitting it again.
 
 ## What should I include in a bug report?
 

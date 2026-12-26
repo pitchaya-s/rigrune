@@ -124,7 +124,8 @@ pub(super) enum Machine {
         #[arg(long)]
         name: Option<String>,
     },
-    /// Install the latest RigRune with Cargo on a machine added by address
+    /// Install the RigRune version of this computer on a machine added by address,
+    /// with Cargo
     Update { alias: String },
     /// Forget a machine. Nothing changes on it, apart from ending its pairing
     Remove { alias: String },
@@ -290,10 +291,6 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
                         ensure!(
                             machines.iter().any(|m| m["alias"] == alias),
                             "No machine is called {alias}. Run rigrune machines to see them."
-                        );
-                        eprintln!(
-                            "Running {} on {alias}. This can take several minutes.",
-                            machines::INSTALL
                         );
                         return c.print(&machines::install(&alias, None)?);
                     }
@@ -494,11 +491,12 @@ fn confirm(c: &Client, check: &Value, fingerprint: Option<String>, install: bool
     let current = text(&check["current"]);
     let version = check["version"].as_str();
     if version.is_none_or(|v| v != current) {
-        if install {
+        if check["newer"] == true {
             eprintln!(
-                "Running {} on {alias}. This can take several minutes.",
-                machines::INSTALL
+                "{alias} runs RigRune {} and this computer runs {current}. Run rigrune self-update if they can't work together.",
+                version.unwrap_or_default()
             );
+        } else if install {
             machines::install(&alias, seen)?;
         } else if let Some(version) = version {
             eprintln!(
@@ -507,7 +505,7 @@ fn confirm(c: &Client, check: &Value, fingerprint: Option<String>, install: bool
         } else {
             bail!(
                 "RigRune isn't installed on {alias}. Install it there, or run again with --install to run: {}",
-                machines::INSTALL
+                text(&check["install"])
             );
         }
     }

@@ -10,6 +10,7 @@
 - `rigrune run codex --or claude` uses Claude Code when Codex has used up its limits, and `--wait` waits until they reset. `--with` is optional with either of them. See [When your limits are used up](https://pitchaya-s.github.io/rigrune/run/#when-your-limits-are-used-up).
 - On the Deploy page, a collection takes one row when several locations are in view. Select it to show its locations. While they are hidden, the row says for each harness where the collection is, such as **1 of 3**. With more than 10 collections, they start hidden.
 - Limits of Claude Code and Kiro show how long until they reset, and sort under **Next reset**. RigRune only had the date in words before.
+- **Add machine** and `rigrune machine update` install the released version that this computer runs. They used to build the development version from GitHub. A machine with the desktop app keeps it, and one that is ahead of this computer isn't changed.
 - **Accounts** says **5-hour** and **Weekly** for the limits of Codex. It said **5h** and **7d**, and `rigrune accounts` said **5 hours** and **7 days**.
 
 ## 0.1.0-beta.5

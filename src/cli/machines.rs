@@ -25,13 +25,35 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-/// How RigRune is installed or updated on a machine added by address.
-pub(super) const INSTALL: &str =
-    "cargo install --locked --force --git https://github.com/pitchaya-s/rigrune rigrune";
-const INSTALL_SCRIPT: &str = "sh -c 'PATH=\"$HOME/.cargo/bin:$PATH\"; command -v cargo >/dev/null 2>&1 || exit 127; exec cargo install --locked --force --git https://github.com/pitchaya-s/rigrune rigrune'";
-/// Prints where RigRune is, then its version. Non-interactive SSH sessions
-/// often leave ~/.cargo/bin and ~/.local/bin off PATH, so try those too.
-const FIND_SCRIPT: &str = "sh -c 'for p in rigrune ~/.cargo/bin/rigrune ~/.local/bin/rigrune; do if command -v \"$p\" >/dev/null 2>&1; then echo \"$p\"; exec \"$p\" --version; fi; done; exit 127'";
+/// Prints where RigRune is, `desktop` if Cargo built it with the window, then
+/// its version. Non-interactive SSH sessions often leave ~/.cargo/bin and
+/// ~/.local/bin off PATH, so try those too.
+const FIND_SCRIPT: &str = "sh -c 'for p in rigrune ~/.cargo/bin/rigrune ~/.local/bin/rigrune; do if command -v \"$p\" >/dev/null 2>&1; then echo \"$p\"; grep -qs \"rigrune [^}]*features.:\\[[^]]*desktop\" \"${CARGO_HOME:-$HOME/.cargo}/.crates2.json\" && echo desktop; exec \"$p\" --version; fi; done; exit 127'";
+
+/// RigRune as it is on another machine.
+struct Found {
+    program: String,
+    version: String,
+    desktop: bool,
+}
+
+/// How RigRune is installed or updated on a machine added by address: with the
+/// release this computer runs, because both should have the same one.
+fn command(found: Option<&Found>) -> String {
+    let desktop = found.is_some_and(|f| f.desktop);
+    format!(
+        "cargo install --locked --version {}{} rigrune",
+        env!("CARGO_PKG_VERSION"),
+        if desktop { " --features desktop" } else { "" }
+    )
+}
+
+/// Whether another machine is ahead of this computer.
+fn newer(version: &str) -> bool {
+    let parse = semver::Version::parse;
+    parse(version)
+        .is_ok_and(|v| parse(env!("CARGO_PKG_VERSION")).is_ok_and(|c| v.cmp_precedence(&c).is_gt()))
+}
 
 pub(super) struct Profile {
     pub config: PathBuf,
@@ -249,9 +271,9 @@ fn failure(alias: &str, stderr: &str) -> anyhow::Error {
     )
 }
 
-/// Where RigRune is on the machine and its version, if it's there.
-/// `label` names the machine in error messages.
-fn find(alias: &str, label: &str, first: &[String]) -> Result<Option<(String, String)>> {
+/// RigRune on the machine, if it's there. `label` names the machine in error
+/// messages.
+fn find(alias: &str, label: &str, first: &[String]) -> Result<Option<Found>> {
     let mut ssh = remote::ssh(alias, first)?;
     ssh.arg(FIND_SCRIPT);
     let (status, out, err) = run(ssh, Duration::from_secs(40))?;
@@ -259,12 +281,19 @@ fn find(alias: &str, label: &str, first: &[String]) -> Result<Option<(String, St
         Some(0) => {
             let mut lines = out.lines().map(str::trim).filter(|l| !l.is_empty());
             let program = lines.next().unwrap_or("rigrune").to_owned();
-            let version = lines
-                .next()
-                .and_then(|l| l.strip_prefix("rigrune "))
-                .unwrap_or_default()
-                .to_owned();
-            Ok(Some((program, version)))
+            let mut found = Found {
+                program,
+                version: String::new(),
+                desktop: false,
+            };
+            for line in lines {
+                if line == "desktop" {
+                    found.desktop = true;
+                } else if let Some(version) = line.strip_prefix("rigrune ") {
+                    found.version = version.to_owned();
+                }
+            }
+            Ok(Some(found))
         }
         Some(127) => Ok(None),
         _ => Err(failure(label, &err)),
@@ -373,8 +402,8 @@ pub(super) fn probe(address: &str, name: Option<&str>) -> Result<Value> {
     } else {
         (None, None)
     };
-    if let Some((program, _)) = &found {
-        remember_program(&dir, program)?;
+    if let Some(found) = &found {
+        remember_program(&dir, &found.program)?;
     }
     Ok(json!({
         "alias": alias,
@@ -382,9 +411,10 @@ pub(super) fn probe(address: &str, name: Option<&str>) -> Result<Value> {
         "fingerprint": print,
         "keyType": kind,
         "installed": found.is_some(),
-        "version": found.map(|(_, v)| v),
+        "version": found.as_ref().map(|f| &f.version),
+        "newer": found.as_ref().is_some_and(|f| newer(&f.version)),
         "current": env!("CARGO_PKG_VERSION"),
-        "install": INSTALL,
+        "install": command(found.as_ref()),
     }))
 }
 
@@ -397,16 +427,29 @@ fn checked(alias: &str) -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// Install or update RigRune with Cargo over SSH.
+/// Install RigRune with Cargo over SSH, or update it to the release this
+/// computer runs.
 pub(super) fn install(alias: &str, confirmed: Option<&str>) -> Result<Value> {
+    let current = env!("CARGO_PKG_VERSION");
     let dir = checked(alias)?;
     ensure!(
         !dir.join("key").exists(),
         "{alias} was paired with a code, so RigRune can only run itself there. Update RigRune on {alias}, then reconnect."
     );
     trust(&dir, confirmed)?;
+    let found = find(alias, alias, &[])?;
+    if let Some(Found { version, .. }) = &found {
+        ensure!(
+            !newer(version),
+            "{alias} runs RigRune {version}, which is newer than {current} on this computer. Update RigRune here with rigrune self-update."
+        );
+    }
+    let command = command(found.as_ref());
+    eprintln!("Running {command} on {alias}. This can take several minutes.");
     let mut ssh = remote::ssh(alias, &[])?;
-    ssh.arg(INSTALL_SCRIPT);
+    ssh.arg(format!(
+        "sh -c 'PATH=\"$HOME/.cargo/bin:$PATH\"; command -v cargo >/dev/null 2>&1 || exit 127; exec {command}'"
+    ));
     let (status, _, err) = run(ssh, Duration::from_secs(45 * 60))?;
     match status {
         Some(0) => {}
@@ -419,8 +462,14 @@ pub(super) fn install(alias: &str, confirmed: Option<&str>) -> Result<Value> {
             last_lines(&err, 12)
         ),
     }
-    let (program, version) = find(alias, alias, &[])?
+    let Found {
+        program, version, ..
+    } = find(alias, alias, &[])?
         .with_context(|| format!("RigRune was installed, but {alias} can't find it"))?;
+    ensure!(
+        version == current,
+        "Cargo installed RigRune {current} on {alias}, but {alias} still starts {version}, which was installed another way. Update that one there."
+    );
     remember_program(&dir, &program)?;
     Ok(json!({"alias":alias,"version":version}))
 }
