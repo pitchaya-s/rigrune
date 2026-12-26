@@ -123,6 +123,7 @@ mod batch;
 mod cleanup;
 mod compat;
 mod composition;
+mod config;
 mod copies;
 mod drift;
 mod existing;

@@ -187,6 +187,40 @@ pub fn edit_entry(
     Ok(plan)
 }
 
+/// Plan new text for a file that a harness and RigRune both write. Returns
+/// what the review has to cover.
+pub(crate) fn rewrite(
+    plan: &mut Plan,
+    state: &State,
+    path: PathBuf,
+    old: Option<String>,
+    new: Option<String>,
+) -> Result<Value> {
+    let real = links::target(&state.catalog, &path).with_context(|| path.display().to_string())?;
+    if let Some(real) = &real {
+        plan.changes.push(links::note(&path, real));
+    }
+    if let (Some(receipt), Some(old), Some(new)) = (state.owned.get(&path), &old, &new) {
+        ensure!(
+            !crate::mcp::intact(&path, old, receipt) || crate::mcp::intact(&path, new, receipt),
+            "{} holds deployments that this edit would disturb. Update them first",
+            path.display()
+        );
+    }
+    let path = real.unwrap_or(path);
+    if old.is_some() {
+        crate::mcp::writable(&path).with_context(|| path.display().to_string())?;
+    }
+    let expected = old.as_ref().map(hash);
+    let covers = json!([path, expected, new]);
+    plan.operations.push(Operation::Put {
+        path,
+        expected,
+        body: new.map(String::into_bytes),
+    });
+    Ok(covers)
+}
+
 fn write(path: PathBuf, state: &State, expected: String, text: String) -> Result<Plan> {
     ensure!(
         !managed(state, &path),

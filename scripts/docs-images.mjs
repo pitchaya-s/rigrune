@@ -1,6 +1,6 @@
 // Run after npm run build and cargo build. All CLI state lives in the test fixture.
 import { desktop } from "../tests/desktop/fixture.mjs";
-import { forbid } from "./rules.mjs";
+import { configure, forbid } from "./rules.mjs";
 import { notes, settle } from "./notes.mjs";
 import { sessions } from "./sessions.mjs";
 import { repository } from "./repository.mjs";
@@ -27,6 +27,7 @@ async function capture(name, target = page) {
       sync: 640,
       settings: 595,
       permissions: 645,
+      config: 690,
       projects: 790,
       "shared-mcp": 520,
     }[name];
@@ -524,6 +525,10 @@ try {
   await click("Permissions");
   await page.getByText("git push --force", { exact: true }).waitFor();
   await capture("permissions", page.locator("main:visible"));
+  configure(left);
+  await click("Config");
+  await page.getByText("Checkpoints", { exact: true }).waitFor();
+  await capture("config", page.locator("main:visible"));
 
   sessions(left.home, left.home + "/code");
   await click("Sessions");

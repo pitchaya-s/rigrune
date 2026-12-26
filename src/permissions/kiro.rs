@@ -2,7 +2,7 @@
 //! file says. Edits add and remove whole items of its list and leave every
 //! other line as it is.
 use super::{At, Decision, Effect, File, Format, Rule, Scope, pattern};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -106,6 +106,97 @@ fn block(lines: &[&str]) -> Option<Block> {
     })
 }
 
+/// Take items out of the list and put one with these lines at its end.
+fn rewrite(text: &str, gone: &[usize], added: Option<(Value, Vec<String>)>) -> Result<String> {
+    let doc = parse(text)?;
+    let old = items(&doc);
+    let written = |indent: &str| {
+        let (_, lines) = added.as_ref()?;
+        let lines = lines.iter().enumerate().map(|(at, line)| {
+            let mark = if at == 0 { "- " } else { "  " };
+            format!("{indent}{mark}{line}\n")
+        });
+        Some(lines.collect::<String>())
+    };
+    let lines = text.split_inclusive('\n').collect::<Vec<_>>();
+    let next = if old.is_empty() {
+        let mut kept = lines
+            .iter()
+            .filter(|line| !matches!(line.trim(), "rules: []" | "rules:"))
+            .copied()
+            .collect::<String>();
+        if !kept.is_empty() && !kept.ends_with('\n') {
+            kept.push('\n');
+        }
+        match written("  ") {
+            Some(rule) => format!("{kept}rules:\n{rule}"),
+            None => format!("{kept}rules: []\n"),
+        }
+    } else {
+        let trimmed = lines
+            .iter()
+            .map(|line| line.trim_end_matches(['\n', '\r']))
+            .collect::<Vec<_>>();
+        let block = block(&trimmed).context("Unknown layout")?;
+        ensure!(block.items.len() == old.len(), "Unknown layout");
+        let end = block.items.last().map_or(block.head + 1, |(_, end)| *end);
+        let mut next = String::new();
+        let keeps = gone.len() < old.len() || added.is_some();
+        for (at, line) in lines.iter().enumerate() {
+            let item = block.items.iter().position(|(a, b)| (*a..*b).contains(&at));
+            if at == block.head && !keeps {
+                next += "rules: []\n";
+            } else if item.is_none_or(|item| !gone.contains(&item)) {
+                next += line;
+            }
+            if at + 1 == end {
+                if !next.ends_with('\n') {
+                    next.push('\n');
+                }
+                next += &written(&block.indent).unwrap_or_default();
+            }
+        }
+        next
+    };
+    // Read it back before trusting an edit made line by line.
+    let mut expected = doc;
+    let kept = old.into_iter().enumerate();
+    let kept = kept.filter(|(at, _)| !gone.contains(at));
+    let mut kept = kept.map(|(_, item)| item).collect::<Vec<_>>();
+    kept.extend(added.map(|(rule, _)| rule));
+    expected["rules"] = json!(kept);
+    ensure!(parse(&next).ok() == Some(expected), "Unknown layout");
+    Ok(next)
+}
+
+/// Whether a rule takes this capability away as a whole.
+fn denies(item: &Value, capability: &str) -> bool {
+    item["effect"] == "deny"
+        && item["capability"] == capability
+        && item["match"].is_null()
+        && item["exclude"].is_null()
+}
+
+/// The capabilities that a file takes away as a whole.
+pub(crate) fn denied(doc: &Value) -> Vec<String> {
+    let names = items(doc).into_iter().filter_map(|item| {
+        let name = item["capability"].as_str()?;
+        denies(&item, name).then(|| name.to_owned())
+    });
+    names.collect()
+}
+
+/// Take a capability away, or give it back.
+pub(crate) fn deny(text: &str, capability: &str, on: bool) -> Result<String> {
+    let old = items(&parse(text)?);
+    let gone = old.iter().enumerate();
+    let gone = gone.filter(|(_, item)| denies(item, capability));
+    let gone = gone.map(|(at, _)| at).collect::<Vec<_>>();
+    let lines = vec![format!("capability: {capability}"), "effect: deny".into()];
+    let rule = json!({"capability": capability, "effect": "deny"});
+    rewrite(text, &gone, on.then_some((rule, lines)))
+}
+
 impl Format for Kiro {
     fn files(&self, at: At) -> Vec<PathBuf> {
         vec![at(".kiro/settings/permissions.yaml")]
@@ -139,70 +230,23 @@ impl Format for Kiro {
             gone.push(at);
         }
         let added = decision.map(|decision| {
-            json!({
-                "capability": "shell",
-                "match": [command, format!("{command} *")],
-                "effect": if decision == Decision::Block { "deny" } else { "ask" },
-            })
+            let effect = if decision == Decision::Block {
+                "deny"
+            } else {
+                "ask"
+            };
+            let words = [command.to_owned(), format!("{command} *")];
+            let lines = [
+                "capability: shell".to_owned(),
+                format!("match: [\"{command}\", \"{command} *\"]"),
+                format!("effect: {effect}"),
+            ];
+            let rule = json!({"capability": "shell", "match": words, "effect": effect});
+            (rule, lines.to_vec())
         });
-        let written = |indent: &str| {
-            let effect = added.as_ref()?["effect"].as_str()?;
-            Some(format!(
-                "{indent}- capability: shell\n{indent}  match: [\"{command}\", \"{command} *\"]\n{indent}  effect: {effect}\n"
-            ))
-        };
-        let refuse = || format!("{path} has a layout RigRune can't edit. Change the rule there");
-        let text = file.body().to_owned();
-        let lines = text.split_inclusive('\n').collect::<Vec<_>>();
-        let next = if old.is_empty() {
-            let mut kept = lines
-                .iter()
-                .filter(|line| !matches!(line.trim(), "rules: []" | "rules:"))
-                .copied()
-                .collect::<String>();
-            if !kept.is_empty() && !kept.ends_with('\n') {
-                kept.push('\n');
-            }
-            format!("{kept}rules:\n{}", written("  ").unwrap_or_default())
-        } else {
-            let trimmed = lines
-                .iter()
-                .map(|line| line.trim_end_matches(['\n', '\r']))
-                .collect::<Vec<_>>();
-            let block = block(&trimmed).with_context(refuse)?;
-            ensure!(block.items.len() == old.len(), refuse());
-            let end = block.items.last().map_or(block.head + 1, |(_, end)| *end);
-            let mut next = String::new();
-            let keeps = gone.len() < old.len() || added.is_some();
-            for (at, line) in lines.iter().enumerate() {
-                let item = block.items.iter().position(|(a, b)| (*a..*b).contains(&at));
-                if at == block.head && !keeps {
-                    next += "rules: []\n";
-                } else if item.is_none_or(|item| !gone.contains(&item)) {
-                    next += line;
-                }
-                if at + 1 == end {
-                    if !next.ends_with('\n') {
-                        next.push('\n');
-                    }
-                    next += &written(&block.indent).unwrap_or_default();
-                }
-            }
-            next
-        };
-        // Read it back before trusting an edit made line by line.
-        let mut expected = doc;
-        let mut kept = old
-            .into_iter()
-            .enumerate()
-            .filter(|(at, _)| !gone.contains(at))
-            .map(|(_, item)| item)
-            .collect::<Vec<_>>();
-        kept.extend(added.clone());
-        expected["rules"] = json!(kept);
-        if parse(&next).ok() != Some(expected) {
-            bail!(refuse());
-        }
+        let next = rewrite(file.body(), &gone, added)
+            .with_context(|| format!("{path} has a layout RigRune can't edit"))
+            .map_err(|error| anyhow::anyhow!("{error}. Change the rule there"))?;
         let only = next.trim() == "rules: []";
         file.text = (!only).then_some(next);
         Ok(())

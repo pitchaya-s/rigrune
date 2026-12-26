@@ -97,6 +97,8 @@ pub(crate) enum Request {
     Sync(super::sync::Request),
     /// Commands harnesses may not run, or have to ask about first.
     Permissions(crate::permissions::Request),
+    /// One configuration for every harness.
+    Config(crate::config::Request),
     /// The commands that agents ran lately, and the rules there are for them.
     Commands {
         harnesses: Option<Vec<String>>,

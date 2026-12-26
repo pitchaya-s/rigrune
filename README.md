@@ -105,6 +105,15 @@ Several harnesses can use [one running MCP server](docs/shared-mcp.md) instead o
   <img src="docs/assets/readme-mcp-light.png" alt="MCP servers, with the details of one that two harnesses share">
 </picture>
 
+### One config
+
+[Choose a setting once](docs/config.md) and RigRune writes it into every harness, under the name and value it has there: effort, approvals, sandbox, telemetry, credit in commits, theme and 17 more. A harness can have a value of its own, and the table shows which ones differ.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-config-dark.png">
+  <img src="docs/assets/readme-config-light.png" alt="Config, a table of settings such as effort and approvals with one value for every harness and what each of ten harnesses has now">
+</picture>
+
 ### Permission rules
 
 [Block a command in every harness](docs/permissions.md), or have them all ask first. Each one writes these rules differently. RigRune writes them all from one place, and shows the ones you already have.
@@ -189,6 +198,7 @@ Everything is also available from `rigrune`. It shows the same changes and asks 
 
 ```console
 $ rigrune deploy Review codex gemini
+$ rigrune config set approvals ask
 $ rigrune permissions block "git push --force"
 $ rigrune sessions coupon refresh
 $ rigrune compare build-server

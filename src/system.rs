@@ -19,6 +19,7 @@ use std::{
 };
 
 pub(crate) const MACOS: bool = cfg!(target_os = "macos");
+pub(crate) const LINUX: bool = cfg!(target_os = "linux");
 
 const DIRECTORIES: [&str; 5] = [
     "/usr/bin",

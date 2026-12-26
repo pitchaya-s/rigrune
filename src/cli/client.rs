@@ -59,6 +59,7 @@ impl Client {
             | Request::Compat { review, .. }
             | Request::DeleteResources { review, .. }
             | Request::Edit { review, .. }
+            | Request::Config(crate::config::Request::Set { review, .. })
             | Request::Permissions(crate::permissions::Request::Set { review, .. }) => {
                 review.clone()
             }

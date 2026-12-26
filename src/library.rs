@@ -547,6 +547,21 @@ impl Session<'_> {
                 let title = permissions::title(&changes);
                 return self.review_or_apply(plan, review, title);
             }
+            Request::Config(request) => {
+                use crate::config;
+                let home = &self.library.home;
+                let config::Request::Set {
+                    changes,
+                    harnesses,
+                    all,
+                    review,
+                } = request
+                else {
+                    return Ok(config::list(root, home, &state.catalog));
+                };
+                let plan = config::plan(root, home, state, &changes, &harnesses, all)?;
+                return self.review_or_apply(plan, review, config::title(&changes));
+            }
             Request::Memory(request) => {
                 use crate::memory;
                 let home = &self.library.home;

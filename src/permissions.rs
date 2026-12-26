@@ -3,15 +3,15 @@
 //! RigRune reads them, plans an edit, and checks that the harness would decide
 //! as asked before anything is written.
 mod gemini;
-mod kiro;
+pub(crate) mod kiro;
 mod lists;
 mod opencode;
 mod starlark;
 
 use crate::{
     Catalog, State,
-    deploy::{Operation, Plan, hash},
-    inventory::{links, read_settings},
+    deploy::{Plan, hash},
+    inventory::read_settings,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -650,32 +650,9 @@ pub fn plan(home: &Path, state: &State, changes: &[Change]) -> Result<Plan> {
             if old == new {
                 continue;
             }
-            let real = links::target(&state.catalog, &new.path)
-                .with_context(|| new.path.display().to_string())?;
-            if let Some(real) = &real {
-                plan.changes.push(links::note(&new.path, real));
-            }
-            if let (Some(receipt), Some(text), Some(next)) =
-                (state.owned.get(&new.path), &old.text, &new.text)
-            {
-                ensure!(
-                    !crate::mcp::intact(&new.path, text, receipt)
-                        || crate::mcp::intact(&new.path, next, receipt),
-                    "{} holds deployments that this edit would disturb. Update them first",
-                    new.path.display()
-                );
-            }
-            let path = real.unwrap_or(new.path);
-            if old.text.is_some() {
-                crate::mcp::writable(&path).with_context(|| path.display().to_string())?;
-            }
-            let expected = old.text.as_ref().map(hash);
-            texts.push(json!([path, expected, new.text]));
-            plan.operations.push(Operation::Put {
-                path,
-                expected,
-                body: new.text.map(String::into_bytes),
-            });
+            texts.push(crate::native::rewrite(
+                &mut plan, state, new.path, old.text, new.text,
+            )?);
         }
     }
     // Leaving some harnesses out is fine as long as the review says so.

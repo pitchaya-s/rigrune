@@ -14,6 +14,18 @@ const signs = {
   ".grok/config.toml": "",
   ".kiro/settings/mcp.json": "{}\n",
 };
+const shared = {
+  effort: "high",
+  thinking: "on",
+  approvals: "edits",
+  sandbox: "on",
+  credit: "off",
+  telemetry: "off",
+  memory: "on",
+  checkpoints: "on",
+  notifications: "on",
+  theme: "dark",
+};
 const cli = ["Claude Code", "Codex", "OpenCode", "Gemini CLI"];
 const most = [...cli, "Antigravity", "Kiro", "Kilo Code", "Grok"];
 const rules = [
@@ -39,6 +51,25 @@ export function forbid({ home, execute }) {
     harnesses.map((harness) => ({ command, harness, decision })),
   );
   const request = { action: "permissions", operation: "set", changes };
+  const { review, blocked } = execute(request);
+  if (blocked.length) throw Error(blocked.join("\n"));
+  execute({ ...request, review });
+}
+
+/** Write one config to every harness, with a few values of their own. */
+export function configure({ execute }) {
+  const changes = Object.entries(shared).map(([setting, value]) => ({
+    setting,
+    harness: null,
+    value,
+  }));
+  changes.push(
+    { setting: "effort", harness: "Codex", value: "medium" },
+    { setting: "approvals", harness: "Grok", value: "auto" },
+    { setting: "approvals", harness: "Cursor", value: "ask" },
+  );
+  const harnesses = [...most, "Cursor", "GitHub Copilot"];
+  const request = { action: "config", operation: "set", changes, harnesses };
   const { review, blocked } = execute(request);
   if (blocked.length) throw Error(blocked.join("\n"));
   execute({ ...request, review });

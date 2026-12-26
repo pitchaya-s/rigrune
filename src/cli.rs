@@ -3,6 +3,7 @@ mod accounts;
 mod cleanup;
 mod client;
 mod complete;
+mod config;
 mod deploy;
 mod discover;
 mod help;
@@ -139,6 +140,11 @@ enum Command {
         after_help = "Examples:\n  rigrune permissions\n  rigrune permissions block \"git push\"\n  rigrune permissions ask \"npm publish\" claude codex\n  rigrune permissions copy claude\nA rule covers every command that starts with these words. It keeps a harness from doing something by accident. It isn't a wall: the same thing written another way, such as git -C . push, gets past it.\nSome harnesses skip ask when you start them with everything approved. Block always holds."
     )]
     Permissions(permissions::Command),
+    /// Choose settings once for every harness
+    #[command(
+        after_help = "Examples:\n  rigrune config\n  rigrune config set effort high\n  rigrune config set approvals ask codex,claude\n  rigrune config copy claude\n  rigrune config show codex\nThe config is a file, config.toml in RigRune's folder. rigrune config edit opens it. RigRune writes each setting to the harness's own files under the name it has there, after a review, and rigrune undo takes it back. Start a new session afterwards."
+    )]
+    Config(config::Command),
     /// Switch between sets of deployments that you saved under a name
     #[command(
         after_help = "Examples:\n  rigrune profile save Frontend\n  rigrune profile Writing\n  rigrune profile\nA profile is what is deployed in Home: which collections, in which harnesses. Switching removes and deploys what differs, after one review, and rigrune undo takes it back. Projects keep what they have. Sessions that are open may need a restart."
@@ -265,6 +271,7 @@ const TASKS: [(&str, &[&str]); 8] = [
             "expire",
             "deployment",
             "permissions",
+            "config",
             "compat",
         ],
     ),
@@ -369,6 +376,7 @@ pub(crate) fn run() -> Result<()> {
         Some(Command::Memory(cmd)) => return memory::run(&client()?, cmd),
         Some(Command::Sessions(cmd)) => return sessions::run(&client()?, cmd),
         Some(Command::Permissions(cmd)) => return permissions::run(&client()?, cmd),
+        Some(Command::Config(cmd)) => return config::run(&client()?, cmd),
         Some(Command::LoginWorker) => return crate::library::accounts::signin::worker(),
         Some(Command::Limit {
             grace,

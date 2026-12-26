@@ -67,7 +67,7 @@ type Section = {
 };
 // A resource left out or reaching further than asked comes before the rest.
 const attention =
-  /^(Left out|Source missing|Loses skill|Duplicate skill|Not carried over|Not changed|Tool limits removed|Wider match|Also visible|Check imports|Still applies|Stops reading|Stop updating|Left in place|Linked file|Linked folder|Don't commit)$/;
+  /^(No questions|No sandbox|Not ready|Left out|Source missing|Loses skill|Duplicate skill|Not carried over|Not changed|Tool limits removed|Wider match|Also visible|Check imports|Still applies|Stops reading|Stop updating|Left in place|Linked file|Linked folder|Don't commit)$/;
 const routine =
   /^(Keep|Already there|Already read|Shared|Same copy|Possible readers of .*)$/;
 
@@ -81,7 +81,8 @@ const compact = (text: string, home: string) =>
 const count = (sections: Section[]) =>
   sections
     .flatMap((s) => s.changes)
-    .filter((line) => !attention.test(line.kind)).length;
+    .filter(({ kind }) => !attention.test(kind) && !/^(Files|Note)$/.test(kind))
+    .length;
 export const changeCount = (review: Review) => count(grouped(review));
 
 function targets(
@@ -132,10 +133,14 @@ function grouped({ station, payload, plan }: Review) {
         : detail;
     (routine.test(kind) ? notes : changes).push({ kind, text });
   }
-  for (const { changes } of sections)
-    changes.sort(
-      (a, b) => Number(attention.test(b.kind)) - Number(attention.test(a.kind)),
-    );
+  // The Config page shows what a harness can't do before anything is chosen.
+  const rank = ({ kind }: Line) =>
+    kind === "Left out" && payload.action === "config"
+      ? 2
+      : attention.test(kind)
+        ? 0
+        : 1;
+  for (const { changes } of sections) changes.sort((a, b) => rank(a) - rank(b));
   return sections;
 }
 

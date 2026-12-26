@@ -23,6 +23,7 @@ export async function call<T>(machine: Machine, payload: object): Promise<T> {
       "mcpconsolidate",
       "mcpeditconfig",
       "compat",
+      "config",
       "permissions",
       "memory",
     ].includes(action ?? "") &&

@@ -2,7 +2,7 @@
 // npm run build and cargo build.
 import { desktop } from "../tests/desktop/fixture.mjs";
 import { about, instructions, sessions } from "./readme-sample.mjs";
-import { forbid } from "./rules.mjs";
+import { configure, forbid } from "./rules.mjs";
 import { notes, settle } from "./notes.mjs";
 import { repository } from "./repository.mjs";
 import { projectFile, trials } from "./answers.mjs";
@@ -456,7 +456,10 @@ try {
     };
   }, data);
   const go = (name) =>
-    page.getByRole("button", { name: new RegExp("^" + name) }).click();
+    page
+      .locator(".sidebar")
+      .getByRole("button", { name: new RegExp("^" + name) })
+      .click();
   await go("Deploy & sync");
   await click("Connect build-server");
   await page.getByText("build-server", { exact: true }).first().waitFor();
@@ -552,6 +555,10 @@ try {
   await click("Permissions");
   await page.getByText("git push --force", { exact: true }).waitFor();
   await capture("permissions");
+  configure(left);
+  await click("Config");
+  await page.getByText("Checkpoints", { exact: true }).waitFor();
+  await capture("config");
   notes(left.home, left.home + "/code");
   await go("Memory");
   await page.getByText("Commit rules").click();

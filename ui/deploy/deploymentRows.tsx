@@ -44,7 +44,7 @@ import {
 import { adoptable } from "./destinations";
 import { staging } from "./StagedChanges";
 import { label, rowKey, type Row, type Station } from "./stations";
-import { rowHead, tone as toneClass } from "./styles";
+import { gridRowHead, groupHead, tone as toneClass } from "./styles";
 import { membership, pending as pendingFor } from "./updates";
 
 // Resources by ID, built once per scan.
@@ -106,14 +106,6 @@ const viaCell =
 // scrolled into view.
 const row = "[scroll-margin-block:56px_96px]";
 // The first column is as wide as its labels need.
-const gridRowHead = cn(
-  rowHead,
-  "z-1 max-w-none min-w-0 py-2 whitespace-nowrap",
-);
-const groupHead = cn(
-  gridRowHead,
-  "static border-r-0 pt-3 pb-1.5 [tbody+tbody_&]:border-t [&>div]:sticky [&>div]:left-3.5 [&>div]:w-max",
-);
 // The row of a collection above its locations, which opens and closes them.
 const collectionRow =
   "group/row cursor-pointer [tbody+tbody>&>*]:border-t [&:hover>*]:bg-pale";

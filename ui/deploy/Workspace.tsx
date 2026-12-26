@@ -7,6 +7,7 @@ import {
   Monitor,
   ShieldBan,
   Plus,
+  SlidersHorizontal,
   ArrowLeft,
 } from "lucide-react";
 import { AddMachineDialog } from "../app/AddMachineDialog";
@@ -17,6 +18,7 @@ import type { Snapshot, Target } from "../lib/types";
 import { useHarnesses } from "../settings/preferences";
 import { MachineStatus } from "./MachineStatus";
 import { Compare } from "./Compare";
+import { Config } from "./Config";
 import { GitSync } from "./GitSync";
 import type { Suggested } from "./git";
 import { Permissions } from "./Permissions";
@@ -35,6 +37,7 @@ const tabs = {
   Deploy: LayoutGrid,
   Compare: ArrowLeftRight,
   Git: GitBranch,
+  Config: SlidersHorizontal,
   Permissions: ShieldBan,
   Machines: Monitor,
 };
@@ -309,6 +312,15 @@ export function Workspace({
             setStaged(rows);
             setMode("Deploy");
           }}
+        />
+      )}
+      {mode === "Config" && (
+        <Config
+          key={hostKey(current.machine)}
+          station={current}
+          setBusy={setBusy}
+          changed={store}
+          setReceipt={setReceipt}
         />
       )}
       {mode === "Permissions" && (

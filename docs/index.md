@@ -49,6 +49,12 @@ Keep skills and MCP servers in one library, choose which coding agents can use t
 
     [Start a run →](run.md)
 
+-   :material-tune-variant: **One config for every harness**
+
+    Choose effort, approvals, telemetry and 20 more settings once for all of them.
+
+    [Set up the config →](config.md)
+
 -   :material-shield-lock-outline: **Block risky commands**
 
     Stop every agent from running `git push --force`, or have them ask first.

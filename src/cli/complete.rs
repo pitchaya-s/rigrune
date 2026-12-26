@@ -47,6 +47,8 @@ fn completed(command: clap::Command, parent: &str) -> clap::Command {
                 ("harness" | "harnesses" | "reader", _) => harnesses,
                 ("project" | "location", _) => projects,
                 ("ssh", _) => machines,
+                ("setting", _) => options,
+                ("value", _) if parent == "config" => values,
                 (_, Some("SETTING")) => settings,
                 (_, Some("NOTE")) => notes,
                 (_, Some("PROFILE")) => profiles,
@@ -75,6 +77,20 @@ fn settings() -> Vec<Candidate> {
     settings
         .map(|(key, about)| Candidate::new(key).help(Some(about.into())))
         .collect()
+}
+
+/// The settings of the config for every harness.
+fn options() -> Vec<Candidate> {
+    let (names, _) = crate::config::words();
+    let names = names.into_iter();
+    names
+        .map(|(name, about)| Candidate::new(name).help(Some(about.into())))
+        .collect()
+}
+
+fn values() -> Vec<Candidate> {
+    let (_, values) = crate::config::words();
+    values.into_iter().map(Candidate::new).collect()
 }
 
 fn collections() -> Vec<Candidate> {

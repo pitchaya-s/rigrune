@@ -3,6 +3,7 @@ import { call } from "../lib/hosts";
 import type { Conflict, Decision, Plan, Target } from "../lib/types";
 import type { promote } from "../memory/notes";
 import type { cleanup } from "../library/cleanable";
+import type { setConfig } from "./sharedConfig";
 import type { setRules } from "./rules";
 import type { Choice, Station } from "./stations";
 
@@ -18,6 +19,7 @@ type Payload =
       enable?: boolean;
       minutes?: number | null;
     }
+  | ReturnType<typeof setConfig>
   | ReturnType<typeof setRules>
   | ReturnType<typeof cleanup>
   | ReturnType<typeof promote>;
@@ -47,6 +49,7 @@ export const ready = (review: Review) =>
 function answered(payload: Payload, asked: Conflict[], decisions: Decisions) {
   // These never leave anything to choose.
   if (
+    payload.action === "config" ||
     payload.action === "permissions" ||
     payload.action === "memory" ||
     payload.action === "cleanup"

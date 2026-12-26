@@ -49,6 +49,7 @@ Tab then completes commands, options and the names on this machine: collections,
 | [Switch between sets of deployments](deploy.md#switch-between-profiles) | `profile`, `profile save`, `profile rename`, `profile delete` |
 | [Start a harness with a collection](run.md) | `run` |
 | [Let agents use RigRune](run.md#let-agents-use-rigrune) | `teach` |
+| [Set up every harness the same way](config.md) | `config`, `config list`, `config show`, `config set`, `config unset`, `config copy`, `config apply`, `config edit` |
 | [Block commands, or have harnesses ask first](permissions.md) | `permissions`, `permissions block`, `permissions ask`, `permissions copy`, `permissions remove`, `permissions ran` |
 | [Search and resume sessions](sessions.md) | `sessions`, `sessions show`, `sessions resume` |
 | [Read and change Claude Code's notes](memory.md) | `memory`, `memory show`, `memory edit`, `memory index`, `memory delete`, `memory use` |

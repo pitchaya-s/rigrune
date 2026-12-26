@@ -18,12 +18,14 @@ export type MenuItem =
       icon?: ReactNode;
       checked?: boolean;
       disabled?: boolean;
+      /** Why it is disabled, for example. */
+      title?: string;
       danger?: boolean;
       // Checkbox items stay open so several can be toggled in a row.
       keepOpen?: boolean;
       onSelect: () => void;
     }
-  | { heading: string }
+  | { heading: string; about?: string }
   | "separator";
 
 // `end` aligns the menu's right edge with x, for menus opened from a button.
@@ -151,6 +153,11 @@ export function ContextMenu({ label, at, items, onClose }: Props) {
           return (
             <div key={i} role="presentation" className={menuHeading}>
               {item.heading}
+              {item.about && (
+                <p className="m-0 mt-0.5 max-w-60 leading-normal font-normal">
+                  {item.about}
+                </p>
+              )}
             </div>
           );
         const checkable = item.checked !== undefined;
@@ -161,6 +168,7 @@ export function ContextMenu({ label, at, items, onClose }: Props) {
             role={checkable ? "menuitemcheckbox" : "menuitem"}
             aria-checked={checkable ? item.checked : undefined}
             disabled={item.disabled}
+            title={item.title}
             className={cn(
               "min-h-7.5 w-full gap-2.25 rounded-sm bg-transparent px-2.5 py-0 whitespace-nowrap transition-none [font:inherit] enabled:hover:bg-bg enabled:focus:bg-bg enabled:focus:outline-none [&>svg]:size-3.75 [&>svg]:text-muted",
               item.danger &&

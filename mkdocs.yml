@@ -74,6 +74,7 @@ nav:
       - Remote machines: machines.md
       - Sync through Git: sync.md
   - Manage harnesses:
+      - One config: config.md
       - Permission rules: permissions.md
       - Accounts and sign-in: accounts.md
       - Usage and budgets: usage.md

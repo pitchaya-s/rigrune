@@ -20,7 +20,10 @@ pub(super) struct Consent {
 }
 
 /// The app marks the same kinds in ui/deploy/PlannedChanges.tsx.
-const ATTENTION: [&str; 16] = [
+const ATTENTION: [&str; 19] = [
+    "No questions",
+    "No sandbox",
+    "Not ready",
     "Left out",
     "Source missing",
     "Loses skill",
