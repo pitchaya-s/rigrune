@@ -28,6 +28,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const MANIFEST: &str = "rigrune.json";
 const SERVERS: &str = ".mcp.json";
+/// The settings for every harness, and their file in the repository.
+pub(super) const CONFIG: &str = "Config";
+const SETTINGS: &str = "rigrune.toml";
 
 /// `Skill:name`, as in a shared collection.
 pub(super) type Key = String;
@@ -38,6 +41,15 @@ pub(super) fn key(kind: &str, name: &str) -> Key {
 
 pub(super) fn parts(key: &Key) -> (&str, &str) {
     key.split_once(':').unwrap_or(("", key))
+}
+
+pub(super) fn config() -> Key {
+    key(CONFIG, "config.toml")
+}
+
+/// Whether it's of a kind that no collection has.
+fn alone(key: &Key) -> bool {
+    [notes::KIND, CONFIG].contains(&parts(key).0)
 }
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -112,6 +124,9 @@ pub(super) struct Snapshot {
 
 /// Which resource a file belongs to, and its path inside that resource.
 fn place(path: &str) -> Option<(Key, String)> {
+    if path == SETTINGS {
+        return Some((config(), String::new()));
+    }
     let (folder, rest) = path.split_once('/')?;
     match (folder, rest.split_once('/')) {
         ("skills", Some((name, inside))) => Some((key("Skill", name), inside.into())),
@@ -139,6 +154,7 @@ fn file(key: &Key, inside: &str) -> Option<String> {
         ("Command", _) => format!("commands/{name}"),
         ("Hook", "") => format!("hooks/{name}.json"),
         ("Hook", _) => format!("hooks/{name}/{inside}"),
+        (CONFIG, "") => SETTINGS.into(),
         (notes::KIND, "") if !name.ends_with(&format!("/{INDEX}")) => {
             format!("{}/{name}", notes::FOLDER)
         }
@@ -153,6 +169,11 @@ pub(super) fn checked(kind: &str, name: &str, files: Files) -> Result<Files> {
         valid_name(name) && files.keys().all(|path| path.is_empty() || plain_path(path)),
         "It has a hidden file or a name RigRune can't use"
     );
+    if kind == CONFIG {
+        let text = text(&files::only(&files)?).context("It isn't text")?;
+        crate::config::check(&text)?;
+        return Ok(files);
+    }
     if kind == "Skill" {
         ensure!(files.contains_key("SKILL.md"), "It has no SKILL.md");
         ensure!(
@@ -400,7 +421,7 @@ impl Snapshot {
             let keys = collection.resources.iter().filter(|k| skipped.contains(k));
             self.unread.insert(name.clone(), keys.cloned().collect());
         }
-        let known = |key: &Key| setup.resources.contains_key(key) && parts(key).0 != notes::KIND;
+        let known = |key: &Key| setup.resources.contains_key(key) && !alone(key);
         let tools = harnesses().iter().map(|h| h.name).collect::<BTreeSet<_>>();
         setup.collections = manifest
             .collections
@@ -645,10 +666,9 @@ pub(super) fn merge(
             let empty = Files::new();
             let both = match (b, o, t) {
                 (Some(b), Some(o), Some(t)) => blend(key, b, o, t)?,
-                // The same note can have another line in the index.
-                (None, Some(o), Some(t)) if parts(key).0 == notes::KIND => {
-                    blend(key, &empty, o, t)?
-                }
+                // The same note can have another line in the index, and two
+                // configs can have different settings.
+                (None, Some(o), Some(t)) if alone(key) => blend(key, &empty, o, t)?,
                 _ => None,
             };
             match (both, choices.get(key)) {
@@ -690,10 +710,8 @@ pub(super) fn merge(
     }
     let listed = next.collections.values().flat_map(|c| &c.resources);
     let listed = listed.cloned().collect::<BTreeSet<_>>();
-    // No collection has a note.
-    next.resources.retain(|key, _| {
-        listed.contains(key) || conflicts.contains(key) || parts(key).0 == notes::KIND
-    });
+    next.resources
+        .retain(|key, _| listed.contains(key) || conflicts.contains(key) || alone(key));
     let none = BTreeSet::new();
     for key in next.resources.keys() {
         let of = |setup: &Setup| setup.tags.get(key).unwrap_or(&none).clone();

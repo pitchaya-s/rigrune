@@ -61,9 +61,10 @@ Open the menu next to the repository and choose **Change what syncs**.
 - **Some** sends only the collections you pick, and changes to those already in the repository.
 - **None** only gets changes. Use it for a team's repository that you can read but not change.
 - **Suggest the same harnesses on other computers** records where your collections are deployed. Turn it off to leave that out.
+- **Sync the config for every harness** keeps the [config](config.md) the same on your computers. A new version goes into your harnesses only when you write it in **Config**. Two computers can change different settings, and both changes stay.
 - **Sync the notes Claude Code keeps about your projects** is off until you choose it. [Memory](memory.md#sync-notes-between-computers) says which notes go where.
 
-You can connect several repositories, such as your own and your team's. A collection syncs with one of them, and so do your notes.
+You can connect several repositories, such as your own and your team's. A collection syncs with one of them, and so do your notes and your config.
 
 **Disconnect** stops syncing. Your collections stay on this computer and in the repository.
 
@@ -76,6 +77,7 @@ You can connect several repositories, such as your own and your team's. A collec
 | `hooks/NAME.json`, `hooks/NAME/` | Hooks and their scripts |
 | `.mcp.json` | MCP servers |
 | `memory/HOST/OWNER/NAME/` | Claude Code's notes about the project with that address, if you sync them |
+| `rigrune.toml` | The config for every harness, if you sync it |
 | `rigrune.json` | Which collection each resource is in, with colors, icons and tags, and which commit on GitHub it is from |
 
 You can edit these files and commit them as in any other repository. A resource that no collection lists goes into the only collection there is, or into one named after the repository. RigRune leaves other files alone, such as a `README.md`.
@@ -93,6 +95,7 @@ A skill can have 16,384 files and 256 MB, with up to 32 MB in one file. There is
 - Resources that aren't in a collection, and collections you didn't choose
 - Instruction files, such as `CLAUDE.md` and `AGENTS.md`
 - The notes Claude Code keeps about your projects, unless you choose to sync them
+- What each harness has in its own settings files
 - Resources with something that looks like a secret. The review lists them under **Stays on this computer** with the reason. An MCP server can [refer to an environment variable](deploy.md#servers-that-need-an-api-key) instead. Unchanged skills from a public GitHub repository are sent, because everyone can read them already. Most have example keys or tests in them.
 - Resources with the same name and different content, when they are not from different repositories. Keep one of them in your collections.
 - Projects, deployments, settings, sign-ins and usage

@@ -36,15 +36,20 @@ type Props = {
   changed: (station: Station) => void;
   /** Review these deployments on the Deploy tab. */
   deploy: (rows: Row[]) => void;
+  /** Look at the config and what differs from it. */
+  configure: () => void;
 };
 type Review = { repository: Repository; plan: SyncPlan; picks: Picks };
 
-function what({ all, collections, send, memory }: Repository) {
+function what({ all, collections, send, memory, config }: Repository) {
   const names = all ? "All collections" : named(collections);
-  const notes = memory ? ", with notes" : "";
-  if (!send) return (names ? `Gets ${names}` : "Only gets changes") + notes;
-  if (!names) return memory ? "Only notes" : "No collections yet";
-  return names + notes;
+  const more = named(
+    [memory ? "notes" : "", config ? "config" : ""].filter(Boolean),
+  );
+  const extra = more && `, with ${more}`;
+  if (!send) return (names ? `Gets ${names}` : "Only gets changes") + extra;
+  if (!names) return more ? `Only ${more}` : "No collections yet";
+  return names + extra;
 }
 
 export function GitSync({
@@ -58,6 +63,7 @@ export function GitSync({
   setBusy,
   changed,
   deploy,
+  configure,
 }: Props) {
   const { machine, data } = station;
   const [all, setAll] = useState<Repository[]>();
@@ -67,6 +73,8 @@ export function GitSync({
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  // A new version of the config is here, and no harness has it yet.
+  const [arrived, setArrived] = useState(false);
   const sync = <T,>(operation: string, payload: object = {}) =>
     call<T>(machine, { action: "sync", operation, ...payload });
   async function run(doing: string, work: () => Promise<void>) {
@@ -74,6 +82,7 @@ export function GitSync({
     setProgress(doing);
     setError("");
     setDone("");
+    setArrived(false);
     setIdle(undefined);
     try {
       await work();
@@ -118,6 +127,7 @@ export function GitSync({
           plan.new &&
             !repository.all &&
             !repository.memory &&
+            !repository.config &&
             !repository.collections.length
             ? `${repository.name} is empty. Choose the collections to send under Change what syncs.`
             : `${repository.name} is up to date.`,
@@ -137,6 +147,7 @@ export function GitSync({
       setSuggested(result.suggested);
       if (result.problem)
         throw `This computer has the repository's changes, but yours didn't get there. ${result.problem}`;
+      setArrived(plan.incoming.some((row) => row.kind === "Config"));
       const [got, sent] = [plan.incoming.length, plan.outgoing.length];
       setDone(
         got && sent
@@ -199,6 +210,7 @@ export function GitSync({
         )
       }
       noted={all.find((r) => r.memory && r.url !== editing?.url)?.name}
+      configured={all.find((r) => r.config && r.url !== editing?.url)?.name}
       connected={(url, repositories) => {
         setAll(repositories);
         void check(repositories.find((r) => r.url === url)!);
@@ -260,6 +272,19 @@ export function GitSync({
           </button>
         </section>
       )}
+      {arrived && (
+        <section
+          className={cn(card, "flex flex-wrap items-center gap-x-3 gap-y-2")}
+          aria-label="Config to write"
+        >
+          <p className="m-0 min-w-60 flex-1">
+            The config changed. Your harnesses don't have it yet.
+          </p>
+          <button className={outline} onClick={configure}>
+            Open config
+          </button>
+        </section>
+      )}
       {[...wanted].map(([group, harnesses]) => (
         <section
           key={group}
@@ -294,7 +319,12 @@ export function GitSync({
           </button>
         </section>
       ))}
-      <p className={cn(lead, (updates.length || wanted.size) && "mt-4")}>
+      <p
+        className={cn(
+          lead,
+          (updates.length || wanted.size || arrived) && "mt-4",
+        )}
+      >
         Sync when you want the latest. You see each change first, and nothing is
         deployed until you say so.
       </p>

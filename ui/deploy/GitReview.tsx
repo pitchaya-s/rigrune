@@ -1,4 +1,4 @@
-import { ArrowLeft, NotebookPen } from "lucide-react";
+import { ArrowLeft, NotebookPen, SlidersHorizontal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { CollectionFolder } from "../components/CollectionFolder";
 import { FileDifferences } from "../components/FileDifferences";
@@ -41,10 +41,14 @@ function Icon({
         <CollectionFolder name={name} catalog={catalog} />
       </span>
     );
-  if (kind === "Note")
+  if (kind === "Note" || kind === "Config")
     return (
       <span className="grid size-7 flex-none place-items-center text-muted">
-        <NotebookPen className="size-4" />
+        {kind === "Note" ? (
+          <NotebookPen className="size-4" />
+        ) : (
+          <SlidersHorizontal className="size-4" />
+        )}
       </span>
     );
   const item = { kind: kind as Resource["kind"], name };
@@ -346,7 +350,9 @@ export function GitReview({
             {conflicts.length === 1
               ? conflicts[0].kind === "Note"
                 ? "One note"
-                : "One resource"
+                : conflicts[0].kind === "Config"
+                  ? "The config"
+                  : "One resource"
               : "Some things"}{" "}
             changed on both sides. Choose which version to keep, then review
             every change.

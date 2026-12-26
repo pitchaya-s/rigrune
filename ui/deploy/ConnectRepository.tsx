@@ -31,6 +31,7 @@ export function ConnectRepository({
   repository,
   taken,
   noted,
+  configured,
   connected,
   close,
 }: {
@@ -41,6 +42,8 @@ export function ConnectRepository({
   taken: Map<string, string>;
   /** The other repository that has the notes. */
   noted?: string;
+  /** The other repository that has the config. */
+  configured?: string;
   connected: (url: string, all: Repository[]) => void;
   close: () => void;
 }) {
@@ -57,6 +60,9 @@ export function ConnectRepository({
     repository?.deployments ?? true,
   );
   const [memory, setMemory] = useState(repository?.memory ?? false);
+  const [config, setConfig] = useState(
+    repository ? !!repository.config : !configured,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const groups = catalog.groups.filter((name) => !taken.has(name));
@@ -78,11 +84,17 @@ export function ConnectRepository({
         send: send !== "None",
         deployments,
         memory,
+        config,
       });
       const now = found.repositories.find((r) => r.url === found.connected);
       if (memory && !now?.memory)
         throw Error(
           `Notes don't sync yet. Update RigRune on ${scope(machine)} first`,
+        );
+      // A new connection has it on without anyone asking for it.
+      if (repository && config && !now?.config)
+        throw Error(
+          `The config doesn't sync yet. Update RigRune on ${scope(machine)} first`,
         );
       close();
       connected(found.connected, found.repositories);
@@ -197,6 +209,17 @@ export function ConnectRepository({
               onChange={(e) => setDeployments(e.target.checked)}
             />
             Suggest the same harnesses on other computers
+          </label>
+        )}
+        {!configured && (
+          <label className={cn(adopt, "mb-0")}>
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={config}
+              onChange={(e) => setConfig(e.target.checked)}
+            />
+            Sync the config for every harness
           </label>
         )}
         {!noted && (

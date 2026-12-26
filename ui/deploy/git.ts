@@ -17,13 +17,15 @@ export type Repository = {
   /** Whether the notes Claude Code keeps in projects sync too. Missing before
    * beta.3. */
   memory?: boolean;
+  /** Whether the config for every harness syncs too. Missing before beta.6. */
+  config?: boolean;
   synced: number | null;
 };
 
 /** One change, on its way to this computer or to the repository. */
 export type SyncRow = {
   key: string;
-  kind: Resource["kind"] | "Collection" | "Note";
+  kind: Resource["kind"] | "Collection" | "Note" | "Config";
   name: string;
   change: "add" | "update" | "remove" | "organize";
   detail: string[];
@@ -38,7 +40,7 @@ export type SyncRow = {
 };
 export type SyncConflict = {
   key: string;
-  kind: Resource["kind"] | "Note";
+  kind: Resource["kind"] | "Note" | "Config";
   name: string;
   here: boolean;
   repository: boolean;

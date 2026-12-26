@@ -11,6 +11,7 @@ use super::{Library, Session, storage::State};
 use crate::{
     deploy::{Ids, difference::Difference, hash},
     inventory::{Inventory, harnesses},
+    package::contents::Contents,
 };
 use anyhow::{Context, Result, ensure};
 pub(super) use files::each;
@@ -22,7 +23,7 @@ use notes::Notes;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 pub(crate) use setup::Side;
-use setup::{Key, Setup, Snapshot, parts};
+use setup::{CONFIG, Key, Setup, Snapshot, parts};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A connected repository. The key it's kept under is its address.
@@ -45,6 +46,12 @@ pub(crate) struct Repository {
     /// private, so someone has to choose this.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     memory: bool,
+    /// Whether the settings for every harness sync too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    config: bool,
+    /// Whether both sides had those settings last time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    configured: bool,
     /// Projects whose notes both sides had last time.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     noted: BTreeSet<String>,
@@ -94,6 +101,7 @@ impl Repository {
             "send": self.send,
             "deployments": self.deployments,
             "memory": self.memory,
+            "config": self.config,
             "synced": self.synced,
             // Whether anything went either way yet.
             "started": self.base.is_some(),
@@ -123,6 +131,10 @@ pub(crate) enum Request {
         /// Left as it was when this is missing.
         #[serde(default)]
         memory: Option<bool>,
+        /// Left as it was when this is missing. A new one that gets every
+        /// collection gets the settings too.
+        #[serde(default)]
+        config: Option<bool>,
     },
     Disconnect {
         url: String,
@@ -167,6 +179,16 @@ fn blend(
     ours: &Files,
     theirs: &Files,
 ) -> Result<Option<Files>> {
+    if parts(key).0 == CONFIG {
+        let read = |files: &Files| match files::only(files) {
+            Ok(bytes) => text(&bytes).unwrap_or_default(),
+            // Both have one and never had the same.
+            Err(_) => String::new(),
+        };
+        let both = crate::config::merge(&read(base), &read(ours), &read(theirs));
+        let both = both.map(|text| Contents::from([(String::new(), text.into_bytes())]));
+        return Ok(both.map(files::held));
+    }
     let mut both = Files::new();
     let note = parts(key).0 == notes::KIND;
     for path in ours.keys().chain(theirs.keys()).collect::<BTreeSet<_>>() {
@@ -237,6 +259,7 @@ fn show(git: &Git, rows: &mut [Value], from: &Setup, to: &Setup, left: &mut usiz
             let name = match (path.as_str(), parts(&key)) {
                 ("", ("Hook", name)) => format!("{name}.json"),
                 ("", (notes::KIND, _)) => notes::place(&key).map_or("", |(_, file)| file).into(),
+                ("", (CONFIG, name)) => name.to_owned(),
                 _ => path.clone(),
             };
             (name, old.get(path).cloned(), new.get(path).cloned())
@@ -455,13 +478,18 @@ impl Prepared {
             notes.wait(there.setup.resources.keys());
         }
         // Other projects' notes take no part.
-        there.skipped.retain(|(key, _)| notes.takes(key));
-        there.setup.resources.retain(|key, _| notes.takes(key));
+        let takes = |key: &Key| notes.takes(key) && (repo.config || parts(key).0 != CONFIG);
+        there.skipped.retain(|(key, _)| takes(key));
+        there.setup.resources.retain(|key, _| takes(key));
         // What this computer didn't have last time was never deleted here.
         base.resources.retain(|key, _| {
             let had =
                 |(project, _): (&str, &str)| repo.noted.contains(project) && notes.started(project);
-            parts(key).0 != notes::KIND || notes::place(key).is_some_and(had)
+            match parts(key).0 {
+                notes::KIND => notes::place(key).is_some_and(had),
+                CONFIG => repo.config && repo.configured,
+                _ => true,
+            }
         });
         let theirs = &there.setup;
         for (other, theirs) in state.repositories.iter().filter(|(other, _)| *other != url) {
@@ -492,8 +520,10 @@ impl Prepared {
             .filter(|name| !repo.left.contains(*name) && !here::covers(&elsewhere, name))
             .cloned()
             .collect();
+        let config = crate::config::path(&session.library.root);
         let mut here = Here::read(
             &session.library.home,
+            repo.config.then_some(&config),
             state,
             inv,
             &names,
@@ -670,6 +700,7 @@ impl Library {
                 send,
                 deployments,
                 memory,
+                config,
             } => {
                 let url = git::address(&url, &self.home)?;
                 let known = self.session()?.store.state.repositories.contains_key(&url);
@@ -695,16 +726,27 @@ impl Library {
                         "Your notes already sync with {}",
                         git::shown(other)
                     );
+                    ensure!(
+                        !(config == Some(true) && repo.config),
+                        "Your config already syncs with {}",
+                        git::shown(other)
+                    );
                     let taken = &repo.collections - &repo.left;
                     if let Some(name) = collections.iter().find(|n| here::covers(&taken, n)) {
                         anyhow::bail!("{name} already syncs with {}", git::shown(other));
                     }
                 }
+                let config = config.or_else(|| {
+                    let taken = state.repositories.values().any(|repo| repo.config);
+                    (!known && all && !taken).then_some(true)
+                });
                 let repo = state.repositories.entry(url.clone()).or_default();
                 repo.left.retain(|name| !all && !collections.contains(name));
                 repo.collections.extend(collections);
                 (repo.all, repo.send, repo.deployments) = (all, send, deployments);
                 repo.memory = memory.unwrap_or(repo.memory);
+                repo.config = config.unwrap_or(repo.config);
+                repo.configured &= repo.config;
                 if !repo.memory {
                     // Later on, neither side counts as the newer one.
                     repo.noted.clear();
@@ -877,6 +919,7 @@ impl Session<'_> {
         repo.base = commit;
         repo.collections = found.next.collections.keys().cloned().collect();
         repo.noted = found.notes.folders.keys().cloned().collect();
+        repo.configured = found.next.resources.contains_key(&setup::config());
         repo.left.retain(|name| !repo.collections.contains(name));
         let names = found.here.setup.names.keys().chain(found.next.names.keys());
         let ids = names.flat_map(|key| {

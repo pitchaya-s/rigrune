@@ -4,7 +4,7 @@ use super::{
     files::{self, Blob, Files},
     git::{self, Git},
     notes::{self, Notes},
-    setup::{Collection, Key, Setup, Source, checked, key, parts},
+    setup::{self, CONFIG, Collection, Key, Setup, Source, checked, key, parts},
 };
 use crate::{
     State,
@@ -255,6 +255,7 @@ impl Here {
     #[allow(clippy::too_many_arguments)]
     pub fn read(
         home: &Path,
+        config: Option<&Path>,
         state: &State,
         inv: &Inventory,
         names: &BTreeSet<String>,
@@ -365,6 +366,14 @@ impl Here {
                     copies.or_default().push((id, files));
                 }
             }
+        }
+        if let Some(path) = config.filter(|path| path.exists()) {
+            let bytes = read_bytes(path);
+            let files = bytes.map(|bytes| files::held([(String::new(), bytes)].into()));
+            let files = files.and_then(|files| checked(CONFIG, "config.toml", files));
+            let files = files.map_err(|error| error.root_cause().to_string());
+            let copy = (path.to_string_lossy().into_owned(), files);
+            found.insert(setup::config(), vec![copy]);
         }
         let mut held = BTreeMap::new();
         for (key, copies) in found {
@@ -811,8 +820,16 @@ pub(super) fn update(
     let mut edited = BTreeMap::new();
     let mut moving = BTreeMap::<&Key, Vec<String>>::new();
     notes.update(&here.setup, next, &here.held, indexes, &mut edits)?;
+    let own = setup::config();
+    let wanted = next.resources.get(&own);
+    if !here.held.contains_key(&own) && here.setup.resources.get(&own) != wanted {
+        edits.put(
+            crate::config::path(root),
+            wanted.map(files::only).transpose()?,
+        )?;
+    }
     let rest = next.resources.iter();
-    for (key, wanted) in rest.filter(|(key, _)| parts(key).0 != notes::KIND) {
+    for (key, wanted) in rest.filter(|(key, _)| ![notes::KIND, CONFIG].contains(&parts(key).0)) {
         if here.held.contains_key(key) || here.setup.resources.get(key) == Some(wanted) {
             continue;
         }

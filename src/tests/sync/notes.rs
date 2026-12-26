@@ -30,6 +30,7 @@ impl Desk {
             send: true,
             deployments: true,
             memory: Some(wanted),
+            config: None,
         })
     }
 }

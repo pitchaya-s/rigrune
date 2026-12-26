@@ -74,6 +74,12 @@ enum Action {
         /// Stop syncing those notes
         #[arg(long)]
         no_memory: bool,
+        /// Sync the config for every harness too. On when all collections sync
+        #[arg(long, overrides_with = "no_config")]
+        config: bool,
+        /// Keep the config on this computer
+        #[arg(long)]
+        no_config: bool,
         #[command(flatten)]
         answers: Answers,
     },
@@ -169,6 +175,8 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
             no_deployments,
             memory,
             no_memory,
+            config,
+            no_config,
             answers,
         }) => {
             let scan = c.call(Request::Scan)?;
@@ -186,6 +194,7 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
                         send: !receive_only,
                         deployments: !no_deployments,
                         memory: (memory || no_memory).then_some(memory),
+                        config: (config || no_config).then_some(config),
                     },
                 )?;
                 // An address can be written in several ways. The new one is it.
@@ -199,6 +208,10 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
             ensure!(
                 !memory || found["memory"] == true,
                 "The RigRune there doesn't sync notes yet. Update it first"
+            );
+            ensure!(
+                !config || found["config"] == true,
+                "The RigRune there doesn't sync the config yet. Update it first"
             );
             let known = before.iter().any(|r| r["url"] == found["url"]);
             if new && !known && !receive_only && !all && collections.is_empty() {
@@ -224,6 +237,22 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
     }
 }
 
+/// What a repository gets.
+fn what(repository: &Value, names: &[String]) -> String {
+    let more = [("memory", "notes"), ("config", "config")];
+    let more = more.iter().filter(|(field, _)| repository[field] == true);
+    let more = more.map(|(_, name)| (*name).to_owned()).collect::<Vec<_>>();
+    let names = match repository["all"] == true {
+        true => "All collections".into(),
+        false => listed(names),
+    };
+    match (names.is_empty(), more.is_empty()) {
+        (_, true) => names,
+        (true, false) => format!("Only {}", listed(&more)),
+        (false, false) => format!("{names}, with {}", listed(&more)),
+    }
+}
+
 fn list(all: &[Value]) -> Result<()> {
     if all.is_empty() {
         return write_line("No repository is connected.");
@@ -236,14 +265,7 @@ fn list(all: &[Value]) -> Result<()> {
         let names = names.map(|n| safe(text(n))).collect::<Vec<_>>();
         [
             text(&r["name"]).to_owned(),
-            match (r["all"] == true, r["memory"] == true) {
-                (true, false) => "All collections".into(),
-                (true, true) => "All collections, with notes".into(),
-                (false, false) if names.is_empty() => String::new(),
-                (false, true) if names.is_empty() => "Only notes".into(),
-                (false, false) => listed(&names),
-                (false, true) => listed(&names) + ", with notes",
-            },
+            what(r, &names),
             match r["send"] == true {
                 true => String::new(),
                 false => "receive only".into(),
@@ -353,6 +375,12 @@ fn sync(c: &Client, repository: &Value, answers: &Answers) -> Result<()> {
         (got, 0) => format!("Got {}.", counted(got, "change")),
         (got, sent) => format!("Got {} and sent {sent}.", counted(got, "change")),
     })?;
+    let mut got = plan["incoming"].as_array().into_iter().flatten();
+    if got.any(|row| row["kind"] == "Config") {
+        write_line(
+            c.hint("The config changed. Write it to your harnesses with rigrune config apply"),
+        )?;
+    }
     follow_up(c, &done["suggested"], &after, consent.yes)
 }
 

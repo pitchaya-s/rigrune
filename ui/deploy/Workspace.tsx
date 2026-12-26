@@ -312,6 +312,7 @@ export function Workspace({
             setStaged(rows);
             setMode("Deploy");
           }}
+          configure={() => setMode("Config")}
         />
       )}
       {mode === "Config" && (

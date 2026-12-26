@@ -114,6 +114,7 @@ impl Desk {
             send: true,
             deployments: true,
             memory: None,
+            config: None,
         })
     }
 
@@ -688,8 +689,73 @@ fn a_race_and_a_refused_push_keep_the_changes_here() -> Result<()> {
         send: false,
         deployments: true,
         memory: None,
+        config: None,
     })?;
     assert_eq!(one.check(json!({}))?["upToDate"], true);
+    Ok(())
+}
+
+#[test]
+fn the_config_syncs_where_someone_chose_it() -> Result<()> {
+    let desks = Desks::new()?;
+    let (one, two) = (desks.desk("one")?, desks.desk("two")?);
+    let file = |desk: &Desk| desk.lib.root.join("config.toml");
+    let choose = |desk: &Desk, config: bool| {
+        desk.sync(Sync::Connect {
+            url: desk.url(),
+            all: false,
+            collections: Default::default(),
+            send: true,
+            deployments: true,
+            memory: None,
+            config: Some(config),
+        })
+    };
+    fs::create_dir_all(&one.lib.root)?;
+    fs::write(file(&one), "effort = \"high\"\n")?;
+    choose(&one, true)?;
+    one.settle()?;
+    assert_eq!(desks.show("rigrune.toml")?, "effort = \"high\"\n");
+
+    // Without it, nothing comes and nothing is taken away there.
+    choose(&two, false)?;
+    two.settle()?;
+    two.add("Work", "mine", "Mine")?;
+    two.connect(&["Work"])?;
+    two.settle()?;
+    assert!(!file(&two).exists());
+    // Turned on later, the missing file isn't one that was deleted here.
+    choose(&two, true)?;
+    assert_eq!(
+        names(&two.settle()?["incoming"]),
+        ["add Config:config.toml"]
+    );
+    assert_eq!(fs::read(file(&two))?, fs::read(file(&one))?);
+
+    // Different settings go together. The same one needs a choice.
+    one.settle()?;
+    fs::write(file(&one), "effort = \"high\"\nvim = true\n")?;
+    fs::write(file(&two), "effort = \"high\"\ntips = false\n")?;
+    one.settle()?;
+    two.settle()?;
+    one.settle()?;
+    let both = "effort = \"high\"\ntips = false\nvim = true\n";
+    assert_eq!(fs::read_to_string(file(&one))?, both);
+    assert_eq!(fs::read_to_string(file(&two))?, both);
+    fs::write(file(&one), both.replace("high", "low"))?;
+    fs::write(file(&two), both.replace("high", "max"))?;
+    one.settle()?;
+    let plan = two.check(json!({}))?;
+    assert_eq!(names(&plan["conflicts"]), ["- Config:config.toml"]);
+
+    // One that can't be read waits, and off means that both keep theirs.
+    fs::write(file(&two), "effort = \"lots\"\n")?;
+    let plan = two.check(json!({}))?;
+    assert_eq!(names(&plan["held"]), ["- Config:config.toml"]);
+    choose(&two, false)?;
+    fs::remove_file(file(&two))?;
+    two.settle()?;
+    assert!(desks.show("rigrune.toml")?.contains("low"));
     Ok(())
 }
 
@@ -803,6 +869,7 @@ fn addresses_hold_no_password() -> Result<()> {
             send: true,
             deployments: true,
             memory: None,
+            config: None,
         });
         assert!(connected.is_err(), "{url}");
     }
@@ -814,6 +881,7 @@ fn addresses_hold_no_password() -> Result<()> {
         send: true,
         deployments: true,
         memory: None,
+        config: None,
     });
     assert!(missing.unwrap_err().to_string().contains("no repository"));
     assert_eq!(desk.sync(Sync::List)?["repositories"], json!([]));
