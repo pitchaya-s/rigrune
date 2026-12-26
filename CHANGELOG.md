@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.5
+
+Keep a library of thousands of skills: pin, sort and group collections, install large skills and repositories, and sync all of it between computers.
 
 - Pin, sort and group collections. **Pin to top** keeps a collection in its own section of the sidebar. **…** beside **Collections** sorts by name, size, last use or an order that you drag, and **New folder…** puts several collections in one folder that you can also deploy as one. The Deploy page has the same order and folders, and folders stay closed when you restart. In the terminal, use `rigrune collection pin` and `rigrune collection move Rust Python --to Code`. See [Pin, sort and group collections](https://pitchaya-s.github.io/rigrune/library/#pin-sort-and-group-collections).
 - Commands accept the short name of a collection in a folder, such as `Rust` for `Code/Rust`. A collection keeps its color when you move it.
 - Keep instructions with your skills and agents. RigRune lists the Markdown files in the `instructions/` folder of a source, and deploys them under the name each harness reads, such as `CLAUDE.md` or `AGENTS.md`. See [Share instructions between harnesses](https://pitchaya-s.github.io/rigrune/deploy/#share-instructions-between-harnesses).
 - **Usage & accounts → Context** and `rigrune context` count what the plugins of Claude Code add to each session. One plugin with 40 skills can add over 4,000 tokens, and RigRune left them out before.
-- [Sync](https://pitchaya-s.github.io/rigrune/sync/) works with large libraries. After a first sync of over 128 MB, every later one stopped with **The files in this repository are too large to sync**. With 17,000 resources, a review now takes 4 seconds and 0.6 GB of memory, not a minute and 4.7 GB.
+- [Sync](https://pitchaya-s.github.io/rigrune/sync/) works with large libraries. After a first sync of over 128 MB, every later one stopped with **The files in this repository are too large to sync**. With 17,000 resources, the first review now takes 14 seconds and 0.6 GB of memory, not a minute and 4.7 GB, and later ones take 5 seconds.
 - Sync sends skills that it used to keep back: ones with the same name from different repositories, ones with large files or more than 512 files, and unchanged ones from public repositories whose examples look like a secret.
 - Skills from GitHub keep their source when they sync, so you can update them on every computer.
 - Skills with a hidden file such as `.gitignore` install, without that file. RigRune used to stop with **Selected skill contains a link or unsafe file**. It now also takes settings and test files such as `example.env`, and copies what a link leads to when that is in the same repository, as in the [DBOS skills](https://github.com/dbos-inc/agent-skills). Skills that are a whole repository install too, such as [humanizer](https://github.com/blader/humanizer).
