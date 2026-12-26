@@ -77,6 +77,8 @@ RigRune never copies rules that _allow_ a command. In some harnesses an allowed 
 | Kilo Code      | `~/.config/kilo/kilo.jsonc`                            | Works like OpenCode.                                                                                                            |
 | Grok           | `~/.grok/config.toml`                                  | Also follows the rules in Claude Code's settings. It compares letters rather than words, so a rule for `rm` covers `rmdir` too. |
 
+Cursor's command line can switch to Grok. `cursor-agent` then starts Grok and follows its rules, so RigRune adds no rules for Cursor on that computer.
+
 These are the rules for your whole account on this computer. RigRune doesn't change the rules in a project.
 
 ## When a harness is left out

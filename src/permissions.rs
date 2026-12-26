@@ -305,7 +305,12 @@ impl Host {
         let mut signs = self.signs.iter();
         signs.any(|sign| catalog.at_home(home, sign).exists())
     }
+    /// Whether it goes by Grok's rules, and reads none of its own.
+    fn is_grok(&self, home: &Path, catalog: &Catalog) -> bool {
+        self.harness == "Cursor" && crate::config::cursor_is_grok(home, catalog)
+    }
     fn load(&self, home: &Path, catalog: &Catalog) -> Result<Vec<File>> {
+        ensure!(!self.is_grok(home, catalog), "{}", crate::config::CURSOR);
         let format = self.format.context("It keeps no rules in a file")?;
         let files = format.files(&|rel| catalog.at_home(home, rel)).into_iter();
         files
@@ -492,8 +497,9 @@ pub fn list(home: &Path, catalog: &Catalog) -> Value {
     let mut found = BTreeMap::<&str, Vec<Rule>>::new();
     for host in &HOSTS {
         let ready = host.ready(home, catalog);
+        let grok = host.is_grok(home, catalog);
         let mut problem = None;
-        if let Some(format) = host.format.filter(|_| ready) {
+        if let Some(format) = host.format.filter(|_| ready && !grok) {
             match host
                 .load(home, catalog)
                 .and_then(|files| format.rules(&files))
@@ -505,9 +511,9 @@ pub fn list(home: &Path, catalog: &Catalog) -> Value {
         hosts.push(json!({
             "harness": host.harness,
             "ready": ready,
-            "blocks": host.format.is_some(),
+            "blocks": host.format.is_some() && !grok,
             "asks": host.asks,
-            "note": host.note,
+            "note": if grok { Some(crate::config::CURSOR) } else { host.note },
             "problem": problem,
         }));
     }
