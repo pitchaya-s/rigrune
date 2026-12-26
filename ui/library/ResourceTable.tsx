@@ -42,7 +42,8 @@ import { resolveIcon } from "../components/resources/icons";
 import { notices } from "../app/scanNotices";
 import { readersAt } from "./organization";
 import { FittedLogos } from "../components/harnesses/HarnessLogo";
-import { cn, empty, option, outline, primary } from "../components/ui";
+import { ShowMore, step } from "../components/ShowMore";
+import { cn, empty, outline, primary } from "../components/ui";
 
 import {
   gridHeader,
@@ -143,7 +144,7 @@ export function ResourceTable({
     usedShown,
     typeShown,
   } = useResourceColumns(maxReaders, showUse);
-  const [limit, setLimit] = useState(150);
+  const [limit, setLimit] = useState(step);
   const [menu, setMenu] = useState<MenuAnchor & { id: string }>();
   const { sort, heading } = useTableSort<SortKey>();
   const sortValue = {
@@ -438,13 +439,7 @@ export function ResourceTable({
             onClose={() => setMenu(undefined)}
           />
         )}
-        {visible.length > shownRows && (
-          <button className={option} onClick={() => setLimit(shownRows + 150)}>
-            {visible.length - shownRows > 150
-              ? "Show 150 more of " + (visible.length - shownRows)
-              : "Show " + (visible.length - shownRows) + " more"}
-          </button>
-        )}
+        <ShowMore total={visible.length} shown={shownRows} show={setLimit} />
         {!visible.length && hiddenResources && !filtered ? (
           <div className={empty}>
             <PackageOpen />

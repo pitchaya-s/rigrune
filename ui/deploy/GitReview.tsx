@@ -1,8 +1,9 @@
 import { ArrowLeft, NotebookPen } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { CollectionFolder } from "../components/CollectionFolder";
 import { FileDifferences } from "../components/FileDifferences";
 import { Prose } from "../components/Prose";
+import { ShowMore, step } from "../components/ShowMore";
 import { ResourceIcon } from "../components/resources/ResourceIcon";
 import { resolveIcon } from "../components/resources/icons";
 import { change, cn, goBack, primary, seg, segButton } from "../components/ui";
@@ -75,6 +76,8 @@ function Change({
     row.change === "add" && row.collections?.length
       ? "In " + named(row.collections)
       : "",
+    row.change === "add" && row.from ? "From " + row.from : "",
+    row.omitted ? counted(row.omitted, "file") : "",
     row.places?.length
       ? "Changes " + named(row.places.map((path) => short(path, home)))
       : "",
@@ -143,6 +146,32 @@ function Change({
   );
 }
 
+/** A list that can be long. The first sync has everything in it. */
+function Rows({
+  title,
+  total,
+  children,
+}: {
+  title: string;
+  total: number;
+  children: (shown: number) => ReactNode;
+}) {
+  const [shown, show] = useState(step);
+  if (!total) return null;
+  return (
+    <section className="mt-5" aria-label={title}>
+      <h3 className="mt-0 mb-2 text-sm text-ink">
+        {title}
+        <em>{total}</em>
+      </h3>
+      <div className="overflow-hidden rounded-xl border border-line [&>button]:rounded-none [&>button]:border-b-0">
+        {children(shown)}
+        <ShowMore total={total} shown={shown} show={show} />
+      </div>
+    </section>
+  );
+}
+
 function Changes({
   title,
   rows,
@@ -153,19 +182,14 @@ function Changes({
   incoming: boolean;
   shown: Shown;
 }) {
-  if (!rows.length) return null;
   return (
-    <section className="mt-5" aria-label={title}>
-      <h3 className="mt-0 mb-2 text-sm text-ink">
-        {title}
-        <em>{rows.length}</em>
-      </h3>
-      <div className="overflow-hidden rounded-xl border border-line">
-        {rows.map((row) => (
-          <Change key={row.key} row={row} {...props} />
-        ))}
-      </div>
-    </section>
+    <Rows title={title} total={rows.length}>
+      {(shown) =>
+        rows
+          .slice(0, shown)
+          .map((row) => <Change key={row.key} row={row} {...props} />)
+      }
+    </Rows>
   );
 }
 
@@ -179,15 +203,10 @@ export function LeftOut({
   rows: Skipped[];
   catalog: Catalog;
 }) {
-  if (!rows.length) return null;
   return (
-    <section className="mt-5" aria-label={title}>
-      <h3 className="mt-0 mb-2 text-sm text-ink">
-        {title}
-        <em>{rows.length}</em>
-      </h3>
-      <div className="overflow-hidden rounded-xl border border-line">
-        {rows.map((row) => (
+    <Rows title={title} total={rows.length}>
+      {(shown) =>
+        rows.slice(0, shown).map((row) => (
           <div
             key={row.key}
             className="flex items-center gap-2 border-b border-line px-3 py-2 text-[13px] last:border-0"
@@ -203,9 +222,9 @@ export function LeftOut({
             </span>
             <small className="flex-none">{kindName(row.kind)}</small>
           </div>
-        ))}
-      </div>
-    </section>
+        ))
+      }
+    </Rows>
   );
 }
 
@@ -274,7 +293,13 @@ function ConflictCard({
             ? "What the repository's version changes"
             : "What is in it"}
         </summary>
-        <FileDifferences files={conflict.files} className="max-h-80" />
+        {conflict.omitted ? (
+          <small>
+            {counted(conflict.omitted, "file")}, too many to show here.
+          </small>
+        ) : (
+          <FileDifferences files={conflict.files} className="max-h-80" />
+        )}
       </details>
     </article>
   );

@@ -27,8 +27,12 @@ export type SyncRow = {
   name: string;
   change: "add" | "update" | "remove" | "organize";
   detail: string[];
+  /** The GitHub repository it's from. */
+  from?: string | null;
   collections?: string[];
   files?: Difference[];
+  /** How many files change, where showing them all would be too much. */
+  omitted?: number;
   /** Files on this computer that an update changes. */
   places?: string[];
 };
@@ -39,11 +43,13 @@ export type SyncConflict = {
   here: boolean;
   repository: boolean;
   files: Difference[];
+  omitted?: number;
 };
 export type Skipped = {
   key: string;
   kind: string;
   name: string;
+  from?: string | null;
   reason: string;
 };
 export type Suggested = { group: string; harness: string };
