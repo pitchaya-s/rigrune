@@ -5,6 +5,7 @@ mod assignments;
 mod checkout;
 mod cleanup;
 mod guide;
+mod limits;
 mod preferences;
 pub(crate) mod profiles;
 mod projects;
@@ -141,6 +142,10 @@ impl Library {
             Request::Trial(request) => return self.trial(request),
             Request::Accounts { harnesses } => {
                 return accounts::report(&self.root, &self.home, harnesses.as_deref());
+            }
+            Request::Resets { harnesses } => {
+                let catalog = LockedLibrary::open(&self.root)?.state.catalog;
+                return limits::report(&self.root, &self.home, &catalog, harnesses.as_deref());
             }
             Request::Versions { harnesses, check } => {
                 return Ok(accounts::versions::report(&self.home, &harnesses, check));
@@ -408,6 +413,7 @@ impl Session<'_> {
             | Request::Preferences
             | Request::SetPreferences { .. }
             | Request::Accounts { .. }
+            | Request::Resets { .. }
             | Request::AccountAction { .. }
             | Request::SignIn(_)
             | Request::Sync(_)

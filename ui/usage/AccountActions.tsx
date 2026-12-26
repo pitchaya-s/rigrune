@@ -25,8 +25,17 @@ export type Task = {
   /** The operation to continue with after turning on account switching. */
   next?: string;
 };
-export type Controls = { tools: Account[]; open: (task: Task) => void };
-const Context = createContext<Controls>({ tools: [], open: () => {} });
+export type Controls = {
+  tools: Account[];
+  open: (task: Task) => void;
+  /** Say what happened, and read the accounts again. */
+  update: (message: string) => void;
+};
+const Context = createContext<Controls>({
+  tools: [],
+  open: () => {},
+  update: () => {},
+});
 export const useAccountActions = () => useContext(Context);
 export function AccountButtons({
   account,
@@ -308,8 +317,12 @@ export function AccountActions({
       setBusy(false);
     }
   }
+  function update(text: string) {
+    setMessage(text);
+    refresh();
+  }
   return (
-    <Context.Provider value={{ tools, open }}>
+    <Context.Provider value={{ tools, open, update }}>
       {message && (
         <p className="mb-3 text-sm text-green" role="status">
           {message}

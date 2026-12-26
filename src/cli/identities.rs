@@ -96,8 +96,9 @@ fn merge(rows: &[Value], prefs: &Value) -> Vec<Value> {
                 for (idx, window) in limits(&a).enumerate() {
                     let same = windows.iter().enumerate().position(|(i, w)| {
                         w["label"] == window["label"]
-                            && w["minutes"] == window["minutes"]
-                            && (w["label"].is_string() || w["minutes"].is_number() || idx == i)
+                            && (w["label"].is_string()
+                                || w["minutes"] == window["minutes"]
+                                    && (w["minutes"].is_number() || idx == i))
                     });
                     if let Some(i) = same {
                         if windows[i]["percent"].as_f64() < window["percent"].as_f64() {
@@ -106,6 +107,9 @@ fn merge(rows: &[Value], prefs: &Value) -> Vec<Value> {
                     } else {
                         windows.push(window.clone())
                     }
+                }
+                if current["resets"].is_null() {
+                    current["resets"] = a["resets"].take();
                 }
             } else {
                 index.insert(key, output.len());

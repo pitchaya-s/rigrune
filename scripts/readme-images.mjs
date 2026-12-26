@@ -380,9 +380,21 @@ try {
       });
     };
     const now = Math.floor(Date.now() / 1000);
+    const limit = (minutes, percent, left) => {
+      const passed = minutes * 60 - left;
+      const projected = Math.round((percent * minutes * 60) / passed);
+      return {
+        minutes,
+        percent,
+        reset: now + left,
+        ...(projected < 100
+          ? { projected }
+          : { runsOut: now + ((100 - percent) * passed) / percent }),
+      };
+    };
     const limits = (short, hours, long, days) => [
-      { minutes: 300, percent: short, reset: now + hours * 3600 },
-      { minutes: 10080, percent: long, reset: now + days * 86400 },
+      limit(300, short, hours * 3600),
+      limit(10080, long, days * 86400),
     ];
     const accounts = [
       {
@@ -394,6 +406,7 @@ try {
         actions: ["login", "logout"],
         savedAccounts: [{ name: "alex@acme.example" }],
         limits: limits(34, 2.6, 58, 3.2),
+        resets: { count: 1, items: [{ expires: now + 9.3 * 86400 }] },
       },
       {
         tool: "Claude Code",

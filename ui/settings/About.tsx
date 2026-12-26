@@ -1,14 +1,8 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import {
-  ArrowUpCircle,
-  Check,
-  Copy,
-  ExternalLink,
-  RefreshCw,
-} from "lucide-react";
+import { ArrowUpCircle, Check, Copy, RefreshCw } from "lucide-react";
+import { PageLink } from "../components/PageLink";
 import { alert, cn, line, outline } from "../components/ui";
-import { call, inApp, local } from "../lib/hosts";
+import { call, local } from "../lib/hosts";
 
 type Release = {
   current: string;
@@ -101,26 +95,17 @@ export function About() {
           </p>
         ))}
       {pages.map(([title, url]) => (
-        <a
+        <PageLink
           key={title}
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
+          url={url}
           className={cn(
             line,
             "justify-between border-b border-line py-3.5 font-medium text-ink no-underline hover:text-accent [&_svg]:text-muted",
           )}
-          onClick={(e) => {
-            if (!inApp()) return;
-            e.preventDefault();
-            invoke("open_page", { url }).catch(() =>
-              setProblem("Couldn't open your browser. Go to " + url),
-            );
-          }}
+          failed={setProblem}
         >
           {title}
-          <ExternalLink className="size-4" />
-        </a>
+        </PageLink>
       ))}
     </>
   );

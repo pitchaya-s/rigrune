@@ -2,6 +2,7 @@ mod extra;
 pub(super) mod launcher;
 mod provider_identity;
 mod providers;
+mod resets;
 pub(crate) mod signin;
 mod switching;
 mod terminal;
@@ -56,22 +57,36 @@ pub(crate) fn binary(home: &Path, name: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 fn command(bin: &Path, home: &Path) -> Command {
-    let mut c = crate::system::limited(bin, 1, 12);
+    timed(bin, home, 12)
+}
+fn timed(bin: &Path, home: &Path, seconds: u64) -> Command {
+    let mut c = crate::system::limited(bin, 1, seconds);
     c.current_dir(home)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .env("NO_COLOR", "1");
     c
 }
-fn codex(bin: &Path, home: &Path, limits: bool) -> Result<Value> {
-    let mut child = command(bin, home)
+/// Asks Codex's app server for one thing, by method and parameters.
+type Ask<'a> = dyn FnMut(&str, Value) -> Result<Value> + 'a;
+
+/// Talk to Codex's app server, for at most `seconds`.
+fn app_server<T>(
+    bin: &Path,
+    home: &Path,
+    seconds: u64,
+    talk: impl FnOnce(&mut Ask) -> Result<T>,
+) -> Result<T> {
+    let mut child = timed(bin, home, seconds)
         .arg("app-server")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
     let mut input = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    let mut rpc = |id: u8, method: &str, params: Value| -> Result<Value> {
+    let mut id = 0;
+    let mut ask = |method: &str, params: Value| -> Result<Value> {
+        id += 1;
         writeln!(
             input,
             "{}",
@@ -85,29 +100,32 @@ fn codex(bin: &Path, home: &Path, limits: bool) -> Result<Value> {
         }
         bail!("No response")
     };
-    let result = (|| -> Result<Value> {
-        rpc(
-            0,
-            "initialize",
-            json!({"clientInfo":{"name":"rigrune","version":env!("CARGO_PKG_VERSION")}}),
-        )?;
-        let a = rpc(1, "account/read", json!({"refreshToken":false}))?;
+    let client = json!({"name":"rigrune","version":env!("CARGO_PKG_VERSION")});
+    let result = ask("initialize", json!({ "clientInfo": client })).and_then(|_| talk(&mut ask));
+    drop(input);
+    let _ = child.wait();
+    result
+}
+fn codex(bin: &Path, home: &Path, limits: bool) -> Result<Value> {
+    app_server(bin, home, 12, |ask| {
+        let a = ask("account/read", json!({"refreshToken":false}))?;
         let account = &a["account"];
         let mut info = json!({"connected":account.is_object(),"name":account["email"],"plan":account["planType"],"method":account["type"]});
         if limits
             && account["type"] == "chatgpt"
-            && let Ok(r) = rpc(2, "account/rateLimits/read", json!({}))
+            && let Ok(r) = ask("account/rateLimits/read", json!({}))
         {
             let limits = &r["rateLimits"];
             info["limits"]=json!(["primary","secondary"].iter().filter_map(|key|{
        let v=&limits[*key];Some(json!({"percent":v["usedPercent"].as_f64()?,"minutes":v["windowDurationMins"],"reset":v["resetsAt"]}))
      }).collect::<Vec<_>>());
+            info["allowed"] = r["ordinaryUsageAllowed"].clone();
+            if let Some(saved) = resets::codex(&r) {
+                info["resets"] = saved;
+            }
         }
         Ok(info)
-    })();
-    drop(input);
-    let _ = child.wait();
-    result
+    })
 }
 fn status(bin: &Path, home: &Path, name: &str, limits: bool) -> Result<Value> {
     let args: &[&str] = match name {
@@ -277,6 +295,7 @@ pub(super) fn report(root: &Path, home: &Path, harnesses: Option<&[String]>) -> 
     {
         link_personal_gemini(&mut accounts, &home.join(".gemini/settings.json"));
     }
+    super::limits::note(root, &mut accounts);
     Ok(json!({"accounts":accounts}))
 }
 fn arguments(name: &str, operation: &str) -> Option<&'static [&'static str]> {
@@ -339,6 +358,13 @@ pub(super) fn manage(
     let bin = binary(home, name).context("CLI not installed")?;
     if matches!(operation, "park-login" | "activate" | "recover") {
         return switching::perform(root, home, name, &bin, operation, email);
+    }
+    if operation == "use-reset" {
+        ensure!(
+            *name == "codex",
+            "Only saved resets of Codex can be used here"
+        );
+        return resets::redeem(root, home, &bin, email);
     }
     if operation == "identity" {
         switching::check_supported(name)?;

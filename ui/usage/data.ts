@@ -1,3 +1,4 @@
+import { when } from "../lib/when";
 export const providers: Record<string, string> = {
   OpenAI: "openai",
   Anthropic: "anthropic",
@@ -52,16 +53,70 @@ export type Account = {
   sharesAntigravityAccount?: boolean;
   /** Why quota is missing, when the harness says. */
   limitsNote?: string;
-  limits?: {
-    percent: number;
-    minutes?: number;
-    reset?: number;
-    label?: string;
-    detail?: string;
-    resetLabel?: string;
-  }[];
+  limits?: Limit[];
+  /** Resets that the provider saved for this account. */
+  resets?: { count: number; items?: { expires?: number }[] };
   host: string;
 };
+export type Limit = {
+  percent: number;
+  minutes?: number;
+  reset?: number;
+  label?: string;
+  detail?: string;
+  resetLabel?: string;
+  /** Where it ends up at the pace so far: used up then, or this full. */
+  runsOut?: number;
+  projected?: number;
+};
+/** How one period of a limit ended, or what became of a saved reset. */
+export type Refill = {
+  tool: string;
+  /** In small letters, or empty when a log doesn't say. */
+  account: string;
+  host: string;
+  kind: "due" | "early" | "used" | "expired";
+  at: number;
+  /** How many seconds before it was due. */
+  early?: number;
+  limits: { label?: string; minutes?: number; unused: number }[];
+};
+export function duration(minutes: number) {
+  if (minutes < 60) return minutes + "m";
+  const [large, small, units] =
+    minutes >= 1440
+      ? [Math.floor(minutes / 1440), Math.floor((minutes % 1440) / 60), "dh"]
+      : [Math.floor(minutes / 60), minutes % 60, "hm"];
+  return large + units[0] + (small ? " " + small + units[1] : "");
+}
+/** How many resets are saved, and when the first one is lost. */
+export function savedResets(a: Account) {
+  const count = a.resets?.count ?? 0;
+  if (!count) return "";
+  const expires = a.resets?.items?.[0]?.expires;
+  return (
+    `${count} saved ${count === 1 ? "reset" : "resets"}` +
+    (expires
+      ? `${count > 1 ? ", the first" : ","} expires ${when(expires)}`
+      : "")
+  );
+}
+
+/** Whether a saved reset is lost within three days. */
+export function expiresSoon(a: Account, now: number) {
+  const expires = a.resets?.count ? a.resets.items?.[0]?.expires : undefined;
+  return !!expires && expires * 1000 - now < 3 * 86400000;
+}
+/** What people call a limit. */
+export const limitName = (v: { label?: string; minutes?: number }) =>
+  v.label ??
+  (v.minutes === 10080
+    ? "Weekly"
+    : v.minutes && v.minutes % 60 === 0 && v.minutes < 1440
+      ? v.minutes / 60 + "-hour"
+      : v.minutes
+        ? duration(v.minutes)
+        : "");
 type Rates = { input: number; output: number; cached: number };
 export type Prices = Record<string, Rates>;
 import defaults from "./model-prices.json";
@@ -259,14 +314,15 @@ export function accountRows(items: Account[]) {
       const i = limits.findIndex(
         (v, j) =>
           v.label === limit.label &&
-          v.minutes === limit.minutes &&
-          (v.label || v.minutes || j === index),
+          (v.label ||
+            (v.minutes === limit.minutes && (v.minutes || j === index))),
       );
       if (i < 0) limits.push(limit);
       else if (limit.percent > limits[i].percent) limits[i] = limit;
     });
     existing.limits = limits;
     existing.limitsNote ??= row.limitsNote;
+    existing.resets ??= row.resets;
   }
   return [...merged.values()];
 }

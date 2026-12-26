@@ -3,7 +3,7 @@ import { LayoutGrid } from "lucide-react";
 import { FilterMenu } from "../components/FilterMenu";
 import { HarnessLogo, HarnessLogos } from "../components/harnesses/HarnessLogo";
 import { cn, line } from "../components/ui";
-import type { Account } from "./data";
+import { duration, limitName, type Account } from "./data";
 
 export function HarnessFilter({
   label,
@@ -89,20 +89,6 @@ export function Meter({
     </div>
   );
 }
-function duration(minutes: number) {
-  return minutes >= 1440
-    ? minutes % 1440 === 0
-      ? minutes / 1440 + "d"
-      : Math.floor(minutes / 1440) +
-        "d " +
-        Math.floor((minutes % 1440) / 60) +
-        "h"
-    : minutes >= 60
-      ? Math.floor(minutes / 60) +
-        "h " +
-        (minutes % 60 ? (minutes % 60) + "m" : "")
-      : minutes + "m";
-}
 export function Limits({
   a,
   now,
@@ -121,11 +107,7 @@ export function Limits({
             <div className={line}>
               <b className="text-sm">
                 {v.label ??
-                  (v.minutes
-                    ? duration(v.minutes)
-                    : i
-                      ? "Secondary"
-                      : "Primary") + " limit"}
+                  (limitName(v) || (i ? "Secondary" : "Primary")) + " limit"}
               </b>
               <span className="text-sm tabular-nums whitespace-nowrap">
                 {v.percent}% used
@@ -134,7 +116,14 @@ export function Limits({
             <Meter percent={v.percent} threshold={threshold} />
             <small
               className="mt-1.5 block"
-              title={v.reset ? "Resets " + when(v.reset) : undefined}
+              title={
+                v.reset
+                  ? `Resets ${when(v.reset)}` +
+                    (v.runsOut || v.projected
+                      ? ". The estimate goes by your use since this window started."
+                      : "")
+                  : undefined
+              }
             >
               {v.detail && v.detail + ". "}
               {!v.reset
@@ -142,6 +131,12 @@ export function Limits({
                 : left <= 0
                   ? "Reset due. Refresh to check"
                   : "Resets in " + duration(left)}
+              {left > 0 &&
+                (v.runsOut
+                  ? `. Runs out in about ${duration(Math.max(1, Math.ceil((v.runsOut * 1000 - now) / 60000)))}`
+                  : v.projected
+                    ? `. About ${v.projected}% used by then`
+                    : "")}
             </small>
           </div>
         );

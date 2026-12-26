@@ -179,7 +179,10 @@ export function Context({
           </ul>
           <h2 className="mb-2.5 text-md">Loaded by {current.name}</h2>
           <div>
-            <div style={grid} className={cn(gridHeader, "static px-0")}>
+            <div
+              style={grid}
+              className={cn(gridHeader, "static px-0 max-[1150px]:px-0")}
+            >
               {columns.map(([key, label, high]) => (
                 <div key={key} className="flex items-center self-stretch">
                   {heading(key, label, high)}
@@ -220,7 +223,7 @@ export function Context({
                   style={grid}
                   className={cn(
                     gridRow(false, false),
-                    "px-0",
+                    "px-0 max-[1150px]:px-0",
                     plugin && "cursor-default hover:bg-transparent",
                   )}
                   onClick={plugin ? undefined : () => show(item.id)}

@@ -78,6 +78,10 @@ pub(crate) enum Request {
     Accounts {
         harnesses: Option<Vec<String>>,
     },
+    /// When limits refilled, and how much of them was unused.
+    Resets {
+        harnesses: Option<Vec<String>>,
+    },
     Versions {
         harnesses: Vec<String>,
         #[serde(default)]

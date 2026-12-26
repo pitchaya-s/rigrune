@@ -13,6 +13,7 @@ use crate::{
     inventory::{Inventory, harnesses},
 };
 use anyhow::{Context, Result, ensure};
+pub(super) use files::each;
 use files::{Blob, Files};
 use git::Git;
 pub(super) use here::rename;

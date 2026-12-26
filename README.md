@@ -166,7 +166,7 @@ See what each harness loads at the start of a session, before you type anything.
   <img src="docs/assets/readme-context-light.png" alt="Context, comparing the skills, agents and MCP servers that ten harnesses load in every session, by tokens">
 </picture>
 
-See which account each harness is signed in with and how much of its limit is left, and switch between saved sign-ins. They are kept in your desktop keyring.
+See which account each harness is signed in with, how much of its limits is left and whether that lasts until they reset, and switch between saved sign-ins. They are kept in your desktop keyring. [Limits and resets](docs/accounts.md#limits-and-resets) also shows when your limits refilled early, and the resets that OpenAI saved for you before they expire.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-accounts-dark.png">

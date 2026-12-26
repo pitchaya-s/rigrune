@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Each account shows whether its limits last until they reset, at the pace you use them. **Reset history** and `rigrune account resets codex` show when they refilled before, early or on time, and how much you left unused. Codex's own logs fill in the past. See [Limits and resets](https://pitchaya-s.github.io/rigrune/accounts/#limits-and-resets).
+- See the resets that OpenAI saved on your Codex account and when they expire, and use one with **Use reset…** or `rigrune account use-reset codex`. If the answer gets lost, a second try can't use a second reset. RigRune warns you three days before one expires.
+- Limits of Claude Code and Kiro show how long until they reset, and sort under **Next reset**. RigRune only had the date in words before.
+- **Accounts** says **5-hour** and **Weekly** for the limits of Codex. It said **5h** and **7d**, and `rigrune accounts` said **5 hours** and **7 days**.
+
 ## 0.1.0-beta.5
 
 Keep a library of thousands of skills: pin, sort and group collections, install large skills and repositories, and sync all of it between computers.

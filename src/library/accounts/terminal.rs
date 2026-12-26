@@ -1,6 +1,7 @@
 // These two CLIs only expose their plan windows in an interactive /usage
 // panel. Parse just the named rows, never return the terminal transcript.
 use super::*;
+use crate::library::limits;
 use std::fs;
 use std::io::Read;
 
@@ -61,18 +62,17 @@ fn kiro(screen: &str) -> Option<Value> {
         return None;
     }
     Some(
-        json!({"plan":plan.trim(),"limits":[{"label":"Monthly credits","percent":(1000.*number(used)?/max).round()/10.,"detail":format!("{used} / {cap} credits"),"resetLabel":format!("Resets {}",date.trim())}]}),
+        json!({"plan":plan.trim(),"limits":[{"label":"Monthly credits","percent":(1000.*number(used)?/max).round()/10.,"detail":format!("{used} / {cap} credits"),"resetLabel":format!("Resets {}",date.trim()),
+        // Kiro's months start at midnight UTC.
+        "reset":limits::seconds(&format!("{}T00:00:00Z",date.trim()).into())}]}),
     )
 }
 
 /// Shown when Claude Code has no folder it trusts, so /usage cannot open.
 const UNTRUSTED: &str = "Claude Code shows quota only in a folder you have trusted. Open Claude Code in any project, accept its trust prompt, then refresh.";
 
-/// A folder Claude Code already trusts: the current one if it qualifies,
-/// otherwise the first trusted project that still exists. Claude opens /usage
-/// only in a trusted folder. Safe mode keeps that folder's CLAUDE.md, hooks,
-/// settings and MCP servers off, and RigRune never adds trust itself.
-fn trusted_folder(home: &Path) -> Option<PathBuf> {
+/// What Claude Code keeps about itself.
+fn config(home: &Path) -> Option<Value> {
     let config = std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(|dir| PathBuf::from(dir).join(".claude.json"))
         .filter(|p| p.is_file())
@@ -83,7 +83,65 @@ fn trusted_folder(home: &Path) -> Option<PathBuf> {
         .take(32 << 20)
         .read_to_string(&mut text)
         .ok()?;
-    let d: Value = serde_json::from_str(&text).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+/// The panel says when a limit resets in words. Claude Code keeps the answer
+/// it is from in its config, with exact times and any saved resets.
+fn exact(info: &mut Value, config: &Value, now: i64) {
+    let cached = &config["cachedUsageUtilization"];
+    let account = &config["oauthAccount"]["accountUuid"];
+    if !account.is_string() || cached["accountUuid"] != *account {
+        return;
+    }
+    let usage = &cached["utilization"];
+    for limit in info["limits"].as_array_mut().into_iter().flatten() {
+        let (minutes, window) = match limit["label"].as_str() {
+            Some("Session") => (300, &usage["five_hour"]),
+            Some("Weekly") => (10080, &usage["seven_day"]),
+            Some("Sonnet weekly") => (10080, &usage["seven_day_sonnet"]),
+            _ => {
+                let mut rows = usage["limits"].as_array().into_iter().flatten();
+                let model = rows.find(|row| row["kind"] == "weekly_scoped");
+                (10080, model.unwrap_or(&Value::Null))
+            }
+        };
+        limit["minutes"] = minutes.into();
+        // One that has passed is from an earlier answer.
+        if let Some(reset) = limits::seconds(&window["resets_at"]).filter(|t| *t > now) {
+            limit["reset"] = reset.into();
+        }
+    }
+    let first = |grant: &Value, keys: &[&str]| {
+        let mut found = keys.iter().map(|key| &grant[*key]);
+        found.find(|v| !v.is_null()).cloned()
+    };
+    let grants = usage["cedar_ember"]["grants"].as_array();
+    let mut items = Vec::new();
+    let mut count = 0;
+    for grant in grants.into_iter().flatten() {
+        let left = first(grant, &["resets_left", "resets_remaining", "remaining"]);
+        let expires = first(grant, &["expires_at", "ends_at", "use_by"]);
+        let expires = expires.and_then(|time| limits::seconds(&time));
+        let left = left.and_then(|n| n.as_u64()).unwrap_or(1);
+        if left > 0 && expires.is_none_or(|t| t > now) {
+            count += left;
+            items.push(json!({"id": grant["id"], "expires": expires}));
+        }
+    }
+    // Claude Code lists none where it can't offer them, so that isn't a zero.
+    if count > 0 {
+        items.sort_by_key(|item| item["expires"].as_i64().unwrap_or(i64::MAX));
+        info["resets"] = json!({"count": count, "items": items});
+    }
+}
+
+/// A folder Claude Code already trusts: the current one if it qualifies,
+/// otherwise the first trusted project that still exists. Claude opens /usage
+/// only in a trusted folder. Safe mode keeps that folder's CLAUDE.md, hooks,
+/// settings and MCP servers off, and RigRune never adds trust itself.
+fn trusted_folder(home: &Path) -> Option<PathBuf> {
+    let d = config(home)?;
     let projects = d["projects"].as_object()?;
     let trusted = |p: &Path| {
         projects
@@ -212,6 +270,9 @@ pub(super) fn add_limits(info: &mut Value, bin: &Path, home: &Path, name: &str) 
         }
     } else {
         info["limits"] = json!(claude(&output));
+        if let Some(config) = config(home) {
+            exact(info, &config, limits::now());
+        }
     }
 }
 
@@ -228,8 +289,42 @@ mod tests {
         assert_eq!(limits[1]["resetLabel"], "Resets Dec 20, 3am");
         let credits=kiro("Estimated Usage | resets on 2027-01-01 | KIRO STUDENT\nCredits (25.00 of 1,000 covered in plan)").unwrap();
         assert_eq!(credits["limits"][0]["percent"], 2.5);
+        assert_eq!(credits["limits"][0]["reset"], 1798761600);
         assert!(kiro("Loading usage").is_none());
         assert!(claude("Accessing workspace").is_empty());
+    }
+
+    #[test]
+    fn claude_config_gives_exact_times_and_saved_resets() {
+        let mut config = json!({
+            "oauthAccount": {"accountUuid": "a"},
+            "cachedUsageUtilization": {"accountUuid": "a", "utilization": {
+                "five_hour": {"resets_at": "2026-12-26T06:30:00+00:00"},
+                "seven_day": {"resets_at": "2026-12-26T19:00:00+00:00"},
+                "cedar_ember": {"grants": [
+                    {"id": "g", "resets_left": 2, "expires_at": "2027-01-02T00:00:00Z"},
+                    {"id": "old", "expires_at": "2026-12-01T00:00:00Z"},
+                ]},
+            }},
+        });
+        let now = 1798270000;
+        let shown = json!({"limits": [
+            {"label": "Session", "percent": 1.0},
+            {"label": "Weekly", "percent": 43.0},
+        ]});
+        let mut info = shown.clone();
+        exact(&mut info, &config, now);
+        // This session's window started after the answer Claude kept.
+        assert!(info["limits"][0]["reset"].is_null());
+        assert_eq!(info["limits"][1]["reset"], 1798311600);
+        assert_eq!(info["limits"][1]["minutes"], 10080);
+        assert_eq!(info["resets"]["count"], 2);
+        assert_eq!(info["resets"]["items"].as_array().unwrap().len(), 1);
+        // It is the answer for another account after a switch.
+        config["oauthAccount"]["accountUuid"] = json!("b");
+        let mut info = shown.clone();
+        exact(&mut info, &config, now);
+        assert_eq!(info, shown);
     }
 
     #[test]

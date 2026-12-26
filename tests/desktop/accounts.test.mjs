@@ -267,3 +267,94 @@ test("Kilo Gateway identity stays separate from provider logins", async (t) => {
     .waitFor();
   await click("Cancel");
 });
+
+test("a saved reset is used once, after a warning, and shows up afterwards", async (t) => {
+  const { page, click } = await desktop(t);
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    const now = Date.now() / 1000;
+    window.sent = [];
+    let left = 2;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, params) => {
+      const r = params.request;
+      if (r.action === "usage") return { rows: [] };
+      if (r.action === "resets")
+        return {
+          rows: [
+            {
+              tool: "Codex",
+              account: "",
+              kind: "early",
+              at: now - 9e4,
+              early: 3 * 86400,
+              limits: [{ minutes: 10080, unused: 34 }, { minutes: 300 }],
+            },
+            {
+              tool: "Codex",
+              account: "other@example.test",
+              kind: "due",
+              at: now - 18e4,
+              limits: [{ minutes: 10080, unused: 7 }],
+            },
+          ],
+        };
+      if (r.action === "accounts")
+        return {
+          accounts: r.harnesses.includes("Codex")
+            ? [
+                {
+                  tool: "Codex",
+                  connected: true,
+                  name: "me@example.test",
+                  resets: { count: left, items: [{ expires: now + 86400 }] },
+                  limits: [
+                    {
+                      minutes: 300,
+                      percent: left === 2 ? 91 : 0,
+                      reset: now + 5400,
+                      runsOut: now + 1500,
+                    },
+                  ],
+                },
+              ]
+            : [],
+        };
+      if (r.action === "accountaction") {
+        window.sent.push(r);
+        if (window.sent.length === 1) throw "Codex didn't confirm the reset.";
+        left--;
+        return { outcome: "reset", left };
+      }
+      return invoke(cmd, params);
+    };
+  });
+  await click("Usage & accounts");
+  await page.getByText(/Codex has 2 saved resets, the first expires/).waitFor();
+  await click("Show accounts");
+  await page.getByText(/Runs out in about 2\dm/).waitFor();
+  await click("Reset history");
+  await page.getByText("Weekly, 5-hour", { exact: true }).waitFor();
+  await page.getByText("3d early", { exact: true }).waitFor();
+  await page.getByText(/don’t name the account/).waitFor();
+  assert.equal(await page.getByText("On time", { exact: true }).count(), 0);
+  await click("Use reset…");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("91% used").waitFor();
+  const use = dialog.getByRole("button", { name: "Use reset", exact: true });
+  await use.click();
+  await dialog.getByText("Codex didn't confirm the reset.").waitFor();
+  await use.click();
+  await page
+    .getByText("Your Codex limits are refilled. 1 saved reset is left.")
+    .waitFor();
+  await page.getByText(/^1 saved reset, expires/).waitFor();
+  assert.deepEqual(
+    await page.evaluate(() => window.sent),
+    Array(2).fill({
+      action: "accountaction",
+      provider: "Codex",
+      operation: "use-reset",
+      email: "me@example.test",
+    }),
+  );
+});

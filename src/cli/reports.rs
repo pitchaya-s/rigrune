@@ -79,8 +79,8 @@ pub(super) fn accounts(
 ) -> Result<()> {
     let prefs = preferences()?;
     let tools = enabled(&names, &prefs)?;
-    let mut rows = Vec::new();
     let threshold = prefs["usage:threshold"].as_f64().unwrap_or(80.);
+    let mut rows = Vec::new();
     for machine in c.machines(all, &prefs)? {
         let reply = machine.call(Request::Accounts {
             harnesses: Some(tools.clone()),
@@ -199,23 +199,31 @@ pub(super) fn accounts(
         }
         for limit in a["limits"].as_array().into_iter().flatten() {
             let percent = limit["percent"].as_f64().unwrap_or_default();
-            let window = limit["label"]
-                .as_str()
-                .map(str::to_owned)
-                .unwrap_or_else(|| span(limit["minutes"].as_i64().unwrap_or_default()));
-            let left = limit["reset"].as_i64();
-            let left = left.map(|t| (t - OffsetDateTime::now_utc().unix_timestamp()) / 60);
+            let window = window(limit);
+            let left = limit["reset"].as_i64().map(minutes_to);
             let reset = match left {
                 Some(left) if left > 0 => format!("resets in {}", span(left)),
                 Some(_) => "has reset".into(),
                 None => text(&limit["resetLabel"]).into(),
             };
+            let pace = match (limit["runsOut"].as_i64(), limit["projected"].as_f64()) {
+                (Some(out), _) => {
+                    let left = span(minutes_to(out));
+                    format!("  runs out in about {left}")
+                }
+                (None, Some(percent)) => format!("  about {percent}% by then"),
+                _ => String::new(),
+            };
             let line = format!(
-                "  {}{window}  {percent:.1}% used  {reset} {}",
+                "  {}{window}  {percent:.1}% used  {reset}{} {}",
                 if percent >= threshold { "! " } else { "" },
+                pace,
                 text(&limit["detail"])
             );
             write_line(safe(line.trim_end()))?;
+        }
+        if let Some(saved) = saved(&a) {
+            write_line(format!("  {saved}"))?;
         }
         for (key, label) in [
             ("savedAccounts", "Saved"),
@@ -250,8 +258,38 @@ pub(super) fn accounts(
     Ok(())
 }
 
+/// Minutes from now to then.
+fn minutes_to(time: i64) -> i64 {
+    (time - OffsetDateTime::now_utc().unix_timestamp()) / 60
+}
+
+/// What people call a limit.
+pub(super) fn window(limit: &Value) -> String {
+    match (limit["label"].as_str(), limit["minutes"].as_i64()) {
+        (Some(label), _) => label.to_owned(),
+        (None, Some(10080)) => "Weekly".into(),
+        (None, Some(n @ 60..1440)) if n % 60 == 0 => format!("{}-hour", n / 60),
+        (None, minutes) => span(minutes.unwrap_or_default()),
+    }
+}
+
+pub(super) fn used(limit: &Value) -> String {
+    format!("{}% used", limit["percent"].as_f64().unwrap_or_default())
+}
+
+/// How many resets are saved on an account, if it has any.
+fn saved(a: &Value) -> Option<String> {
+    let count = a["resets"]["count"].as_u64().filter(|n| *n > 0)?;
+    let mut line = super::names::counted(count as usize, "saved reset");
+    if let Some(expires) = a["resets"]["items"][0]["expires"].as_i64() {
+        let first = if count > 1 { "the first " } else { "" };
+        line += &format!(", {first}expires in {}", span(minutes_to(expires)));
+    }
+    Some(line)
+}
+
 /// Minutes in the largest unit that says enough.
-fn span(minutes: i64) -> String {
+pub(super) fn span(minutes: i64) -> String {
     let (n, unit) = match minutes {
         2880.. => (minutes / 1440, "day"),
         120.. => (minutes / 60, "hour"),
@@ -259,6 +297,76 @@ fn span(minutes: i64) -> String {
     };
     let more = if n == 1 { "" } else { "s" };
     format!("{n} {unit}{more}")
+}
+
+/// How the limits of a harness refilled in the last `days` days.
+pub(super) fn resets(c: &Client, label: &str, days: u16) -> Result<()> {
+    // Reading the accounts adds to the history.
+    let accounts = c.call(Request::Accounts {
+        harnesses: Some(vec![label.into()]),
+    })?;
+    let account = &accounts["accounts"][0];
+    let report = c.call(Request::Resets {
+        harnesses: Some(vec![label.into()]),
+    })?;
+    let since = OffsetDateTime::now_utc().unix_timestamp() - i64::from(days) * 86400;
+    let mut rows = report["rows"]
+        .as_array()
+        .context("Invalid resets report")?
+        .clone();
+    rows.retain(|row| row["at"].as_i64() > Some(since));
+    if c.json {
+        let since = &report["since"][label];
+        return c.print(&json!({"resets": account["resets"], "rows": rows, "since": since}));
+    }
+    match (saved(account), label) {
+        (Some(saved), _) => write_line(format!("{} has {saved}", safe(text(&account["name"]))))?,
+        (None, "Codex") if account["resets"].is_object() => write_line(format!(
+            "{} has no saved reset",
+            safe(text(&account["name"]))
+        ))?,
+        (None, "Claude Code") => write_line(
+            "Claude Code doesn't say whether you have a saved reset. Look on https://claude.ai/settings/usage",
+        )?,
+        _ => {}
+    }
+    if rows.is_empty() && account["limits"].as_array().is_none_or(Vec::is_empty) {
+        return write_line(format!("{label} doesn't tell its limits here"));
+    }
+    if rows.is_empty() {
+        return write_line(format!(
+            "No refill of {label}'s limits is known in the last {days} days. RigRune notes them each time it reads your accounts."
+        ));
+    }
+    let accounts = rows.iter().map(|row| text(&row["account"]));
+    let several = accounts
+        .filter(|a| !a.is_empty())
+        .collect::<BTreeSet<_>>()
+        .len()
+        > 1;
+    let table = rows.iter().map(|row| {
+        let limits = row["limits"].as_array().map_or(&[][..], Vec::as_slice);
+        let early = row["early"].as_i64().map(|s| span(s / 60));
+        let date = OffsetDateTime::from_unix_timestamp(row["at"].as_i64().unwrap_or_default());
+        let how = match (text(&row["kind"]), early) {
+            ("early", Some(early)) => format!("{early} early"),
+            ("used", Some(early)) => format!("Saved reset, {early} early"),
+            ("used", None) => "Saved reset used".into(),
+            ("expired", _) => "Saved reset expired".into(),
+            _ => "On time".into(),
+        };
+        let unused = limits.first().and_then(|l| l["unused"].as_f64());
+        [
+            date.map(|d| d.date().to_string()).unwrap_or_default(),
+            limits.iter().map(window).collect::<Vec<_>>().join(", "),
+            how,
+            unused
+                .map(|n| format!("{n:.0}% unused"))
+                .unwrap_or_default(),
+            text(&row["account"]).repeat(usize::from(several)),
+        ]
+    });
+    super::deploy::columns(&table.collect::<Vec<_>>())
 }
 
 #[derive(Default, serde::Serialize)]

@@ -21,6 +21,8 @@ Choose **Daily** or **Weekly** on the chart for any date range. RigRune remember
 | Estimated cost | Cost the harness recorded, or tokens multiplied by the model's rate. Writing to the cache costs more than other input, and Claude Code mostly pays the higher rate for keeping it an hour. Models without a rate are left out. Subscription plans are not measured. |
 | Account limit | A quota window and reset time reported by a provider, when available. |
 
+**Accounts** shows when each limit is back, whether it will last until then, and [how it refilled before](accounts.md#limits-and-resets).
+
 A successful sign-in does not guarantee access to quota data. A missing limit means the provider or integration did not return one. Token totals alone cannot establish a remaining subscription balance.
 
 ## Investigate a busy day

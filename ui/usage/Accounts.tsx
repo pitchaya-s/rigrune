@@ -1,11 +1,26 @@
 import { storeDevice } from "../lib/devicePreferences";
-import { AccountButtons } from "./AccountActions";
-import { Pencil, Users } from "lucide-react";
+import { AccountButtons, useAccountActions } from "./AccountActions";
+import { ChevronRight, Pencil, Users } from "lucide-react";
 import { useState } from "react";
 import { SelectField } from "../components/FilterMenu";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
-import { cn, empty, placeholder, primary, state } from "../components/ui";
-import type { AccountRowData } from "./data";
+import {
+  cn,
+  empty,
+  outline,
+  placeholder,
+  primary,
+  state,
+} from "../components/ui";
+import type { Machine } from "../lib/hosts";
+import { expiresSoon, savedResets, type AccountRowData } from "./data";
+import {
+  ClaudeUsage,
+  RefillHistory,
+  type Refills,
+  UseReset,
+  useRefills,
+} from "./Refills";
 import { HarnessFilter, Limits } from "./UsageComponents";
 
 function labelKey(a: AccountRowData, legacy = false) {
@@ -32,16 +47,26 @@ function savedLabel(a: AccountRowData) {
   }
 }
 export function AccountList({
+  machines,
+  refresh,
+  pending,
   items,
   now,
   threshold,
   harnesses,
 }: {
+  machines: Machine[];
+  refresh: number;
+  /** More accounts are coming in. */
+  pending: boolean;
   items: AccountRowData[];
   now: number;
   threshold: number;
   harnesses: string[];
 }) {
+  const refills = useRefills(machines, refresh, harnesses, pending);
+  const [using, use] = useState<AccountRowData>();
+  const { update } = useAccountActions();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -154,6 +179,8 @@ export function AccountList({
                 a={a}
                 threshold={threshold}
                 now={now}
+                refills={refills}
+                useReset={() => use(a)}
                 label={label(a)}
                 onSave={(value) => {
                   const key = labelKey(a);
@@ -171,6 +198,23 @@ export function AccountList({
       ) : (
         <p className={placeholder}>No accounts match these filters.</p>
       )}
+      {using && (
+        <UseReset
+          account={using}
+          name={name(using)}
+          machine={
+            machines.find((m) => using.hosts.includes(m.alias)) ?? machines[0]
+          }
+          close={(tried) => {
+            use(undefined);
+            if (tried) update("");
+          }}
+          used={(text) => {
+            use(undefined);
+            update(text);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -181,8 +225,12 @@ export function AccountRow({
   now,
   threshold,
   attached,
+  refills,
+  useReset,
 }: {
   attached?: string;
+  refills?: Refills;
+  useReset?: () => void;
   label?: string;
   onSave?: (value: string) => void;
   a: AccountRowData;
@@ -191,6 +239,9 @@ export function AccountRow({
 }) {
   const displayName = (label ?? savedLabel(a)) || a.name || a.method || "";
   const [draft, setDraft] = useState<string>();
+  const [history, showHistory] = useState(false);
+  const [problem, setProblem] = useState("");
+  const saved = savedResets(a);
   return (
     <section className="grid items-center gap-5 @2xl:grid-cols-[minmax(min(21rem,50%),1fr)_minmax(0,1.6fr)]">
       <div className="min-w-0">
@@ -289,6 +340,25 @@ export function AccountRow({
             </button>
           </form>
         )}
+        {saved && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+            <span className={expiresSoon(a, now) ? "text-warn" : ""}>
+              {saved}
+            </span>
+            {!attached &&
+              (a.tool === "Claude Code" ? (
+                <ClaudeUsage failed={setProblem}>Use on claude.ai</ClaudeUsage>
+              ) : (
+                <button
+                  className={cn(outline, "min-h-7 px-2.5 text-xs")}
+                  onClick={useReset}
+                >
+                  Use reset…
+                </button>
+              ))}
+          </div>
+        )}
+        {problem && <small role="alert">{problem}</small>}
         {!attached && (a.hosts.length > 1 || a.host) && (
           <small>
             On{" "}
@@ -319,6 +389,24 @@ export function AccountRow({
         <small className="max-w-[44ch]">
           {a.limitsNote ?? "Quota unavailable"}
         </small>
+      )}
+      {refills && !!a.limits?.length && (
+        <div className="-mt-2 @2xl:col-span-2">
+          <button
+            className="-ml-2 min-h-7 gap-1 px-2 text-sm text-muted hover:text-ink"
+            aria-expanded={history}
+            onClick={() => showHistory(!history)}
+          >
+            <ChevronRight
+              className={cn(
+                "size-3.5 motion-full:transition-transform",
+                history && "rotate-90",
+              )}
+            />
+            Reset history
+          </button>
+          {history && <RefillHistory a={a} refills={refills} now={now} />}
+        </div>
       )}
     </section>
   );

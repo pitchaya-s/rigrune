@@ -25,7 +25,15 @@ import { HarnessBox } from "./HarnessBox";
 import { HarnessFilter, panel } from "./UsageComponents";
 import { useUsageRange } from "./UsageRange";
 import { UsageSummary } from "./UsageSummary";
-import { type Account, days, group, type Prices, type Row } from "./data";
+import {
+  type Account,
+  days,
+  group,
+  type Prices,
+  type Row,
+  expiresSoon,
+  savedResets,
+} from "./data";
 import { scope, useReport } from "./useReport";
 
 const sections = ["Usage", "Context", "Accounts", "Budgets"];
@@ -124,6 +132,9 @@ export function Usage({
       (x) => x.percent >= threshold && (!x.reset || x.reset * 1000 > now),
     ),
   );
+  // The rows in Accounts say it themselves.
+  const expiring =
+    section === "Accounts" ? [] : identities.filter((a) => expiresSoon(a, now));
   const loading = usage.pending || accounts.pending;
   const refreshAll = () => {
     tick(Date.now());
@@ -249,6 +260,21 @@ export function Usage({
               .
             </p>
           )}
+          {expiring.map((a) => (
+            <p
+              key={JSON.stringify([a.tool, a.name, a.hosts])}
+              className={cn(alert, "flex items-center justify-between gap-3")}
+              role="status"
+            >
+              {a.tool} has {savedResets(a)}.
+              <button
+                className="-my-1 text-inherit"
+                onClick={() => select("Accounts")}
+              >
+                Show accounts
+              </button>
+            </p>
+          ))}
           {budget >= threshold && (
             <p className={alert} role="status">
               {Math.floor(budget)}% of the monthly cost budget used for priced
@@ -302,6 +328,9 @@ export function Usage({
               !(details ? accounts.items : identities)
                 .length ? null : !details ? (
                 <AccountList
+                  machines={machines}
+                  refresh={refresh}
+                  pending={accounts.pending}
                   items={identities}
                   threshold={threshold}
                   now={now}

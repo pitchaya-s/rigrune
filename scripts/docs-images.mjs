@@ -227,6 +227,24 @@ try {
         }));
         return { source: r.source, results: r.mcp ? [] : results };
       }
+      const now = Date.now() / 1000;
+      if (r.action === "resets")
+        return {
+          rows: [
+            [3.8, 3.2, 41],
+            [13.6, 0, 12],
+            [20.6, 5.4, 78],
+            [28.1, 1.5, 6],
+            [36.7, 0, 0],
+          ].map(([ago, early, unused]) => ({
+            tool: "Codex",
+            account: "alex@example.test",
+            kind: early ? "early" : "due",
+            at: now - ago * 86400,
+            early: early * 86400,
+            limits: [{ minutes: 10080, unused }],
+          })),
+        };
       if (r.action === "accounts")
         return {
           accounts: [
@@ -238,7 +256,24 @@ try {
               canPark: true,
               actions: ["login", "logout"],
               savedAccounts: [{ name: "work@example.test" }],
-              limits: [{ minutes: 300, percent: 34 }],
+              limits: [
+                {
+                  minutes: 300,
+                  percent: 34,
+                  reset: now + 2.6 * 3600,
+                  projected: 71,
+                },
+                {
+                  minutes: 10080,
+                  percent: 58,
+                  reset: now + 3.2 * 86400,
+                  runsOut: now + 2.7 * 86400,
+                },
+              ],
+              resets: {
+                count: 2,
+                items: [{ expires: now + 9.3 * 86400 }],
+              },
             },
             {
               tool: "Claude Code",
@@ -318,6 +353,10 @@ try {
   await click("Accounts");
   await page.getByText("studio@example.test").first().waitFor();
   await capture("accounts");
+  await click("Reset history");
+  await page.getByText("Left unused").waitFor();
+  const accounts = page.getByRole("list", { name: "Accounts" });
+  await capture("resets", accounts.getByRole("listitem").first());
   await page.getByRole("switch", { name: "Show harness details" }).click();
   await click("Check for updates");
   await page.getByText("Upgrade to 1.4.0").waitFor();

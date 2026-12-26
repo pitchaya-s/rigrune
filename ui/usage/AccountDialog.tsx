@@ -45,7 +45,7 @@ export function AccountDialog({
   busy,
   error,
   run,
-}: Omit<Controls, "open"> & {
+}: Pick<Controls, "tools"> & {
   task: Task;
   open: (next?: Task) => void;
   busy: boolean;

@@ -74,7 +74,9 @@ pub(crate) fn open_page(url: String) -> Result<(), String> {
         "https://pitchaya-s.github.io/rigrune/",
         "https://github.com/pitchaya-s/rigrune/",
     ];
-    if !own.iter().any(|page| url.starts_with(page)) {
+    // Where people use the resets that Anthropic saved for them.
+    let usage = "https://claude.ai/settings/usage";
+    if url != usage && !own.iter().any(|page| url.starts_with(page)) {
         return Err("Unexpected page".into());
     }
     browse(&url).map_err(|e| e.to_string())

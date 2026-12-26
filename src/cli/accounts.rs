@@ -50,6 +50,26 @@ pub(super) enum Account {
     Switch { harness: String, name: String },
     /// Restore the previous login after an interrupted switch
     Recover { harness: String },
+    /// Show saved resets, and when the limits refilled before
+    ///
+    /// Days are in UTC. Codex's own logs tell how its limits refilled before
+    /// you had RigRune. For other harnesses, the history starts when RigRune
+    /// first reads their limits.
+    Resets {
+        harness: String,
+        /// How far to look back
+        #[arg(long,default_value="90",value_parser=clap::value_parser!(u16).range(1..=366))]
+        days: u16,
+    },
+    /// Use a reset that OpenAI saved on your Codex account
+    ///
+    /// It refills the limits at once, and you can't take it back. Of several,
+    /// it uses the one that expires first.
+    UseReset {
+        harness: String,
+        #[arg(long)]
+        yes: bool,
+    },
     /// Sign out in the current terminal
     Logout { harness: String },
     /// Run a harness's native account manager
@@ -92,6 +112,47 @@ fn action(c: &Client, label: &str, op: &str, email: Option<String>) -> Result<Va
         operation: op.into(),
         email,
         service: None,
+    })
+}
+fn use_reset(c: &Client, label: &str, yes: bool) -> Result<()> {
+    ensure!(
+        label == "Codex",
+        "RigRune can only use saved resets of Codex. For Claude, open https://claude.ai/settings/usage"
+    );
+    let report = c.call(Request::Accounts {
+        harnesses: Some(vec![label.into()]),
+    })?;
+    let account = &report["accounts"][0];
+    let name = account["name"]
+        .as_str()
+        .context("Codex isn't signed in with a ChatGPT account")?;
+    let count = account["resets"]["count"].as_u64();
+    let count = count.context("Codex didn't say how many resets are saved")?;
+    ensure!(count > 0, "There is no saved reset on {}", safe(name));
+    let used = account["limits"].as_array().into_iter().flatten();
+    let used = used
+        .map(|l| format!("{} {}", super::reports::window(l), super::reports::used(l)))
+        .collect::<Vec<_>>();
+    if !yes {
+        eprintln!("{}: {}", safe(name), used.join(", "));
+    }
+    let which = match count {
+        1 => "your only saved reset".to_owned(),
+        n => format!("one of your {n} saved resets"),
+    };
+    confirm(&format!("Use {which} now? You can't take this back."), yes)?;
+    let result = action(c, label, "use-reset", Some(name.to_owned()))?;
+    c.say(&result, || {
+        let left = match result["left"].as_u64() {
+            Some(1) => "1 is left".into(),
+            left => format!("{} are left", left.unwrap_or_default()),
+        };
+        match text(&result["outcome"]) {
+            "earlier" => format!(
+                "The try before this one worked after all, so this one used no reset. {left}."
+            ),
+            _ => format!("Your Codex limits are refilled. {left}."),
+        }
     })
 }
 fn native(
@@ -238,6 +299,8 @@ pub(super) fn run(c: &Client, cmd: Account) -> Result<()> {
         | Cancel { harness, .. }
         | Switch { harness, .. }
         | Recover { harness }
+        | Resets { harness, .. }
+        | UseReset { harness, .. }
         | Logout { harness }
         | Manage { harness }
         | Label { harness, .. }
@@ -251,6 +314,8 @@ pub(super) fn run(c: &Client, cmd: Account) -> Result<()> {
         Manage { .. } => return native(c, bin, "manage", None, None),
         Logout { .. } => return native(c, bin, "logout", None, None),
         Recover { .. } => action(c, label, "recover", None)?,
+        Resets { days, .. } => return super::reports::resets(c, label, days),
+        UseReset { yes, .. } => return use_reset(c, label, yes),
         Switch { name, .. } => {
             require_switching()?;
             action(c, label, "activate", Some(name)).with_context(|| {

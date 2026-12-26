@@ -70,6 +70,45 @@ When no keyring is reachable, for example over SSH or on a server without a desk
 !!! note "Provider terms"
     Saving several sign-ins for one harness is meant for people who own more than one account, such as work and personal. Check your provider's terms before sharing an account.
 
+## Limits and resets
+
+Each account in **Accounts** shows how much of its limits is used, when they reset, and how full they will be by then if you go on as you did since the window started. At the start of a window it is too early to say.
+
+A limit normally refills when its window ends. It can also refill early. OpenAI and Anthropic now and then refill everyone at once, and they give accounts a **saved reset** that you use when you choose, until it expires. The account shows how many you have and when the first one expires. Three days before, RigRune also warns you in **Usage**.
+
+Open **Reset history** under an account to see when its limits refilled, how early, and how much was left unused.
+
+![An account with two saved resets, its limits and its reset history](assets/resets-light.png#only-light){ .preview loading=lazy }
+![An account with two saved resets, its limits and its reset history](assets/resets-dark.png#only-dark){ .preview loading=lazy }
+
+```bash
+rigrune accounts
+rigrune account resets codex
+rigrune account resets claude --days 30
+```
+
+### Use a saved reset
+
+For Codex, select **Use reset…**, check the account, and confirm. RigRune uses the reset that expires first. It refills the limits of your plan at once, you can't take it back, and your next week starts that day. OpenAI refuses while too much of your limits is left, and then the reset stays saved. See [How resets work in Codex](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex).
+
+```bash
+rigrune account use-reset codex
+```
+
+If the answer gets lost on the way, try again. The second try counts as the same one, so it can't use a second reset.
+
+If Claude Code reports a saved reset, RigRune shows it too, but can't use it for you. Do that on [claude.ai](https://claude.ai/settings/usage), which also shows the ones that Claude Code doesn't report. See [What is a limit reset?](https://support.claude.com/en/articles/17007452-what-is-a-limit-reset)
+
+### Where the history comes from
+
+Codex writes its limits into the log of every session, so its history goes back as far as your logs do. Other harnesses only tell their limits now, so their history starts when RigRune first reads them and grows each time you open **Usage & accounts** or run `rigrune accounts`.
+
+- Codex's logs don't name the account, so what they tell is under the account that is signed in now. If you used another one, its limit can look like an early refill.
+- The time is when the new window started. For Codex that is your first message after the refill.
+- RigRune can't tell why a limit refilled early, unless it was a saved reset.
+
+The history is in `limits.db` in RigRune's data folder, `~/.local/share/rigrune`. It holds the account name, percentages and times. Delete the file to start over.
+
 ## Turn account switching off
 
 Saved account switching is on by default. To stop RigRune from saving and swapping sign-ins on a machine, turn off **Settings → Workspace → Saved account switching**, or run:
