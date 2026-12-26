@@ -164,6 +164,9 @@ fn what_cannot_be_is_left_out_and_not_called_a_difference() -> Result<()> {
     assert_eq!(cell("effort", "Codex")?["met"], false);
     config.set("theme", None, Some("dark"))?;
     assert_eq!(config.read(".codex/config.toml"), text);
+    // The same as nothing at all, so it says nothing about approvals.
+    fs::write(&path, "approvals_reviewer = \"user\"\n")?;
+    assert_eq!(cell("approvals", "Codex")?["now"]["label"], Value::Null);
     // Other entries of a list aren't about web search.
     assert_eq!(cell("search", "Claude Code")?["now"]["label"], Value::Null);
     Ok(())

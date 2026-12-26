@@ -131,7 +131,16 @@ fn current(host: &Host, setting: &Setting, docs: &Docs) -> Now {
     {
         return known(days);
     }
-    let Some(raw) = found.iter().find_map(at) else {
+    // Some values say the same as nothing at all.
+    let empty = |key: &Key, value: &Value| {
+        found.iter().any(|other| {
+            let same = other.slot == key.slot && other.path == key.path;
+            let nothing = |put: &Put| matches!(put, Put::Any(values) if values.contains(&Value::Null) && values.contains(value));
+            same && nothing(&other.put)
+        })
+    };
+    let raw = |key: &Key| at(key).filter(|value| !empty(key, value));
+    let Some(raw) = found.iter().find_map(raw) else {
         return Now::default();
     };
     let text = match raw {
