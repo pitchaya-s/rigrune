@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.6
+
+Set up every harness with one config, see when your limits reset and carry on in another harness when they run out, and connect to machines with large libraries.
 
 - One config for every harness. Choose effort, approvals, sandbox, web search, telemetry, credit in commits, theme and 16 more settings once, and RigRune writes them into the settings of all ten harnesses, under the names and values they have there. A harness can have a value of its own. The page shows what each one has now, which ones differ, and why one can't have a setting. Open **Deploy & sync → Config**, or run `rigrune config set effort high`. See [One config](https://pitchaya-s.github.io/rigrune/config/).
 - [Sync](https://pitchaya-s.github.io/rigrune/sync/#change-what-syncs) takes the config to your other computers. It is on for a new repository that gets all collections. For one that is already connected, choose **Change what syncs**.
