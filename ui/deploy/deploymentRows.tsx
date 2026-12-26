@@ -1,5 +1,6 @@
 import {
   Check,
+  ChevronDown,
   ChevronRight,
   CornerDownRight,
   FolderCode,
@@ -113,6 +114,9 @@ const groupHead = cn(
   gridRowHead,
   "static border-r-0 pt-3 pb-1.5 [tbody+tbody_&]:border-t [&>div]:sticky [&>div]:left-3.5 [&>div]:w-max",
 );
+// The row of a collection above its locations, which opens and closes them.
+const collectionRow =
+  "group/row cursor-pointer [tbody+tbody>&>*]:border-t [&:hover>*]:bg-pale";
 const labelCount = "m-0 inline font-medium wrap-anywhere text-muted";
 export function buildDeploymentRows({
   stations,
@@ -122,6 +126,8 @@ export function buildDeploymentRows({
   setHiddenGroups,
   closed,
   setClosed,
+  folded,
+  fold,
   query,
   onlyActive,
   draft,
@@ -141,6 +147,9 @@ export function buildDeploymentRows({
   setHiddenGroups: (groups: string[]) => void;
   closed: string[];
   setClosed: (folders: string[]) => void;
+  /** Whether a collection keeps its locations to itself. */
+  folded: (group: string) => boolean;
+  fold: (group: string) => void;
   query: string;
   onlyActive: boolean;
   draft: Record<string, Row>;
@@ -295,6 +304,7 @@ export function buildDeploymentRows({
   );
   const listed = matching.filter((g) => inOpenFolder(shelf, g, shut));
   const folding = visibleGroups.some((g) => openables.has(g));
+  const indent = (g: string) => depthOf(shelf, g) * 16 + (folding ? 10 : 0);
   // Cells register what selecting them stages, so a drag can reuse it.
   const stageable = new Map<string, Row>();
   // What the cells show, for a legend that explains only that.
@@ -303,33 +313,53 @@ export function buildDeploymentRows({
     string,
     { station: Station; target: Target; active: boolean }
   >();
+  function look(p: Place, group: string, harness: string) {
+    const { machine, data } = p.station;
+    const target = { group, project: p.project, harness };
+    const key = rowKey(machine, target);
+    const active = index.get(key);
+    const gone = missing(p);
+    const pending = active && !gone && pendingFor(data.memberships, active);
+    const staged = draft[key]?.action;
+    const covered =
+      !active && !staged ? coveredBy(p, group, harness) : { via: [] };
+    const via = covered.via.join(" and ");
+    const there =
+      !active && !staged && (!via || covered.partial) && inPlace(p, target);
+    const mark: Mark = staged
+      ? "Staged"
+      : pending
+        ? "Changed"
+        : active
+          ? "Enabled"
+          : via && !covered.partial
+            ? "Provided"
+            : there
+              ? "There"
+              : via
+                ? "Partial"
+                : "Off";
+    return { target, key, active, gone, pending, staged, covered, via, mark };
+  }
   function cell(p: Place, group: string, harness: string) {
-    const { station, project } = p;
-    const { machine, data } = station;
+    const { station } = p;
+    const { data } = station;
     if (!data.harnesses.some((h) => h.name === harness))
       return (
         <td key={harness} className={unavailable}>
           Unavailable
         </td>
       );
-    const target = { group, project, harness };
-    const key = rowKey(machine, target);
-    const active = index.get(key);
-    const gone = missing(p);
+    const { target, key, active, gone, pending, staged, covered, via, mark } =
+      look(p, group, harness);
     if (gone && !active)
       return (
         <td key={harness} className={unavailable}>
           <span className="sr-only">Folder missing</span>
         </td>
       );
-    const pending = active && !gone && pendingFor(data.memberships, active);
-    const staged = draft[key]?.action;
     const state = pending ? "Changed" : active ? "Enabled" : "Off";
     const name = [group, describe(p), harness];
-    const covered =
-      !active && !staged ? coveredBy(p, group, harness) : { via: [] };
-    const { partial } = covered;
-    const via = covered.via.join(" and ");
     // Cursor can't be told to skip Claude Code's or Codex's folder.
     const fixed =
       harness === "Cursor" &&
@@ -347,8 +377,8 @@ export function buildDeploymentRows({
       <span>{via}</span>
     );
     targets.set(key, { station, target, active: !!active });
-    if (via && !partial) {
-      seen.add("Provided");
+    seen.add(mark);
+    if (mark === "Provided")
       return (
         <td key={harness} className={gridCell} data-harness={harness}>
           <span
@@ -363,13 +393,11 @@ export function buildDeploymentRows({
           </span>
         </td>
       );
-    }
-    if (!active && !staged && inPlace(p, target)) {
+    if (mark === "There") {
       // Nothing to install, but RigRune can take over what is in the
       // harness's own folder and settings.
       const manage = adoptable(data, target, []);
       const Cell = manage ? "button" : "span";
-      seen.add("There");
       if (manage)
         stageable.set(key, {
           station,
@@ -405,7 +433,6 @@ export function buildDeploymentRows({
       exclude: membership(data.memberships, group, active).excluded,
     });
     const status = staged ? staging[staged] : names[state];
-    seen.add(staged ? "Staged" : via && state === "Off" ? "Partial" : state);
     return (
       <td key={harness} className={gridCell} data-harness={harness}>
         <button
@@ -467,6 +494,46 @@ export function buildDeploymentRows({
       </td>
     );
   }
+  /** What a closed collection shows for a harness, in place of its cells. */
+  function summary(group: string, harness: string) {
+    const all = shown
+      .filter(
+        ({ station: { data } }) =>
+          data.memberships[group] &&
+          data.harnesses.some((h) => h.name === harness),
+      )
+      .map((p) => ({ p, ...look(p, group, harness) }))
+      .filter((l) => !l.gone || l.active);
+    const mark = loudest.find((m) => all.some((l) => l.mark === m));
+    if (!mark)
+      return (
+        <td key={harness} className={gridCell} data-harness={harness}>
+          <span className="sr-only">Off</span>
+        </td>
+      );
+    seen.add(mark);
+    // On at Home is on in every project, so count where it works.
+    const alike: Mark[] = ["Enabled", "Provided", "There"];
+    const same = alike.includes(mark) ? alike : [mark];
+    const n = all.filter((l) => same.includes(l.mark)).length;
+    const lines = all.map(({ p, mark, via }) => {
+      const by = mark === "Partial" ? "Skills provided by " : "Provided by ";
+      return `${describe(p)}: ${via ? by + via : marks[mark]}`;
+    });
+    return (
+      <td key={harness} className={gridCell} data-harness={harness}>
+        <span
+          className="flex h-8 items-center justify-center gap-1.25 text-xs whitespace-nowrap text-muted"
+          role="img"
+          aria-label={[group, harness, ...lines].join(" · ")}
+          title={lines.join("\n")}
+        >
+          <MarkIcon mark={mark} />
+          {n < all.length && `${n} of ${all.length}`}
+        </span>
+      </td>
+    );
+  }
   const cells = (p: Place, group: string) =>
     p.station.data.memberships[group] ? (
       columns.map(({ name }) => cell(p, group, name))
@@ -491,14 +558,14 @@ export function buildDeploymentRows({
       : 0;
     return (
       <div
-        className="flex flex-col items-start gap-0.5"
-        style={{ paddingLeft: depthOf(shelf, group) * 16 + (folding ? 10 : 0) }}
+        className={cn("min-w-0", stacked && "max-w-60")}
+        style={{ paddingLeft: indent(group) }}
       >
         <span title={group} className="flex items-center gap-2">
           <CollectionFolder
             name={group}
             catalog={place?.station.data.catalog ?? catalogFor(group)}
-            className="size-4"
+            className="size-4 flex-none"
           />
           <span className="max-w-70 overflow-hidden text-ellipsis">
             {leafOf(group)}
@@ -523,7 +590,10 @@ export function buildDeploymentRows({
         style={{ left: left + depthOf(shelf, group) * 16 - 12 }}
         aria-label={"Expand or collapse " + group}
         aria-expanded={open}
-        onClick={() => setClosed(toggle(closed, group))}
+        onClick={(e) => {
+          e.stopPropagation();
+          setClosed(toggle(closed, group));
+        }}
       >
         <ChevronRight
           className={cn(
@@ -617,9 +687,12 @@ export function buildDeploymentRows({
           {!byCollection && chevron(group, multi ? 24 : 14)}
           <button
             className={cn(
-              "w-full justify-start rounded-none px-3.5 py-2 text-left font-medium hover:bg-pale hover:text-purple disabled:opacity-100",
+              "w-full justify-start rounded-none px-3.5 py-2 text-left font-medium hover:bg-pale hover:text-purple disabled:opacity-100 focus-visible:-outline-offset-2",
               multi && "pl-6 font-normal",
             )}
+            style={
+              byCollection ? { paddingLeft: 30 + indent(group) } : undefined
+            }
             disabled={!keys.length}
             title={
               keys.length ? action : "Already on for every visible harness"
@@ -665,22 +738,34 @@ export function buildDeploymentRows({
     body = listed.map((g) => (
       <tbody key={g}>
         <tr
-          className={row}
+          className={cn(row, collectionRow)}
           data-group={g}
           ref={g === initial ? current : undefined}
+          onClick={() => fold(g)}
         >
-          <th
-            scope="rowgroup"
-            colSpan={columns.length + 1}
-            className={cn(groupHead, mark(g))}
-          >
-            <div>
-              {chevron(g, 0)}
+          <th scope="rowgroup" className={cn(gridRowHead, mark(g), "p-0")}>
+            {chevron(g, 14)}
+            <button
+              className="min-h-10 w-full justify-between gap-3 rounded-none px-3.5 py-0 text-left hover:bg-transparent focus-visible:-outline-offset-2"
+              aria-expanded={!folded(g)}
+              title={folded(g) ? "Show its locations" : "Hide its locations"}
+            >
               {collection(g)}
-            </div>
+              <ChevronDown
+                className={cn(
+                  "size-3.5! text-muted [transition:rotate_0.15s]",
+                  !folded(g) && "rotate-180",
+                )}
+              />
+            </button>
           </th>
+          {folded(g) ? (
+            columns.map(({ name }) => summary(g, name))
+          ) : (
+            <td colSpan={columns.length} className={gridCell} />
+          )}
         </tr>
-        {shown.map((p) => deploymentRow(p, g, true))}
+        {!folded(g) && shown.map((p) => deploymentRow(p, g, true))}
       </tbody>
     ));
   else
@@ -725,6 +810,22 @@ const marks = {
   Staged: "Staged",
 };
 type Mark = keyof typeof marks;
+/** What a closed collection shows first when its locations differ. */
+const loudest: Mark[] = [
+  "Staged",
+  "Changed",
+  "Enabled",
+  "Provided",
+  "There",
+  "Partial",
+];
+function MarkIcon({ mark }: { mark: Mark }) {
+  if (mark === "Provided") return <CornerDownRight className="size-3.5" />;
+  if (mark === "There") return <Check className="size-3.5" />;
+  if (mark === "Staged")
+    return <i className={cn("h-3.5 w-5 rounded-sm", stagedOn)} />;
+  return <Socket state={mark} />;
+}
 export function GridLegend({ seen }: { seen: Set<Mark> }) {
   return (
     <div
@@ -735,15 +836,7 @@ export function GridLegend({ seen }: { seen: Set<Mark> }) {
         .filter((mark) => seen.has(mark))
         .map((mark) => (
           <span key={mark}>
-            {mark === "Provided" ? (
-              <CornerDownRight className="size-3.5" />
-            ) : mark === "There" ? (
-              <Check className="size-3.5" />
-            ) : mark === "Staged" ? (
-              <i className={cn("h-3.5 w-5 rounded-sm", stagedOn)} />
-            ) : (
-              <Socket state={mark} />
-            )}
+            <MarkIcon mark={mark} />
             {marks[mark]}
           </span>
         ))}

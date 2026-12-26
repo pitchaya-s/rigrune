@@ -12,7 +12,7 @@ import {
 import { useView } from "../components/ViewToggle";
 import { harnessLayout } from "../lib/harnesses";
 import { collectionSorts, folders } from "../lib/collections";
-import type { Snapshot } from "../lib/types";
+import { toggle, type Snapshot } from "../lib/types";
 import { isStrings, useStored } from "../lib/stored";
 import { useMotion } from "../lib/motion";
 import { useTheme } from "../lib/theme";
@@ -35,6 +35,15 @@ function oneOf<T>(choices: readonly T[]) {
 function useFlag(key: string, initial: boolean) {
   return useStored(key, initial, (v): v is boolean => typeof v === "boolean");
 }
+
+type Folded = { all: boolean; except: string[] };
+const isFolded = (v: unknown): v is Folded =>
+  typeof v === "object" &&
+  v !== null &&
+  "all" in v &&
+  typeof v.all === "boolean" &&
+  "except" in v &&
+  isStrings(v.except);
 
 // Keep the original storage keys so toolbar choices survive upgrades.
 // Each control shares its state with the corresponding page, even when hidden.
@@ -88,6 +97,13 @@ function useDevicePreferences() {
     "deploy:group",
     "collection",
     oneOf(["collection", "location"] as const),
+  );
+  // Which collections hide their locations: all or none, but for a few.
+  // Missing until someone opens or closes one.
+  const foldedRows = useStored<Folded | null>(
+    "deploy:folded",
+    null,
+    (v): v is Folded | null => v === null || isFolded(v),
   );
   const sort = useStored(
     "discover:sort",
@@ -163,6 +179,7 @@ function useDevicePreferences() {
     discoverView,
     deployView,
     grouping,
+    foldedRows,
     sort,
     hideOwned,
     relatedCount,
@@ -204,4 +221,18 @@ export function useClosedFolders(groups: string[]) {
   // A long list is easier to take in with its folders closed.
   const closed = saved ?? (groups.length > 40 ? folders(groups) : []);
   return [closed, save] as const;
+}
+
+/** The collections that hide their locations on the Deploy page. */
+export function useFoldedRows(groups: string[]) {
+  const {
+    foldedRows: [saved, save],
+  } = usePreferences();
+  // A few fit in the window with all of their locations.
+  const { all, except } = saved ?? { all: groups.length > 10, except: [] };
+  return {
+    folded: (group: string) => all !== except.includes(group),
+    fold: (group: string) => save({ all, except: toggle(except, group) }),
+    foldAll: (all: boolean) => save({ all, except: [] }),
+  };
 }

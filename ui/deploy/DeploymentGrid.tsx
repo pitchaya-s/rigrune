@@ -18,6 +18,7 @@ import { type Target } from "../lib/types";
 import type { Activity } from "../library/activity";
 import {
   useClosedFolders,
+  useFoldedRows,
   useHarnesses,
   usePreferences,
 } from "../settings/preferences";
@@ -91,9 +92,18 @@ export function DeploymentGrid({
     collectionSort: [sort],
     deployView: [view, setView],
   } = usePreferences();
-  const [closed, setClosed] = useClosedFolders([
+  const collections = [
     ...new Set(stations.flatMap((s) => s.data.catalog.groups)),
-  ]);
+  ];
+  const [closed, setClosed] = useClosedFolders(collections);
+  const rowState = useFoldedRows(collections);
+  // The collection opened from the library shows its locations for now.
+  const [peek, setPeek] = useState(initial);
+  const folded = (g: string) => g !== peek && rowState.folded(g);
+  function fold(g: string) {
+    if (g === peek) setPeek("");
+    if (g !== peek || !rowState.folded(g)) rowState.fold(g);
+  }
   const [query, setQuery] = useState("");
   const [onlyActive, setOnlyActive] = useState(false);
   const [details, setDetails] = useState(false);
@@ -121,6 +131,7 @@ export function DeploymentGrid({
     void preview(staged);
   }, [staged, stations]);
   useEffect(() => {
+    setPeek(initial);
     current.current?.scrollIntoView({ block: "nearest" });
   }, [initial]);
   // Location labels sit on one line while the table fits. When it would
@@ -229,6 +240,8 @@ export function DeploymentGrid({
     setHiddenGroups,
     closed,
     setClosed,
+    folded,
+    fold,
     query,
     onlyActive,
     draft,
@@ -258,7 +271,9 @@ export function DeploymentGrid({
     ...columns.map((h) => h.name),
     ...shown.map((p) => p.key),
     ...listed,
+    ...listed.filter(folded),
   ].join("\n");
+  const foldable = multi && grouping === "collection" && listed.length > 0;
 
   const review = (extra?: Row[], only?: boolean) => {
     setReceipt("");
@@ -488,9 +503,10 @@ export function DeploymentGrid({
       )}
       {!rows.length && view === "grid" && (
         <p className="mx-0.5 mt-3 mb-0 text-sm">
-          Select a cell to deploy a collection there, or a row's name to deploy
-          it to every harness. You can review the changes before anything is
-          written.
+          {foldable && "Select a collection to show or hide its locations. "}
+          Select a cell to deploy a collection there, or{" "}
+          {foldable ? "a location" : "a row's name"} to deploy it to every
+          harness. You can review the changes before anything is written.
         </p>
       )}
       {rows.length > 0 && (
@@ -517,6 +533,11 @@ export function DeploymentGrid({
           setHiddenGroups={setHiddenGroups}
           grouping={grouping}
           setGrouping={setGrouping}
+          allFolded={foldable ? listed.every(folded) : undefined}
+          foldAll={(all) => {
+            setPeek("");
+            rowState.foldAll(all);
+          }}
           onlyActive={onlyActive}
           setOnlyActive={setOnlyActive}
           open={open}

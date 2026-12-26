@@ -1,4 +1,12 @@
-import { Columns3, Eye, EyeOff, MapPinOff, Settings2 } from "lucide-react";
+import {
+  Columns3,
+  Eye,
+  EyeOff,
+  FoldVertical,
+  MapPinOff,
+  Settings2,
+  UnfoldVertical,
+} from "lucide-react";
 import { useState, type MouseEvent } from "react";
 import { CollectionFolder } from "../components/CollectionFolder";
 import {
@@ -70,6 +78,8 @@ export function DeploymentMenu({
   setHiddenGroups,
   grouping,
   setGrouping,
+  allFolded,
+  foldAll,
   onlyActive,
   setOnlyActive,
   open,
@@ -85,6 +95,9 @@ export function DeploymentMenu({
   setHiddenGroups: (v: string[]) => void;
   grouping: string;
   setGrouping: (v: "collection" | "location") => void;
+  /** Whether every collection hides its locations, if they can. */
+  allFolded?: boolean;
+  foldAll: (all: boolean) => void;
   onlyActive: boolean;
   setOnlyActive: (v: boolean) => void;
   open: (station: Station, target: Target) => void;
@@ -192,6 +205,17 @@ export function DeploymentMenu({
               keepOpen: true,
               onSelect: () => setGrouping(g),
             })),
+            ...(allFolded === undefined
+              ? []
+              : [
+                  {
+                    label: allFolded
+                      ? "Expand all collections"
+                      : "Collapse all collections",
+                    icon: allFolded ? <UnfoldVertical /> : <FoldVertical />,
+                    onSelect: () => foldAll(!allFolded),
+                  },
+                ]),
             "separator" as const,
           ]
         : []),
