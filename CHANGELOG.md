@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.7
+
+Share an MCP server between harnesses without deploying it, see which resources you have twice, and work with a large library on another machine without the long waits.
 
 - Sharing an MCP server connects the entries in your harnesses' own settings at once. Before, an entry in `~/.codex/config.toml` or `~/.claude.json` kept starting its own copy until you deployed the server over it. RigRune now also ticks every other entry that starts the same server, so they join in the same review, and two servers that were shared separately can become one. **Dedicated** gives each file its original text back. `rigrune mcp mode` does the same, and `--alone` leaves the others out. See [Share an MCP server](https://pitchaya-s.github.io/rigrune/shared-mcp/#enable-sharing).
 - Servers in a project's `.vscode/mcp.json` can share too.
 - Codex shares a server's process with the other harnesses. It puts a folder of its own first in `PATH`, and RigRune started another process for every different `PATH`. Now only the program that `PATH` finds counts, so agents started from different terminals share too.
 - Deploying a shared server no longer asks about the same server in the harness's own settings. It leaves a connected entry alone and replaces one that still starts its own copy.
-- See which resources you have twice. **Duplicates** in the sidebar lists skills, agents, commands, hooks and MCP servers with the same contents, even under different names, and they carry a **Duplicate** tag in the other views. An MCP server offers **Share one server** there. `rigrune list --duplicates` lists the same ones. It used to list resources that share a name, which is now `--similar-names`. See [Find duplicates](https://pitchaya-s.github.io/rigrune/library/#find-duplicates).
+- See which resources you have twice. **Duplicates** in the sidebar lists skills, agents, commands, hooks and MCP servers with the same contents, even under different names, and they carry a **Duplicate** tag in the other views. An MCP server that a harness starts offers **Share one server** there. `rigrune list --duplicates` lists the same ones. It used to list resources that share a name, which is now `--similar-names`. See [Find duplicates](https://pitchaya-s.github.io/rigrune/library/#find-duplicates).
 - Actions on another machine take about a second on a slow connection. With 17,000 resources they took about 18, because each one sent the whole library again. RigRune now sends only what changed, compressed, and keeps the SSH connection open for 10 minutes. Update both computers for this. See [Remote machines](https://pitchaya-s.github.io/rigrune/privacy/#remote-machines) for what it keeps.
 - Reading a library uses every processor core and takes about a third of the time. Comparing machines, deploying and undoing are faster too.
 - Favorites, tags, pins and other changes in the library show at once, and RigRune saves them in the background. You can change the next one without waiting.

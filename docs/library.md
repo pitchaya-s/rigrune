@@ -90,7 +90,7 @@ Choose **Undo** after deletion or open **History → Restore previous state**. A
 
 ## Find duplicates
 
-**Duplicates** appears in the sidebar when several resources have the same contents, even under different names. Copies stand next to each other there, and carry a **Duplicate** tag in the other views. Deployed copies don't count, and neither do MCP servers that already share one server. Select a copy to see where the others are. To keep one, delete the rest. For an MCP server, choose **Share one server** to [run one copy for every harness](shared-mcp.md#enable-sharing).
+**Duplicates** appears in the sidebar when several resources have the same contents, even under different names. Copies stand next to each other there, and carry a **Duplicate** tag in the other views. Deployed copies don't count, and neither do MCP servers that already share one server. Select a copy to see where the others are. To keep one, delete the rest. For an MCP server in a harness, choose **Share one server** to [run one copy for every harness](shared-mcp.md#enable-sharing).
 
 **Similar names** lists resources that share a name but have different contents. Choose **Compare** in the details pane to see the differences. **Replace** in that comparison makes one skill, agent or command the same as the other, and **History** can undo it.
 
