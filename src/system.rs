@@ -5,6 +5,7 @@
 //!
 //! macOS comes without coreutils, D-Bus and /proc. What replaces them is here
 //! or beside its Linux counterpart.
+
 use anyhow::{Context, Result};
 use std::{
     ffi::OsString,
@@ -13,7 +14,7 @@ use std::{
     process::{Command, Stdio},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -37,6 +38,32 @@ fn trusted(path: &Path) -> bool {
         return false;
     };
     meta.is_file() && meta.uid() == 0 && meta.mode() & 0o022 == 0 && meta.mode() & 0o111 != 0
+}
+
+/// Do the same for each of them, on every core.
+pub(crate) fn each<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let run = || {
+        let mut done = vec![];
+        while let at = next.fetch_add(1, Ordering::Relaxed)
+            && let Some(item) = items.get(at)
+        {
+            done.push((at, work(item)));
+        }
+        done
+    };
+    let mut done = std::thread::scope(|scope| {
+        let threads = (0..cores.min(items.len())).map(|_| scope.spawn(run));
+        let threads = threads.collect::<Vec<_>>().into_iter();
+        let done = threads.flat_map(|thread| match thread.join() {
+            Ok(done) => done,
+            Err(panic) => std::panic::resume_unwind(panic),
+        });
+        done.collect::<Vec<_>>()
+    });
+    done.sort_unstable_by_key(|(at, _)| *at);
+    done.into_iter().map(|(_, result)| result).collect()
 }
 
 /// Return the first trusted copy of `name`. When none exists, return the

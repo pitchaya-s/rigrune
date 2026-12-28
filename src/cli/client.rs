@@ -142,7 +142,9 @@ impl Client {
     }
 }
 pub(super) fn write_line(line: impl std::fmt::Display) -> Result<()> {
-    if let Err(e) = writeln!(std::io::stdout().lock(), "{line}")
+    // A whole library is one line of 25 MB, printed piece by piece.
+    let mut out = std::io::BufWriter::with_capacity(1 << 16, std::io::stdout().lock());
+    if let Err(e) = writeln!(out, "{line}").and_then(|()| out.flush())
         && e.kind() != std::io::ErrorKind::BrokenPipe
     {
         return Err(e.into());

@@ -24,8 +24,10 @@ pub(crate) fn read_up_to(path: &Path, limit: u64) -> Result<Vec<u8>> {
         Mode::empty(),
     )?;
     let file = fs::File::from(fd);
-    ensure!(file.metadata()?.is_file(), "unsupported file");
-    let mut text = Vec::new();
+    let meta = file.metadata()?;
+    ensure!(meta.is_file(), "unsupported file");
+    // With room for all of it, one read is enough.
+    let mut text = Vec::with_capacity(meta.len().min(limit) as usize + 64);
     file.take(limit + 1).read_to_end(&mut text)?;
     ensure!(
         text.len() as u64 <= limit,

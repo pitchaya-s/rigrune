@@ -1,10 +1,7 @@
 //! Codex writes its limits into the log of every session, so the history
 //! starts before RigRune does.
 use super::{Period, SAME, now, put};
-use crate::{
-    Catalog,
-    library::{sync::each, usage::recent},
-};
+use crate::{Catalog, library::usage::recent, system::each};
 use anyhow::Result;
 use rusqlite::{Connection, TransactionBehavior};
 use serde::Deserialize;

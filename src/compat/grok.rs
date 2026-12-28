@@ -20,7 +20,7 @@ pub(super) enum Edit {
 
 const GROK_KEYS: [&str; 6] = ["skills", "hooks", "agents", "rules", "mcps", "sessions"];
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct GrokSettings(BTreeSet<(&'static str, &'static str)>);
 
 impl GrokSettings {

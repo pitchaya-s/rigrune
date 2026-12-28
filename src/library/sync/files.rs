@@ -6,14 +6,7 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use sha1::{Digest, Sha1};
-use std::{
-    collections::BTreeMap,
-    path::Path,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-};
+use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 /// The files of one resource by path, as in [`Contents`].
 pub(super) type Files = BTreeMap<String, Blob>;
@@ -121,33 +114,4 @@ pub(super) fn plain(files: &Files) -> Contents {
 /// The content of the file a resource is made of, unless it's a skill.
 pub(super) fn only(files: &Files) -> Result<Vec<u8>> {
     files.get("").context("It has no content")?.read()
-}
-
-/// Do the same for each of them, on every core.
-pub(in crate::library) fn each<T: Sync, R: Send>(
-    items: &[T],
-    work: impl Fn(&T) -> R + Sync,
-) -> Vec<R> {
-    let next = AtomicUsize::new(0);
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let run = || {
-        let mut done = vec![];
-        while let at = next.fetch_add(1, Ordering::Relaxed)
-            && let Some(item) = items.get(at)
-        {
-            done.push((at, work(item)));
-        }
-        done
-    };
-    let mut done = std::thread::scope(|scope| {
-        let threads = (0..cores.min(items.len())).map(|_| scope.spawn(run));
-        let threads = threads.collect::<Vec<_>>().into_iter();
-        let done = threads.flat_map(|thread| match thread.join() {
-            Ok(done) => done,
-            Err(panic) => std::panic::resume_unwind(panic),
-        });
-        done.collect::<Vec<_>>()
-    });
-    done.sort_unstable_by_key(|(at, _)| *at);
-    done.into_iter().map(|(_, result)| result).collect()
 }

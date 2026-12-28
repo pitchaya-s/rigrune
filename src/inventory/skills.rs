@@ -2,7 +2,7 @@
 use super::{Inventory, Resource, read_text};
 use anyhow::{Context, Result, ensure};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     path::{Path, PathBuf},
 };
@@ -131,7 +131,10 @@ impl Inventory {
     // A link provides visibility into an already indexed resource. It never
     // grants permission to scan a new directory or manage someone else's symlink.
     pub(super) fn resolve_links(&mut self, home: &Path, sources: &BTreeSet<PathBuf>) {
-        let mut known = BTreeMap::<PathBuf, Vec<usize>>::new();
+        if self.pending_links.is_empty() {
+            return;
+        }
+        let mut known = HashMap::<PathBuf, Vec<usize>>::new();
         for (i, item) in self
             .items
             .iter()

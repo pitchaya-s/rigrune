@@ -122,6 +122,12 @@ impl Catalog {
         let mut deps = self.dependencies()?;
         let mut result = Memberships::new();
         let empty = Labels::default();
+        let mut direct = BTreeMap::<&str, Vec<&String>>::new();
+        for (id, meta) in &self.labels {
+            for group in &meta.groups {
+                direct.entry(group).or_default().push(id);
+            }
+        }
         while !deps.is_empty() {
             let ready = deps
                 .iter()
@@ -135,13 +141,11 @@ impl Catalog {
             );
             for g in ready {
                 let mut members = BTreeMap::<String, BTreeSet<String>>::new();
-                for (id, meta) in &self.labels {
-                    if meta.groups.contains(&g) {
-                        members
-                            .entry(id.clone())
-                            .or_default()
-                            .insert("Direct".into());
-                    }
+                for id in direct.get(g.as_str()).into_iter().flatten() {
+                    members
+                        .entry((*id).clone())
+                        .or_default()
+                        .insert("Direct".into());
                 }
                 for dep in deps.remove(&g).unwrap() {
                     for id in result[&dep].keys() {

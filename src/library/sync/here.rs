@@ -280,7 +280,7 @@ impl Here {
         let ids = ids.collect::<BTreeSet<_>>();
         let present = ids.iter().filter_map(|id| items.get(id.as_str()));
         let present = present.copied().collect::<Vec<_>>();
-        let copies = files::each(&present, |item| Copy {
+        let copies = crate::system::each(&present, |item| Copy {
             id: item.id.clone(),
             kind: item.kind,
             name: item.name.clone(),
@@ -449,7 +449,7 @@ impl Here {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect::<Vec<_>>();
-        let same = files::each(&dirs, |dir| package::unchanged(&state.imported[dir], dir));
+        let same = crate::system::each(&dirs, |dir| package::unchanged(&state.imported[dir], dir));
         let same = dirs.into_iter().zip(same).collect::<BTreeMap<_, _>>();
         let found = found.into_iter().filter(|(_, dir, _)| same[dir]);
         let found = found.map(|(key, _, source)| (key, source));
@@ -466,7 +466,7 @@ impl Here {
             known.any(|other| other == *files)
         };
         let fresh = fresh.filter(|one| !sent(one)).collect::<Vec<_>>();
-        let reasons = files::each(&fresh, |(_, files)| {
+        let reasons = crate::system::each(&fresh, |(_, files)| {
             let mut paths = files.keys().filter(|path| !path.is_empty());
             let risky = paths.find(|path| !package::safe_path(path));
             let risky = risky.map(|path| format!("{path} may hold a key"));
@@ -488,7 +488,7 @@ impl Here {
             }
         }
         let asked = origins.into_iter().collect::<Vec<_>>();
-        let public = files::each(&asked, |(origin, file)| discovery::public(origin, file));
+        let public = crate::system::each(&asked, |(origin, file)| discovery::public(origin, file));
         let public = asked.iter().zip(public).filter(|(_, yes)| *yes);
         let public = public.map(|((origin, _), _)| *origin);
         let public = public.collect::<BTreeSet<_>>();

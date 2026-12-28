@@ -130,14 +130,19 @@ impl Session<'_> {
             })
             .collect::<Vec<_>>();
         let suggested = projects::suggested(&self.library.home, &state.catalog);
-        Ok(json!({
+        let v = variants(&inventory);
+        // These hold nearly all of the reply in a large library.
+        let (members, items, catalog) = std::thread::scope(|scope| {
+            let members = scope.spawn(|| serde_json::to_value(&memberships));
+            let items = scope.spawn(|| serde_json::to_value(&inventory));
+            let catalog = serde_json::to_value(&state.catalog);
+            (members.join().unwrap(), items.join().unwrap(), catalog)
+        });
+        let mut reply = json!({
             "version": state.version,
             "now": self.now,
             "history": state.journal.summary(),
             "imports": imports,
-            "memberships": memberships,
-            "catalog": state.catalog,
-            "inventory": inventory,
             "assignments": assignments,
             "harnesses": harnesses,
             "rootChoices": roots::CHOICES,
@@ -145,13 +150,17 @@ impl Session<'_> {
             "skillSources": skill_sources(&inventory),
             "compat": crate::compat::switches(&self.library.home, state, &inventory),
             "home": self.library.home,
-            "variants": variants(&inventory),
+            "variants": v,
             "missingProjects": missing,
             "guide": self.guide(),
             "profiles": super::profiles::list(state, &memberships),
             "projectFiles": crate::package::project::known(state, suggested.iter()),
             "suggestedProjects": suggested,
-        }))
+        });
+        reply["memberships"] = members?;
+        reply["inventory"] = items?;
+        reply["catalog"] = catalog?;
+        Ok(reply)
     }
 }
 
@@ -168,12 +177,15 @@ fn variants(inv: &inventory::Inventory) -> Value {
             names.entry((item.kind, name)).or_default().push(item);
         }
     }
-    names
+    let items = names
         .into_values()
         .filter(|items| items.len() > 1)
         .flatten()
         .filter(|item| item.hook.is_none())
-        .filter_map(|item| Some((item.id.clone(), json!(deploy::content_key(item).ok()?))))
+        .collect::<Vec<_>>();
+    let keys = crate::system::each(&items, |item| deploy::content_key(item).ok());
+    let keys = items.iter().zip(keys);
+    keys.filter_map(|(item, key)| Some((item.id.clone(), json!(key?))))
         .collect::<serde_json::Map<_, _>>()
         .into()
 }

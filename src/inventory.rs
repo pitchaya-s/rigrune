@@ -18,7 +18,7 @@ use serde_json::Value;
 pub(crate) use skills::declared_name;
 use skills::description;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -125,6 +125,13 @@ impl Inventory {
         }
     }
 
+    /// Add what is in a folder, or a warning about why it can't be read.
+    fn look(&mut self, catalog: &Catalog, base: &Path, scope: Scope) {
+        if let Err(e) = self.inspect(catalog, base, scope) {
+            self.warnings.push(format!("{} · {e}", base.display()))
+        }
+    }
+
     pub fn single(item: Resource) -> Self {
         Self {
             items: vec![item],
@@ -155,18 +162,36 @@ fn collect(home: &Path, catalog: &Catalog) -> Inventory {
             .iter()
             .map(|p| (p.as_path(), Scope::Project)),
     );
-    roots.extend(catalog.sources.iter().map(|p| (p.as_path(), Scope::Source)));
     for (base, scope) in roots {
-        if let Err(e) = inventory.inspect(catalog, base, scope) {
-            inventory.warnings.push(format!("{} · {e}", base.display()))
+        inventory.look(catalog, base, scope);
+    }
+    // A large library has over a thousand of these, and none needs another.
+    let sources = catalog.sources.iter().collect::<Vec<_>>();
+    let parts = sources.chunks(16).collect::<Vec<_>>();
+    let found = crate::system::each(&parts, |sources| {
+        let mut part = Inventory {
+            imports: inventory.imports.clone(),
+            moved: inventory.moved.clone(),
+            ..Default::default()
+        };
+        for base in *sources {
+            part.look(catalog, base, Scope::Source);
         }
+        part
+    });
+    for part in found {
+        inventory.items.extend(part.items);
+        inventory.declared_names.extend(part.declared_names);
+        inventory.warnings.extend(part.warnings);
+        inventory.linked.extend(part.linked);
+        inventory.pending_links.extend(part.pending_links);
     }
     // Several readers can report the same file.
     let mut seen = std::collections::BTreeSet::new();
     inventory.warnings.retain(|w| seen.insert(w.clone()));
-    inventory.items.sort_by_key(|r| r.id.clone());
+    inventory.items.sort_by(|a, b| a.id.cmp(&b.id));
     inventory.items.dedup_by(|a, b| a.id == b.id);
-    inventory.items.sort_by_key(alphabetical);
+    inventory.items.sort_by_cached_key(alphabetical);
     inventory
 }
 
@@ -184,6 +209,9 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
     // Keep only the bindings someone else wrote.
     for item in &mut inv.items {
         crate::mcp::shared::original(item, state);
+        if item.hook.is_none() {
+            continue;
+        }
         let (Some(hook), Some(Owned::Patch { hooks: entries, .. } | Owned::Hooks { entries, .. })) =
             (&mut item.hook, state.owned.get(&item.path))
         else {
@@ -214,7 +242,9 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
             _ => None,
         })
         .filter(|source| !state.catalog.sources.iter().any(|s| source.starts_with(s)))
-        .collect::<BTreeSet<_>>();
+        .collect::<HashSet<_>>();
+    // Paths compare part by part, which adds up over thousands of resources.
+    let owned = state.owned.iter().collect::<HashMap<_, _>>();
     // Someone installed a skill again that RigRune had moved to its library.
     let returned = |path: &Path| {
         !state.owned.contains_key(path)
@@ -225,7 +255,7 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
         (!state.managed.contains_key(&i.path) || returned(&i.path))
             && !empty(i)
             && (claimed.contains(&i.id) || !superseded.contains(&i.path))
-            && match state.owned.get(&i.path) {
+            && match owned.get(&i.path) {
                 // One that someone edited is theirs again.
                 Some(
                     receipt @ (Owned::Patch { entries, .. }
@@ -308,7 +338,7 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
     inv.resolve_links(home, &state.catalog.sources);
     add_assignment_readers(&mut inv, home, state);
     inv.hide_denied(&state.catalog);
-    inv.items.sort_by_key(alphabetical);
+    inv.items.sort_by_cached_key(alphabetical);
     inv
 }
 
@@ -329,7 +359,7 @@ fn add_assignment_readers(inv: &mut Inventory, home: &Path, state: &State) {
         .items
         .iter_mut()
         .map(|r| (r.id.clone(), r))
-        .collect::<BTreeMap<_, _>>();
+        .collect::<HashMap<_, _>>();
     let supported = harnesses();
     for a in &state.assignments {
         let Some(h) = supported.iter().find(|h| h.name == a.target.harness) else {

@@ -12,7 +12,7 @@ use grok::{Edit, GROK_SOURCES, GrokSettings, edit_grok};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -194,7 +194,7 @@ pub fn switches(home: &Path, state: &State, inv: &Inventory) -> Vec<Switch> {
 }
 
 /// Applied settings shared by discovery, assignment readers and deployment.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Imports {
     grok: GrokSettings,
     ignored: Vec<(&'static str, &'static str)>,
@@ -497,15 +497,13 @@ fn hidden(
     }
     // People keep skills in the harness's own folder and in shared ones. A
     // rule goes by name, so it would take those away too.
-    let mut folders = read(home, false);
+    let mut folders = read(home, false).into_iter().collect::<HashSet<_>>();
     folders.extend(catalog.projects.iter().flat_map(|base| read(base, true)));
     // What a deployment put there or took over is no one's own.
     let own = |path: &PathBuf| {
-        !state.owned.contains_key(path)
+        path.parent().is_some_and(|p| folders.contains(p))
+            && !state.owned.contains_key(path)
             && !next.iter().any(|a| a.claims.contains_key(path))
-            && path
-                .parent()
-                .is_some_and(|p| folders.iter().any(|f| f == p))
     };
     for item in inv.items.iter().filter(|i| i.kind == "Skill") {
         if std::iter::once(&item.path).chain(&item.links).any(own) {

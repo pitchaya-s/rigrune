@@ -1,5 +1,9 @@
 //! Compare the libraries of two machines by content.
-use crate::{Catalog, inventory::Inventory, package::Package};
+use crate::{
+    Catalog,
+    inventory::{Inventory, Resource},
+    package::Package,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -12,20 +16,18 @@ const KINDS: [&str; 5] = ["Skill", "MCP", "Agent", "Command", "Hook"];
 /// Portable content fingerprints. No commands or document contents are
 /// returned. `problems` says why a resource can't be copied.
 pub fn digests(inv: &Inventory, catalog: &Catalog) -> Value {
+    let shared = |item: &&Resource| KINDS.contains(&item.kind) && item.scope != "Paused";
+    let items = inv.items.iter().filter(shared).collect::<Vec<_>>();
+    let found = crate::system::each(&items, |item| {
+        let one = Inventory::single((*item).clone());
+        let mut pack = Package::export(&BTreeSet::from([item.id.clone()]), &one, catalog)?;
+        // Tags and assignments stay local. Compare only transferable payloads.
+        pack.tags.clear();
+        pack.check()
+    });
     let mut digests = BTreeMap::new();
     let mut problems = BTreeMap::new();
-    for item in &inv.items {
-        if !KINDS.contains(&item.kind) || item.scope == "Paused" {
-            continue;
-        }
-        let one = Inventory::single(item.clone());
-        let digest = Package::export(&BTreeSet::from([item.id.clone()]), &one, catalog).and_then(
-            |mut pack| {
-                // Tags and assignments stay local. Compare only transferable payloads.
-                pack.tags.clear();
-                pack.check()
-            },
-        );
+    for (item, digest) in items.into_iter().zip(found) {
         if let Err(problem) = &digest {
             // The row already names the resource and offers what to do.
             let reason = problem.root_cause().to_string();
