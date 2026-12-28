@@ -69,6 +69,16 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
         let scoped = items
             .iter()
             .all(|item| item.kind == "MCP" || (item.hook.is_some() && item.scope != "Source"));
+        if scoped && matches!(after, Some(Owned::Native { .. })) {
+            crate::mcp::writable(&links::resolve(path)?)?;
+            let text = read_settings(path)?;
+            fingerprints.push((path.clone(), hash(&text)));
+            let h = inv.settings.get(path).copied();
+            let h = h.unwrap_or_else(|| super::owner(first));
+            let receipt = &state.owned[path];
+            operations.push(crate::mcp::remove_native(path, &text, h, receipt, &items)?);
+            continue;
+        }
         if after.is_some()
             && !(scoped && matches!(after, Some(Owned::Hooks { .. } | Owned::Patch { .. })))
         {

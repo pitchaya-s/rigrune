@@ -8,6 +8,7 @@
 - An MCP server that you turned off in a harness, by removing its deployment, still syncs and copies to other computers. It stayed behind with **Re-enable the original server before copying it**. You can also change how it's shared, and its page says **Turned off in this file** instead of **Still starts its own copy**.
 - A shared MCP server uses its shared config everywhere. The library lists it once, with the readers and collections of all its entries, instead of once for each harness. It shows **Shared config** as its location, and **Edit config**, `rigrune inspect` and `rigrune edit` open that. They went to the settings of the harness you shared it from, and opened all of `~/.codex/config.toml` after you removed the server from Codex.
 - **Edit config** on a server that you turned off in a harness shows its own entry, from the backup, instead of the whole settings file.
+- Delete an MCP server that you turned off in a harness, or another one in the same file. RigRune stopped with **is managed by RigRune. Remove its managed entries before deleting it**, with nothing left to remove.
 - An MCP server that starts from a full path, such as `/home/me/.local/bin/docs`, syncs as `docs` when your PATH finds the same program. See [What stays on each computer](https://pitchaya-s.github.io/rigrune/sync/#what-stays-on-each-computer).
 
 ## 0.1.0-beta.7

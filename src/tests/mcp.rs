@@ -196,6 +196,31 @@ fn pause_and_resume_native_servers_with_overlapping_groups() -> Result<()> {
         assert!(text.contains("alpha") && !text.contains("omega"), "{text}");
         change("One", true, false)?;
         assert_eq!(fs::read_to_string(&file)?, body);
+        // Deleting an entry takes it out of the backup too. Undo returns it.
+        change("One", false, false)?;
+        let delete = |name: &str| -> Result<String> {
+            let version = f.lib.execute(Request::Scan)?["version"].as_u64().unwrap();
+            let request = |review| Request::DeleteResources {
+                version,
+                ids: [format!("mcp:{}#{name}", file.display())].into(),
+                review,
+            };
+            let review = f.lib.execute(request(None))?["review"].clone();
+            let review = review.as_str().unwrap().to_owned();
+            f.lib.execute(request(Some(review.clone())))?;
+            Ok(review)
+        };
+        let off = fs::read_to_string(&file)?;
+        let deleted = delete("alpha")?;
+        assert_eq!(fs::read_to_string(&file)?, off);
+        let gone = f.lib.execute(Request::Scan)?["inventory"]["items"].to_string();
+        assert!(!gone.contains(&id), "{gone}");
+        f.lib.execute(Request::Restore { id: deleted })?;
+        delete("omega")?;
+        assert!(!fs::read_to_string(&file)?.contains("omega"));
+        change("One", true, false)?;
+        let text = fs::read_to_string(&file)?;
+        assert!(text.contains("alpha") && !text.contains("omega"), "{text}");
     }
     Ok(())
 }

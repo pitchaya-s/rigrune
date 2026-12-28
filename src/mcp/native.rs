@@ -1,4 +1,6 @@
 use super::*;
+use crate::inventory::Resource;
+
 // Render from the original file on every switch. Active entries and unrelated
 // keys keep their original text, including comments in JSONC documents.
 fn pause(base: &str, h: &str, disabled: &BTreeSet<String>) -> Result<String> {
@@ -519,5 +521,80 @@ pub(super) fn native(
             )
         }),
         notes,
+    })
+}
+
+/// Delete entries from a settings file whose original RigRune keeps, and from
+/// that original, so that they don't return with it.
+pub(crate) fn remove_native(
+    path: &Path,
+    text: &str,
+    h: &str,
+    receipt: &Owned,
+    items: &[&Resource],
+) -> Result<Operation> {
+    let mut after = receipt.clone();
+    let Owned::Native {
+        digest,
+        baseline,
+        entries,
+        paused,
+        imports,
+        original_patch,
+        values,
+    } = &mut after
+    else {
+        bail!("Conflicting ownership");
+    };
+    let (off, live): (Vec<&Resource>, Vec<&Resource>) =
+        items.iter().partition(|item| item.scope == "Paused");
+    ensure!(
+        !live.iter().any(|item| item.kind == "MCP"
+            && (values.contains_key(&item.name) || imports.values().any(|n| *n == item.name))),
+        "Update the deployment that uses {} first. Its MCP entries changed since",
+        path.display()
+    );
+    let remove = |text: &str, items: &[&Resource]| match items {
+        [] => Ok(text.to_owned()),
+        _ => crate::native::delete::remove_entries(text, items),
+    };
+    let body = remove(text, &live)?;
+    let original = if let Some((file, saved)) = baseline.take() {
+        let mut base = read_text(&file)?;
+        ensure!(hash(&base) == saved, "Private backup changed");
+        if let Some((start, len)) = original_patch.take() {
+            let end = start.checked_add(len).context("Invalid fragment")?;
+            ensure!(base.get(start..end).is_some(), "Missing original fragment");
+            base.replace_range(start..end, "");
+        }
+        // The rest of a backup is out of date once the file changed. The old
+        // digest stays then, so that the next review starts from the file.
+        if *digest == hash(text) {
+            base = remove(&base, &live)?;
+            *digest = hash(&body);
+        }
+        let doc = crate::inventory::parse_text(path, &base)?;
+        let names = off.iter().map(|item| &item.name);
+        let names = names.filter(|name| entry(&doc, h, name).is_some());
+        without_servers(path, &base, h, names)?
+    } else {
+        *digest = hash(&body);
+        body.clone()
+    };
+    for item in &off {
+        entries.remove(&item.id);
+        paused.remove(&item.name);
+    }
+    let release = entries.is_empty() && imports.is_empty() && values.is_empty();
+    let write = Operation::Write {
+        path: path.into(),
+        expected: Some(hash(text)),
+        body: Some(body),
+        after: (!release).then_some(after),
+    };
+    Ok(if release {
+        write
+    } else {
+        Operation::Rebase(original, Box::new(write))
     })
 }

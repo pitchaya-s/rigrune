@@ -2,6 +2,7 @@ pub(crate) mod add;
 mod native;
 pub(crate) mod shared;
 use native::native;
+pub(crate) use native::remove_native;
 mod definition;
 mod variables;
 use crate::{
