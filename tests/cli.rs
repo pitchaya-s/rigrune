@@ -474,7 +474,11 @@ done"#);
             )
             .env_clear()
             .env("HOME", home)
-            .env("PATH", home.join(".local/bin"))
+            // Codex adds a folder of its own. The program is still the same.
+            .env(
+                "PATH",
+                std::env::join_paths([cwd.join("own"), home.join(".local/bin")]).unwrap(),
+            )
             .current_dir(cwd)
             .env("PERSONAL_TOKEN", "must-stay-private")
             .stdin(Stdio::piped())

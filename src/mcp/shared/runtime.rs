@@ -1,5 +1,5 @@
-//! One detached worker per reviewed definition, working directory and
-//! effective environment. The only IPC endpoints live in a private directory.
+//! One detached worker per reviewed definition, working directory,
+//! environment and program. The only IPC endpoints live in a private directory.
 use super::{
     Shared, hash,
     router::{Router, Send},
@@ -79,8 +79,42 @@ impl Directory {
 
 fn identity(cwd: &Path, s: &Shared) -> Result<(String, BTreeMap<String, String>)> {
     let vars = environment()?;
-    let name = hash(serde_json::to_vec(&(&s.key, &cwd, &vars))?);
+    let config = s.config()?;
+    let path = config["env"]["PATH"].as_str().unwrap_or(&vars["PATH"]);
+    let mut compared = vars.clone();
+    // Codex and some terminals put folders of their own in PATH. Only what it
+    // finds matters.
+    if let Some(found) = programs(config["command"].as_str().unwrap_or_default(), path) {
+        compared.insert("PATH".into(), serde_json::to_string(&found)?);
+    }
+    let name = hash(serde_json::to_vec(&(&s.key, &cwd, &compared))?);
     Ok((name, vars))
+}
+
+/// The program a command runs, and the one that its first line asks for. A
+/// folder is compared by its real path. The file keeps its name there, because
+/// the `python` of a virtual environment is a link to the system's.
+fn programs(command: &str, path: &str) -> Option<Vec<PathBuf>> {
+    let find = |name: &str| {
+        let file = super::diagnostics::which(name, path)?;
+        Some(file.parent()?.canonicalize().ok()?.join(file.file_name()?))
+    };
+    let program = find(command)?;
+    let mut start = [0; 256];
+    let read = fs::File::open(&program).ok()?.read(&mut start).ok()?;
+    let first = String::from_utf8_lossy(&start[..read]);
+    let first = first.lines().next().unwrap_or_default();
+    let asked = first
+        .strip_prefix("#!")
+        .and_then(|line| line.trim().strip_prefix("/usr/bin/env"))
+        .and_then(|rest| {
+            let mut words = rest.split_whitespace();
+            words.find(|word| !word.starts_with('-') && !word.contains('='))
+        });
+    Some(match asked {
+        Some(name) => vec![find(name)?, program],
+        None => vec![program],
+    })
 }
 
 pub(super) fn environment() -> Result<BTreeMap<String, String>> {

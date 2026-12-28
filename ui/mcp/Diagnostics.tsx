@@ -43,7 +43,7 @@ function explain(row: ServerRow, workers: Instance[]) {
   if (new Set(running.map((w) => w.cwd)).size > 1)
     return "Harnesses are using different working directories. Each directory gets its own process.";
   if (running.length > 1)
-    return "Several processes are running in one directory. Check that harnesses use the same PATH, environment and deployment version.";
+    return "Several processes are running in one directory. Restart harness sessions that started before the last change. Harnesses with another PATH get their own process if it finds another copy of the program.";
   if (!running[0].clients.length)
     return "No harness is connected. The process stops after the idle timeout.";
   if (running[0].clients.length === 1) return "1 client is connected.";

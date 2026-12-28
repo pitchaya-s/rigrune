@@ -79,12 +79,9 @@ impl Probe {
         );
         let vars = environment()?;
         let program = definition["command"].as_str().context("Missing command")?;
-        let executable = env::split_paths(&vars["PATH"])
-            .map(|dir| dir.join(program))
-            .find(|p| p.is_file() && rustix::fs::access(p, rustix::fs::Access::EXEC_OK).is_ok())
-            .with_context(|| {
-                format!("Can't run `{program}`. Install it, or check that it's on your PATH.")
-            })?;
+        let executable = which(program, &vars["PATH"]).with_context(|| {
+            format!("Can't run `{program}`. Install it, or check that it's on your PATH.")
+        })?;
         let meta = fs::metadata(&executable)?;
         let review = hash(serde_json::to_vec(&(
             "doctor",
@@ -161,6 +158,13 @@ impl Probe {
         // The app shows what follows the blank line as the server's own words.
         bail!("{what}\n\n{lines}")
     }
+}
+
+/// The program that a search path finds.
+pub(super) fn which(program: &str, path: &str) -> Option<PathBuf> {
+    env::split_paths(path)
+        .map(|dir| dir.join(program))
+        .find(|p| p.is_file() && rustix::fs::access(p, rustix::fs::Access::EXEC_OK).is_ok())
 }
 
 /// How a server failed, and what it was doing then.
