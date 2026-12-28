@@ -355,7 +355,7 @@ export function Inspector({
               }
               onClick={review}
             >
-              {dirty ? "Review changes" : "Review deployments"}
+              {dirty ? "Review changes" : "Review connections"}
             </button>
           </div>
         )}

@@ -188,14 +188,19 @@ export function Inspector({
                       setFocus(id);
                     }}
                   />
-                  {title === "Duplicates" && item.kind === "MCP" && (
-                    <button
-                      className={cn(outline, "mt-2.5")}
-                      onClick={() => share(item.id)}
-                    >
-                      <Share2 /> Share one server
-                    </button>
-                  )}
+                  {/* Nothing starts a server that is only in the library. */}
+                  {title === "Duplicates" &&
+                    item.kind === "MCP" &&
+                    [item, ...found.get(item.id)!].some(
+                      (r) => r.scope !== "Source",
+                    ) && (
+                      <button
+                        className={cn(outline, "mt-2.5")}
+                        onClick={() => share(item.id)}
+                      >
+                        <Share2 /> Share one server
+                      </button>
+                    )}
                 </React.Fragment>
               ),
           )}
