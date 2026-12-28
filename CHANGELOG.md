@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.8
+
+Set up each project with what suits it from your library, and use Sessions again after OpenCode updates to version 2.
 
 - Get suggestions for each project. RigRune reads what a project uses, such as Next.js, Stripe or Terraform, and picks what is about it from your library, with a reason for each. Every project gets a collection of its own that is deployed only there, after a review, and you can set up several at once. Later it only suggests something for what is new in the project. Open **Deploy & sync → Deploy → Suggest for projects**, or run `rigrune project suggest`. See [Get suggestions from your library](https://pitchaya-s.github.io/rigrune/projects/#get-suggestions-from-your-library).
 - [Sessions](https://pitchaya-s.github.io/rigrune/sessions/) works after OpenCode updates to version 2. It stopped with **UNIQUE constraint failed: sources.name**, because OpenCode 2 copies your older sessions and keeps the originals. They now show once, with the answers that OpenCode 2 wrote, and without the sessions you deleted there. RigRune reads all session logs again the first time.
