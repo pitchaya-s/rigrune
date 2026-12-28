@@ -1,41 +1,19 @@
-import { displayName, kindName } from "../lib/kinds";
+import { displayName } from "../lib/kinds";
 import { useEffect, useState } from "react";
 import { ArrowLeftRight, ArrowRight } from "lucide-react";
 import { short } from "../app/navigation";
 import { Dialog, DialogActions } from "../components/Dialog";
 import { FileDifferences } from "../components/FileDifferences";
 import { Prose } from "../components/Prose";
-import { alert, cn, primary, state } from "../components/ui";
+import { alert, primary } from "../components/ui";
 import { call, checkSnapshot, type Machine } from "../lib/hosts";
 import { hasConfigEntry } from "./inspection";
+import { place } from "./place";
 import type { Difference, Resource, Snapshot } from "../lib/types";
 
-/** Whether two resources that share a name also share their contents. */
-export function likeness(
-  { variants }: Snapshot,
-  a: string,
-  b: string,
-): "Identical" | "Different" | undefined {
-  const [left, right] = [variants?.[a], variants?.[b]];
-  if (!left || !right) return;
-  return left === right ? "Identical" : "Different";
-}
-
-export function Likeness({ value }: { value: "Identical" | "Different" }) {
-  return (
-    <span
-      className={cn(
-        state(value === "Identical" ? "in-sync" : "different"),
-        "h-5 px-1.5 text-2xs",
-      )}
-    >
-      {value}
-    </span>
-  );
-}
-
-/** The other resources with this name, and how each one differs. */
-export function SimilarNames({
+/** The resources that are the same as this one or share its name. */
+export function OtherVersions({
+  label,
   item,
   others,
   snapshot,
@@ -43,6 +21,7 @@ export function SimilarNames({
   changed,
   show,
 }: {
+  label: string;
   item: Resource;
   others: Resource[];
   snapshot: Snapshot;
@@ -65,12 +44,15 @@ export function SimilarNames({
       setBusy(false);
     }
   }
-  const { home } = snapshot;
+  const { variants } = snapshot;
   return (
     <>
-      <ul aria-label="Similar names" className="m-0 list-none space-y-2 p-0">
+      <ul aria-label={label} className="m-0 list-none space-y-2 p-0">
         {others.map((r) => {
-          const like = likeness(snapshot, item.id, r.id);
+          const [left, right] = [variants?.[item.id], variants?.[r.id]];
+          // The comparison would show the rest of the hook's settings file too.
+          const differs =
+            item.kind !== "Hook" && !!left && !!right && left !== right;
           return (
             <li key={r.id}>
               <button
@@ -78,26 +60,22 @@ export function SimilarNames({
                 title={"Show " + r.path}
                 onClick={() => show(r.id)}
               >
-                {short(r.path, home)}
+                {r.name !== item.name && (
+                  <span className="mr-1.5 font-medium">{displayName(r)}</span>
+                )}
+                {place(r, snapshot)}
               </button>
-              <div className="flex min-h-6 items-center gap-2">
-                {like ? (
-                  <Likeness value={like} />
-                ) : (
-                  <small>{kindName(r.kind)}</small>
-                )}
-                {like === "Different" && (
-                  <button
-                    className="min-h-0 px-1.5 py-0.5 text-xs text-purple"
-                    onClick={() => {
-                      setError("");
-                      compare([item, r]);
-                    }}
-                  >
-                    Compare
-                  </button>
-                )}
-              </div>
+              {differs && (
+                <button
+                  className="-ml-1.5 min-h-0 px-1.5 py-0.5 text-xs text-purple"
+                  onClick={() => {
+                    setError("");
+                    compare([item, r]);
+                  }}
+                >
+                  Compare
+                </button>
+              )}
             </li>
           );
         })}

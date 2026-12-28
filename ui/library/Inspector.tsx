@@ -2,7 +2,7 @@ import { FileActions, fileMenu } from "./FileActions";
 import { place } from "./place";
 import { ResourceHeading } from "./ResourceHeading";
 import { CollectionFolder } from "../components/CollectionFolder";
-import { Plus, Boxes, X } from "lucide-react";
+import { Plus, Boxes, Share2, X } from "lucide-react";
 import { type Open, type Navigate, short, all } from "../app/navigation";
 import {
   type Snapshot,
@@ -16,11 +16,11 @@ import { IconPicker } from "./IconPicker";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { deployable, displayName, kindName } from "../lib/kinds";
 import type { Activity } from "./activity";
-import { SimilarNames } from "./SimilarNames";
+import { OtherVersions } from "./OtherVersions";
 import { UseSummary } from "./UseSummary";
 import { suggested } from "./organization";
 import React, { type ComponentProps } from "react";
-import { chip, chips, cn, empty } from "../components/ui";
+import { chip, chips, cn, empty, outline } from "../components/ui";
 
 export function Inspector({
   remove,
@@ -36,7 +36,9 @@ export function Inspector({
   labels,
   setSelected,
   navigate,
+  copies,
   similar,
+  share,
   setFocus,
   update,
   active,
@@ -56,7 +58,10 @@ export function Inspector({
   labels: (id: string) => Labels;
   setSelected: (ids: string[]) => void;
   navigate: Navigate;
+  copies: Map<string, Resource[]>;
   similar: Map<string, Resource[]>;
+  /** Opens the sharing settings of a server. */
+  share: (id: string) => void;
   setFocus: (id: string) => void;
   update: (
     ids: string[],
@@ -161,21 +166,38 @@ export function Inspector({
               <DeployedThrough assignments={deployments} snapshot={snapshot} />
             </>
           )}
-          {similar.has(item.id) && (
-            <>
-              <h3>Similar names</h3>
-              <SimilarNames
-                item={item}
-                others={similar.get(item.id)!.filter((r) => r.id !== item.id)}
-                snapshot={snapshot}
-                machine={machine}
-                changed={changed}
-                show={(id) => {
-                  navigate(all);
-                  setFocus(id);
-                }}
-              />
-            </>
+          {(
+            [
+              ["Duplicates", copies],
+              ["Similar names", similar],
+            ] as const
+          ).map(
+            ([title, found]) =>
+              found.has(item.id) && (
+                <React.Fragment key={title}>
+                  <h3>{title}</h3>
+                  <OtherVersions
+                    label={title}
+                    item={item}
+                    others={found.get(item.id)!}
+                    snapshot={snapshot}
+                    machine={machine}
+                    changed={changed}
+                    show={(id) => {
+                      navigate(all);
+                      setFocus(id);
+                    }}
+                  />
+                  {title === "Duplicates" && item.kind === "MCP" && (
+                    <button
+                      className={cn(outline, "mt-2.5")}
+                      onClick={() => share(item.id)}
+                    >
+                      <Share2 /> Share one server
+                    </button>
+                  )}
+                </React.Fragment>
+              ),
           )}
           <h3>Collections</h3>
           <div className={chips}>

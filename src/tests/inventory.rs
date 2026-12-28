@@ -248,3 +248,82 @@ fn private_account_files_open_read_only_on_request() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn copies_are_found_under_any_name_but_shared_servers_are_not_copies() -> Result<()> {
+    let f = Fixture::new()?;
+    let write = |path: PathBuf, text: &str| -> Result<String> {
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(&path, text)?;
+        let folder = path.file_name().unwrap() == "SKILL.md";
+        let path = if folder {
+            path.parent().unwrap()
+        } else {
+            &path
+        };
+        Ok(path.to_str().unwrap().to_owned())
+    };
+    let home = &f.lib.home;
+    let text = fs::read_to_string(f.source.join("review/SKILL.md"))?;
+    let original = f.source.join("review").to_str().unwrap().to_owned();
+    let copy = write(home.join(".claude/skills/check-patch/SKILL.md"), &text)?;
+    // The same description with another file isn't a copy.
+    let longer = write(home.join(".codex/skills/longer/SKILL.md"), &text)?;
+    write(home.join(".codex/skills/longer/notes.md"), "more")?;
+    // The same name with other contents is another version.
+    let other = write(home.join(".codex/skills/Review/SKILL.md"), "Other")?;
+    let server = r#"{"mcpServers":{"mine":{"command":"example","args":["private-canary"]}}}"#;
+    let file = write(home.join(".cursor/mcp.json"), server)?;
+    let entry = format!("mcp:{file}#mine");
+    let docs = format!("mcp:{}#docs", f.source.join(".mcp.json").display());
+
+    // Every harness needs its own entry for a remote server.
+    let remote = "[mcp_servers.web]\nurl = \"https://example.org/mcp\"\n";
+    write(home.join(".codex/config.toml"), remote)?;
+    write(home.join(".grok/config.toml"), remote)?;
+
+    // Hooks from two repositories can start different scripts with one command.
+    let mut hooks = vec![];
+    let command = "bash ${CLAUDE_PLUGIN_ROOT}/hooks/gate/run.sh";
+    let hook =
+        json!({"hooks":{"Stop":[{"hooks":[{"type":"command","command":command}]}]}}).to_string();
+    let mut scan = f.lib.execute(Request::Scan)?;
+    let mut catalog: Catalog = serde_json::from_value(scan["catalog"].take())?;
+    for (folder, script) in [("one", "true"), ("two", "true"), ("three", "false")] {
+        let root = home.join(folder);
+        write(root.join("hooks/gate/run.sh"), script)?;
+        let file = write(root.join("hooks/gate.json"), &hook)?;
+        hooks.push(format!("hook:{file}#gate"));
+        catalog.sources.insert(root);
+    }
+    f.lib.execute(Request::Save {
+        version: scan["version"].as_u64().unwrap(),
+        catalog,
+    })?;
+    hooks.pop();
+
+    let copies = || -> Result<BTreeSet<BTreeSet<String>>> {
+        let scan = f.lib.execute(Request::Scan)?;
+        assert_ne!(scan["variants"][&original], scan["variants"][&other]);
+        Ok(serde_json::from_value(scan["copies"].clone())?)
+    };
+    let skills = BTreeSet::from([original.clone(), copy.clone()]);
+    let servers = BTreeSet::from([docs.clone(), entry.clone()]);
+    let hooks = hooks.into_iter().collect::<BTreeSet<_>>();
+    let found = [skills.clone(), servers, hooks.clone()].into();
+    assert_eq!(copies()?, found, "not {longer}");
+
+    let share = |review| {
+        f.lib.execute(Request::McpConsolidate {
+            id: docs.clone(),
+            others: [entry.clone()].into(),
+            unlink: Default::default(),
+            mode: crate::mcp::shared::Mode::Global,
+            idle: 60,
+            review,
+        })
+    };
+    share(Some(share(None)?["review"].as_str().unwrap().into()))?;
+    assert_eq!(copies()?, [skills, hooks].into());
+    Ok(())
+}

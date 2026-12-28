@@ -90,6 +90,12 @@ pub fn content_key(item: &Resource) -> Result<String> {
     if let Some(server) = &item.server {
         return Ok(hash(server_key(item, server).to_string()));
     }
+    // It can be one of many in its file, and its scripts are in a folder beside it.
+    if let Some(hook) = &item.hook {
+        let own = (hook.bindings.iter()).any(|b| b.command.contains(crate::hooks::PLUGIN_ROOT));
+        let scripts = own.then(|| skill_files(&item.path.with_extension("")).or(Err(&item.path)));
+        return Ok(hash(format!("{:?}{scripts:?}", hook.bindings)));
+    }
     Ok(hash(serde_json::to_vec(&if item.kind == "Skill" {
         skill_files(&item.path)?
     } else {

@@ -124,19 +124,47 @@ export function matches(
         : text.includes(q),
     );
 }
-export function duplicateNames(items: Resource[]) {
-  const matches = new Map<string, Resource[]>();
+/** The other members of each group with more than one. */
+function others(groups: Iterable<Resource[]>) {
+  const result = new Map<string, Resource[]>();
+  for (const rows of groups)
+    if (rows.length > 1)
+      for (const r of rows)
+        result.set(
+          r.id,
+          rows.filter((other) => other !== r),
+        );
+  return result;
+}
+
+/** Resources with the same contents, whatever they are called. */
+export function duplicates(items: Resource[], copies: string[][] = []) {
+  if (!copies.length) return new Map<string, Resource[]>();
+  const known = new Map(items.map((r) => [r.id, r]));
+  return others(copies.map((ids) => ids.flatMap((id) => known.get(id) ?? [])));
+}
+
+/** Resources that share a name but not their contents. */
+export function similarNames(
+  items: Resource[],
+  variants: Record<string, string> = {},
+) {
+  const named = new Map<string, Resource[]>();
   for (const r of items) {
     if (!["Skill", "MCP", "Agent", "Rule", "Command", "Hook"].includes(r.kind))
       continue;
     const key = r.kind + ":" + r.name.toLowerCase().replace(/[-_. ]/g, "");
-    const rows = matches.get(key) ?? [];
+    const rows = named.get(key) ?? [];
     rows.push(r);
-    matches.set(key, rows);
+    named.set(key, rows);
   }
-  const result = new Map<string, Resource[]>();
-  for (const rows of matches.values())
-    if (rows.length > 1) for (const r of rows) result.set(r.id, rows);
+  const result = others(named.values());
+  for (const [id, rows] of result) {
+    const own = variants[id];
+    const rest = own ? rows.filter((r) => variants[r.id] !== own) : rows;
+    if (rest.length) result.set(id, rest);
+    else result.delete(id);
+  }
   return result;
 }
 

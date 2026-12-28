@@ -88,9 +88,20 @@ Choose **Undo** after deletion or open **History → Restore previous state**. A
 
 **Never show again** skips future deletion prompts on this device, including for connected machines. To bring them back, turn on **Settings → Interface → Confirm resource deletion**.
 
+## Find duplicates
+
+**Duplicates** appears in the sidebar when several resources have the same contents, even under different names. Copies stand next to each other there, and carry a **Duplicate** tag in the other views. Deployed copies don't count, and neither do MCP servers that already share one server. Select a copy to see where the others are. To keep one, delete the rest. For an MCP server, choose **Share one server** to [run one copy for every harness](shared-mcp.md#enable-sharing).
+
+**Similar names** lists resources that share a name but have different contents. Choose **Compare** in the details pane to see the differences. **Replace** in that comparison makes one skill, agent or command the same as the other, and **History** can undo it.
+
+```bash
+rigrune list --duplicates
+rigrune list --similar-names
+```
+
 ## Organize resources
 
-Use **Inbox** to find resources awaiting organization. The number beside the view name counts its resources, and reads **3 of 24** while a search or filter is on. To review suggested groupings for Inbox resources, choose **New collection** (**+** beside **Collections**) and then **Suggest collections**. Press **Ctrl+F** to search names, descriptions, tags and paths, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. The scope and reader menus also take several choices: a resource shows when it matches any of them. **Similar names** appears in the sidebar when resources share a name. The details pane says whether each one is **Identical** or **Different**, and shows the differences when you compare them. **Replace** in that comparison makes one skill, agent or command the same as the other, and **History** can undo it. **Deployed** appears once you deploy a collection.
+Use **Inbox** to find resources awaiting organization. The number beside the view name counts its resources, and reads **3 of 24** while a search or filter is on. To review suggested groupings for Inbox resources, choose **New collection** (**+** beside **Collections**) and then **Suggest collections**. Press **Ctrl+F** to search names, descriptions, tags and paths, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. The scope and reader menus also take several choices: a resource shows when it matches any of them. **Deployed** appears once you deploy a collection.
 
 Create a collection with the **+** next to **Collections**, then drag a resource onto its name. A resource can belong to multiple collections. Removing a membership leaves the original file intact.
 

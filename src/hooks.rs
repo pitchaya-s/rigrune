@@ -78,7 +78,7 @@ pub(crate) fn rewrite(value: &mut Value, change: &impl Fn(&str) -> String) {
     }
 }
 
-const PLUGIN_ROOT: &str = "CLAUDE_PLUGIN_ROOT";
+pub(crate) const PLUGIN_ROOT: &str = "CLAUDE_PLUGIN_ROOT";
 
 /// Where a command names a file in its plugin's folder, as in
 /// `"${CLAUDE_PLUGIN_ROOT}"/hooks/run.sh`: the slash after the folder.

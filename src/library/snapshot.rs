@@ -130,7 +130,7 @@ impl Session<'_> {
             })
             .collect::<Vec<_>>();
         let suggested = projects::suggested(&self.library.home, &state.catalog);
-        let v = variants(&inventory);
+        let (variants, copies) = variants(&inventory, &state.sharing);
         // These hold nearly all of the reply in a large library.
         let (members, items, catalog) = std::thread::scope(|scope| {
             let members = scope.spawn(|| serde_json::to_value(&memberships));
@@ -150,7 +150,8 @@ impl Session<'_> {
             "skillSources": skill_sources(&inventory),
             "compat": crate::compat::switches(&self.library.home, state, &inventory),
             "home": self.library.home,
-            "variants": v,
+            "variants": variants,
+            "copies": copies,
             "missingProjects": missing,
             "guide": self.guide(),
             "profiles": super::profiles::list(state, &memberships),
@@ -165,29 +166,57 @@ impl Session<'_> {
 }
 
 /// Content keys for resources that share a name, so the library can tell
-/// identical copies from different versions.
-fn variants(inv: &inventory::Inventory) -> Value {
-    let mut names = BTreeMap::<_, Vec<&inventory::Resource>>::new();
-    for item in &inv.items {
-        if matches!(
-            item.kind,
-            "Skill" | "MCP" | "Agent" | "Rule" | "Command" | "Hook"
-        ) {
-            let name = item.name.to_lowercase().replace(['-', '_', '.', ' '], "");
-            names.entry((item.kind, name)).or_default().push(item);
+/// other versions apart. Also the groups of copies, whatever their names.
+fn variants(
+    inv: &inventory::Inventory,
+    sharing: &crate::mcp::shared::Registry,
+) -> (Value, Vec<Vec<String>>) {
+    let kinds = ["Skill", "MCP", "Agent", "Rule", "Command", "Hook"];
+    // Reading every file takes too long. Copies have the same description.
+    let mut names = BTreeMap::<_, Vec<_>>::new();
+    let mut summaries = BTreeMap::<_, Vec<_>>::new();
+    for item in inv.items.iter().filter(|i| kinds.contains(&i.kind)) {
+        let name = item.name.to_lowercase().replace(['-', '_', '.', ' '], "");
+        names.entry((item.kind, name)).or_default().push(item);
+        match item.kind {
+            // These are in memory already.
+            "MCP" | "Hook" => summaries.entry((item.kind, "")).or_default().push(item),
+            _ if item.description.is_empty() => {}
+            kind => (summaries.entry((kind, &*item.description)).or_default()).push(item),
         }
     }
-    let items = names
-        .into_values()
-        .filter(|items| items.len() > 1)
-        .flatten()
-        .filter(|item| item.hook.is_none())
-        .collect::<Vec<_>>();
+    fn several<'a, K>(
+        groups: &BTreeMap<K, Vec<&'a inventory::Resource>>,
+    ) -> BTreeMap<&'a String, &'a inventory::Resource> {
+        let groups = groups.values().filter(|items| items.len() > 1);
+        groups.flatten().map(|item| (&item.id, *item)).collect()
+    }
+    let named = several(&names);
+    let mut items = several(&summaries);
+    items.extend(&named);
+    let items = items.into_values().collect::<Vec<_>>();
     let keys = crate::system::each(&items, |item| deploy::content_key(item).ok());
-    let keys = items.iter().zip(keys);
-    keys.filter_map(|(item, key)| Some((item.id.clone(), json!(key?))))
-        .collect::<serde_json::Map<_, _>>()
-        .into()
+    let mut variants = serde_json::Map::new();
+    let mut same = BTreeMap::<_, Vec<String>>::new();
+    for (item, key) in items.into_iter().zip(keys) {
+        let Some(key) = key else { continue };
+        // Every harness needs its own entry for a remote server, and entries
+        // that share a local one are no copies any more.
+        let needed = item.kind == "MCP"
+            && (crate::mcp::shared::lookup(sharing, &item.id).is_some()
+                || item.scope != "Source"
+                    && !(item.server.as_ref()).is_some_and(|s| s.get("command").is_some()));
+        if !needed {
+            same.entry((item.kind, key.clone()))
+                .or_default()
+                .push(item.id.clone());
+        }
+        if named.contains_key(&item.id) {
+            variants.insert(item.id.clone(), json!(key));
+        }
+    }
+    let copies = same.into_values().filter(|ids| ids.len() > 1);
+    (variants.into(), copies.collect())
 }
 
 fn moved_skills(

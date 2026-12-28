@@ -1,5 +1,6 @@
 import { inspectLabel } from "../library/inspection";
 import { readersAt } from "../library/organization";
+import { useEffect, useRef } from "react";
 import { ChevronRight } from "lucide-react";
 import { MemberIcon } from "../components/resources/ResourceIcon";
 import { FittedLogos } from "../components/harnesses/HarnessLogo";
@@ -119,6 +120,11 @@ export function ServerTable({
     memory: (d) => -d.kib,
     status: (d) => statusOrder.indexOf(d.status),
   });
+  // Bring a server opened from elsewhere into view, however far down it is.
+  const focused = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    focused.current?.scrollIntoView({ block: "nearest" });
+  }, [current]);
   const column = (key: SortKey, label: string, resize?: 0 | 1) => (
     <div
       role="columnheader"
@@ -153,10 +159,11 @@ export function ServerTable({
           return (
             <div
               key={row.id}
+              ref={selected ? focused : undefined}
               role="row"
               aria-selected={selected}
               style={grid}
-              className={gridRow(compact, selected)}
+              className={cn(gridRow(compact, selected), "scroll-my-11")}
               onClick={() => open(row.id, "Details")}
             >
               <div role="cell" className="flex min-w-0 items-center gap-2.25">

@@ -41,6 +41,7 @@ export function LibraryPage({
   error,
   manageHarnesses,
   discover,
+  share,
   activity,
 }: {
   activity?: Activity;
@@ -48,6 +49,7 @@ export function LibraryPage({
   error: React.ReactNode;
   manageHarnesses: () => void;
   discover: () => void;
+  share: (id: string) => void;
 }) {
   const {
     snapshot,
@@ -61,7 +63,7 @@ export function LibraryPage({
     subset,
     visible,
     library: { machine, request, setProblem, busy, setBusy, setSnapshot, load },
-    index: { active, labels, similar },
+    index: { active, labels, copies, similar },
     filters: {
       view,
       query,
@@ -306,7 +308,7 @@ export function LibraryPage({
           visible={visible}
           labels={labels}
           active={active}
-          similar={similar}
+          copies={copies}
           item={editor.item ?? item}
           inspector={inspector || !!editor.item}
           inspect={editor.inspect}
@@ -383,7 +385,9 @@ export function LibraryPage({
               labels={labels}
               setSelected={setSelected}
               navigate={navigate}
+              copies={copies}
               similar={similar}
+              share={share}
               setFocus={setFocus}
               update={update}
               active={active}

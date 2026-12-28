@@ -13,6 +13,7 @@ import {
   BookMarked,
   CircleDashed,
   Copy,
+  EqualApproximately,
   History,
   Server,
   Compass,
@@ -74,10 +75,19 @@ const views = [
   "Favorites",
   "Deployed",
   "Unused",
+  "Duplicates",
   "Similar names",
 ];
-const optional = ["Deployed", "Unused", "Similar names"];
-const icons = [List, Inbox, Star, Link2, CircleDashed, Copy];
+const optional = ["Deployed", "Unused", "Duplicates", "Similar names"];
+const icons = [
+  List,
+  Inbox,
+  Star,
+  Link2,
+  CircleDashed,
+  Copy,
+  EqualApproximately,
+];
 
 const item = "my-px w-full justify-start gap-2.5 px-2.5";
 const navItem = cn(

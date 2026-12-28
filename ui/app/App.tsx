@@ -238,6 +238,10 @@ export function App() {
             error={!modal && error(pageError)}
             manageHarnesses={() => showSettings("harnesses")}
             discover={() => changePage("discover")}
+            share={(id) => {
+              setServer(id);
+              changePage("mcp");
+            }}
           />
         )}
         {page === "mcp" && (

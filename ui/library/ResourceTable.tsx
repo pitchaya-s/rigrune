@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { type Open, type Navigate, type Modal, all } from "../app/navigation";
 import { deployable, displayName, kindName, kindOrder } from "../lib/kinds";
-import { likeness } from "./SimilarNames";
 import { place } from "./place";
 import {
   anchorOf,
@@ -43,7 +42,7 @@ import { notices } from "../app/scanNotices";
 import { readersAt } from "./organization";
 import { FittedLogos } from "../components/harnesses/HarnessLogo";
 import { ShowMore, step } from "../components/ShowMore";
-import { cn, empty, outline, primary } from "../components/ui";
+import { cn, empty, outline, primary, state } from "../components/ui";
 
 import {
   gridHeader,
@@ -73,7 +72,7 @@ export function ResourceTable({
   visible,
   labels,
   active,
-  similar,
+  copies,
   item,
   inspector,
   focus,
@@ -103,7 +102,7 @@ export function ResourceTable({
   visible: Resource[];
   labels: (id: string) => Labels;
   active: (id: string) => Assignment[];
-  similar: Map<string, Resource[]>;
+  copies: Map<string, Resource[]>;
   item: Resource | undefined;
   inspector: boolean;
   /** The resource someone chose, or an empty string. */
@@ -237,13 +236,6 @@ export function ResourceTable({
       },
     ];
   }
-  function alike(r: Resource) {
-    const found = (similar.get(r.id) ?? []).flatMap((other) =>
-      other.id === r.id ? [] : (likeness(snapshot, r.id, other.id) ?? []),
-    );
-    if (!found.length) return;
-    return found.includes("Different") ? "Different" : "Identical";
-  }
   const selectedIds = new Set(selected);
   const isVisibleSelection =
     visible.length > 0 && visible.every((r) => selectedIds.has(r.id));
@@ -340,7 +332,7 @@ export function ResourceTable({
           const readers = readersAt(r, displayedLocations);
           const current = item?.id === r.id && inspector;
           const deployed = active(r.id).length > 0;
-          const match = view === "Similar names" && alike(r);
+          const same = view !== "Duplicates" && copies.get(r.id);
           return (
             <div
               key={r.id}
@@ -389,8 +381,21 @@ export function ResourceTable({
                         <span className="sr-only">Deployed</span>
                       </span>
                     )}
-                    {match && (
-                      <small className="flex-none font-normal">{match}</small>
+                    {same && (
+                      <span
+                        className={cn(
+                          state("different"),
+                          "h-4.5 flex-none px-1.5 text-2xs",
+                        )}
+                        title={
+                          "Same contents as " +
+                          same
+                            .map((o) => `${o.name} in ${place(o, snapshot)}`)
+                            .join(", ")
+                        }
+                      >
+                        Duplicate
+                      </span>
                     )}
                   </span>
                   <small className="block truncate" title={r.path}>

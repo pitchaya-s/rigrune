@@ -1,5 +1,5 @@
 import { getLabels, type Snapshot, type Resource } from "../lib/types";
-import { matches, duplicateNames } from "./organization";
+import { duplicates, matches, similarNames } from "./organization";
 import { all } from "../app/navigation";
 import type { Activity } from "./activity";
 
@@ -10,6 +10,8 @@ export function libraryIndex(
     inventory: { items },
     assignments,
     home,
+    variants,
+    copies: groups,
   }: Snapshot,
   activity?: Activity,
 ) {
@@ -28,7 +30,8 @@ export function libraryIndex(
     groups: effective.get(id) ?? [],
   });
 
-  const similar = duplicateNames(items);
+  const copies = duplicates(items, groups);
+  const similar = similarNames(items, variants);
   const indexed = new Map<string, typeof assignments>();
   for (const assignment of assignments)
     for (const id of Object.values(assignment.claims).flat()) {
@@ -39,6 +42,7 @@ export function libraryIndex(
   const active = (id: string) => indexed.get(id) ?? [];
   const inView = (r: Resource, v: string) => {
     const m = labels(r.id);
+    if (v === "Duplicates") return copies.has(r.id);
     if (v === "Similar names") return similar.has(r.id);
     if (v === "Unused") return !!activity?.items[r.id]?.unused;
     if (v.startsWith("saved:")) {
@@ -53,5 +57,5 @@ export function libraryIndex(
       (v === "Deployed" && active(r.id).length > 0)
     );
   };
-  return { active, labels, similar, inView };
+  return { active, labels, copies, similar, inView };
 }

@@ -20,6 +20,7 @@ import {
   belongs,
   type Catalog,
   type Labels,
+  type Resource,
   type Target,
 } from "../lib/types";
 import type { Activity } from "../library/activity";
@@ -123,9 +124,16 @@ export function useLibraryWorkspace(
     version,
   } = snapshot;
   const host = machine.alias || "This computer";
-  const { labels, inView } = index;
+  const { labels, copies, inView } = index;
   const group = view.startsWith("group:") ? view.slice(6) : "";
   const subset = items.filter((r) => inView(r, view));
+  // Copies can have different names. Keep them together.
+  if (view === "Duplicates") {
+    const place = new Map(subset.map((r, i) => [r.id, i]));
+    const first = (r: Resource) =>
+      Math.min(...[r, ...copies.get(r.id)!].map(({ id }) => place.get(id)!));
+    subset.sort((a, b) => first(a) - first(b));
+  }
   // A saved filter's scopes apply until the toolbar chooses others.
   const displayedLocations = locations.length
     ? locations

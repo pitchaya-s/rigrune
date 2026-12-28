@@ -89,6 +89,8 @@ export type Snapshot = {
   missingProjects?: string[];
   /** One value per distinct content, for resources that share a name. */
   variants?: Record<string, string>;
+  /** Groups of resources with the same contents, whatever their names. */
+  copies?: string[][];
   imports: { path: string; origin?: string; paths: string[]; group: string }[];
   history: {
     pending: boolean;

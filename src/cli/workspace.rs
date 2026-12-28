@@ -31,9 +31,12 @@ pub(super) enum Workspace {
         location: Vec<String>,
         #[arg(long)]
         favorites: bool,
-        /// Only resources that share a name with another one
-        #[arg(long)]
+        /// Only resources with the same contents as another one
+        #[arg(long, conflicts_with = "similar_names")]
         duplicates: bool,
+        /// Only resources that share a name with a different one
+        #[arg(long)]
+        similar_names: bool,
         /// A search saved with rigrune filter
         #[arg(long)]
         filter: Option<String>,
@@ -280,6 +283,7 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
         location,
         favorites,
         duplicates,
+        similar_names,
         filter,
     } = cmd
     else {
@@ -322,10 +326,24 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
                 .replace(['-', '_', '.', ' '], ""),
         )
     };
-    let mut counts = BTreeMap::new();
-    if duplicates {
+    // The group of copies that a resource is in.
+    let mut copies = BTreeMap::new();
+    for (i, group) in scan["copies"].as_array().into_iter().flatten().enumerate() {
+        copies.extend(
+            group
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|id| (text(id), i)),
+        );
+    }
+    // The different contents under each name.
+    let mut versions = BTreeMap::<_, BTreeSet<_>>::new();
+    if similar_names {
         for item in items {
-            *counts.entry(key(item)).or_insert(0) += 1
+            if let Some(version) = scan["variants"][text(&item["id"])].as_str() {
+                versions.entry(key(item)).or_default().insert(version);
+            }
         }
     }
     let mut result = Vec::new();
@@ -339,7 +357,8 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
                 && !kind
                     .split(',')
                     .any(|k| k.trim().eq_ignore_ascii_case(text(&item["kind"])))
-            || duplicates && counts[&key(item)] < 2
+            || duplicates && !copies.contains_key(id)
+            || similar_names && versions.get(&key(item)).is_none_or(|v| v.len() < 2)
         {
             continue;
         }
@@ -384,6 +403,10 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
         let mut entry = item.clone();
         entry["labels"] = labels.clone();
         result.push(entry);
+    }
+    if duplicates {
+        // Copies can have different names.
+        result.sort_by_key(|item| copies.get(text(&item["id"])));
     }
     if c.json {
         return c.print(&json!({"version":scan["version"],"items":result}));
@@ -881,6 +904,7 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
                 location: vec![],
                 favorites: false,
                 duplicates: false,
+                similar_names: false,
                 filter: None,
             };
             return list(c, all, &scan);
