@@ -1,7 +1,7 @@
 use super::{
     client::*,
     deploy::{columns, reminder},
-    names::{Names, compact, counted, listed, short, title, typed},
+    names::{Names, compact, counted, listed, one_per_server, short, title, typed},
     review::{self, Consent},
     *,
 };
@@ -417,11 +417,17 @@ fn list(c: &Client, cmd: Workspace, scan: &Value) -> Result<()> {
         return Ok(());
     }
     let home = text(&scan["home"]);
+    let mut result = result.iter().collect();
+    one_per_server(scan, &mut result);
     let table = result.iter().map(|r| {
+        let id = text(&r["id"]);
         [
             text(&r["kind"]).to_owned(),
             title(r).to_owned(),
-            short(text(&r["id"]), home),
+            match scan["inventory"]["shared"][id].is_string() {
+                true => "shared config".into(),
+                false => short(id, home),
+            },
         ]
     });
     columns(&table.collect::<Vec<_>>())?;

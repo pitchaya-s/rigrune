@@ -168,6 +168,7 @@ export function ResourceTable({
   }, [focus, view]);
   // Like a file manager: a right-click inside the selection acts on all of
   // it, anywhere else it acts on that row alone.
+  const { shared } = snapshot.inventory;
   function rowMenu(r: Resource): MenuItem[] {
     const many = selected.length > 1 && selected.includes(r.id);
     const ids = many ? selected : [r.id];
@@ -219,12 +220,19 @@ export function ResourceTable({
         : ([
             "separator",
             ...(r.kind === "Skill" ? [testItem(act("test"))] : []),
-            {
-              label: "Copy path",
-              icon: <Copy />,
-              onSelect: () =>
-                void navigator.clipboard?.writeText(r.path).catch(() => {}),
-            },
+            // The file it was found in only connects to a shared server.
+            ...(shared?.[r.id]
+              ? []
+              : [
+                  {
+                    label: "Copy path",
+                    icon: <Copy />,
+                    onSelect: () =>
+                      void navigator.clipboard
+                        ?.writeText(r.path)
+                        .catch(() => {}),
+                  },
+                ]),
           ] as MenuItem[])),
       "separator",
       {
@@ -398,7 +406,10 @@ export function ResourceTable({
                       </span>
                     )}
                   </span>
-                  <small className="block truncate" title={r.path}>
+                  <small
+                    className="block truncate"
+                    title={shared?.[r.id] ? undefined : r.path}
+                  >
                     {place(r, snapshot)}
                   </small>
                 </span>

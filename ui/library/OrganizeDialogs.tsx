@@ -27,6 +27,7 @@ import {
 } from "./organization";
 
 import { Composition } from "./Composition";
+import { entriesOf } from "./sharedServers";
 import { cn, option, outline, primary } from "../components/ui";
 
 const count = (n: number) => n + (n === 1 ? " resource" : " resources");
@@ -437,9 +438,11 @@ export function OrganizeDialogs({
           save={(recipe) =>
             save(
               (d) => {
+                const { shared } = snapshot.inventory;
+                const omit = recipe.omit.flatMap((id) => entriesOf(id, shared));
                 d.recipes = Object.fromEntries([
                   ...Object.entries(d.recipes),
-                  [group, recipe],
+                  [group, { ...recipe, omit }],
                 ]);
               },
               () => setModal(undefined),

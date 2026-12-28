@@ -99,16 +99,24 @@ export function ServerTable({
         ? instances.flatMap((w) => w.clients).length
         : undefined;
     const kib = instances.reduce((sum, w) => sum + (w.memoryKiB ?? 0), 0);
-    // A shared server stands in for every entry connected to it.
+    // A shared server stands in for every entry connected to it. One that is
+    // turned off in its file isn't.
+    const all = [...new Set([row.id, ...Object.keys(row.members ?? {})])];
+    const entries = all.flatMap((id) => resources.get(id) ?? []);
+    const on = entries.filter((entry) => entry.scope !== "Paused");
     const readers = [
-      ...new Set(
-        [row.id, ...Object.keys(row.members ?? {})].flatMap((id) => {
-          const entry = resources.get(id);
-          return entry ? readersAt(entry) : [];
-        }),
-      ),
+      ...new Set((on.length ? on : entries).flatMap((r) => readersAt(r))),
     ].sort(compare);
-    return { name: row.name, row, instances, status, clients, kib, readers };
+    return {
+      name: row.name,
+      row,
+      instances,
+      status,
+      clients,
+      kib,
+      readers,
+      off: entries.length - on.length,
+    };
   });
   const { sort, heading } = useTableSort<SortKey>();
   const sorted = sortRows(details, sort, {
@@ -153,9 +161,9 @@ export function ServerTable({
         </div>
       </div>
       {sorted.map(
-        ({ row, instances, status, clients, kib, readers: names }) => {
+        ({ row, instances, status, clients, kib, readers: names, off }) => {
           const selected = current === row.id;
-          const members = Object.keys(row.members ?? {}).length;
+          const members = Object.keys(row.members ?? {}).length - off;
           return (
             <div
               key={row.id}

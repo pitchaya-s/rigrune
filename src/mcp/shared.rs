@@ -9,7 +9,7 @@ mod store;
 
 pub use catalog::list;
 use consolidate::Member;
-pub use consolidate::lookup;
+pub use consolidate::{group, lookup};
 pub use diagnostics::Probe;
 pub(crate) use diagnostics::which;
 pub(crate) use store::{load as load_configs, save as save_configs};

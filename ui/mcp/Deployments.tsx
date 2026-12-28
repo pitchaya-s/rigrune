@@ -40,7 +40,7 @@ export function Deployments({
   const own =
     !!row.members?.[row.id]?.standalone ||
     apart.includes(row.id) ||
-    off(row.id);
+    (row.mode === "dedicated" && off(row.id));
   const locations = new Map<string | null, Set<string>>();
   for (const { project, harness } of row.targets) {
     const names = locations.get(project) ?? new Set<string>();

@@ -52,6 +52,9 @@ pub struct Inventory {
     /// Settings files that are links, with the file each leads to.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub linked: BTreeMap<PathBuf, PathBuf>,
+    /// Entries of shared MCP servers, with the ID of the server each uses.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub shared: BTreeMap<String, String>,
     /// The harness of each settings file with MCP servers.
     #[serde(skip)]
     pub settings: BTreeMap<PathBuf, &'static str>,
@@ -284,6 +287,13 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
                 if paused.contains(name) && !inv.items.iter().any(|r| &r.id == id) {
                     let h = inv.settings.get(path).copied();
                     let server = crate::mcp::paused(state, h, path, id, name);
+                    // The others that use a shared server still do.
+                    let description = match crate::mcp::shared::lookup(&state.sharing, id) {
+                        Some(_) => "",
+                        None => {
+                            "Disabled in this file. Re-enable the collection to restore this entry."
+                        }
+                    };
                     inv.items.push(Resource {
                         links: vec![],
                         locations: BTreeMap::new(),
@@ -293,9 +303,7 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
                         path: path.clone(),
                         readers: vec!["Library"],
                         scope: "Paused".into(),
-                        description:
-                            "Disabled in this file. Re-enable the collection to restore this entry."
-                                .into(),
+                        description: description.into(),
                         server: Some(server.unwrap_or_default()),
                         hook: None,
                     })
@@ -332,6 +340,11 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
             Err(_) => inv
                 .warnings
                 .push(format!("Missing managed skill · {}", path.display())),
+        }
+    }
+    for item in inv.items.iter().filter(|item| item.kind == "MCP") {
+        if let Some((server, _)) = crate::mcp::shared::group(&state.sharing, &item.id) {
+            inv.shared.insert(item.id.clone(), server.clone());
         }
     }
     for item in &mut inv.items {

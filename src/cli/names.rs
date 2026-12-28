@@ -3,7 +3,7 @@
 use super::client::{Client, safe, text};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 /// `~/.claude.json#docs` for `mcp:/home/me/.claude.json#docs`.
 pub(super) fn short(id: &str, home: &str) -> String {
@@ -75,6 +75,23 @@ pub(super) fn typed(name: &str) -> String {
 
 pub(super) fn counted(n: usize, noun: &str) -> String {
     format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+}
+
+/// A shared MCP server is one resource, however many harnesses have an entry
+/// for it. Keep the entry the server goes by, or the first one.
+pub(super) fn one_per_server<'a>(scan: &Value, items: &mut Vec<&'a Value>) {
+    let server = |item: &'a Value| scan["inventory"]["shared"][text(&item["id"])].as_str();
+    let mut kept = BTreeMap::<_, &str>::new();
+    for item in items.iter() {
+        if let Some(server) = server(item) {
+            let id = text(&item["id"]);
+            let entry = kept.entry(server).or_insert(id);
+            if id == server {
+                *entry = id;
+            }
+        }
+    }
+    items.retain(|item| server(item).is_none_or(|server| kept[server] == text(&item["id"])));
 }
 
 /// A scan, for looking names up in.
@@ -152,6 +169,10 @@ impl<'a> Names<'a> {
         let mut found = find(&is_path);
         if found.is_empty() {
             found = find(&is_name);
+            // A collection can have one entry of a shared server or several.
+            if place.is_empty() {
+                one_per_server(self.scan, &mut found);
+            }
         }
         match found.as_slice() {
             [item] => Ok(text(&item["id"]).into()),
@@ -170,7 +191,9 @@ impl<'a> Names<'a> {
             many => {
                 let choices = many.iter().map(|item| {
                     let id = short(text(&item["id"]), self.home);
-                    format!("\n  {:12} {}", text(&item["kind"]), safe(&id))
+                    let shared = &self.scan["inventory"]["shared"][text(&item["id"])];
+                    let shared = if shared.is_string() { ", shared" } else { "" };
+                    format!("\n  {:12} {}{shared}", text(&item["kind"]), safe(&id))
                 });
                 bail!(
                     "{} {noun}s are called {word}. Use the path of the one you mean:{}",

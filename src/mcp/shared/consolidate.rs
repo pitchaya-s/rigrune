@@ -98,10 +98,15 @@ pub fn include_missing(inv: &mut Inventory, registry: &Registry) {
     }
 }
 
-pub fn lookup<'a>(registry: &'a Registry, id: &str) -> Option<&'a Shared> {
+/// The shared server that an entry belongs to, with the ID it goes by.
+pub fn group<'a>(registry: &'a Registry, id: &str) -> Option<(&'a String, &'a Shared)> {
     registry
-        .get(id)
-        .or_else(|| registry.values().find(|s| s.members.contains_key(id)))
+        .get_key_value(id)
+        .or_else(|| registry.iter().find(|(_, s)| s.members.contains_key(id)))
+}
+
+pub fn lookup<'a>(registry: &'a Registry, id: &str) -> Option<&'a Shared> {
+    group(registry, id).map(|(_, shared)| shared)
 }
 
 pub fn source<'a>(inv: &'a Inventory, id: &str) -> Result<&'a Resource> {

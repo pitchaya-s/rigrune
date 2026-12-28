@@ -147,6 +147,18 @@ fn entry<'a>(doc: &'a Value, h: &str, name: &str) -> Option<&'a Value> {
     }
 }
 
+/// The file as it was before RigRune turned off or replaced servers in it.
+pub(crate) fn kept(state: &crate::State, path: &Path) -> Option<String> {
+    let Some(Owned::Native {
+        baseline: Some((backup, digest)),
+        ..
+    }) = state.owned.get(path)
+    else {
+        return None;
+    };
+    read_text(backup).ok().filter(|t| hash(t) == *digest)
+}
+
 /// What a server started before RigRune took it out of a settings file, whose
 /// deployments are off. In the library's form, unless it can't be copied.
 pub(crate) fn paused(
@@ -157,15 +169,7 @@ pub(crate) fn paused(
     name: &str,
 ) -> Option<Value> {
     let own = || {
-        let Some(Owned::Native {
-            baseline: Some((backup, digest)),
-            ..
-        }) = state.owned.get(path)
-        else {
-            return None;
-        };
-        let text = read_text(backup).ok().filter(|t| hash(t) == *digest)?;
-        let doc = crate::inventory::parse_text(path, &text).ok()?;
+        let doc = crate::inventory::parse_text(path, &kept(state, path)?).ok()?;
         entry(&doc, h?, name).cloned()
     };
     let server = match shared::lookup(&state.sharing, id) {

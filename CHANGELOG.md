@@ -6,6 +6,8 @@
 - [Sessions](https://pitchaya-s.github.io/rigrune/sessions/) works after OpenCode updates to version 2. It stopped with **UNIQUE constraint failed: sources.name**, because OpenCode 2 copies your older sessions and keeps the originals. They now show once, with the answers that OpenCode 2 wrote, and without the sessions you deleted there. RigRune reads all session logs again the first time.
 - **Sessions** and **Memory** are tabs of one page, **Sessions & memory**. A search stays when you switch between them.
 - An MCP server that you turned off in a harness, by removing its deployment, still syncs and copies to other computers. It stayed behind with **Re-enable the original server before copying it**. You can also change how it's shared, and its page says **Turned off in this file** instead of **Still starts its own copy**.
+- A shared MCP server uses its shared config everywhere. The library lists it once, with the readers and collections of all its entries, instead of once for each harness. It shows **Shared config** as its location, and **Edit config**, `rigrune inspect` and `rigrune edit` open that. They went to the settings of the harness you shared it from, and opened all of `~/.codex/config.toml` after you removed the server from Codex.
+- **Edit config** on a server that you turned off in a harness shows its own entry, from the backup, instead of the whole settings file.
 - An MCP server that starts from a full path, such as `/home/me/.local/bin/docs`, syncs as `docs` when your PATH finds the same program. See [What stays on each computer](https://pitchaya-s.github.io/rigrune/sync/#what-stays-on-each-computer).
 
 ## 0.1.0-beta.7

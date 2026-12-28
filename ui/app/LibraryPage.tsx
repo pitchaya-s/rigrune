@@ -78,6 +78,8 @@ export function LibraryPage({
     actions: { update, navigate },
   } = model;
   const deletion = useDeleteResources(model);
+  const sharedConfig =
+    !!editor.item && !!snapshot.inventory.shared?.[editor.item.id];
   const [renaming, setRenaming] = React.useState(false);
   const [cleaning, setCleaning] = React.useState(false);
   const [cleaned, setCleaned] = React.useState<{
@@ -341,15 +343,21 @@ export function LibraryPage({
           <DetailPane
             key={editor.item.id}
             label="File editor"
-            title={displayName(editor.item)}
+            title={
+              sharedConfig
+                ? "Shared config of " + displayName(editor.item)
+                : displayName(editor.item)
+            }
             path={
-              editor.item.kind === "Skill"
-                ? editor.item.path + "/SKILL.md"
-                : editor.item.path
+              sharedConfig
+                ? undefined
+                : editor.item.kind === "Skill"
+                  ? editor.item.path + "/SKILL.md"
+                  : editor.item.path
             }
             home={snapshot.home}
             machine={machine}
-            file={editor.item}
+            file={{ ...editor.item, config: sharedConfig }}
             busy={busy}
             setBusy={setBusy}
             changed={setSnapshot}

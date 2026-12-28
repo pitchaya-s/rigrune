@@ -1,4 +1,4 @@
-import { FileActions, fileMenu } from "./FileActions";
+import { deleteItem, FileActions, fileMenu } from "./FileActions";
 import { place } from "./place";
 import { ResourceHeading } from "./ResourceHeading";
 import { CollectionFolder } from "../components/CollectionFolder";
@@ -85,28 +85,31 @@ export function Inspector({
   const tags = item ? labels(item.id).tags : [];
   const deployments = item ? active(item.id) : [];
   const places = Object.entries(item?.locations ?? {});
+  const server = item && snapshot.inventory.shared?.[item.id];
   return (
     <section className="overflow-auto border-l border-line px-5.5 pb-8 [scrollbar-width:thin] max-[1150px]:px-3.75 motion-full:animate-panel-in motion-full:*:animate-content-in">
       {item ? (
         <React.Fragment key={item.id}>
           {heading({
             name: displayName(item),
-            kind: kindName(item.kind),
-            menu: fileMenu({
-              id: item.id,
-              path: item.path,
-              machine,
-              request,
-              setProblem,
-              remove: remove && (() => remove([item.id])),
-              test:
-                item.kind === "Skill"
-                  ? () => {
-                      setSelected([]);
-                      open("test");
-                    }
-                  : undefined,
-            }),
+            kind: server ? "Shared MCP server" : kindName(item.kind),
+            menu: server
+              ? remove && [deleteItem(() => remove([item.id]))]
+              : fileMenu({
+                  id: item.id,
+                  path: item.path,
+                  machine,
+                  request,
+                  setProblem,
+                  remove: remove && (() => remove([item.id])),
+                  test:
+                    item.kind === "Skill"
+                      ? () => {
+                          setSelected([]);
+                          open("test");
+                        }
+                      : undefined,
+                }),
             children: <IconPicker item={item} catalog={c} update={update} />,
           })}
           {item.description && (
@@ -125,14 +128,26 @@ export function Inspector({
             }
           />
           <h3>Location</h3>
-          {snapshot.imports.some((i) => item.path.startsWith(i.path + "/")) ? (
+          {server ? (
+            <>
+              <span className="block text-sm">{place(item, snapshot)}</span>
+              <button
+                className="p-0 text-xs text-purple hover:bg-transparent hover:underline"
+                onClick={() => share(server)}
+              >
+                Show in MCP servers
+              </button>
+            </>
+          ) : snapshot.imports.some((i) =>
+              item.path.startsWith(i.path + "/"),
+            ) ? (
             <span className="block text-sm wrap-anywhere" title={item.path}>
               {place(item, snapshot)}
             </span>
           ) : (
             <Location path={item.path} home={home} />
           )}
-          <LeadsTo path={item.path} snapshot={snapshot} />
+          {!server && <LeadsTo path={item.path} snapshot={snapshot} />}
           {item.links?.map((path) => (
             <Location key={path} path={path} home={home} linked />
           ))}

@@ -421,6 +421,28 @@ impl Session<'_> {
     fn dispatch(mut self, request: Request) -> Result<Value> {
         let root = &self.library.root;
         let state = &self.store.state;
+        let shared = |id: &String| crate::mcp::shared::lookup(&state.sharing, id).is_some();
+        // A shared server starts from its own config, whatever is in the
+        // harness's file that it came from.
+        let request = match request {
+            Request::Inspect { id, .. } if shared(&id) => Request::McpConfig { id },
+            Request::Edit {
+                id,
+                expected,
+                text,
+                review,
+                ..
+            } if shared(&id) => Request::McpEditConfig {
+                id,
+                expected,
+                text,
+                review,
+            },
+            Request::External { id } if shared(&id) => bail!(
+                "This server is shared, and it stops when another program changes its config. Edit the config in RigRune instead"
+            ),
+            request => request,
+        };
         match request {
             Request::McpStatus
             | Request::McpRestart { .. }
@@ -512,9 +534,7 @@ impl Session<'_> {
                 return self.review_or_apply(plan, review, title);
             }
             Request::McpConfig { id } => {
-                let s = state
-                    .sharing
-                    .get(&id)
+                let s = crate::mcp::shared::lookup(&state.sharing, &id)
                     .context("Share this server to give it a shared config")?;
                 let text = s.text.clone().unwrap_or_default();
                 s.config()?;
@@ -532,9 +552,7 @@ impl Session<'_> {
                 text,
                 review,
             } => {
-                let s = state
-                    .sharing
-                    .get(&id)
+                let (id, s) = crate::mcp::shared::group(&state.sharing, &id)
                     .context("Share this server to give it a shared config")?;
                 ensure!(
                     s.digest == expected,
@@ -543,13 +561,13 @@ impl Session<'_> {
                 let plan = crate::mcp::shared::plan(
                     state,
                     self.scan(),
-                    &id,
+                    id,
                     s.mode,
                     s.idle,
                     &Default::default(),
                     Some(&text),
                 )?;
-                let title = format!("Edit shared config of {}", self.resource_name(&id));
+                let title = format!("Edit shared config of {}", self.resource_name(id));
                 return self.review_or_apply(plan, review, title);
             }
             Request::Permissions(request) => {

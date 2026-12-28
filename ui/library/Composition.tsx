@@ -46,7 +46,9 @@ export function Composition({
           <>
             <span className="truncate">{nameOf(resources, id)}</span>
             <small className="m-0! min-w-0 truncate">
-              {short(resources.get(id)?.path ?? "", snapshot.home)}
+              {snapshot.inventory.shared?.[id]
+                ? "Shared config"
+                : short(resources.get(id)?.path ?? "", snapshot.home)}
             </small>
             <small>{origin(id)}</small>
           </>

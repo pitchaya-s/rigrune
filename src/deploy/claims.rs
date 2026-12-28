@@ -267,18 +267,18 @@ impl Planner<'_> {
             }
             self.fingerprint.push(hash(server.to_string()));
             // Arguments can hold private values, so a review names the file.
-            self.plan.changes.push(format!(
-                "MCP · {} from {}{}",
-                item.name,
-                item.path.display(),
-                match shared {
-                    None => crate::mcp::environment(self.harness, item)
-                        .map_or_else(String::new, |variables| format!(". {variables}")),
-                    Some(crate::mcp::shared::Mode::Global) =>
-                        ". Harnesses share one process".into(),
-                    Some(_) => ". Harnesses in a project share one process".into(),
+            let source = item.path.display();
+            let from = match shared {
+                None => crate::mcp::environment(self.harness, item)
+                    .map_or_else(|| source.to_string(), |names| format!("{source}. {names}")),
+                Some(crate::mcp::shared::Mode::Global) => {
+                    "its shared config. Harnesses share one process".into()
                 }
-            ));
+                Some(_) => "its shared config. Harnesses in a project share one process".into(),
+            };
+            self.plan
+                .changes
+                .push(format!("MCP · {} from {from}", item.name));
         }
         Ok(Some(document))
     }

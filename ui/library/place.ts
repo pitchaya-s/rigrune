@@ -19,12 +19,14 @@ function importOf(path: string, imports: Import[]) {
 /**
  * Where a resource is kept, shown under its name. A skill is a folder, so this
  * names its parent. Imports live in folders named by a digest, so they show
- * where they came from instead.
+ * where they came from instead. A shared server starts from its own config,
+ * whichever file it was found in.
  */
 export function place(
-  { kind, path }: Pick<Resource, "kind" | "path">,
-  { imports, home }: Snapshot,
+  { id, kind, path }: Pick<Resource, "kind" | "path"> & { id?: string },
+  { imports, home, inventory }: Snapshot,
 ) {
+  if (id && inventory.shared?.[id]) return "Shared config";
   const source = importOf(path, imports);
   // Skills that RigRune moved out of a harness's folder.
   if (/\/skills\/[0-9a-f]{64}\//.test(path)) return "In your library";

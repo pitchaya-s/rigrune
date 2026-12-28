@@ -16,7 +16,6 @@ import { type MenuItem } from "../components/ContextMenu";
 import { leafOf, sortCollections } from "../lib/collections";
 import { libraryView } from "../lib/harnesses";
 import {
-  getLabels,
   belongs,
   type Catalog,
   type Labels,
@@ -25,6 +24,11 @@ import {
 } from "../lib/types";
 import type { Activity } from "../library/activity";
 import { libraryIndex } from "../library/libraryIndex";
+import {
+  editLabels,
+  joinActivity,
+  joinServers,
+} from "../library/sharedServers";
 import {
   kindField,
   locationField,
@@ -44,7 +48,7 @@ export function useLibraryWorkspace(
   activation: Target | undefined,
   setActivation: (target: Target | undefined) => void,
   showSwitch: (target?: Target, reveal?: string) => void,
-  activity: Activity | undefined,
+  recorded: Activity | undefined,
 ) {
   const { machine, snapshot: source, setProblem, busy, load, change } = library;
   const { changePage, showSettings } = navigation;
@@ -70,14 +74,18 @@ export function useLibraryWorkspace(
   const [inspector, setInspector] = narrow
     ? compactInspector
     : preferredInspector;
-  const used = sort === "used" ? activity : undefined;
+  const used = sort === "used" ? recorded : undefined;
   const snapshot = React.useMemo(() => {
     if (!source) return;
-    const shown = libraryView(source, layout);
+    const shown = libraryView(joinServers(source), layout);
     // Every list of collections follows the order in the sidebar.
     const groups = sortCollections(source, sort, used);
     return { ...shown, catalog: { ...shown.catalog, groups } };
   }, [source, layout, sort, used]);
+  const activity = React.useMemo(
+    () => source && joinActivity(recorded, source),
+    [recorded, source],
+  );
   const [view, setView] = useState(all);
   const [query, setQuery] = useState("");
   const [kinds, setKinds] = useState<string[]>([]);
@@ -185,11 +193,7 @@ export function useLibraryWorkspace(
     after?: () => void,
   ) =>
     change((d) => {
-      for (const id of ids) {
-        const l = getLabels(d, id);
-        edit(l);
-        d.labels[id] = l;
-      }
+      for (const id of ids) editLabels(d, id, source.inventory.shared, edit);
     }, after);
   const navigate = (v: string) => {
     setEditorId(undefined);
@@ -343,6 +347,7 @@ export function useLibraryWorkspace(
   return {
     snapshot,
     source,
+    activity,
     narrow,
     editor: {
       item: items.find((r) => r.id === editorId),

@@ -149,7 +149,15 @@ fn item<'a>(inv: &'a Inventory, id: &str) -> Result<(&'a crate::inventory::Resou
 pub fn inspect_entry(inv: &Inventory, id: &str, state: &State) -> Result<Value> {
     let (item, path) = self::item(inv, id)?;
     let text = read_settings(&path)?;
-    let Some(fragment) = entry::view(item, &text)? else {
+    // One that is turned off is only in the backup.
+    let off = item.scope == "Paused";
+    let kept = off.then(|| crate::mcp::kept(state, &path)).flatten();
+    let Some(fragment) = entry::view(item, kept.as_ref().unwrap_or(&text))? else {
+        ensure!(
+            !off,
+            "This server is turned off in {}, and RigRune's backup of it is gone. Add it again",
+            path.display()
+        );
         anyhow::bail!("No separate entry for this resource. Open the whole file instead.")
     };
     let real = links::resolve(&path)?;
@@ -157,6 +165,7 @@ pub fn inspect_entry(inv: &Inventory, id: &str, state: &State) -> Result<Value> 
         item.kind == "MCP" && !managed(state, &path) && crate::mcp::writable(&real).is_ok();
     Ok(json!({
         "entry": true,
+        "off": off,
         "private": private(&path),
         "path": path,
         "linked": (real != path).then_some(&real),

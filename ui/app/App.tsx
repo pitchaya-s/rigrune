@@ -235,7 +235,7 @@ export function App() {
         {page === "library" && (
           <LibraryPage
             model={model}
-            activity={activity.data}
+            activity={model.activity}
             error={!modal && error(pageError)}
             manageHarnesses={() => showSettings("harnesses")}
             discover={() => changePage("discover")}
@@ -290,7 +290,7 @@ export function App() {
                 known={known}
                 harnesses={layout.visible.map((h) => h.name)}
                 snapshot={snapshot}
-                activity={activity}
+                activity={{ ...activity, data: model.activity }}
                 show={model.actions.show}
                 showUnused={() => navigate("Unused")}
               />

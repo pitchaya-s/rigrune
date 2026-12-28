@@ -182,6 +182,18 @@ fn pause_and_resume_native_servers_with_overlapping_groups() -> Result<()> {
         );
         assert!(fs::read_to_string(&file)?.contains("omega"));
         assert!(!fs::read_to_string(&file)?.contains("alpha"));
+        // It still shows what was turned off, and nothing else in the file.
+        let entry = f.lib.execute(Request::Inspect {
+            id: id.clone(),
+            private: false,
+            entry: true,
+        })?;
+        assert_eq!(
+            (&entry["off"], &entry["editable"]),
+            (&json!(true), &json!(false))
+        );
+        let text = entry["text"].as_str().unwrap();
+        assert!(text.contains("alpha") && !text.contains("omega"), "{text}");
         change("One", true, false)?;
         assert_eq!(fs::read_to_string(&file)?, body);
     }
@@ -561,6 +573,36 @@ fn shared_mode_is_reviewed_and_reversible_across_native_and_imported_files() -> 
         f.set_mode(&id, Mode::Global)?;
         apply(h, false)?;
         assert!(!fs::read_to_string(&file)?.contains("connect"));
+        // Its config is the shared one, not the file it isn't in any more.
+        let inspect = || {
+            f.lib.execute(Request::Inspect {
+                id: id.clone(),
+                private: false,
+                entry: true,
+            })
+        };
+        let shown = inspect()?;
+        let config: Value = serde_json::from_str(shown["text"].as_str().unwrap())?;
+        assert_eq!(config, json!({"command":"example"}));
+        assert_eq!(
+            f.lib.execute(Request::Scan)?["inventory"]["shared"][&id],
+            id
+        );
+        let edit = |review| Request::Edit {
+            id: id.clone(),
+            expected: shown["revision"].as_str().unwrap().into(),
+            text: r#"{"command":"example","args":["new"]}"#.into(),
+            review,
+            entry: false,
+        };
+        let plan = f.lib.execute(edit(None))?;
+        let review = plan["review"].as_str().unwrap().into();
+        f.lib.execute(edit(Some(review)))?;
+        assert!(inspect()?["text"].as_str().unwrap().contains("new"));
+        assert!(fs::read_to_string(&copy)?.contains("connect"));
+        f.lib.execute(Request::Restore {
+            id: plan["review"].as_str().unwrap().into(),
+        })?;
         apply(h, true)?;
         assert!(fs::read_to_string(&file)?.contains("connect"));
         f.set_mode(&id, Mode::Dedicated)?;

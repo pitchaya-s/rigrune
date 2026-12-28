@@ -7,6 +7,7 @@ import {
   suggested,
 } from "../ui/library/organization.ts";
 import { depthOf, sortCollections } from "../ui/lib/collections.ts";
+import { editLabels, joinServers } from "../ui/library/sharedServers.ts";
 
 const home = "/home/sam";
 const skill = (name) => ({
@@ -159,4 +160,72 @@ test("a pinned collection leaves its folder and every other one keeps its place"
     ),
     [0, 1, 1],
   );
+});
+
+test("a shared server is one resource and keeps what each entry has", () => {
+  const entry = (id, readers, scope = "Home") => ({
+    ...server("docs"),
+    id,
+    readers,
+    scope,
+    locations: { [scope]: readers },
+  });
+  const [codex, claude] = ["codex#docs", "claude#docs"];
+  const source = {
+    home,
+    inventory: {
+      warnings: [],
+      items: [
+        entry(claude, ["Claude Code"]),
+        entry(codex, ["Library"], "Paused"),
+        skill("review"),
+      ],
+      shared: { [claude]: codex, [codex]: codex },
+    },
+    memberships: { Web: { [claude]: ["Direct"], review: ["Direct"] } },
+    assignments: [
+      { target: { group: "Web" }, claims: { "/x": [claude, codex] } },
+    ],
+    catalog: {
+      ...catalog(),
+      recipes: { Web: { includes: [], filters: [], omit: [claude] } },
+      labels: {
+        [claude]: { favorite: true, groups: ["Web"], tags: ["a", "b"] },
+        [codex]: { favorite: false, groups: ["Tools"], tags: [] },
+      },
+    },
+  };
+  const shown = joinServers(source);
+  assert.deepEqual(
+    shown.inventory.items.map((r) => [r.id, r.readers, r.scope, r.locations]),
+    [
+      [codex, ["Claude Code"], "Home", { Home: ["Claude Code"] }],
+      ["review", ["Codex"], "Home", undefined],
+    ],
+  );
+  assert.deepEqual(Object.keys(shown.memberships.Web).sort(), [
+    codex,
+    "review",
+  ]);
+  assert.deepEqual(shown.assignments[0].claims, { "/x": [codex] });
+  assert.deepEqual(shown.catalog.recipes.Web.omit, [codex]);
+  assert.deepEqual(shown.catalog.labels[codex], {
+    favorite: true,
+    groups: ["Web", "Tools"],
+    tags: ["a", "b"],
+  });
+
+  // An edit leaves alone what it doesn't change, so that nothing is lost
+  // when the entries are separated again.
+  const { labels } = source.catalog;
+  editLabels(source.catalog, codex, source.inventory.shared, (l) => {
+    l.groups = [...l.groups.filter((g) => g !== "Web"), "New"];
+    l.tags = l.tags.filter((tag) => tag !== "a");
+  });
+  assert.deepEqual(labels[claude], { favorite: true, groups: [], tags: ["b"] });
+  assert.deepEqual(labels[codex], {
+    favorite: false,
+    groups: ["Tools", "New"],
+    tags: [],
+  });
 });

@@ -271,7 +271,10 @@ fn list(c: &Client) -> Result<()> {
         table.push([
             text(&server["name"]).to_owned(),
             short(starts.unwrap_or("–"), &home),
-            short(text(&server["path"]), &home),
+            match text(&server["mode"]) {
+                "dedicated" => short(text(&server["path"]), &home),
+                _ => "shared config".into(),
+            },
             match text(&server["mode"]) {
                 _ if server["apart"].as_array().is_some_and(|a| !a.is_empty()) => {
                     "shared, but still starts its own copy. Run mcp mode again".into()
@@ -295,8 +298,10 @@ fn status(c: &Client, running: &Value) -> Result<()> {
     for server in rows {
         let clients = server["clients"].as_array().map_or(0, Vec::len);
         let memory = server["memoryKiB"].as_u64().unwrap_or(0) / 1024;
+        let id = text(&server["id"]);
+        let name = id.rsplit_once('#').map(|(_, name)| name.to_owned());
         table.push([
-            short(text(&server["id"]), &home),
+            name.unwrap_or_else(|| short(id, &home)),
             match server["error"].as_str() {
                 Some(error) => error.into(),
                 None => counted(clients, "connection"),

@@ -78,7 +78,11 @@ Choose **Edit config** on a shared server to read or edit it. Saving goes throug
 
 RigRune keeps each config in a private file under its data folder, such as `~/.local/share/rigrune/mcp/servers/`, readable only by you. Library state and History keep only a digest of it, so values such as API keys stay out of them. Shared servers don't expand `${VAR}` references. Put the value in the config instead.
 
+Edit it here rather than in another program. A shared server doesn't start from a file that changed outside RigRune.
+
 Settings that only a harness reads stay on that harness's entry, next to the `rigrune mcp connect` command.
+
+In the library, a shared server is one resource, however many harnesses have an entry for it. It shows **Shared config** instead of a file, with the readers and collections of all its entries, and **Edit config** opens the shared config. That stays the same when you remove it from the harness you shared it from.
 
 ## Check the connection
 
@@ -114,7 +118,7 @@ A successful test confirms that the command can start and advertise tools. Check
 
 ## Command line
 
-Each change shows its review and asks before it goes ahead. Name a server as `rigrune mcp list` shows it. When two share a name, use the path with the name, such as `~/.codex/config.toml#docs`.
+Each change shows its review and asks before it goes ahead. Name a server as `rigrune mcp list` shows it. When two servers have the same name, use the path with the name, such as `~/.codex/config.toml#docs`. A shared server also goes by the path of any of its entries.
 
 ```bash
 rigrune mcp list

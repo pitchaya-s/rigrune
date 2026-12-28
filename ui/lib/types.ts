@@ -106,6 +106,8 @@ export type Snapshot = {
     declared_names?: Record<string, string>;
     /** Settings files that are links, with the file each leads to. */
     linked?: Record<string, string>;
+    /** Entries of shared MCP servers, with the ID of the server each uses. */
+    shared?: Record<string, string>;
   };
   assignments: Assignment[];
   rootChoices: string[];

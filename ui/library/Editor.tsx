@@ -40,6 +40,8 @@ type Document = {
   linked?: string | null;
   /** Only this resource's entry, not the whole file. */
   entry?: boolean;
+  /** An MCP server that is turned off. The file doesn't have it now. */
+  off?: boolean;
 };
 type Props = {
   home: string;
@@ -295,7 +297,9 @@ export default function Editor({ home, machine, item, done, lock }: Props) {
                 : doc.entry && !doc.editable
                   ? item.kind === "Hook"
                     ? "Read only. Edit hooks in the whole file."
-                    : "Read only. This file is managed or protected."
+                    : doc.off
+                      ? "Read only. This server is turned off in the file. Deploy its collection to turn it on."
+                      : "Read only. This file is managed or protected."
                   : doc.entry && !review && !dirty
                     ? "Saving changes only this entry."
                     : doc.private
