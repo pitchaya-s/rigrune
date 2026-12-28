@@ -19,6 +19,7 @@ mod preferences;
 mod profile;
 mod project;
 mod remote;
+mod replies;
 mod reports;
 mod review;
 mod rows;
@@ -53,16 +54,23 @@ fn dispatch(request: Request, host: Option<String>, identity: Option<String>) ->
     }
 }
 
+/// `base` is the number of the library that the window holds, for [`replies`].
 #[cfg(feature = "desktop")]
 #[tauri::command]
 async fn library(
     request: Request,
     host: Option<String>,
     identity: Option<String>,
-) -> std::result::Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || dispatch(request, host, identity))
+    base: Option<String>,
+) -> std::result::Result<tauri::ipc::Response, String> {
+    let answer = move || {
+        let reply = dispatch(request, host.clone(), identity)?;
+        replies::shown(host.unwrap_or_default(), &base.unwrap_or_default(), reply)
+    };
+    tauri::async_runtime::spawn_blocking(answer)
         .await
         .map_err(|_| "Library worker stopped".to_owned())?
+        .map(tauri::ipc::Response::new)
         .map_err(|e: anyhow::Error| format!("{e:#}"))
 }
 

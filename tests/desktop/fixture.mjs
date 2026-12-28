@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
+import { gunzipSync } from "node:zlib";
 
 function library(home) {
   const project = join(home, "project");
@@ -12,26 +13,38 @@ function library(home) {
   mkdirSync(skill, { recursive: true });
   const edit = (body) => writeFileSync(join(skill, "SKILL.md"), body);
   edit("Example");
+  const run = (command, input, env) =>
+    execFileSync(resolve("target/debug/rigrune"), [command], {
+      env: { HOME: home, XDG_DATA_HOME: join(home, "data"), ...env },
+      input: JSON.stringify(input),
+      maxBuffer: 16 * 1024 * 1024,
+    });
   const execute = (request) =>
     JSON.parse(
-      execFileSync(resolve("target/debug/rigrune"), ["request"], {
-        env: {
-          HOME: home,
-          XDG_DATA_HOME: join(home, "data"),
-          ...(request.action === "mcpdoctor" && {
-            PATH: dirname(process.execPath),
-          }),
-        },
-        input: JSON.stringify(request),
-        maxBuffer: 16 * 1024 * 1024,
-      }),
+      run(
+        "request",
+        request,
+        request.action === "mcpdoctor" && { PATH: dirname(process.execPath) },
+      ),
     );
+  let identity;
+  // Like the desktop bridge, which answers with what changed since `base`.
+  const answer = (request, base) => {
+    if (!/^(scan|save|rename|move|batch|restore)$/.test(request.action))
+      return execute(request);
+    identity ??= frame({ request: { action: "scan" }, base: "" }).identity;
+    const reply = frame({ identity, request, base: base ?? "" });
+    if (reply.error) throw Error("Error: " + reply.error);
+    return reply.result;
+  };
+  const frame = (fields) =>
+    JSON.parse(gunzipSync(run("serve-stdio", { protocol: 2, ...fields })));
   const { catalog, version } = execute({ action: "scan" });
   catalog.projects = [project];
   catalog.groups = ["Review"];
   catalog.labels[skill] = { groups: ["Review"], tags: [], favorite: false };
   execute({ action: "save", catalog, version });
-  return { execute, edit, project, home };
+  return { execute, answer, edit, project, home };
 }
 
 // Run the built UI against two real CLI libraries. Replace only the desktop
@@ -54,7 +67,7 @@ export async function desktop(t, { machine = "lab" } = {}) {
   // Machine setup would open SSH connections. Record it and answer as a
   // reachable machine that already runs RigRune.
   const setups = [];
-  await page.exposeFunction("execute", ({ request, host }) => {
+  await page.exposeFunction("execute", ({ request, host, base }) => {
     if (request.action === "machine") {
       setups.push(request);
       const identity = "a".repeat(64);
@@ -89,7 +102,7 @@ export async function desktop(t, { machine = "lab" } = {}) {
           : [{ name: "react-testing", repo: "tests/skills", installs: 321 }],
       };
     }
-    const data = (host ? right : left).execute(request);
+    const data = (host ? right : left).answer(request, base);
     if (host && request.action === "batch" && request.review)
       throw Error("Dropped response");
     return host ? { ...data, identity: "a".repeat(64) } : data;

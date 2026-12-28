@@ -1,11 +1,30 @@
 import { storeDevice } from "../lib/devicePreferences";
 import { invoke } from "@tauri-apps/api/core";
+import { apply, type Patch } from "./patch";
 import type { Snapshot } from "./types";
 
 export type Machine = { alias: string; identity?: string };
 export const local: Machine = { alias: "" };
 export const hostKey = (m: Machine) =>
   JSON.stringify([m.alias, m.identity ?? "local"]);
+
+type Reply = { reply?: string; base?: string; patch?: Patch };
+type Held = { number: string; library: unknown };
+/** The last library from each machine. RigRune only sends what changes in it. */
+const held = new Map<string, Held>();
+
+function complete(alias: string, base: Held | undefined, result: unknown) {
+  const { reply, ...rest } = (result ?? {}) as Reply;
+  if (!reply) return result;
+  let library: unknown = rest;
+  if (rest.patch) {
+    if (rest.base !== base?.number)
+      throw new Error("The reply is about another library. Refresh.");
+    library = apply(base!.library, rest.patch);
+  }
+  held.set(alias, { number: reply, library });
+  return library;
+}
 
 export async function call<T>(machine: Machine, payload: object): Promise<T> {
   const { action, review } = payload as { action?: string; review?: string };
@@ -31,16 +50,18 @@ export async function call<T>(machine: Machine, payload: object): Promise<T> {
       ? "pending:" + hostKey(machine) + ":" + review
       : undefined;
   if (pending) storeDevice(pending, review!);
-  const result = await invoke<T>("library", {
+  const base = held.get(machine.alias);
+  const reply = await invoke("library", {
     request: payload,
     host: machine.alias || null,
     identity: machine.identity || null,
+    base: base?.number ?? null,
   }).catch((error: unknown) => {
     // The CLI and the desktop bridge can each add their own error prefix.
     throw String(error).replace(/^(?:Error:\s*)+/, "") || "Request failed";
   });
   if (pending) storeDevice(pending, null);
-  return result;
+  return complete(machine.alias, base, reply) as T;
 }
 
 export function checkSnapshot(snapshot: Snapshot) {

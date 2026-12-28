@@ -61,6 +61,8 @@ The filter runs on your computer and sends nothing anywhere. It doesn't change y
 
 Commands for another machine run through your own `ssh` client. A machine added by address signs in with your SSH keys and configuration. A paired machine signs in with a key RigRune created for it, which that machine only lets run RigRune. RigRune starts `rigrune serve-stdio` on the remote machine and exchanges requests over that connection. Nothing goes through a RigRune server.
 
+To answer faster, RigRune keeps the SSH connection open for 10 minutes after the last request, through a socket in `~/.local/share/rigrune/links` that only you can use. It also keeps the last list of the other machine's library in `~/.local/share/rigrune/libraries`, and that machine keeps the last three it sent in `~/.local/share/rigrune/replies`, so that only changes go over the connection. These files have names, paths and descriptions of resources, not their contents, and only you can read them. Removing the machine closes the connection and deletes its list.
+
 ## Shared MCP servers
 
 When you enable [MCP sharing](shared-mcp.md), agents communicate with a local worker through a private Unix socket. RigRune stores the approved command and arguments in library state. The worker records its latest startup or connection failure locally without saving tool messages or server stderr. Server processes can access files and contact external services under your account. Check the server's behavior and permissions before sharing it.

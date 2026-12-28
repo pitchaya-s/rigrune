@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Actions on another machine take about a second on a slow connection. With 17,000 resources they took about 18, because each one sent the whole library again. RigRune now sends only what changed, compressed, and keeps the SSH connection open for 10 minutes. Update both computers for this. See [Remote machines](https://pitchaya-s.github.io/rigrune/privacy/#remote-machines) for what it keeps.
+- Reading a library uses every processor core and takes about a third of the time. Comparing machines, deploying and undoing are faster too.
+- Favorites, tags, pins and other changes in the library show at once, and RigRune saves them in the background. You can change the next one without waiting.
+- **Deploy & sync** and **Discover** open without freezing the window in a large library. The Deploy page draws 150 collections at first.
 - Deploy MCP servers to OpenCode and skills to other harnesses when OpenCode's settings are in `opencode.jsonc`. RigRune stopped with **are the same file through a link. Review them separately**, or with **RigRune manages opencode.jsonc** when the servers were there first.
 
 ## 0.1.0-beta.6

@@ -478,6 +478,7 @@ pub(super) fn install(alias: &str, confirmed: Option<&str>) -> Result<Value> {
 pub(super) fn connect(alias: &str, confirmed: Option<&str>) -> Result<Value> {
     let dir = checked(alias)?;
     trust(&dir, confirmed)?;
+    remote::hang_up(alias);
     let scan = remote::send(alias, None, Request::Scan)?;
     let identity = text(&scan["identity"]).to_owned();
     register(alias, &identity)?;
@@ -508,6 +509,8 @@ pub(super) fn pair(code: &str, name: Option<&str>) -> Result<Value> {
                 quote(&key)?
             ),
         )?;
+        // One from an earlier pairing would still sign in as that.
+        remote::hang_up(&alias);
         // Replace the key from the code with one that never leaves here.
         let name = pairing::local_name();
         let next = dir.join("next");
@@ -544,7 +547,9 @@ pub(super) fn pair(code: &str, name: Option<&str>) -> Result<Value> {
 /// `revoked` is false when a paired machine couldn't be reached.
 pub(super) fn forget(alias: &str, identity: Option<String>) -> Result<Value> {
     let dir = folder(alias)?;
+    super::replies::forget(alias);
     if !dir.exists() {
+        remote::hang_up(alias);
         return Ok(json!({"alias":alias,"revoked":null}));
     }
     let revoked = dir.join("key").exists().then(|| {
@@ -557,6 +562,7 @@ pub(super) fn forget(alias: &str, identity: Option<String>) -> Result<Value> {
         )
         .is_ok()
     });
+    remote::hang_up(alias);
     fs::remove_dir_all(&dir)?;
     Ok(json!({"alias":alias,"revoked":revoked}))
 }

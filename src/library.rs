@@ -18,6 +18,7 @@ pub(crate) mod sync;
 mod usage;
 
 use crate::{
+    Catalog,
     deploy::{self, recovery},
     inventory, native,
     package::{self, directories, discovery},
@@ -394,6 +395,24 @@ impl Session<'_> {
             title,
         )?;
         self.snapshot()
+    }
+
+    /// Keep a changed catalog, without anything that it no longer has.
+    fn organize(&mut self, version: u64, catalog: Catalog) -> Result<()> {
+        let state = &mut self.store.state;
+        ensure!(
+            version == state.version,
+            "Library changed. Refresh before editing."
+        );
+        catalog.validate(&self.library.home, state)?;
+        state.catalog = catalog;
+        state.catalog.prune();
+        state.profiles.prune(&state.catalog);
+        let groups = &state.catalog.groups;
+        state
+            .setups
+            .retain(|_, setup| groups.contains(&setup.group));
+        Ok(())
     }
 
     fn dispatch(mut self, request: Request) -> Result<Value> {
@@ -834,20 +853,11 @@ impl Session<'_> {
                     &mut self.store.state,
                 )?;
             }
-            Request::Save { version, catalog } => {
-                ensure!(
-                    version == state.version,
-                    "Library changed. Refresh before editing."
-                );
-                catalog.validate(&self.library.home, state)?;
-                self.store.state.catalog = catalog;
-                let state = &mut self.store.state;
-                state.catalog.prune();
-                state.profiles.prune(&state.catalog);
-                let groups = &state.catalog.groups;
-                state
-                    .setups
-                    .retain(|_, setup| groups.contains(&setup.group));
+            Request::Save { version, catalog } => self.organize(version, catalog)?,
+            Request::Change { version, patch } => {
+                let now = serde_json::to_value(&state.catalog)?;
+                let catalog = serde_json::from_value(crate::patch::apply(now, &patch)?)?;
+                self.organize(version, catalog)?;
             }
             Request::Rename { version, from, to } => {
                 ensure!(

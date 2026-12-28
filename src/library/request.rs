@@ -288,6 +288,11 @@ pub(crate) enum Request {
         version: u64,
         catalog: Catalog,
     },
+    /// Save only what changed in the catalog, for [`crate::patch`].
+    Change {
+        version: u64,
+        patch: serde_json::Value,
+    },
     /// Rename or move a collection and everything inside it. Its
     /// deployments follow.
     Rename {

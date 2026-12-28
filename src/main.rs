@@ -11,6 +11,7 @@ mod mcp;
 mod memory;
 mod native;
 mod package;
+mod patch;
 mod permissions;
 mod secrets;
 mod system;
