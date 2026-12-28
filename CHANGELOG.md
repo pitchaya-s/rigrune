@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- [Sessions](https://pitchaya-s.github.io/rigrune/sessions/) works after OpenCode updates to version 2. It stopped with **UNIQUE constraint failed: sources.name**, because OpenCode 2 copies your older sessions and keeps the originals. They now show once, with the answers that OpenCode 2 wrote, and without the sessions you deleted there. RigRune reads all session logs again the first time.
+- **Sessions** and **Memory** are tabs of one page, **Sessions & memory**. A search stays when you switch between them.
+
 ## 0.1.0-beta.7
 
 Share an MCP server between harnesses without deploying it, see which resources you have twice, and work with a large library on another machine without the long waits.

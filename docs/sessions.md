@@ -1,6 +1,6 @@
 # Sessions
 
-You fixed something like this a month ago, but was that in Codex or in Claude Code? **Sessions** in the sidebar has the sessions of all ten harnesses in one list. Search what was said in them, read a session, and pick it up where it stopped.
+You fixed something like this a month ago, but was that in Codex or in Claude Code? **Sessions & memory → Sessions** has the sessions of all ten harnesses in one list. Search what was said in them, read a session, and pick it up where it stopped.
 
 ![Sessions that mention a coupon, with one open next to the list](assets/sessions-light.png#only-light){ .preview loading=lazy }
 ![Sessions that mention a coupon, with one open next to the list](assets/sessions-dark.png#only-dark){ .preview loading=lazy }

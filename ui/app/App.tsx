@@ -17,8 +17,7 @@ import { type Target } from "../lib/types";
 import { useHarnesses, usePreferences } from "../settings/preferences";
 import { Settings } from "../settings/Settings";
 import { McpPage } from "./McpPage";
-import { Memory } from "../memory/Memory";
-import { Sessions } from "../sessions/Sessions";
+import { SessionsPage } from "./SessionsPage";
 import { Usage } from "../usage/Usage";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { LibraryDialogs } from "./LibraryDialogs";
@@ -263,26 +262,12 @@ export function App() {
             setBusy={setBusy}
           />
         )}
-        {page === "sessions" && (
-          <main
-            data-page="sessions"
-            className="col-[2/-1] row-[1/-1] flex min-w-0 flex-col overflow-hidden"
-          >
-            <Sessions
+        {(page === "sessions" || page === "memory") && (
+          <PageNotice value={error(pageError)}>
+            <SessionsPage
               key={machine.alias}
-              machine={machine}
-              snapshot={source}
-              notice={error(pageError)}
-            />
-          </main>
-        )}
-        {page === "memory" && (
-          <main
-            data-page="memory"
-            className="col-[2/-1] row-[1/-1] flex min-w-0 flex-col overflow-hidden"
-          >
-            <Memory
-              key={machine.alias}
+              page={page}
+              changePage={changePage}
               machine={machine}
               snapshot={source}
               changed={setSnapshot}
@@ -291,9 +276,8 @@ export function App() {
               restore={(id, after) =>
                 void load({ action: "restore", id }, after)
               }
-              notice={error(pageError)}
             />
-          </main>
+          </PageNotice>
         )}
         <PageNotice value={!modal && error("mt-0 mb-3")}>
           {page === "usage" && (

@@ -31,7 +31,6 @@ import {
   ArrowUp,
   LayoutGrid,
   MessagesSquare,
-  NotebookPen,
   ChevronRight,
   AlertTriangle,
   Link2,
@@ -455,17 +454,12 @@ export function Sidebar({
         </button>
         <button
           className={navItem}
-          aria-current={page === "sessions" ? "page" : undefined}
-          onClick={() => changePage("sessions")}
+          aria-current={
+            page === "sessions" || page === "memory" ? "page" : undefined
+          }
+          onClick={() => page !== "memory" && changePage("sessions")}
         >
-          <MessagesSquare /> <span>Sessions</span>
-        </button>
-        <button
-          className={navItem}
-          aria-current={page === "memory" ? "page" : undefined}
-          onClick={() => changePage("memory")}
-        >
-          <NotebookPen /> <span>Memory</span>
+          <MessagesSquare /> <span>Sessions &amp; memory</span>
         </button>
         <button
           className={navItem}

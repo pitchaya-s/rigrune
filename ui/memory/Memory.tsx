@@ -1,5 +1,5 @@
 import { NotebookPen, RefreshCw, Search, Undo2, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Count } from "../components/Count";
 import { Dialog, DialogActions } from "../components/Dialog";
 import { SelectField } from "../components/FilterMenu";
@@ -14,11 +14,7 @@ import {
   line,
   outline,
 } from "../components/ui";
-import {
-  DetailsButton,
-  NavigationButton,
-  ResizablePanel,
-} from "../components/WorkspacePanels";
+import { DetailsButton, ResizablePanel } from "../components/WorkspacePanels";
 import { DetailPane } from "../library/DetailPane";
 import { call, checkSnapshot, type Machine } from "../lib/hosts";
 import type { Plan, Snapshot } from "../lib/types";
@@ -46,7 +42,6 @@ export function Memory({
   busy,
   setBusy,
   restore,
-  notice,
 }: {
   machine: Machine;
   snapshot: Snapshot;
@@ -55,7 +50,6 @@ export function Memory({
   setBusy: (busy: boolean) => void;
   /** Take back a change by its review. */
   restore: (id: string, after: () => void) => void;
-  notice?: ReactNode;
 }) {
   const { visible } = useHarnesses(snapshot.harnesses);
   const {
@@ -158,11 +152,6 @@ export function Memory({
             "flex-wrap justify-start gap-2.5 px-6.5 py-3 max-[1150px]:px-3.5",
           )}
         >
-          <NavigationButton />
-          <h1 className="text-base font-semibold tracking-normal">Memory</h1>
-          {found && (
-            <Count total={rows.length} shown={shown.length} noun="note" />
-          )}
           {rows.length > 0 && (
             <>
               <div
@@ -181,6 +170,12 @@ export function Memory({
                   onChange={(e) => setQuery(e.target.value)}
                 />
               </div>
+              <Count
+                total={rows.length}
+                shown={shown.length}
+                noun="note"
+                named
+              />
               {/* A row of their own once space is short. */}
               <div className="contents @max-[680px]:order-last @max-[680px]:flex @max-[680px]:basis-full @max-[680px]:gap-2.5">
                 {folders.length > 1 && (
@@ -233,7 +228,6 @@ export function Memory({
             )}
           </div>
         </div>
-        {notice}
         {[error, ...(found?.problems ?? [])].filter(Boolean).map((text) => (
           <p
             key={text}

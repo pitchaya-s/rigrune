@@ -65,14 +65,16 @@ export const PageNotice = createContext<ReactNode>(null);
 
 export function WorkspaceBar({
   title,
+  className,
   children,
 }: {
   title: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <>
-      <header className={pageBar}>
+      <header className={cn(pageBar, className)}>
         <NavigationButton />
         <h1 className="sr-only">{title}</h1>
         {children}

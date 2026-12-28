@@ -560,13 +560,14 @@ try {
   await page.getByText("Checkpoints", { exact: true }).waitFor();
   await capture("config");
   notes(left.home, left.home + "/code");
-  await go("Memory");
+  await go("Sessions & memory");
+  await click("Memory");
   await page.getByText("Commit rules").click();
   await page.locator(".cm-content").waitFor();
   await settle(page, left.home);
   await capture("memory");
   talks(left.home, left.home + "/code");
-  await go("Sessions");
+  await click("Sessions");
   await page.getByLabel("Search sessions").fill("coupon");
   await page.getByText("Checkout coupon bug").click();
   await page.getByText("All 42 checkout tests pass").waitFor();

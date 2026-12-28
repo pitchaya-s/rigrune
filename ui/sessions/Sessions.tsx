@@ -1,5 +1,5 @@
 import { MessagesSquare, RefreshCw, Search } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Count } from "../components/Count";
 import { SelectField } from "../components/FilterMenu";
 import {
@@ -12,11 +12,7 @@ import {
   outline,
   primary,
 } from "../components/ui";
-import {
-  DetailsButton,
-  NavigationButton,
-  ResizablePanel,
-} from "../components/WorkspacePanels";
+import { DetailsButton, ResizablePanel } from "../components/WorkspacePanels";
 import { settled } from "../lib/devicePreferences";
 import { call, inSentence, type Machine } from "../lib/hosts";
 import type { Snapshot } from "../lib/types";
@@ -38,11 +34,9 @@ const FIRST = 100;
 export function Sessions({
   machine,
   snapshot,
-  notice,
 }: {
   machine: Machine;
   snapshot: Snapshot;
-  notice?: ReactNode;
 }) {
   const { visible } = useHarnesses(snapshot.harnesses);
   const {
@@ -118,36 +112,30 @@ export function Sessions({
 
   if (found?.off)
     return (
-      <>
-        <div className={cn(line, "h-15 justify-start gap-2.5 px-6.5")}>
-          <NavigationButton />
-          <h1 className="text-base font-semibold tracking-normal">Sessions</h1>
-        </div>
-        <div className={cn(empty, "max-w-[430px]")}>
-          <MessagesSquare />
-          <h2>Session search is off on {inSentence(machine.alias)}</h2>
+      <div className={cn(empty, "max-w-[430px]")}>
+        <MessagesSquare />
+        <h2>Session search is off on {inSentence(machine.alias)}</h2>
+        <p>
+          Turn it on to search, read and resume the sessions of all your
+          harnesses. RigRune keeps a copy of the messages on{" "}
+          {machine.alias ? "that" : "this"} computer for it, without secrets.
+        </p>
+        {machine.alias ? (
           <p>
-            Turn it on to search, read and resume the sessions of all your
-            harnesses. RigRune keeps a copy of the messages on{" "}
-            {machine.alias ? "that" : "this"} computer for it, without secrets.
+            Run <code>rigrune settings set sessions:search on</code> there.
           </p>
-          {machine.alias ? (
-            <p>
-              Run <code>rigrune settings set sessions:search on</code> there.
-            </p>
-          ) : (
-            <button
-              className={primary}
-              onClick={() => {
-                setSearching(true);
-                void settled().then(reload);
-              }}
-            >
-              Turn on
-            </button>
-          )}
-        </div>
-      </>
+        ) : (
+          <button
+            className={primary}
+            onClick={() => {
+              setSearching(true);
+              void settled().then(reload);
+            }}
+          >
+            Turn on
+          </button>
+        )}
+      </div>
     );
   return (
     <div className="@container/workspace relative flex min-h-0 flex-1">
@@ -158,11 +146,6 @@ export function Sessions({
             "flex-wrap justify-start gap-2.5 px-6.5 py-3 max-[1150px]:px-3.5",
           )}
         >
-          <NavigationButton />
-          <h1 className="text-base font-semibold tracking-normal">Sessions</h1>
-          {found && (
-            <Count total={found.all} shown={found.total} noun="session" />
-          )}
           <div
             className={cn(
               inputBox,
@@ -182,6 +165,9 @@ export function Sessions({
               }}
             />
           </div>
+          {!!found?.all && (
+            <Count total={found.all} shown={found.total} noun="session" named />
+          )}
           {/* A row of their own once space is short. */}
           <div className="contents @max-[680px]:order-last @max-[680px]:flex @max-[680px]:basis-full @max-[680px]:gap-2.5">
             {visible.length > 1 && (
@@ -234,7 +220,6 @@ export function Sessions({
             )}
           </div>
         </div>
-        {notice}
         {error && (
           <p
             role="alert"

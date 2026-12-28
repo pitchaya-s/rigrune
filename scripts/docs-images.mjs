@@ -183,6 +183,7 @@ try {
   await capture("sync", page.locator("main:visible"));
   await click("Back to repositories");
   notes(left.home, left.home + "/code");
+  await click("Sessions & memory");
   await click("Memory");
   await page.getByText("Commit rules").click();
   await page.locator(".cm-content").waitFor();
@@ -530,7 +531,7 @@ try {
   await capture("config", page.locator("main:visible"));
 
   sessions(left.home, left.home + "/code");
-  await click("Sessions");
+  await click("Sessions & memory");
   await page.getByLabel("Search sessions").fill("coupon");
   await page.getByText("Checkout coupon bug").click();
   await page.getByText("All 42 checkout tests pass").waitFor();

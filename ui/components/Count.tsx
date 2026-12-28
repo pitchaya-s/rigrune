@@ -3,14 +3,18 @@ export function Count({
   total,
   shown = total,
   noun,
+  named,
 }: {
   total: number;
   shown?: number;
   noun: string;
+  /** Show the noun, where no title beside the count says it. */
+  named?: boolean;
 }) {
   // Keep room for the longer text, so typing in a search box beside the count
   // doesn't move the box.
-  const room = `${total} of ${total}`.length;
+  const name = " " + noun + (total === 1 ? "" : "s");
+  const room = `${total} of ${total}`.length + (named ? name.length : 0);
   return (
     <span
       aria-live="polite"
@@ -18,11 +22,7 @@ export function Count({
       className="shrink-0 text-sm text-muted tabular-nums"
     >
       {shown === total ? total : `${shown} of ${total}`}
-      <span className="sr-only">
-        {" "}
-        {noun}
-        {total === 1 ? "" : "s"}
-      </span>
+      <span className={named ? undefined : "sr-only"}>{name}</span>
     </span>
   );
 }
