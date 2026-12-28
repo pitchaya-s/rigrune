@@ -332,7 +332,9 @@ try {
             { tool: "Claude Code", version: "2.1.0", latest: "2.1.0" },
           ],
         };
-      const result = await invoke(cmd, params);
+      // Without a base, the reply is the whole library instead of what changed.
+      const whole = r.action === "scan" ? { base: null } : {};
+      const result = await invoke(cmd, { ...params, ...whole });
       if (r.action === "scan")
         result.inventory.warnings = [
           "~/skills/layout/SKILL.md: Permission denied (os error 13)",
@@ -455,11 +457,26 @@ try {
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("button", { name: "MCP servers" })
     .click();
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, params) => {
+      if (params.request.action !== "mcpdoctor") return invoke(cmd, params);
+      return params.request.test
+        ? {
+            protocol: "2025-11-25",
+            elapsedMs: 186,
+            tools: ["find_reference", "list_sections", "search_docs"],
+          }
+        : {
+            cwd: "~",
+            executable: "/usr/bin/docs-lookup",
+            command: "docs-lookup --stdio",
+            review: "sample",
+          };
+    };
+  });
   await page.getByRole("row").filter({ hasText: "docs-lookup" }).click();
   const pane = page.getByRole("complementary", { name: "MCP server details" });
-  await pane.getByRole("checkbox", { name: /docs-search/ }).check();
-  await capture("shared-mcp-matches", pane);
-  await click("Reset");
   await pane.getByRole("button", { name: /Shared globally/ }).click();
   await capture("shared-mcp-mode", pane);
 
@@ -490,24 +507,6 @@ try {
   await page.getByText("Running", { exact: true }).waitFor();
   await page.getByRole("cell", { name: "Shared globally" }).waitFor();
   await capture("shared-mcp", page.locator("main:visible"));
-  await page.evaluate(() => {
-    const invoke = window.__TAURI_INTERNALS__.invoke;
-    window.__TAURI_INTERNALS__.invoke = async (cmd, params) => {
-      if (params.request.action !== "mcpdoctor") return invoke(cmd, params);
-      return params.request.test
-        ? {
-            protocol: "2025-11-25",
-            elapsedMs: 186,
-            tools: ["find_reference", "list_sections", "search_docs"],
-          }
-        : {
-            cwd: "~",
-            executable: "/usr/bin/docs-lookup",
-            command: "docs-lookup --stdio",
-            review: "sample",
-          };
-    };
-  });
   await page.getByRole("row").filter({ hasText: "docs-lookup" }).click();
   await click("Test connection");
   await page.setViewportSize({ width: 1160, height: 624 });

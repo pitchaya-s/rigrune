@@ -33,8 +33,8 @@ Entries in private account files such as `.claude.json` can be viewed and edited
 1. Open **MCP servers** on the machine where the agents run. The list has the servers in your harnesses' own settings and in your library. Select one and check its command. To start with a new server, [add it from its setup page](library.md#add-an-mcp-server). A server you add with variables is already shared per project.
 2. Under **Sharing**, choose **Per project** or **Global**. The idle timeout defaults to 300 seconds and accepts 1 to 86,400 seconds.
 
-    ![The docs-lookup server with Shared globally selected, a 300-second idle timeout and deployments to Codex and Gemini CLI](assets/shared-mcp-mode-light.png#only-light){ .preview loading=lazy }
-    ![The docs-lookup server with Shared globally selected, a 300-second idle timeout and deployments to Codex and Gemini CLI](assets/shared-mcp-mode-dark.png#only-dark){ .preview loading=lazy }
+    ![The docs-lookup server with Shared globally selected, a 300-second idle timeout, deployments to Codex and Gemini CLI and a ticked Cursor entry](assets/shared-mcp-mode-light.png#only-light){ .preview loading=lazy }
+    ![The docs-lookup server with Shared globally selected, a 300-second idle timeout, deployments to Codex and Gemini CLI and a ticked Cursor entry](assets/shared-mcp-mode-dark.png#only-dark){ .preview loading=lazy }
 
 3. RigRune ticks every other entry that starts the same server. Clear the ones that should keep a copy of their own.
 4. Choose **Review changes**, check each file RigRune will update, then **Apply changes**. The entries now connect to one shared server. You don't need to deploy anything.
@@ -49,9 +49,6 @@ Up to version 0.1.0-beta.6, sharing changed deployments only, and an entry in a 
 ## Choose which entries share
 
 If you already configured the same server in several harnesses, choose **with matches** to see only those rows. Select the match count under a server's mode to compare the names, readers and paths.
-
-![A matching Cursor entry selected for sharing with docs-lookup](assets/shared-mcp-matches-light.png#only-light){ .preview loading=lazy }
-![A matching Cursor entry selected for sharing with docs-lookup](assets/shared-mcp-matches-dark.png#only-dark){ .preview loading=lazy }
 
 RigRune compares the program and its arguments in order, across configuration formats. Different environment variables or working folders don't keep entries apart. An entry with the same name and another command is listed with the reason it stays separate.
 

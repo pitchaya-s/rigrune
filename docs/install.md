@@ -129,7 +129,7 @@ Run `rigrune self-update` to check crates.io on demand. Stable builds follow sta
 
 For system packages, install the newer file with the same package manager. For archives, replace the extracted directory. Reopen RigRune after updating.
 
-Shared MCP servers and translated hooks start RigRune from the place it had when you deployed them. After you move it, for example from a Cargo install to a package, **Deploy & sync** offers an update that points them at the new place. In the terminal, run `rigrune deploy --update`. For a server you shared without a deployment, open it in **MCP servers** and choose **Review deployments**.
+Shared MCP servers and translated hooks start RigRune from the place it had when you deployed them. After you move it, for example from a Cargo install to a package, **Deploy & sync** offers an update that points them at the new place. In the terminal, run `rigrune deploy --update`. For a server you shared without a deployment, open it in **MCP servers** and choose **Review connections**.
 
 ## Uninstall
 
