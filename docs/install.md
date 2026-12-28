@@ -49,7 +49,20 @@ Install a current stable Rust toolchain and a C compiler. The commands below sel
 
 === "Desktop"
 
-    Install the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system. The crate includes the built interface, so you can skip Node.js and npm.
+    On Linux, install a C compiler and the WebKitGTK development files first. Without them the build stops with **The system library `glib-2.0` required by crate `glib-sys` was not found**. On a Mac, the Xcode Command Line Tools are enough.
+
+    ```bash
+    # Debian or Ubuntu
+    sudo apt install build-essential libwebkit2gtk-4.1-dev
+
+    # Fedora
+    sudo dnf install gcc webkit2gtk4.1-devel
+
+    # Arch Linux
+    sudo pacman -S --needed base-devel webkit2gtk-4.1
+    ```
+
+    For another system, see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). The crate includes the built interface, so you can skip Node.js and npm.
 
     ```bash
     cargo install --locked --version 0.1.0-beta.7 --features desktop rigrune
@@ -60,7 +73,7 @@ Install a current stable Rust toolchain and a C compiler. The commands below sel
 
 === "From source"
 
-    To build the desktop app from the release tag, install Git, Node.js 24 and the Tauri prerequisites above.
+    To build the desktop app from the release tag, install Git, Node.js 24 and the packages listed under **Desktop**.
 
     ```bash
     git clone --branch v0.1.0-beta.7 --depth 1 https://github.com/pitchaya-s/rigrune.git
@@ -114,7 +127,7 @@ Use `./rigrune-cli-*.pkg.tar.zst` for CLI only. If you have several versions in 
 
 ## Desktop launchers and upgrades
 
-These commands are available from **0.1.0-alpha.2**. To install the desktop build from a checkout with the Tauri prerequisites, run these commands in the repository root.
+These commands are available from **0.1.0-alpha.2**. To install the desktop build from a checkout with the packages listed under **Desktop**, run these commands in the repository root.
 
 ```bash
 npm ci

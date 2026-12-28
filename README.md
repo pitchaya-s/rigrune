@@ -32,9 +32,10 @@ RigRune keeps one library and deploys it to each harness as links or copies, on 
 
 **Linux.** [Download a package](https://github.com/pitchaya-s/rigrune/releases/tag/v0.1.0-beta.7) for x86-64 with glibc 2.39 or newer: `.deb`, `.rpm`, Arch `.pkg.tar.zst` or `.tar.gz`, with the desktop app or the command line only.
 
-**Mac, or from source.** Use a current stable Rust toolchain, a C compiler and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/):
+**With Cargo,** on Linux or a [Mac](docs/install.md#macos). Use a current stable Rust toolchain. On Linux, the desktop app also needs a C compiler and the WebKitGTK development files. The guide has the packages for [Fedora and Arch](docs/install.md#install-with-cargo).
 
 ```sh
+sudo apt install build-essential libwebkit2gtk-4.1-dev   # Debian or Ubuntu
 cargo install --locked --version 0.1.0-beta.7 --features desktop rigrune
 rigrune
 ```
