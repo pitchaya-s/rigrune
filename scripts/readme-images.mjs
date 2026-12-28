@@ -5,7 +5,8 @@ import { about, instructions, sessions } from "./readme-sample.mjs";
 import { configure, forbid } from "./rules.mjs";
 import { notes, settle } from "./notes.mjs";
 import { repository } from "./repository.mjs";
-import { projectFile, trials } from "./answers.mjs";
+import { trials } from "./answers.mjs";
+import { suggestions } from "./suggestions.mjs";
 import { sessions as talks } from "./sessions.mjs";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -572,6 +573,14 @@ try {
   await page.getByText("Checkout coupon bug").click();
   await page.getByText("All 42 checkout tests pass").waitFor();
   await capture("sessions");
+  await suggestions(page, left);
+  await go("All resources");
+  await click("Rescan");
+  await go("Deploy & sync");
+  await click("Deploy");
+  await click("Suggest for projects");
+  await page.getByRole("button", { name: /^storefront/ }).click();
+  await capture("suggest");
   await trials(page);
   await go("All resources");
   await page.getByText("release-notes", { exact: true }).first().click();
@@ -590,13 +599,6 @@ try {
   await capture("test");
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await projectFile(page, left.home + "/code/storefront");
-  await go("Discover");
-  await click("Project setup");
-  await page.getByLabel("Project folder").fill("~/code/storefront");
-  await click("Review");
-  await page.getByText("What it asks for").waitFor();
-  await capture("project");
 } finally {
   for (const f of cleanup) await f();
 }

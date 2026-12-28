@@ -40,6 +40,9 @@ pub(crate) struct State {
     /// The collections that projects with an `apm.yml` were set up in.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) setups: BTreeMap<PathBuf, package::Setup>,
+    /// What projects got through suggestions.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) suited: super::suggest::AllSuited,
     /// Git repositories that collections sync with, by address.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) repositories: BTreeMap<String, super::sync::Repository>,
@@ -58,6 +61,7 @@ impl State {
         crate::mcp::shared::rekey(&mut self.sharing, ids);
         self.journal.rekey(ids);
         self.profiles.rekey(ids);
+        super::suggest::rekey(&mut self.suited, ids);
         for repository in self.repositories.values_mut() {
             repository.rekey(ids);
         }

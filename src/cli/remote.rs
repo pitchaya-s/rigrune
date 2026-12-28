@@ -300,6 +300,7 @@ fn repeatable(request: &Request) -> bool {
             | Request::McpStatus
             | Request::Activity { .. }
             | Request::Usage { .. }
+            | Request::Suggest { .. }
             | Request::Save { .. }
             | Request::Change { .. }
     )
@@ -334,7 +335,11 @@ pub(super) fn handshake(
     let timeout = Duration::from_secs(
         if matches!(
             request,
-            Request::Upgrade { .. } | Request::Sync(_) | Request::Trial(_) | Request::Project(_)
+            Request::Upgrade { .. }
+                | Request::Sync(_)
+                | Request::Trial(_)
+                | Request::Project(_)
+                | Request::Suggest { .. }
         ) {
             300
         } else {

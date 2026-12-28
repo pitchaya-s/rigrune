@@ -6,6 +6,7 @@ use super::{
     names::{Names, counted, listed, short, typed},
     review::{self, Consent},
     rows::Answers,
+    suggest,
 };
 use crate::{Request, package::project};
 use anyhow::{Result, ensure};
@@ -15,6 +16,8 @@ use std::path::{Path, PathBuf};
 
 #[derive(Subcommand)]
 pub(super) enum Command {
+    /// Pick what suits a project from your library, and deploy it there
+    Suggest(suggest::Suggest),
     /// Install what a project's apm.yml asks for, and deploy it there
     Install {
         /// The project's folder
@@ -67,6 +70,7 @@ fn folder(c: &Client, path: PathBuf, scan: impl FnOnce() -> Result<Value>) -> Re
 pub(super) fn run(c: &Client, command: Command) -> Result<()> {
     let scan = || c.call(Request::Scan);
     match command {
+        Command::Suggest(choice) => suggest::run(c, choice),
         Command::Install {
             folder: at,
             harness,

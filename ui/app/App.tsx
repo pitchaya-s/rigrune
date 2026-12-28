@@ -71,6 +71,8 @@ export function App() {
   const [mode, setMode] = useState<Mode>("Deploy");
   // Deployments chosen elsewhere, to review on the Deploy tab.
   const [staged, setStaged] = useState<Row[]>();
+  // What to search Discover for, asked on another page.
+  const [search, setSearch] = useState<{ query: string }>();
   const [server, setServer] = useState<string>();
   // An MCP server from Discover that needs its variables filled in.
   const [setup, setSetup] = useState<Entry>();
@@ -306,6 +308,7 @@ export function App() {
                 snapshot={source}
                 ids={[]}
                 sharing={false}
+                search={search}
                 setWorking={setBusy}
                 deployments={() => showSwitch()}
                 deploy={(rows, { group, folder }) => {
@@ -352,6 +355,10 @@ export function App() {
                         add: () => showSettings("sources"),
                         discover: () => changePage("discover"),
                       },
+                }}
+                find={(query) => {
+                  setSearch({ query });
+                  changePage("discover");
                 }}
                 staged={staged}
                 setStaged={setStaged}

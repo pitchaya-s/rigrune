@@ -5,6 +5,7 @@ import { notes, settle } from "./notes.mjs";
 import { sessions } from "./sessions.mjs";
 import { repository } from "./repository.mjs";
 import { projectFile, trials } from "./answers.mjs";
+import { suggestions } from "./suggestions.mjs";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
@@ -567,6 +568,16 @@ try {
   await click("Review");
   await page.getByText("What it asks for").waitFor();
   await capture("projects", page.locator("main:visible"));
+
+  await suggestions(page, left);
+  await page.setViewportSize({ width: 1280, height: 930 });
+  await page.getByRole("button", { name: /^All resources/ }).click();
+  await click("Rescan");
+  await page.getByRole("button", { name: /^Deploy & sync/ }).click();
+  await click("Deploy");
+  await click("Suggest for projects");
+  await page.getByRole("button", { name: /^storefront/ }).click();
+  await capture("suggest", page.locator("main:visible"));
 } finally {
   for (const f of cleanup) await f();
 }

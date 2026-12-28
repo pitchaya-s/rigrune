@@ -1,8 +1,46 @@
 # Set up a project
 
-A project can say which skills, agents, commands and MCP servers it needs in a file named `apm.yml`. Whoever clones it installs them in one step, at the exact commits the file names. The format comes from [Agent Package Manager](https://microsoft.github.io/apm/) (APM), a command-line tool by Microsoft. RigRune reads and writes the file itself, so nobody needs APM, and people who use APM get the same resources from it.
+There are two ways to give a project what it needs. RigRune can [pick from your library](#get-suggestions-from-your-library) by what the project uses, or [install what the project's own file asks for](#install-what-a-project-asks-for).
+
+## Get suggestions from your library
+
+RigRune reads which frameworks, services and tools a project uses, and picks the skills and agents in your library that are about them. Each project gets a collection of its own, such as **Projects/storefront**, that is deployed only there.
+
+1. Open **Deploy & sync → Deploy** and choose **Suggest for projects**. The list has the projects you added, and other folders where you used Claude Code or Codex.
+2. Select a project. Each row is something the project uses, with the file that says so and what RigRune picked for it. To pick something else, choose **more** at the end of the row. To leave it out, clear the checkbox.
+3. Check **Deploy to**. It starts with the harnesses that you use in this project.
+4. Choose **Review**. To set up several projects at once, tick them in the list first.
+5. Choose **Apply changes**. **History** can undo it.
+
+```bash
+cd ~/code/storefront
+rigrune project suggest
+rigrune project suggest --more                          # what else fits
+rigrune project suggest --skip Docker --add stripe-cli
+rigrune project suggest --all                           # every project
+```
+
+![The suggestions for a project, with what it uses, the file that says so and a skill for each](assets/suggest-light.png#only-light){ .preview loading=lazy }
+![The suggestions for a project, with what it uses, the file that says so and a skill for each](assets/suggest-dark.png#only-dark){ .preview loading=lazy }
+
+Suggestions only come from your library. For what your library has nothing about, the page has buttons that search [Discover](discover.md).
+
+### How RigRune picks
+
+- It reads package files such as `package.json`, `pyproject.toml`, `Cargo.toml` and `go.mod`, along with Dockerfiles, Compose files, GitHub workflows and Terraform files. It also looks at the names of files and the languages of the code. It doesn't read source code or `.env` files.
+- It picks one resource for a technology, and at most 14 for a project. What the project is built on comes first. MCP servers are listed with the others, but you pick those yourself.
+- Your favorites and skills made by the technology's own team are ahead of others. When several skills could fit, it also counts how many people installed each one from [skills.sh](https://skills.sh). You can [turn that lookup off](privacy.md#hosts-rigrune-contacts).
+- What already loads in the project, from Home or from its own files, isn't suggested again.
+
+The page says about how many tokens the picks take at the start of every session, because each harness lists the skills it has there.
+
+### When the project changes
+
+Come back whenever you like. RigRune only suggests something for what is new in the project. What you left out stays out, and what was for something the project no longer uses is marked for removal. The collection is like any other, so you can also add to it in the library.
 
 ## Install what a project asks for
+
+A project can say which skills, agents, commands and MCP servers it needs in a file named `apm.yml`. Whoever clones it installs them in one step, at the exact commits the file names. The format comes from [Agent Package Manager](https://microsoft.github.io/apm/) (APM), a command-line tool by Microsoft. RigRune reads and writes the file itself, so nobody needs APM, and people who use APM get the same resources from it.
 
 1. Open **Discover → Project setup**. It lists the projects RigRune knows that have an `apm.yml`. For another one, enter its folder and choose **Review**.
 2. Read what the file asks for, where each resource comes from, and [what it can do](discover.md#what-this-can-do). **Left out** says what RigRune can't install and why.

@@ -76,8 +76,11 @@ export function Marketplace({
   install,
   setUp,
   installTarget,
+  asked,
 }: Omit<CardActions, "choose"> & {
   machine: Machine;
+  /** A search that another page asked for. */
+  asked?: { query: string };
   choose: (entry: Entry, matches: Entry[]) => void;
 }) {
   // No selection shows every kind.
@@ -154,10 +157,17 @@ export function Marketplace({
     reset();
     return () => window.clearTimeout(timer.current);
   }, [sources.join()]);
-  async function search(append = false) {
+  useEffect(() => {
+    if (!asked) return;
+    setQuery(asked.query);
+    setKinds([]);
+    reset();
+    void search(false, asked.query);
+  }, [asked]);
+  async function search(append = false, asked?: string) {
     window.clearTimeout(timer.current);
-    const q = query.trim();
-    if (!online || q.length < 2 || loading) return;
+    const q = (asked ?? query).trim();
+    if (!online || q.length < 2 || (loading && !asked)) return;
     const id = ++request.current;
     const requests = append
       ? more

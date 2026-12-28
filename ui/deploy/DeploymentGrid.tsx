@@ -1,5 +1,11 @@
 import { Prose } from "../components/Prose";
-import { LayoutGrid, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import {
+  LayoutGrid,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  FolderCheck,
+} from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { ScrollTable } from "../components/ScrollTable";
@@ -50,6 +56,8 @@ type Props = {
   manageHarnesses: () => void;
   addProject: () => void;
   start: Start;
+  /** Opens suggestions for projects. */
+  suggest: () => void;
   /** Deployments chosen on another tab, to review here at once. */
   staged?: Row[];
   reviewed: () => void;
@@ -71,6 +79,7 @@ export function DeploymentGrid({
   manageHarnesses,
   addProject,
   start,
+  suggest,
   staged,
   reviewed,
   connect,
@@ -351,6 +360,14 @@ export function DeploymentGrid({
             {updates.length === 1 ? "update" : "updates"}
           </button>
         )}
+        <button
+          className={outline}
+          title="Pick what suits each project from your library"
+          onClick={suggest}
+        >
+          <FolderCheck />
+          Suggest for projects
+        </button>
         <Profiles
           station={stations[0]}
           named={all.length > 1}

@@ -5,7 +5,7 @@ pub(super) mod commands;
 pub(super) mod logs;
 mod plugins;
 mod shell;
-mod weight;
+pub(super) mod weight;
 
 use super::checkout;
 use crate::{

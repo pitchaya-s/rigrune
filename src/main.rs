@@ -14,6 +14,7 @@ mod package;
 mod patch;
 mod permissions;
 mod secrets;
+mod stack;
 mod system;
 
 use catalog::Catalog;

@@ -8,6 +8,7 @@ use super::{
 use crate::{
     Request, Target,
     deploy::{Action, Existing, batch::Selection},
+    library::suggest::Choice,
 };
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
@@ -25,14 +26,14 @@ pub(super) struct Answers {
 }
 
 /// `together` sends even one row as a batch, which is how the library notices
-/// a switch to another profile.
+/// a switch to another profile. It holds what projects get in the same step.
 pub(super) fn review(
     c: &Client,
     scan: &Value,
     mut rows: Vec<Selection>,
     answers: &Answers,
     minutes: Option<u32>,
-    together: bool,
+    together: Option<Vec<Choice>>,
     consent: Consent,
 ) -> Result<()> {
     let names = Names::new(c, scan);
@@ -66,10 +67,11 @@ pub(super) fn review(
     };
     let version = scan["version"].as_u64().context("Missing version")?;
     let request = |rows: &[Selection], review: Option<String>| -> Result<Request> {
-        let (false, [row]) = (together, rows) else {
+        let (None, [row]) = (&together, rows) else {
             return Ok(Request::Batch {
                 version,
                 rows: serde_json::from_value(serde_json::to_value(rows)?)?,
+                projects: together.clone().unwrap_or_default(),
                 review,
             });
         };
@@ -132,28 +134,29 @@ pub(super) fn review(
         return c.print(&c.call(request(&rows, Some(review))?)?);
     }
 
-    let sections = rows
-        .iter()
-        .map(|row| {
-            let Target {
-                group,
-                harness,
-                project,
-            } = &row.target;
-            let path = project.as_ref().map(|path| path.to_string_lossy());
-            let line = format!(
-                " · {group} · {harness} · {}",
-                path.as_deref().unwrap_or(names.home)
-            );
-            let (verb, to) = match row.action {
-                Action::Enable => ("Deploy", "to"),
-                Action::Disable => ("Remove", "from"),
-                Action::Refresh => ("Update", "for"),
-            };
-            let place = names.place(path.as_deref());
-            (line, format!("{verb} {group} {to} {harness} in {place}"))
-        })
-        .collect::<Vec<_>>();
+    // What the projects get comes before the changes to files.
+    let library = together.as_ref().filter(|projects| !projects.is_empty());
+    let library = library.map(|_| (String::new(), "Your library".into()));
+    let places = rows.iter().map(|row| {
+        let Target {
+            group,
+            harness,
+            project,
+        } = &row.target;
+        let path = project.as_ref().map(|path| path.to_string_lossy());
+        let line = format!(
+            " · {group} · {harness} · {}",
+            path.as_deref().unwrap_or(names.home)
+        );
+        let (verb, to) = match row.action {
+            Action::Enable => ("Deploy", "to"),
+            Action::Disable => ("Remove", "from"),
+            Action::Refresh => ("Update", "for"),
+        };
+        let place = names.place(path.as_deref());
+        (line, format!("{verb} {group} {to} {harness} in {place}"))
+    });
+    let sections = library.into_iter().chain(places).collect::<Vec<_>>();
     review::finish(c, consent.yes, &plan, &sections, names.home, |review| {
         request(&rows, Some(review))
     })

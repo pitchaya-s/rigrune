@@ -33,7 +33,7 @@ Keep skills and MCP servers in one library, choose which coding agents can use t
 
 -   :material-folder-cog-outline: **Set up a project**
 
-    Install what a repository asks for in one step, or write the file for others.
+    Get suggestions by what a project uses, or install what its own file asks for.
 
     [Set up a project →](projects.md)
 

@@ -1084,6 +1084,7 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
         Batch { version, apply } => Request::Batch {
             version,
             rows: read_json()?,
+            projects: vec![],
             review: apply,
         },
         Digests { version } => Request::Digests {

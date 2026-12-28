@@ -36,6 +36,8 @@ A new worktree has only what's committed, so a deployment you didn't commit isn'
 ![Deployment grid with Review demo staged for Codex at Home](assets/deploy-light.png#only-light){ .preview loading=lazy }
 ![Deployment grid with Review demo staged for Codex at Home](assets/deploy-dark.png#only-dark){ .preview loading=lazy }
 
+**Suggest for projects** picks what suits each project from your library. See [Get suggestions](projects.md#get-suggestions-from-your-library).
+
 The dashed cell is a staged change. **Clear all** discards the selection before review. To target a repository instead of Home, select its project destination first. **Display** groups the rows by collection or location, shows only what is deployed, and picks which harnesses and collections appear.
 
 With several locations in view, select a collection to show or hide its locations. While they are hidden, its row says where it is: **1 of 3** means that it works in one of the three locations in view, and pointing at it lists them. With more than 10 collections, they start hidden. **Display → Expand all collections** opens them all.

@@ -26,6 +26,7 @@ mod rows;
 mod run;
 mod sessions;
 mod settings;
+mod suggest;
 mod sync;
 mod trial;
 mod workspace;
@@ -158,10 +159,10 @@ enum Command {
         after_help = "Examples:\n  rigrune profile save Frontend\n  rigrune profile Writing\n  rigrune profile\nA profile is what is deployed in Home: which collections, in which harnesses. Switching removes and deploys what differs, after one review, and rigrune undo takes it back. Projects keep what they have. Sessions that are open may need a restart."
     )]
     Profile(profile::Command),
-    /// Set up a project from its apm.yml, or write one from a collection
+    /// Pick resources that suit a project, or set it up from its apm.yml
     #[command(
         subcommand,
-        after_help = "Examples:\n  rigrune project install\n  rigrune project install ~/work/shop --harness codex\n  rigrune project save Frontend ~/work/shop\napm.yml is the project file of Microsoft's Agent Package Manager (APM). It lists the skills, agents, commands and MCP servers that a project uses. Commit it, and others get the same ones with either program."
+        after_help = "Examples:\n  rigrune project suggest\n  rigrune project suggest ~/work/shop --skip Docker\n  rigrune project install\n  rigrune project save Frontend ~/work/shop\nSuggestions come from your library, by what the project uses. apm.yml is the project file of Microsoft's Agent Package Manager (APM). It lists the skills, agents, commands and MCP servers that a project uses. Commit it, and others get the same ones with either program."
     )]
     Project(project::Command),
     /// Keep skills only in the harnesses that use them

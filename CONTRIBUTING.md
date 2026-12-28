@@ -48,6 +48,17 @@ node scripts/update-prices.mjs
 
 Check the diff for implausible prices before committing.
 
+## Technologies
+
+`src/stack/rules.json` says which packages and files belong to which technology. It is generated from the rules of [stack-analyser](https://github.com/specfy/stack-analyser):
+
+```sh
+git clone --depth 1 https://github.com/specfy/stack-analyser /tmp/stack-analyser
+node scripts/update-stack-rules.mjs /tmp/stack-analyser
+```
+
+Add what is missing there to `src/stack/own.json`.
+
 ## Documentation
 
 The guides in `docs/` are built with MkDocs Material. Preview them with Python 3:

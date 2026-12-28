@@ -3,7 +3,7 @@ import { SelectField } from "../components/FilterMenu";
 import { CollectionField } from "../components/CollectionChoice";
 import { DialogActions } from "../components/Dialog";
 import { CollectionReview, type Hidden, type Secret } from "./CollectionReview";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Compass,
   FolderCode,
@@ -57,6 +57,8 @@ type Input = {
   ids: string[];
   collection?: string;
   sharing: boolean;
+  /** A search that another page asked for. */
+  search?: { query: string };
   setWorking?: (busy: boolean) => void;
   /** Closes the dialog this is shown in when sharing. */
   close?: () => void;
@@ -94,6 +96,7 @@ export function Exchange({
   ids,
   collection = "",
   sharing,
+  search,
   setWorking,
   close = () => {},
   done,
@@ -125,6 +128,13 @@ export function Exchange({
   const [prior, setPrior] = useState("");
   const [remoteSnapshot, setRemoteSnapshot] = useState<Snapshot>();
   const [sent, setSent] = useState("");
+  useEffect(() => {
+    if (!search) return;
+    setSource("Browse");
+    setSelection(undefined);
+    setTree(undefined);
+    setReview("");
+  }, [search]);
   const { enabled } = useHarnesses(snapshot.harnesses);
   const behind =
     sent.startsWith("Updated ") && target === machine.alias && deployments
@@ -420,6 +430,7 @@ export function Exchange({
         <div hidden={!!selection || !!tree || !!review || source !== "Browse"}>
           <Marketplace
             machine={machine}
+            asked={search}
             {...actions}
             inventory={snapshot.inventory}
             catalog={snapshot.catalog}

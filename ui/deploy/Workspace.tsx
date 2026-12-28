@@ -23,6 +23,7 @@ import { GitSync } from "./GitSync";
 import type { Suggested } from "./git";
 import { Permissions } from "./Permissions";
 import { DeploymentGrid, type Start } from "./DeploymentGrid";
+import { Suggestions } from "./Suggestions";
 import { hostKey, readStation, type Row, type Station } from "./stations";
 import {
   alert,
@@ -46,6 +47,8 @@ type Props = {
   manageHarnesses: () => void;
   addProject: () => void;
   start: Start;
+  /** Searches Discover. */
+  find: (query: string) => void;
   /** Deployments to review on the Deploy tab, chosen somewhere else. */
   staged?: Row[];
   setStaged: (rows?: Row[]) => void;
@@ -75,6 +78,7 @@ export function Workspace({
   manageHarnesses,
   addProject,
   start,
+  find,
   staged,
   setStaged,
   busy,
@@ -97,6 +101,7 @@ export function Workspace({
   const [listed, setListed] = useState(false);
   // What the last sync suggests, kept while its deployments are reviewed.
   const [suggested, setSuggested] = useState<Suggested[]>();
+  const [suggesting, setSuggesting] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
   const [generation, setGeneration] = useState(0);
@@ -151,8 +156,9 @@ export function Workspace({
               className={tabButton}
               aria-pressed={mode === tab}
               onClick={() => {
-                if (tab === mode && !detail) return;
+                if (tab === mode && !detail && !suggesting) return;
                 setRemote(undefined);
+                setSuggesting(false);
                 setMode(tab);
                 setAdding(false);
                 setConnecting(false);
@@ -253,7 +259,30 @@ export function Workspace({
           />
         </>
       )}
-      <div hidden={mode !== "Deploy" || !!detail}>
+      {mode === "Deploy" && !detail && suggesting && (
+        <>
+          <button
+            className={goBack}
+            onClick={() => {
+              setSuggesting(false);
+              setReceipt("");
+            }}
+          >
+            <ArrowLeft />
+            Back to deployments
+          </button>
+          <Suggestions
+            key={hostKey(current.machine)}
+            station={current}
+            addProject={addProject}
+            find={find}
+            setBusy={setBusy}
+            changed={store}
+            setReceipt={setReceipt}
+          />
+        </>
+      )}
+      <div hidden={mode !== "Deploy" || !!detail || suggesting}>
         <DeploymentGrid
           key={generation}
           stations={stations}
@@ -263,6 +292,11 @@ export function Workspace({
           manageHarnesses={manageHarnesses}
           addProject={addProject}
           start={start}
+          suggest={() => {
+            setError("");
+            setReceipt("");
+            setSuggesting(true);
+          }}
           staged={staged}
           reviewed={() => setStaged(undefined)}
           connect={(m) =>

@@ -155,6 +155,9 @@ pub struct Plan {
     /// Collections it made for them.
     #[serde(skip)]
     pub grouped: BTreeSet<String>,
+    /// What projects had through suggestions before.
+    #[serde(skip)]
+    pub suited: BTreeMap<PathBuf, Option<crate::library::suggest::Suited>>,
     #[serde(skip)]
     pub next: Vec<Assignment>,
     #[serde(skip)]

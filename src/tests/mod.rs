@@ -139,5 +139,6 @@ mod permissions;
 mod project;
 mod recovery;
 mod refresh;
+mod suggest;
 mod sync;
 mod translations;

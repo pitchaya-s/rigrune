@@ -1,8 +1,9 @@
 //! Assignment requests share the journal and the request timestamp.
-use super::{Session, profiles};
+use super::{Session, profiles, suggest};
 use crate::{
     Target,
     deploy::{self, Action, Choices, Options, batch, recovery},
+    inventory::Inventory,
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
@@ -74,13 +75,18 @@ impl Session<'_> {
         &mut self,
         version: u64,
         rows: &[batch::Selection],
+        projects: &[suggest::Choice],
         review: Option<String>,
     ) -> Result<Value> {
         ensure!(
             version == self.store.state.version,
             "Library changed. Review this machine again."
         );
-        let (inv, state) = (self.scan(), &self.store.state);
+        let inv = self.scan();
+        if !projects.is_empty() {
+            return self.arrange(&inv, rows, projects, review);
+        }
+        let state = &self.store.state;
         let plan = batch::plan(&self.library.home, state, &inv, rows, self.now)?;
         let title = if let Some(review) = &review
             && let members = state.catalog.resolve(&inv, &self.library.home)?
@@ -94,6 +100,31 @@ impl Session<'_> {
             batch_title(rows, &self.library.home)
         };
         self.review_or_apply(plan, review, title)
+    }
+
+    /// Give projects their collections, and deploy those.
+    fn arrange(
+        &mut self,
+        inv: &Inventory,
+        rows: &[batch::Selection],
+        projects: &[suggest::Choice],
+        review: Option<String>,
+    ) -> Result<Value> {
+        let (home, state) = (&self.library.home, &mut self.store.state);
+        let title = suggest::title(state, projects);
+        let first = suggest::arrange(home, state, inv, projects)?;
+        let plan = if rows.is_empty() {
+            let next = state.assignments.clone();
+            let mut plan = deploy::Plan {
+                next,
+                ..Default::default()
+            };
+            crate::compat::sync(home, state, inv, &mut plan)?;
+            plan
+        } else {
+            batch::plan(home, state, inv, rows, self.now)?
+        };
+        self.review_or_apply(suggest::join(first, plan, projects)?, review, title)
     }
 
     pub(super) fn expire(&mut self) -> Result<Value> {

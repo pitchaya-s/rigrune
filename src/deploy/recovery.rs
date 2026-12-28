@@ -2,14 +2,14 @@ mod merge;
 
 use crate::{
     State,
-    catalog::Labels,
+    catalog::{Labels, renamed},
     deploy::{
         Assignment, Ids, Operation, Owned, Plan, directory, files, hash, matches_receipt,
         renamed_keys,
         replaced::{Original, Replaced},
     },
     inventory::links,
-    library::persist,
+    library::{persist, suggest::Suited},
 };
 use anyhow::{Context, Result, ensure};
 use rustix::fs::{RenameFlags, fsync, renameat_with};
@@ -185,6 +185,9 @@ pub struct Record {
     /// Collections made for them.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     grouped: BTreeSet<String>,
+    /// What projects had through suggestions before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    suited: BTreeMap<PathBuf, Option<Suited>>,
     #[serde(default)]
     sharing: Option<crate::mcp::shared::Registry>,
     #[serde(default, skip_serializing_if = "Replaced::is_empty")]
@@ -231,13 +234,18 @@ impl Journal {
         for record in self.pending.iter_mut().chain(&mut self.past) {
             for assignment in &mut record.assignments {
                 let group = &mut assignment.target.group;
-                *group = crate::catalog::renamed(group, from, to);
+                *group = renamed(group, from, to);
             }
             let relabeled = record.relabeled.values_mut();
             for labels in record.deleted.values_mut().chain(
                 relabeled.flat_map(|(before, after)| before.as_mut().into_iter().chain([after])),
             ) {
                 labels.rename(from, to);
+            }
+            let grouped = record.grouped.iter();
+            record.grouped = grouped.map(|g| renamed(g, from, to)).collect();
+            for suited in record.suited.values_mut().flatten() {
+                suited.group = renamed(&suited.group, from, to);
             }
         }
     }
@@ -255,6 +263,9 @@ impl Journal {
             }
             renamed_keys(&mut record.deleted, ids);
             renamed_keys(&mut record.relabeled, ids);
+            for suited in record.suited.values_mut().flatten() {
+                renamed_keys(&mut suited.items, ids);
+            }
         }
     }
     pub fn pending(&self) -> bool {
@@ -352,10 +363,21 @@ pub fn restore(path: &Path, state: &mut State, id: &str) -> Result<()> {
             };
         }
     }
-    for group in record.grouped {
-        if state.catalog.members(&group).next().is_none() {
-            state.catalog.groups.remove(&group);
+    // A folder goes after what was in it. One with other collections stays.
+    for group in record.grouped.iter().rev() {
+        let inside = format!("{group}/");
+        let groups = &mut state.catalog.groups;
+        if !groups.iter().any(|name| name.starts_with(&inside))
+            && state.catalog.members(group).next().is_none()
+        {
+            state.catalog.groups.remove(group);
         }
+    }
+    for (folder, suited) in record.suited {
+        match suited {
+            Some(suited) => state.suited.insert(folder, suited),
+            None => state.suited.remove(&folder),
+        };
     }
     state.assignments = record.assignments;
     state.owned = record.owned;
@@ -427,6 +449,7 @@ pub fn apply(
             .collect(),
         relabeled: BTreeMap::new(),
         grouped: plan.grouped,
+        suited: plan.suited,
         sharing: plan.sharing.as_ref().map(|_| state.sharing.clone()),
         replaced: state.replaced.clone(),
     };

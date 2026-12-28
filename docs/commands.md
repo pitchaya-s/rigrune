@@ -45,7 +45,8 @@ Tab then completes commands, options and the names on this machine: collections,
 | [Read and change a document](library.md#inspect-and-edit) | `inspect`, `configure`, `edit`, `external` |
 | [See which harnesses open a skill](skill-test.md) | `test` |
 | [Deploy collections](deploy.md) | `deploy`, `deployments`, `deployment`, `batch`, `expire`, `compat` |
-| [Set up a project from its file, or write one](projects.md) | `project install`, `project save` |
+| [Get suggestions for a project](projects.md#get-suggestions-from-your-library) | `project suggest` |
+| [Set up a project from its file, or write one](projects.md#install-what-a-project-asks-for) | `project install`, `project save` |
 | [Switch between sets of deployments](deploy.md#switch-between-profiles) | `profile`, `profile save`, `profile rename`, `profile delete` |
 | [Start a harness with a collection](run.md) | `run` |
 | [Let agents use RigRune](run.md#let-agents-use-rigrune) | `teach` |

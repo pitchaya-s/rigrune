@@ -18,7 +18,7 @@ const CLAUDE_LISTING: usize = 1536;
 /// Skills that a harness doesn't list, because someone turned them off there
 /// or kept them for people to start.
 #[derive(Default)]
-pub(super) struct Off {
+pub(in crate::library) struct Off {
     /// Codex applies these in order, so the last match counts.
     codex: Vec<Value>,
     /// Codex lists descriptions too, as it did before 0.176.
@@ -27,7 +27,7 @@ pub(super) struct Off {
 }
 
 impl Off {
-    pub(super) fn read(home: &Path, catalog: &Catalog) -> Self {
+    pub(in crate::library) fn read(home: &Path, catalog: &Catalog) -> Self {
         let text = |path: &str| read_text(&catalog.at_home(home, path)).unwrap_or_default();
         let codex = toml::from_str::<Value>(&text(".codex/config.toml")).unwrap_or_default();
         let claude =
@@ -58,14 +58,14 @@ impl Off {
     }
 }
 
-pub(super) fn document(item: &Resource) -> PathBuf {
+pub(in crate::library) fn document(item: &Resource) -> PathBuf {
     match item.kind {
         "Skill" => item.path.join("SKILL.md"),
         _ => item.path.clone(),
     }
 }
 
-pub(super) fn text(item: &Resource) -> String {
+pub(in crate::library) fn text(item: &Resource) -> String {
     if !matches!(
         item.kind,
         "Skill" | "Agent" | "Command" | "Rule" | instructions::KIND
@@ -75,7 +75,7 @@ pub(super) fn text(item: &Resource) -> String {
     read_text(&document(item)).unwrap_or_default()
 }
 
-pub(super) fn fields(item: &Resource, text: &str) -> Map<String, Value> {
+pub(in crate::library) fn fields(item: &Resource, text: &str) -> Map<String, Value> {
     translate::fields(&document(item), text)
 }
 
@@ -110,7 +110,7 @@ fn whole(path: &Path, text: &str, depth: u8, seen: &mut BTreeSet<PathBuf>) -> u6
 }
 
 /// Estimated tokens for each harness that loads something from this item.
-pub(super) fn tokens(
+pub(in crate::library) fn tokens(
     home: &Path,
     item: &Resource,
     text: &str,

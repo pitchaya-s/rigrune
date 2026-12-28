@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Get suggestions for each project. RigRune reads what a project uses, such as Next.js, Stripe or Terraform, and picks what is about it from your library, with a reason for each. Every project gets a collection of its own that is deployed only there, after a review, and you can set up several at once. Later it only suggests something for what is new in the project. Open **Deploy & sync → Deploy → Suggest for projects**, or run `rigrune project suggest`. See [Get suggestions from your library](https://pitchaya-s.github.io/rigrune/projects/#get-suggestions-from-your-library).
 - [Sessions](https://pitchaya-s.github.io/rigrune/sessions/) works after OpenCode updates to version 2. It stopped with **UNIQUE constraint failed: sources.name**, because OpenCode 2 copies your older sessions and keeps the originals. They now show once, with the answers that OpenCode 2 wrote, and without the sessions you deleted there. RigRune reads all session logs again the first time.
 - **Sessions** and **Memory** are tabs of one page, **Sessions & memory**. A search stays when you switch between them.
 - An MCP server that you turned off in a harness, by removing its deployment, still syncs and copies to other computers. It stayed behind with **Re-enable the original server before copying it**. You can also change how it's shared, and its page says **Turned off in this file** instead of **Still starts its own copy**.
