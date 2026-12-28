@@ -102,7 +102,9 @@ export const projectFile = (page, folder) =>
     };
     window.__TAURI_INTERNALS__.invoke = async (cmd, params) => {
       if (params.request?.action === "project") return found;
-      const result = await invoke(cmd, params);
+      // Without a base, the reply is the whole library instead of what changed.
+      const whole = params.request?.action === "scan" ? { base: null } : {};
+      const result = await invoke(cmd, { ...params, ...whole });
       if (params.request?.action === "scan")
         result.guide.ready = found.harnesses;
       return result;
