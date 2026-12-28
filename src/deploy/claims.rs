@@ -176,17 +176,21 @@ impl Planner<'_> {
             } else {
                 "jsonc"
             };
-            let alternate = document.with_extension(suffix);
+            let mut alternate = document.with_extension(suffix);
+            let rules =
+                |path: &Path| matches!(self.state.owned.get(path), Some(Owned::Hooks { .. }));
+            if rules(&document) {
+                std::mem::swap(&mut document, &mut alternate);
+            }
             let ours = |path: &Path| self.prior.get(path).is_some_and(|ids| ids.contains(id));
             if !ours(&document) && alternate.try_exists()? {
                 // The harness reads both files. A name in the .jsonc one wins.
                 let named = self.inventory.items.iter().find(|other| {
                     other.kind == "MCP" && other.path == alternate && other.name == item.name
                 });
-                // OpenCode's skill isolation lives in opencode.jsonc. Keep its
+                // OpenCode's skill isolation lives in one of them. Keep its
                 // receipt independent so an MCP update can't retire the deny rules.
-                let rules = matches!(self.state.owned.get(&alternate), Some(Owned::Hooks { .. }));
-                if !rules {
+                if !rules(&alternate) {
                     let servers = |path| {
                         crate::inventory::parse_config(path)
                             .is_ok_and(|settings| settings.get("mcp").is_some())

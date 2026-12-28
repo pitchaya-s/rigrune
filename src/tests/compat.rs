@@ -274,6 +274,57 @@ fn opencode_rules_move_out_of_config_json() -> Result<()> {
 }
 
 #[test]
+fn opencode_rules_and_servers_go_into_different_files() -> Result<()> {
+    // Both in one review, and the server first.
+    for together in [true, false] {
+        let f = Fixture::new()?;
+        let dir = f.lib.home.join(".config/opencode");
+        let (rules, servers) = (dir.join("opencode.json"), dir.join("opencode.jsonc"));
+        let original = "{\n  // mine\n  \"model\": \"a/b\"\n}\n";
+        fs::create_dir_all(&dir)?;
+        fs::write(&servers, original)?;
+        let source = f.source.join(".mcp.json");
+        fs::write(&source, r#"{"mcpServers":{"docs":{"command":"docs"}}}"#)?;
+        f.change_catalog(|c| {
+            c.groups.insert("Servers".into());
+            let mut labels = Labels::default();
+            labels.groups.insert("Servers".into());
+            c.labels
+                .insert(format!("mcp:{}#docs", source.display()), labels);
+        })?;
+        let deploy = |action: &str, both: &[usize]| -> Result<()> {
+            let snap = f.lib.execute(Request::Scan)?;
+            let mut request = rows(&f, &["OpenCode", "Claude Code"], action, &snap["version"]);
+            request["rows"][0]["target"] =
+                json!({"group": "Servers", "harness": "OpenCode", "project": null});
+            let picked = both.iter().map(|i| request["rows"][*i].clone());
+            request["rows"] = picked.collect();
+            apply(&f, request).map(drop)
+        };
+        if together {
+            deploy("enable", &[0, 1])?;
+        } else {
+            deploy("enable", &[0])?;
+            deploy("enable", &[1])?;
+        }
+        let doc: Value = serde_json::from_str(&fs::read_to_string(&rules)?)?;
+        assert_eq!(doc, json!({"permission": {"skill": {"review": "deny"}}}));
+        assert!(fs::read_to_string(&servers)?.contains("\"docs\""));
+        let snap = f.lib.execute(Request::Scan)?;
+        assert_eq!(switch(&snap, "OpenCode")["applied"], true);
+
+        // A server that comes later stays out of the rules' file.
+        deploy("disable", &[0])?;
+        deploy("enable", &[0])?;
+        assert!(fs::read_to_string(&servers)?.contains("\"docs\""));
+        deploy("disable", &[0, 1])?;
+        assert!(!rules.exists());
+        assert_eq!(fs::read_to_string(&servers)?, original);
+    }
+    Ok(())
+}
+
+#[test]
 fn opencode_2_servers_are_found_and_kept_in_place() -> Result<()> {
     let f = Fixture::new()?;
     let file = f.lib.home.join(".config/opencode/opencode.json");

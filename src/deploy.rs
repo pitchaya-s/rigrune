@@ -216,11 +216,18 @@ impl Plan {
             }
             let real = real.unwrap_or_else(|| path.clone());
             if let Some(other) = files.insert(real, path.clone()) {
-                self.blocked.push(format!(
-                    "{} and {} are the same file through a link. Review them separately.",
-                    other.display(),
-                    path.display()
-                ));
+                self.blocked.push(if other == *path {
+                    format!(
+                        "{} would change twice. Review its changes separately.",
+                        path.display()
+                    )
+                } else {
+                    format!(
+                        "{} and {} are the same file through a link. Review them separately.",
+                        other.display(),
+                        path.display()
+                    )
+                });
             }
         }
         if !self.links.is_empty() {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Deploy MCP servers to OpenCode and skills to other harnesses when OpenCode's settings are in `opencode.jsonc`. RigRune stopped with **are the same file through a link. Review them separately**, or with **RigRune manages opencode.jsonc** when the servers were there first.
+
 ## 0.1.0-beta.6
 
 Set up every harness with one config, see when your limits reset and carry on in another harness when they run out, and connect to machines with large libraries.

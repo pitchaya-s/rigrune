@@ -42,6 +42,35 @@ fn legacy(home: &Path, state: &State, harness: &str) -> Option<&'static str> {
         .filter(|file| denied(state, &state.catalog.at_home(home, file)).is_some())
 }
 
+/// The settings file for a harness's skill rules. A file holds servers or
+/// rules, so OpenCode's rules go into opencode.json when its servers are in
+/// opencode.jsonc. It reads both.
+fn rules_file(
+    home: &Path,
+    state: &State,
+    harness: &str,
+    file: &'static str,
+    operations: &[Operation],
+) -> &'static str {
+    const OTHER: &str = ".config/opencode/opencode.json";
+    if harness != "OpenCode" {
+        return file;
+    }
+    let at = |file| state.catalog.at_home(home, file);
+    if denied(state, &at(OTHER)).is_some() {
+        return OTHER;
+    }
+    let taken = |path: PathBuf| {
+        state.owned.contains_key(&path) || operations.iter().any(|op| op.destination() == &path)
+    };
+    let free = denied(state, &at(file)).is_some() || !taken(at(file));
+    if free || taken(at(OTHER)) {
+        file
+    } else {
+        OTHER
+    }
+}
+
 #[derive(Serialize)]
 pub struct Switch {
     pub harness: &'static str,
@@ -120,6 +149,7 @@ pub fn switches(home: &Path, state: &State, inv: &Inventory) -> Vec<Switch> {
     SWITCHES
         .iter()
         .map(|&(harness, file, folders)| {
+            let file = rules_file(home, state, harness, file, &[]);
             let (applied, denied) = match harness {
                 "GitHub Copilot" => (inv.imports.ignores(harness, ".claude/skills"), vec![]),
                 "Grok" => (inv.imports.grok.applied(), vec![]),
@@ -640,6 +670,7 @@ fn deny_ops(
 pub fn sync(home: &Path, state: &State, inv: &Inventory, plan: &mut Plan) -> Result<()> {
     let mut extra = vec![];
     for (harness, file, folders) in SWITCHES {
+        let file = rules_file(home, state, harness, file, &plan.operations);
         // A first Grok deployment may create its settings directory in this batch.
         let deploying_grok =
             harness == "Grok" && plan.next.iter().any(|a| a.target.harness == "Grok");
@@ -890,6 +921,7 @@ pub fn plan(home: &Path, state: &State, inv: &Inventory, harness: &str, on: bool
         .iter()
         .find(|(h, ..)| *h == harness)
         .context("RigRune can't switch this harness. Change its own settings instead")?;
+    let file = rules_file(home, state, harness, file, &[]);
     let mut changes = vec![];
     let mut restricted = BTreeMap::new();
     // An explicit Grok switch change applies even before the first deployment.
