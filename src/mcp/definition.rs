@@ -8,6 +8,10 @@ use super::variables;
 /// Where harnesses keep the address of a remote server.
 pub(super) const URLS: [&str; 3] = ["httpUrl", "serverUrl", "url"];
 
+/// Its harness has something else there, or the backup of a server that is
+/// turned off is gone.
+const UNREADABLE: &str = "RigRune can't read how this server starts. Deploy its collection to the harness it came from, or add it again";
+
 /// Notes for people. No harness acts on them.
 pub(super) const LABELS: [&str; 10] = [
     "$comment",
@@ -26,12 +30,13 @@ pub(super) const LABELS: [&str; 10] = [
 /// References to environment variables get one form for every harness.
 /// No environment lookup or command execution occurs here.
 pub fn canonical(item: &Resource) -> Result<Value> {
-    let h = crate::native::owner(item);
     let value = item.server.as_ref().context("No MCP definition")?;
-    let mut map = value
-        .as_object()
-        .context("Re-enable the original server before copying it")?
-        .clone();
+    library(crate::native::owner(item), value)
+}
+
+/// The library's form of a server from the settings of `h`.
+pub(super) fn library(h: &str, value: &Value) -> Result<Value> {
+    let mut map = value.as_object().context(UNREADABLE)?.clone();
     // Harnesses write these out even when nothing is set.
     map.retain(|key, value| match key.as_str() {
         "tools" => *value != json!(["*"]),
@@ -95,7 +100,7 @@ pub fn canonical(item: &Resource) -> Result<Value> {
         } else {
             "settings"
         },
-        if item.server.as_ref().is_some_and(|s| launch(s).is_ok()) {
+        if launch(value).is_ok() {
             "Share this server under MCP servers to deploy it with its settings"
         } else {
             "Add this server to the other tool by hand, or make a version without them"
@@ -275,6 +280,23 @@ pub fn runnable(program: &str) -> bool {
         || program.starts_with('/') && !program.contains(char::is_control)
 }
 
+/// Start a program by its name instead of its full path, where this computer's
+/// PATH finds the same one. Other computers can have it somewhere else.
+pub fn by_name(definition: &mut Value) {
+    let Some(program) = definition["command"].as_str().map(std::path::Path::new) else {
+        return;
+    };
+    let name = program.file_name().and_then(|name| name.to_str());
+    let path = std::env::var("PATH").unwrap_or_default();
+    if let Some(name) = name.filter(|name| program.is_absolute() && crate::deploy::valid_name(name))
+        && let Some(found) = super::shared::which(name, &path)
+        && let (Ok(found), Ok(program)) = (found.canonicalize(), program.canonicalize())
+        && found == program
+    {
+        definition["command"] = json!(name);
+    }
+}
+
 /// Whether other harnesses on this computer could run or reach the server.
 /// Another computer may not have the same path, so packages are stricter.
 pub fn deployable(definition: &Value) -> Result<()> {
@@ -402,9 +424,7 @@ pub(super) fn text(value: &Value, what: &str) -> Result<String> {
 /// Split a local server entry into the config RigRune starts it with and the
 /// settings that stay on the harness entry. Nothing is expanded or run.
 pub fn launch(server: &Value) -> Result<(Value, Map<String, Value>)> {
-    let map = server
-        .as_object()
-        .context("Re-enable the original server before sharing it")?;
+    let map = server.as_object().context(UNREADABLE)?;
     let kind = map.get("type").and_then(Value::as_str).unwrap_or_default();
     let command = map.get("command");
     ensure!(

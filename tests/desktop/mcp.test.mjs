@@ -302,7 +302,7 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
   );
   assert.equal(await pane.getByTitle("More actions").count(), 0);
   await click("Edit config");
-  await pane.getByRole("heading", { name: "Shared config · docs" }).waitFor();
+  await pane.getByRole("heading", { name: "Shared config of docs" }).waitFor();
   await pane.locator(".cm-content").waitFor();
   await click("Back to details");
   await pane.getByRole("button", { name: "Test connection" }).waitFor();

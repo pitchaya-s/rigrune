@@ -33,7 +33,14 @@ export function Deployments({
 }: Props) {
   const members = Object.keys(row.members ?? {}).filter((id) => id !== row.id);
   const apart = row.apart ?? [];
-  const own = !!row.members?.[row.id]?.standalone || apart.includes(row.id);
+  const items = new Map(
+    snapshot.inventory.items.map((item) => [item.id, item]),
+  );
+  const off = (id: string) => items.get(id)?.scope === "Paused";
+  const own =
+    !!row.members?.[row.id]?.standalone ||
+    apart.includes(row.id) ||
+    off(row.id);
   const locations = new Map<string | null, Set<string>>();
   for (const { project, harness } of row.targets) {
     const names = locations.get(project) ?? new Set<string>();
@@ -48,12 +55,8 @@ export function Deployments({
     !row.conflicts?.length
   )
     return null;
-  const entries = new Map(
-    snapshot.inventory.items.map((item) => [item.id, item]),
-  );
-
   function entry(id: string, linked = false) {
-    const item = entries.get(id);
+    const item = items.get(id);
     const member = row.members?.[id];
     const source = member ?? item;
     if (!source)
@@ -82,6 +85,11 @@ export function Deployments({
         </span>
         {apart.includes(id) && (
           <Warning>Still starts its own copy. Review to connect it.</Warning>
+        )}
+        {off(id) && (
+          <span className="mt-1 block text-xs">
+            Turned off in this file. Deploy its collection to turn it on.
+          </span>
         )}
       </span>
     );
@@ -112,7 +120,7 @@ export function Deployments({
           <input
             type="checkbox"
             data-match={row.members?.[id] ? undefined : true}
-            disabled={!row.members?.[id] && !entries.has(id)}
+            disabled={!row.members?.[id] && !items.has(id)}
             checked={selected.includes(id)}
             onChange={(e) =>
               setSelected(

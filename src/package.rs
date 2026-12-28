@@ -335,11 +335,12 @@ impl Package {
                 .find(|r| r.id == *id)
                 .context("A selected resource disappeared")?;
             if item.server.is_some() {
-                let server = crate::mcp::canonical(item)
+                let mut server = crate::mcp::canonical(item)
                     .with_context(|| format!("Cannot share {}", item.name))?;
+                crate::mcp::by_name(&mut server);
                 ensure!(
                     crate::mcp::portable(&server).is_ok(),
-                    "Cannot share {}. It starts from {}, a path other machines may not have",
+                    "Cannot share {}. It starts from {}, a path other machines may not have. Add its folder to your PATH first",
                     item.name,
                     server["command"].as_str().unwrap_or_default()
                 );

@@ -457,10 +457,9 @@ impl Planner<'_> {
             return false;
         }
         let shared = shared.is_some();
-        let same = there
-            .server
-            .as_ref()
-            .is_some_and(|other| server_key(there, other) == server_key(item, server));
+        // One that is turned off isn't in the file.
+        let other = there.server.as_ref().filter(|_| there.scope != "Paused");
+        let same = other.is_some_and(|other| server_key(there, other) == server_key(item, server));
         // Someone edited the entry this assignment put there.
         if same && !shared && !self.active.contains(&item.id) {
             exclusions.insert(item.id.clone());

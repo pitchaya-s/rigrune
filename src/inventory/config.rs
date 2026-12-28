@@ -82,6 +82,7 @@ impl Inventory {
             return Ok(());
         }
         self.follow(catalog, path)?;
+        self.settings.insert(path.to_owned(), h);
         let mut doc = parse_config(path)?;
         let plugin = h == crate::native::LIBRARY_READER;
         if plugin {

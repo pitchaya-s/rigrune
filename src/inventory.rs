@@ -52,6 +52,9 @@ pub struct Inventory {
     /// Settings files that are links, with the file each leads to.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub linked: BTreeMap<PathBuf, PathBuf>,
+    /// The harness of each settings file with MCP servers.
+    #[serde(skip)]
+    pub settings: BTreeMap<PathBuf, &'static str>,
     #[serde(skip)]
     pub imports: crate::compat::Imports,
     /// Skill permission rules from each harness's own settings.
@@ -279,6 +282,8 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
         {
             for (id, name) in entries {
                 if paused.contains(name) && !inv.items.iter().any(|r| &r.id == id) {
+                    let h = inv.settings.get(path).copied();
+                    let server = crate::mcp::paused(state, h, path, id, name);
                     inv.items.push(Resource {
                         links: vec![],
                         locations: BTreeMap::new(),
@@ -291,7 +296,7 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
                         description:
                             "Disabled in this file. Re-enable the collection to restore this entry."
                                 .into(),
-                        server: Some(Value::Null),
+                        server: Some(server.unwrap_or_default()),
                         hook: None,
                     })
                 }

@@ -11,6 +11,7 @@ pub use catalog::list;
 use consolidate::Member;
 pub use consolidate::lookup;
 pub use diagnostics::Probe;
+pub(crate) use diagnostics::which;
 pub(crate) use store::{load as load_configs, save as save_configs};
 
 pub fn config_path(root: &std::path::Path, s: &Shared) -> std::path::PathBuf {
@@ -254,6 +255,7 @@ pub fn plan(
                 library.insert(&member.name);
                 continue;
             }
+            None if entry.is_some_and(|item| item.scope == "Paused") => "Stays off",
             None => "Managed deployments",
         };
         changes.push(format!(

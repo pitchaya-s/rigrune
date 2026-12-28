@@ -201,9 +201,10 @@ fn variants(
     for (item, key) in items.into_iter().zip(keys) {
         let Some(key) = key else { continue };
         // Every harness needs its own entry for a remote server, and entries
-        // that share a local one are no copies any more.
+        // that share a local one or are turned off are no copies any more.
         let needed = item.kind == "MCP"
-            && (crate::mcp::shared::lookup(sharing, &item.id).is_some()
+            && (item.scope == "Paused"
+                || crate::mcp::shared::lookup(sharing, &item.id).is_some()
                 || item.scope != "Source"
                     && !(item.server.as_ref()).is_some_and(|s| s.get("command").is_some()));
         if !needed {

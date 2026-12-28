@@ -161,7 +161,7 @@ impl Probe {
 }
 
 /// The program that a search path finds.
-pub(super) fn which(program: &str, path: &str) -> Option<PathBuf> {
+pub(crate) fn which(program: &str, path: &str) -> Option<PathBuf> {
     env::split_paths(path)
         .map(|dir| dir.join(program))
         .find(|p| p.is_file() && rustix::fs::access(p, rustix::fs::Access::EXEC_OK).is_ok())

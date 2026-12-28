@@ -10,8 +10,8 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 pub use definition::{
-    canonical, command_line, deployable, environment, fill, launch, names_secret, personal,
-    portable, reads, translate,
+    by_name, canonical, command_line, deployable, environment, fill, launch, names_secret,
+    personal, portable, reads, translate,
 };
 use serde_json::{Value, json};
 use std::{
@@ -145,6 +145,40 @@ fn entry<'a>(doc: &'a Value, h: &str, name: &str) -> Option<&'a Value> {
     } else {
         doc[server_key(h)].get(name)
     }
+}
+
+/// What a server started before RigRune took it out of a settings file, whose
+/// deployments are off. In the library's form, unless it can't be copied.
+pub(crate) fn paused(
+    state: &crate::State,
+    h: Option<&'static str>,
+    path: &Path,
+    id: &str,
+    name: &str,
+) -> Option<Value> {
+    let own = || {
+        let Some(Owned::Native {
+            baseline: Some((backup, digest)),
+            ..
+        }) = state.owned.get(path)
+        else {
+            return None;
+        };
+        let text = read_text(backup).ok().filter(|t| hash(t) == *digest)?;
+        let doc = crate::inventory::parse_text(path, &text).ok()?;
+        entry(&doc, h?, name).cloned()
+    };
+    let server = match shared::lookup(&state.sharing, id) {
+        None => own()?,
+        // The shared config with the entry's own harness settings.
+        Some(shared) => {
+            let mut config = shared.config().ok()?;
+            let extras = own().map(|own| definition::extras(&own));
+            config.as_object_mut()?.extend(extras.unwrap_or_default());
+            config
+        }
+    };
+    Some(definition::library(h?, &server).unwrap_or(server))
 }
 
 fn insert(

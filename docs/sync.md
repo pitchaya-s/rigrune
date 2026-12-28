@@ -97,5 +97,6 @@ A skill can have 16,384 files and 256 MB, with up to 32 MB in one file. There is
 - The notes Claude Code keeps about your projects, unless you choose to sync them
 - What each harness has in its own settings files
 - Resources with something that looks like a secret. The review lists them under **Stays on this computer** with the reason. An MCP server can [refer to an environment variable](deploy.md#servers-that-need-an-api-key) instead. Unchanged skills from a public GitHub repository are sent, because everyone can read them already. Most have example keys or tests in them.
+- MCP servers that start from a full path, such as `/opt/tools/docs`, because another computer may not have it. When the same program is on your PATH, RigRune sends the server with the program's name instead. The other computers need that program on their PATH too.
 - Resources with the same name and different content, when they are not from different repositories. Keep one of them in your collections.
 - Projects, deployments, settings, sign-ins and usage

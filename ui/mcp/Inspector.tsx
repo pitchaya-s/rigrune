@@ -145,7 +145,7 @@ export function Inspector({
           ? "Review sharing"
           : editing
             ? sharedConfig
-              ? "Shared config · " + row.name
+              ? "Shared config of " + row.name
               : row.name
             : undefined
       }

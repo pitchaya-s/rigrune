@@ -56,6 +56,8 @@ A match that says **Already shared** has a shared server of its own. Tick it to 
 
 Each harness keeps its original name for the server and its own settings, such as a timeout or the enabled switch. You can search for any of those names in **MCP servers**. A shared server doesn't take in new matches by itself. Select it and tick them.
 
+An entry that says **Turned off in this file** came from a deployment that you removed. RigRune took it out of that harness's settings and kept a backup. To connect it again, deploy its collection to that harness.
+
 To unlink one entry, clear its checkbox, choose **Review changes**, then **Apply changes**. RigRune restores the original command in that harness file. Managed copies of the unlinked entry use the last shared config independently. The remaining entries keep sharing, and the shared config retains any environment variables previously merged from the unlinked entry. Choose **Dedicated** to separate the entire group.
 
 RigRune never changes the library's own copy of a server. It checks the files again when you apply a review.

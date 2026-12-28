@@ -26,8 +26,9 @@ impl Member {
                 .get(&item.path)
                 .is_some_and(|ids| ids.contains(&item.id))
         });
-        // The library's own copy stays as it is. Its deployments connect.
-        let standalone = if claimed || item.scope == "Source" {
+        // The library's own copy stays as it is. Its deployments connect, and
+        // so does an entry that is turned off once it's deployed again.
+        let standalone = if claimed || matches!(&*item.scope, "Source" | "Paused") {
             None
         } else {
             let reader = item.readers.first().context("Missing harness")?;

@@ -581,6 +581,74 @@ fn what_cannot_be_sent_stays_and_is_never_deleted_there() -> Result<()> {
 }
 
 #[test]
+fn a_server_that_is_turned_off_still_syncs_by_its_name() -> Result<()> {
+    use crate::mcp::shared::{Mode, which};
+    let desks = Desks::new()?;
+    let program = which("git", &std::env::var("PATH")?).context("No git")?;
+    for (name, share) in [("one", false), ("two", true)] {
+        let desk = desks.desk(name)?;
+        let file = desk.lib.home.join(".codex/config.toml");
+        fs::create_dir_all(file.parent().unwrap())?;
+        // Codex has its own way to name variables.
+        fs::write(
+            &file,
+            format!(
+                "[mcp_servers.{name}]\ncommand = {program:?}\nargs = [\"mcp\"]\nenv_vars = [\"DOCS_KEY\"]\n"
+            ),
+        )?;
+        let id = format!("mcp:{}#{name}", file.display());
+        desk.catalog(|c| {
+            c.add_group("Team");
+            let labels = c.labels.entry(id.clone()).or_default();
+            labels.groups.insert("Team".into());
+        })?;
+        let switch = |enable, review| {
+            desk.lib.execute(Request::Switch {
+                minutes: None,
+                target: Target {
+                    group: "Team".into(),
+                    harness: "Codex".into(),
+                    project: None,
+                },
+                enable,
+                adopt: true,
+                existing: Default::default(),
+                exclude: Default::default(),
+                review,
+            })
+        };
+        let review = |plan: Value| Some(plan["review"].as_str().unwrap().to_owned());
+        switch(true, review(switch(true, None)?))?;
+        if share {
+            let mode = |review| {
+                desk.lib.execute(Request::McpMode {
+                    id: id.clone(),
+                    mode: Mode::Global,
+                    idle: 300,
+                    review,
+                })
+            };
+            mode(review(mode(None)?))?;
+        }
+        switch(false, review(switch(false, None)?))?;
+        assert!(!fs::read_to_string(&file)?.contains(name));
+        let rows = desk.lib.execute(Request::McpList)?;
+        assert_eq!(rows[0]["program"], json!(program));
+        assert!(rows[0]["apart"].as_array().is_none_or(Vec::is_empty));
+
+        desk.connect(&["Team"])?;
+        assert_eq!(desk.settle()?["held"], json!([]));
+        let servers: Value = serde_json::from_str(&desks.show(".mcp.json")?)?;
+        let env = json!({"DOCS_KEY": "${DOCS_KEY}"});
+        let server = json!({"command": "git", "args": ["mcp"], "env": env});
+        assert_eq!(servers["mcpServers"][name], server);
+        switch(true, review(switch(true, None)?))?;
+        assert!(fs::read_to_string(&file)?.contains(name));
+    }
+    Ok(())
+}
+
+#[test]
 fn collections_follow_a_rename_and_stay_while_deployed() -> Result<()> {
     let desks = Desks::new()?;
     let (one, two) = (desks.desk("one")?, desks.desk("two")?);
