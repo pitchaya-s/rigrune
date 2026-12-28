@@ -6,7 +6,7 @@ import type { cleanup } from "../library/cleanable";
 import type { setConfig } from "./sharedConfig";
 import type { setRules } from "./rules";
 import type { Choice, Station } from "./stations";
-import type { Arranged } from "./suggestions";
+import type { Arranged } from "./picks";
 
 /** Answers by conflict. A conflict keeps its answer after it is resolved. */
 export type Decisions = Record<string, Decision>;

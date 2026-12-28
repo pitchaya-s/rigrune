@@ -37,7 +37,7 @@ import {
   type Report,
   type Suggestion,
   type Technology,
-} from "./suggestions";
+} from "./picks";
 
 const list = new Intl.ListFormat("en");
 const compact = new Intl.NumberFormat("en", { notation: "compact" });
