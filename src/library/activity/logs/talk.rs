@@ -12,7 +12,7 @@ use crate::{
 use anyhow::Result;
 use serde_json::Value;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     time::{Instant, SystemTime, UNIX_EPOCH},
@@ -105,6 +105,9 @@ pub(in crate::library) fn sources(home: &Path, catalog: &Catalog) -> Vec<Source>
         });
     }
     found.sort_by_key(|source| std::cmp::Reverse(source.changed));
+    // A database can have a session in two tables.
+    let mut seen = HashSet::new();
+    found.retain(|source| seen.insert((source.path.clone(), source.row.clone())));
     found
 }
 
@@ -112,8 +115,15 @@ fn rows(path: &Path, harness: &'static str) -> Result<Vec<Source>> {
     let db = open(path)?;
     let mut found = Vec::new();
     // OpenCode 2 replaced the table. A database has either or both.
-    for table in ["session", "session_v2"] {
-        let sql = format!("SELECT id,time_updated FROM {table} WHERE parent_id IS NULL");
+    // Deleting a session there leaves the original.
+    let kept = match copied(&db) {
+        0 => String::new(),
+        copied => {
+            format!("AND (time_updated>{copied} OR id IN (SELECT id FROM session_v2))")
+        }
+    };
+    for (table, only) in [("session", kept.as_str()), ("session_v2", "")] {
+        let sql = format!("SELECT id,time_updated FROM {table} WHERE parent_id IS NULL {only}");
         let Ok(mut stmt) = db.prepare(&sql) else {
             continue;
         };
@@ -129,6 +139,18 @@ fn rows(path: &Path, harness: &'static str) -> Result<Vec<Source>> {
         }
     }
     Ok(found)
+}
+
+/// When OpenCode 2 finished copying the sessions of OpenCode 1 into its own
+/// tables, under the same IDs. It keeps the originals, which OpenCode 1 can
+/// still add to. 0 when it hasn't.
+fn copied(db: &rusqlite::Connection) -> i64 {
+    db.query_row(
+        "SELECT time_updated FROM kv WHERE key='migration.v1-v2' AND json_extract(value,'$.phase')='completed'",
+        [],
+        |r| r.get(0),
+    )
+    .unwrap_or_default()
 }
 
 /// The names Codex gave its sessions.
@@ -516,7 +538,7 @@ fn opencode(path: &Path, id: &str) -> Result<Option<Session>> {
         ..Default::default()
     };
     for table in ["session", "session_v2"] {
-        let sql = format!("SELECT directory,title FROM {table} WHERE id=?1");
+        let sql = format!("SELECT directory,coalesce(title,'') FROM {table} WHERE id=?1");
         if let Ok((cwd, title)) = db.query_row(&sql, [id], |r| Ok((r.get(0)?, r.get(1)?))) {
             (found.cwd, found.title) = (cwd, title);
         }
@@ -531,18 +553,35 @@ fn opencode(path: &Path, id: &str) -> Result<Option<Session>> {
         "SELECT json_extract(m.data,'$.role')='user',{TIME},json_extract(p.data,'$.text') \
          FROM part p JOIN message m ON m.id=p.message_id WHERE p.session_id=?1 \
          AND substr(p.data,1,300) LIKE '%\"type\":\"text\"%' AND json_extract(p.data,'$.type')='text' \
-         AND json_extract(p.data,'$.synthetic') IS NOT 1 AND json_extract(p.data,'$.ignored') IS NOT 1 \
-         ORDER BY p.time_created,p.id"
+         AND json_extract(p.data,'$.synthetic') IS NOT 1 AND json_extract(p.data,'$.ignored') IS NOT 1"
     );
-    if let Ok(mut stmt) = db.prepare(&old) {
+    // What OpenCode 2 has as well, or deleted there.
+    let only = format!(
+        "AND m.time_created>{} AND NOT EXISTS(SELECT 1 FROM session_message c WHERE c.id=m.id)",
+        copied(&db)
+    );
+    let order = "ORDER BY p.time_created,p.id";
+    let stmt = db.prepare(&format!("{old} {only} {order}"));
+    if let Ok(mut stmt) = stmt.or_else(|_| db.prepare(&format!("{old} {order}"))) {
         let mut rows = stmt.query([id])?;
         while let Some(row) = rows.next()? {
             let text = row.get::<_, Option<String>>(2)?.unwrap_or_default();
             found.add(row.get(0)?, &row.get::<_, String>(1)?, &text);
         }
     }
+    // Answers had their text in the message before it got a table of its own.
+    let mut parts = HashMap::<String, Vec<String>>::new();
+    let sql = "SELECT message_id,json_extract(data,'$.text') FROM session_part \
+               WHERE session_id=?1 AND type='text' ORDER BY message_id,ordinal";
+    if let Ok(mut stmt) = db.prepare(sql) {
+        let mut rows = stmt.query([id])?;
+        while let Some(row) = rows.next()? {
+            let text = row.get::<_, Option<String>>(1)?.unwrap_or_default();
+            parts.entry(row.get(0)?).or_default().push(text);
+        }
+    }
     let new = format!(
-        "SELECT p.type,{TIME},p.data FROM session_message p WHERE p.session_id=?1 \
+        "SELECT p.type,{TIME},p.data,p.id FROM session_message p WHERE p.session_id=?1 \
          AND p.type IN ('user','assistant') ORDER BY p.seq"
     );
     if let Ok(mut stmt) = db.prepare(&new) {
@@ -554,6 +593,9 @@ fn opencode(path: &Path, id: &str) -> Result<Option<Session>> {
             if mine {
                 found.add(true, &time, text(&data["text"]));
             }
+            for part in parts.remove(&row.get::<_, String>(3)?).unwrap_or_default() {
+                found.add(mine, &time, &part);
+            }
             for part in data["content"].as_array().into_iter().flatten() {
                 if part["type"] == "text" {
                     found.add(mine, &time, text(&part["text"]));
@@ -561,5 +603,7 @@ fn opencode(path: &Path, id: &str) -> Result<Option<Session>> {
             }
         }
     }
+    // Both versions can go on with a session.
+    found.messages.sort_by(|a, b| a.time.cmp(&b.time));
     Ok(Some(found))
 }

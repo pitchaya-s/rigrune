@@ -25,7 +25,7 @@ use std::{
 
 const FILE: &str = "sessions.db";
 /// Another version starts over, which reads every log again.
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 /// How long one request reads logs. The next one goes on from there, so a list
 /// shows the latest sessions at once, and years of logs come in after them.
 const TURN: Duration = Duration::from_millis(1200);
@@ -684,6 +684,47 @@ mod tests {
         assert!(!copy.exists());
         assert_eq!(h.list("")?, json!({"off": true}));
         assert!(!copy.exists());
+        Ok(())
+    }
+
+    /// OpenCode 2 copies older sessions into tables of its own, with the same
+    /// IDs. It keeps the originals, also of those that someone deletes later.
+    #[test]
+    fn opencode_sessions_in_both_versions_show_once() -> Result<()> {
+        let h = Home(tempfile::tempdir()?);
+        let path = h.log(".local/share/opencode/opencode.db", &[])?;
+        Connection::open(path)?.execute_batch(
+            r#"CREATE TABLE kv(key,value,time_updated);
+            CREATE TABLE session(id,parent_id,directory,title,time_updated);
+            CREATE TABLE message(id,session_id,time_created,data);
+            CREATE TABLE part(id,message_id,session_id,time_created,data);
+            CREATE TABLE session_v2(id,parent_id,directory,title,time_updated);
+            CREATE TABLE session_message(id,session_id,type,seq,time_created,data);
+            CREATE TABLE session_part(message_id,session_id,ordinal,type,data);
+            INSERT INTO kv VALUES('migration.v1-v2','{"phase":"completed"}',5000);
+            INSERT INTO session VALUES('both',NULL,'/work','Old',9000),('deleted',NULL,'/work','Deleted',1000);
+            INSERT INTO message VALUES('m1','both',1000,'{"role":"user"}'),('m4','both',9000,'{"role":"user"}'),
+              ('gone','both',2000,'{"role":"user"}'),('m0','deleted',1000,'{"role":"user"}');
+            INSERT INTO part VALUES('p1','m1','both',1000,'{"type":"text","text":"one"}'),
+              ('p4','m4','both',9000,'{"type":"text","text":"four"}'),
+              ('p2','gone','both',2000,'{"type":"text","text":"reverted"}'),
+              ('p0','m0','deleted',1000,'{"type":"text","text":"zero"}');
+            INSERT INTO session_v2 VALUES('both',NULL,'/work',NULL,8000);
+            INSERT INTO session_message VALUES('m1','both','user',0,1000,'{"text":"one"}'),
+              ('m2','both','assistant',1,2000,'{"content":[{"type":"text","text":"two"}]}'),
+              ('m3','both','assistant',2,8000,'{"content":[]}');
+            INSERT INTO session_part VALUES('m3','both',0,'text','{"type":"text","text":"three"}');"#,
+        )?;
+        let found = h.list("")?;
+        assert_eq!(found["total"], 1, "{found:#}");
+        let read = h.library().sessions(Request::Read {
+            harness: "OpenCode".into(),
+            id: "both".into(),
+        })?;
+        let messages = read["messages"].as_array().context("No messages")?;
+        let texts = messages.iter().map(|m| &m["text"]).collect::<Vec<_>>();
+        assert_eq!(texts, ["one", "two", "three", "four"]);
+        assert_eq!(read["cwd"], "/work");
         Ok(())
     }
 }
