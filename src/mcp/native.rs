@@ -39,11 +39,6 @@ fn pause(base: &str, h: &str, disabled: &BTreeSet<String>) -> Result<String> {
         ensure!(expected == actual, "Cannot preserve unrelated settings");
         return Ok(result);
     }
-    let key = if matches!(h, "Kilo Code" | "OpenCode") {
-        "mcp"
-    } else {
-        "mcpServers"
-    };
     let mut result = base.to_string();
     for name in disabled {
         let parsed = crate::jsonc::ast(

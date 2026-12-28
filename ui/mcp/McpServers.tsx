@@ -267,6 +267,7 @@ export function McpServers(
             {...props}
             key={selected.id}
             row={selected}
+            rows={rows ?? []}
             panel={selection.panel}
             setPanel={setPanel}
             workers={workers.filter((w) => w.id === selected.id)}

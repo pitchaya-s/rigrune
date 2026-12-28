@@ -24,7 +24,7 @@ export function Sharing({ row, mode, idle, busy, setMode, setIdle }: Props) {
       <div
         className={cn(seg, "@max-[280px]/pane:flex-col")}
         role="group"
-        aria-label="Deployment mode"
+        aria-label="Sharing mode"
       >
         {(Object.keys(modes) as Mode[]).map((m) => (
           <button

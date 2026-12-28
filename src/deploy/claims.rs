@@ -239,7 +239,12 @@ impl Planner<'_> {
         let mut shared = None;
         if let Some(s) = crate::mcp::shared::lookup(&self.state.sharing, id) {
             if document == item.path && s.standalone(id) {
-                self.plan.blocked.push(format!("{} · already managed by consolidation. Switch it to Dedicated before adopting it in a collection.",item.name));
+                exclusions.insert(id.clone());
+                self.plan.changes.push(format!(
+                    "Already there · {} in {} uses the shared server",
+                    item.name,
+                    document.display()
+                ));
                 return Ok(None);
             }
             if let Err(e) = s.config() {

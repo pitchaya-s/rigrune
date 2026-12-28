@@ -24,6 +24,8 @@ export type ServerRow = {
   /** Read from the environment its harness runs in. */
   variables?: string[] | null;
   changed: boolean;
+  /** Entries of a shared server that still start one of their own. */
+  apart?: string[] | null;
   targets: Target[];
 };
 export type Instance = {

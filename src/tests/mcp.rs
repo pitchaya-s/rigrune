@@ -779,6 +779,187 @@ fn matching_entries_share_one_editable_config_and_keep_harness_settings() -> Res
 }
 
 #[test]
+fn sharing_connects_entries_of_every_harness_without_a_deployment() -> Result<()> {
+    let f = Fixture::new()?;
+    let (home, project) = (&f.lib.home, &f.project);
+    let json = |table: &str, server: Value| json!({"keep":1,(table):{"my docs":server}});
+    let plain = json!({"command":"example","args":["mcp"],"timeout":5});
+    let local = json!({"type":"local","command":["example","mcp"]});
+    let toml = "# mine\n[mcp_servers.\"my docs\"]\ncommand = \"example\"\nargs = [\"mcp\"]\n";
+    let files = [
+        (
+            home.join(".claude.json"),
+            json("mcpServers", plain.clone()).to_string(),
+        ),
+        (home.join(".codex/config.toml"), toml.to_owned()),
+        (home.join(".grok/config.toml"), toml.to_owned()),
+        (
+            home.join(".cursor/mcp.json"),
+            json("mcpServers", plain.clone()).to_string(),
+        ),
+        (
+            home.join(".gemini/settings.json"),
+            json("mcpServers", plain.clone()).to_string(),
+        ),
+        (
+            home.join(".gemini/config/mcp_config.json"),
+            json("mcpServers", plain.clone()).to_string(),
+        ),
+        (
+            home.join(".kiro/settings/mcp.json"),
+            json("mcpServers", plain.clone()).to_string(),
+        ),
+        (
+            home.join(".copilot/mcp-config.json"),
+            json("mcpServers", plain.clone()).to_string(),
+        ),
+        (
+            home.join(".config/opencode/opencode.json"),
+            json("mcp", local.clone()).to_string(),
+        ),
+        (
+            home.join(".config/kilo/kilo.jsonc"),
+            json("mcp", local).to_string(),
+        ),
+        (
+            project.join(".vscode/mcp.json"),
+            json("servers", plain).to_string(),
+        ),
+    ];
+    for (file, text) in &files {
+        fs::create_dir_all(file.parent().unwrap())?;
+        fs::write(file, text)?;
+    }
+    let id = |file: &std::path::Path| format!("mcp:{}#my docs", file.display());
+    let row = |id: &str| -> Result<Value> {
+        let rows = f.lib.execute(Request::McpList)?;
+        let mut rows = rows.as_array().unwrap().iter();
+        Ok(rows.find(|r| r["id"] == *id).unwrap().clone())
+    };
+    let connected = |file: &std::path::Path| -> Result<bool> {
+        Ok(fs::read_to_string(file)?.contains("connect"))
+    };
+    for (file, text) in &files {
+        let id = id(file);
+        assert_eq!(
+            row(&id)?["matches"].as_array().unwrap().len(),
+            files.len() - 1
+        );
+        f.set_mode(&id, Mode::Project)?;
+        assert!(connected(file)?, "{}", file.display());
+        assert_eq!(row(&id)?["apart"], json!([]));
+        f.set_mode(&id, Mode::Dedicated)?;
+        assert_eq!(fs::read_to_string(file)?, *text);
+    }
+
+    // Claude Code rewrites its file all the time.
+    let (claude, codex) = (&files[0].0, &files[1].0);
+    f.set_mode(&id(claude), Mode::Global)?;
+    let mut doc = crate::inventory::parse_config(claude)?;
+    doc["startups"] = json!(2);
+    fs::write(claude, doc.to_string())?;
+
+    // An entry that older versions shared still starts its own server.
+    f.set_mode(&id(codex), Mode::Project)?;
+    let library = f.lib.root.join("library-v1.json");
+    let mut state: Value = serde_json::from_str(&fs::read_to_string(&library)?)?;
+    let shared = &mut state["sharing"][id(codex)];
+    shared.as_object_mut().unwrap().remove("members");
+    state["owned"]
+        .as_object_mut()
+        .unwrap()
+        .remove(codex.to_str().unwrap());
+    fs::write(&library, state.to_string())?;
+    fs::write(codex, toml)?;
+    assert_eq!(row(&id(codex))?["apart"], json!([id(codex)]));
+    f.set_mode(&id(codex), Mode::Project)?;
+    assert!(connected(codex)?);
+
+    // Two shared servers become one, with everything connected to them.
+    let request = |review| Request::McpConsolidate {
+        id: id(codex),
+        others: [id(claude), id(&files[3].0)].into(),
+        unlink: Default::default(),
+        mode: Mode::Global,
+        idle: 60,
+        review,
+    };
+    let plan = f.lib.execute(request(None))?;
+    assert_eq!(plan["blocked"], json!([]), "{plan}");
+    f.lib
+        .execute(request(Some(plan["review"].as_str().unwrap().into())))?;
+    assert_eq!(row(&id(codex))?["members"].as_object().unwrap().len(), 3);
+    let key = |file: &std::path::Path| -> Result<Value> {
+        let doc = crate::inventory::parse_config(file)?;
+        let table = doc.get("mcpServers").unwrap_or(&doc["mcp_servers"]);
+        Ok(table["my docs"]["args"][2].clone())
+    };
+    assert_eq!(key(claude)?, key(codex)?);
+    assert_eq!(key(claude)?, key(&files[3].0)?);
+    f.set_mode(&id(codex), Mode::Dedicated)?;
+    let doc = crate::inventory::parse_config(claude)?;
+    assert_eq!(doc["mcpServers"]["my docs"]["command"], "example");
+    assert_eq!(doc["startups"], 2);
+    for (file, text) in &files[1..] {
+        assert_eq!(fs::read_to_string(file)?, *text);
+    }
+    Ok(())
+}
+
+#[test]
+fn library_servers_share_with_the_same_server_in_a_harness_and_deploy_beside_it() -> Result<()> {
+    let f = Fixture::new()?;
+    let source = format!("mcp:{}#docs", f.source.join(".mcp.json").display());
+    let file = f.project.join(".mcp.json");
+    let text = json!({"mcpServers":{"docs":{"command":"example","args":["private-canary"]}}});
+    fs::write(&file, text.to_string())?;
+    let entry = format!("mcp:{}#docs", file.display());
+    let connected = || Ok::<_, anyhow::Error>(fs::read_to_string(&file)?.contains("connect"));
+
+    // Alone, the library's copy has nothing to connect. Deploying it later
+    // replaces the same server.
+    let token = f.set_mode(&source, Mode::Global)?;
+    assert!(!connected()?);
+    let plan = f.switch("Work", true, None)?;
+    assert_eq!(plan["blocked"], json!([]), "{plan}");
+    assert!(plan["changes"].to_string().contains("Replace · docs"));
+    f.lib.execute(Request::Restore { id: token })?;
+
+    let share = |review| {
+        f.lib.execute(Request::McpConsolidate {
+            id: source.clone(),
+            others: [entry.clone()].into(),
+            unlink: Default::default(),
+            mode: Mode::Global,
+            idle: 60,
+            review,
+        })
+    };
+    let plan = share(None)?;
+    assert!(
+        plan["changes"].to_string().contains("don't commit it"),
+        "{plan}"
+    );
+    share(Some(plan["review"].as_str().unwrap().into()))?;
+    assert!(connected()?);
+    let shared = fs::read_to_string(&file)?;
+    let plan = f.switch("Work", true, None)?;
+    assert_eq!(plan["blocked"], json!([]), "{plan}");
+    assert!(
+        plan["changes"]
+            .to_string()
+            .contains("uses the shared server")
+    );
+    f.apply("Work", true)?;
+    assert_eq!(fs::read_to_string(&file)?, shared);
+    f.apply("Work", false)?;
+    assert_eq!(fs::read_to_string(&file)?, shared);
+    f.set_mode(&source, Mode::Dedicated)?;
+    assert_eq!(fs::read_to_string(&file)?, text.to_string());
+    Ok(())
+}
+
+#[test]
 fn unlink_one_mcp_entry_preserves_siblings_and_primary_deployments() -> Result<()> {
     let f = Fixture::new()?;
     f.apply("Work", true)?;

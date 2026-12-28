@@ -219,24 +219,22 @@ pub fn plan(
         "Use an idle timeout of 1 to 86400 seconds"
     );
     let mut registry = state.sharing.clone();
-    let mut changes = if members.len() <= 1 {
-        vec![format!(
-            "{} · {mode:?} · {}",
-            item.name,
-            item.path.display()
-        )]
-    } else {
-        let count = members.len();
-        let title = match mode {
-            Mode::Dedicated => format!("Separate {count} entries and restore their commands"),
-            Mode::Project => format!("Share {count} entries per project"),
-            Mode::Global => format!("Share {count} entries across all projects"),
-        };
-        vec![title]
+    registry.retain(|id, _| !links.add.contains(id));
+    let what = match members.len() {
+        0 | 1 => item.name.clone(),
+        count => format!("{count} entries"),
     };
+    let mut changes = vec![match mode {
+        Mode::Dedicated if members.len() > 1 => {
+            format!("Separate {what} and restore their commands")
+        }
+        Mode::Dedicated => format!("Stop sharing {what}"),
+        Mode::Project => format!("Share {what} per project"),
+        Mode::Global => format!("Share {what} across all projects"),
+    }];
     for member in removed {
         changes.push(format!(
-            "Unlink · {} · {}",
+            "Unlink · {} in {}",
             member.name,
             member.path.display()
         ));
@@ -244,17 +242,40 @@ pub fn plan(
     if !links.remove.is_empty() {
         changes.push("Unlinked native entries return to their original commands. Managed copies use the last shared config independently.".into());
     }
-    for member in members.values().filter(|_| members.len() > 1) {
-        let action = if member.standalone.is_some() {
-            "Native entry"
-        } else {
-            "Managed deployments"
+    let (mut projects, mut library) = (BTreeSet::new(), BTreeSet::new());
+    for (id, member) in &members {
+        let entry = consolidate::source(inv, id).ok();
+        let action = match &member.standalone {
+            Some(_) if mode == Mode::Dedicated => "Restore",
+            Some(_) => "Connect",
+            None if members.len() == 1 => continue,
+            // Its file is in RigRune's own folder, so the name says more.
+            None if entry.is_some_and(|item| item.scope == "Source") => {
+                library.insert(&member.name);
+                continue;
+            }
+            None => "Managed deployments",
         };
         changes.push(format!(
-            "{action} · {} · {}",
+            "{action} · {} in {}",
             member.name,
             member.path.display()
         ));
+        if member.standalone.is_some() && entry.is_some_and(|item| item.scope == "Project") {
+            projects.insert(&member.path);
+        }
+    }
+    changes.extend(library.into_iter().map(|name| match mode {
+        Mode::Dedicated => format!("Deployments of {name} from the library start their own copies"),
+        _ => format!("Deployments of {name} from the library connect to the same server"),
+    }));
+    if mode != Mode::Dedicated {
+        changes.extend(projects.into_iter().map(|path| {
+            format!(
+                "{} belongs to a project. The connection only works on this computer, so don't commit it",
+                path.display()
+            )
+        }));
     }
     if mode == Mode::Dedicated {
         ensure!(
@@ -288,8 +309,7 @@ pub fn plan(
             );
         }
     } else {
-        let previous = state.sharing.get(id);
-        let (text, notes) = build(inv, item, previous, &links.add, edited)?;
+        let (text, notes) = build(state, inv, item, &links.add, edited)?;
         let config: Value = serde_json::from_str(&text)?;
         let digest = hash(&text);
         changes.push(
@@ -345,7 +365,9 @@ pub fn plan(
             .collect();
         match super::reconcile(path, harness, receipt, claims, &render) {
             Ok(change) => {
-                changes.extend(change.message);
+                // The entries of this file are listed above.
+                let listed = format!("Update MCP entries · {}", path.display());
+                changes.extend(change.message.filter(|message| *message != listed));
                 changes.extend(change.notes);
                 fingerprints.extend(change.fingerprints);
                 operations.extend(change.op);
@@ -355,9 +377,6 @@ pub fn plan(
     }
     if paths.is_empty() {
         changes.push("No harness uses this server yet. This applies when you deploy it".into());
-    }
-    if !matches!(item.scope.as_str(), "Source" | "Missing") && !paths.contains_key(&item.path) {
-        changes.push("The entry you wrote yourself stays as it is".into());
     }
     let review = hash(serde_json::to_vec(&(
         "mcp",
@@ -385,12 +404,13 @@ pub fn plan(
 /// values win. Variables only one entry sets are added. An edited config
 /// replaces all of it. Notes name variables but never show their values.
 fn build(
+    state: &State,
     inv: &Inventory,
     item: &Resource,
-    previous: Option<&Shared>,
     others: &BTreeSet<String>,
     edited: Option<&str>,
 ) -> Result<(String, Vec<String>)> {
+    let previous = state.sharing.get(&item.id);
     let mut notes = vec![];
     if let Some(text) = edited {
         store::parse(text)?;
@@ -422,7 +442,11 @@ fn build(
     };
     for id in others {
         let other = consolidate::source(inv, id)?;
-        let theirs = eligible(other)?;
+        // One that is shared already keeps its values in its own config.
+        let theirs = match state.sharing.get(id).map(Shared::config) {
+            Some(Ok(config)) => config,
+            _ => eligible(other)?,
+        };
         let place = format!("{} · {}", other.name, other.path.display());
         if let Some(vars) = theirs.get("env").and_then(Value::as_object) {
             let env = config

@@ -12,7 +12,7 @@ This feature is available from 0.1.0-alpha.2. Install the same version on each m
 | Shared per project | The nearest registered project containing the agent's working directory, falling back to that directory | Stateless tools that need a project folder |
 | Shared globally | Your home directory | Stateless tools that work across projects |
 
-Sharing is local to one Linux account and one machine. It applies to one library entry or a group you explicitly consolidate. Matching names alone never enable sharing. Different effective environments, including different search paths, also get separate processes.
+Sharing is local to one Linux account and one machine. It applies to the server you share and the entries you leave ticked with it. Matching names alone never enable sharing. Agents with a different environment, such as another `LANG`, get separate processes. So do agents whose `PATH` finds another copy of the server's program.
 
 !!! warning "Share only trusted, stateless tools"
     Agents share any state the server keeps, including files and account access. A project folder determines which process handles a call. It does not limit filesystem access. Keep servers that rely on separate sessions or permissions dedicated.
@@ -30,34 +30,42 @@ Entries in private account files such as `.claude.json` can be viewed and edited
 
 ## Enable sharing
 
-1. Pick **one** local stdio definition in the Library and inspect its command and arguments. Add it to a collection. For a clean starting point, [add the server from its setup page](library.md#add-an-mcp-server). A server you add with variables is already shared per project.
-2. Open **MCP servers** on the destination machine. Select the server and choose a mode. The idle timeout defaults to 300 seconds and accepts 1 to 86,400 seconds.
+1. Open **MCP servers** on the machine where the agents run. The list has the servers in your harnesses' own settings and in your library. Select one and check its command. To start with a new server, [add it from its setup page](library.md#add-an-mcp-server). A server you add with variables is already shared per project.
+2. Under **Sharing**, choose **Per project** or **Global**. The idle timeout defaults to 300 seconds and accepts 1 to 86,400 seconds.
 
     ![The docs-lookup server with Shared globally selected, a 300-second idle timeout and deployments to Codex and Gemini CLI](assets/shared-mcp-mode-light.png#only-light){ .preview loading=lazy }
     ![The docs-lookup server with Shared globally selected, a 300-second idle timeout and deployments to Codex and Gemini CLI](assets/shared-mcp-mode-dark.png#only-dark){ .preview loading=lazy }
 
-3. Choose **Review changes**. Check the source and managed destination paths, then **Apply changes**. RigRune updates existing deployments together and remembers the mode for future ones.
-4. In [Deploy & sync](deploy.md), deploy that collection to the harnesses that should share the server. Review each change. An unmanaged source entry still launches its own copy. To include it, opt in to managing the existing entry during deployment where that harness supports it.
+3. RigRune ticks every other entry that starts the same server. Clear the ones that should keep a copy of their own.
+4. Choose **Review changes**, check each file RigRune will update, then **Apply changes**. The entries now connect to one shared server. You don't need to deploy anything.
 5. Reconnect the agents. The first connection starts the worker and server.
 
-## Consolidate matching entries
+To give the server to a harness that doesn't have it yet, [deploy](deploy.md) its collection there. Deployments of a shared server connect to it too. Where a harness already has the same server in its own settings, the deployment leaves a connected entry alone and replaces one that still starts its own copy.
 
-If you already configured the same server in several harnesses, open **MCP servers** and choose **With matches**. The count is the number of rows with compatible entries. Select the match count under a server's mode to compare the names, readers and paths.
+RigRune changes the entry in the harness's settings file and keeps the rest of the file. A file in a project, such as `.mcp.json`, may belong to a Git repository. The connection only works on your computer, so clear that entry or don't commit the change.
 
-![A matching Cursor entry selected for consolidation with docs-lookup](assets/shared-mcp-matches-light.png#only-light){ .preview loading=lazy }
-![A matching Cursor entry selected for consolidation with docs-lookup](assets/shared-mcp-matches-dark.png#only-dark){ .preview loading=lazy }
+Up to version 0.1.0-beta.6, sharing changed deployments only, and an entry in a harness's own settings kept starting its own copy. Such an entry now says **Still starts its own copy**. Choose **Review changes** to connect it.
 
-1. Check the command and arguments in the listed files. Tick only the entries that should share state. RigRune compares the program and ordered arguments across configuration formats. The **Deployments** list shows why incompatible entries stay separate. Different environment variables or working folders don't keep entries apart.
-2. Selecting the first match for a dedicated server suggests **Per project**. An existing group keeps its mode and timeout by default. Adjust both settings in the same pane, then choose **Review consolidation** and check each file RigRune will update. Choosing **Dedicated** clears the selection.
-3. Choose **Apply changes** and reconnect the agents. Each harness keeps its original name and its own settings, such as a timeout or the enabled switch. You can search for any of those names in **MCP servers**. Select the server to change the timeout or choose **Dedicated** to separate the entire group.
+## Choose which entries share
 
-To unlink one entry, clear its checkbox under **Deployments**, choose **Review changes**, then **Apply changes**. RigRune restores the original command in that harness file. Managed copies of the unlinked entry use the last shared config independently. The remaining entries keep sharing, and the shared config retains any environment variables previously merged from the unlinked entry.
+If you already configured the same server in several harnesses, choose **with matches** to see only those rows. Select the match count under a server's mode to compare the names, readers and paths.
 
-RigRune can update an existing native entry directly. Standalone sharing leaves entries in library folders, `.claude.json` and `.vscode/mcp.json` untouched. They can participate through managed deployments. To add a server to Claude Code’s `~/.claude.json`, [deploy its collection to Home](deploy.md#deploy-claude-code-mcp-servers). For two sources that are already shared separately, switch one to **Dedicated** before adding it to the other. RigRune checks the files again when you apply a review.
+![A matching Cursor entry selected for sharing with docs-lookup](assets/shared-mcp-matches-light.png#only-light){ .preview loading=lazy }
+![A matching Cursor entry selected for sharing with docs-lookup](assets/shared-mcp-matches-dark.png#only-dark){ .preview loading=lazy }
+
+RigRune compares the program and its arguments in order, across configuration formats. Different environment variables or working folders don't keep entries apart. An entry with the same name and another command is listed with the reason it stays separate.
+
+A match that says **Already shared** has a shared server of its own. Tick it to turn the two into one. Everything connected to it comes along.
+
+Each harness keeps its original name for the server and its own settings, such as a timeout or the enabled switch. You can search for any of those names in **MCP servers**. A shared server doesn't take in new matches by itself. Select it and tick them.
+
+To unlink one entry, clear its checkbox, choose **Review changes**, then **Apply changes**. RigRune restores the original command in that harness file. Managed copies of the unlinked entry use the last shared config independently. The remaining entries keep sharing, and the shared config retains any environment variables previously merged from the unlinked entry. Choose **Dedicated** to separate the entire group.
+
+RigRune never changes the library's own copy of a server. It checks the files again when you apply a review.
 
 ## Edit the shared config
 
-A shared server starts from one config: its `command`, `args`, `env` and `cwd`. RigRune builds it from the server you share. When you consolidate, the selected server's values win. Variables that only another entry sets are added. The review lists each difference by variable name and never shows values.
+A shared server starts from one config: its `command`, `args`, `env` and `cwd`. RigRune builds it from the server you share. When other entries join, the selected server's values win. Variables that only another entry sets are added. The review lists each difference by variable name and never shows values.
 
 Choose **Edit config** on a shared server to read or edit it. Saving goes through a review and updates the connection in each harness entry, so running workers retire and the next connection starts the new config. A relative `cwd` starts from the folder the server would run in.
 
@@ -114,7 +122,10 @@ rigrune mcp list
 rigrune mcp mode docs project --idle 300
 rigrune mcp status
 
-# Let two equivalent entries share one server
+# Leave out other entries that start the same server
+rigrune mcp mode docs project --alone
+
+# Add an entry to a shared server, or join two shared servers
 rigrune mcp consolidate ~/.claude.json#docs ~/.codex/config.toml#docs
 
 # Print a shared server's config, then review and apply an edited copy

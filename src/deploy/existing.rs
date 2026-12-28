@@ -436,15 +436,27 @@ impl Planner<'_> {
         {
             return true;
         }
-        let shared = crate::mcp::shared::lookup(&self.state.sharing, &item.id).is_some();
-        if !shared
-            // Someone edited the entry this assignment put there.
-            && !self.active.contains(&item.id)
-            && there
-                .server
-                .as_ref()
-                .is_some_and(|other| server_key(there, other) == server_key(item, server))
+        let group = |id: &str| crate::mcp::shared::lookup(&self.state.sharing, id);
+        let shared = group(&item.id);
+        if let (Some(mine), Some(theirs)) = (shared, group(&there.id))
+            && mine.key == theirs.key
+            && theirs.standalone(&there.id)
         {
+            exclusions.insert(item.id.clone());
+            self.plan.changes.push(format!(
+                "Already there · {} in {} uses the shared server",
+                item.name,
+                document.display()
+            ));
+            return false;
+        }
+        let shared = shared.is_some();
+        let same = there
+            .server
+            .as_ref()
+            .is_some_and(|other| server_key(there, other) == server_key(item, server));
+        // Someone edited the entry this assignment put there.
+        if same && !shared && !self.active.contains(&item.id) {
             exclusions.insert(item.id.clone());
             self.plan.changes.push(format!(
                 "Already there · {} is the same in {}",
@@ -464,7 +476,9 @@ impl Planner<'_> {
         let locked = self
             .in_use(&there.id)
             .then(|| "Another deployment uses it as its source.".to_owned());
-        match self.choices.get(&item.id) {
+        // The connection starts what this entry starts now.
+        let switch = (same && shared && locked.is_none()).then_some(&Existing::Replace);
+        match self.choices.get(&item.id).or(switch) {
             Some(Existing::Keep) => {
                 exclusions.insert(item.id.clone());
                 if !self.active.contains(&item.id) {

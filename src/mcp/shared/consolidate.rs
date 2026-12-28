@@ -13,36 +13,21 @@ use std::{collections::BTreeMap, path::PathBuf};
 pub struct Member {
     pub path: PathBuf,
     pub name: String,
-    /// A native entry without a collection assignment must remain active
-    /// when other assignments in its configuration file are disabled.
+    /// The harness of an entry in its own settings, which connects to the
+    /// shared server without a deployment. It stays active when other
+    /// assignments in its configuration file are disabled.
     pub standalone: Option<String>,
 }
 
 impl Member {
     pub fn inspect(item: &Resource, state: &State) -> Result<Self> {
-        ensure!(
-            crate::deploy::valid_name(&item.name),
-            "Unsupported server name"
-        );
         let claimed = state.assignments.iter().any(|a| {
             a.claims
                 .get(&item.path)
                 .is_some_and(|ids| ids.contains(&item.id))
         });
-        let deployed = state
-            .assignments
-            .iter()
-            .any(|a| a.claims.values().any(|ids| ids.contains(&item.id)));
-        let standalone = if claimed {
-            None
-        } else if item.scope == "Source"
-            || item.path.ends_with(".claude.json")
-            || item.path.ends_with(".vscode/mcp.json")
-        {
-            ensure!(
-                deployed,
-                "This source has no managed deployments and its file is read-only in RigRune."
-            );
+        // The library's own copy stays as it is. Its deployments connect.
+        let standalone = if claimed || item.scope == "Source" {
             None
         } else {
             let reader = item.readers.first().context("Missing harness")?;
@@ -54,6 +39,38 @@ impl Member {
             standalone,
         })
     }
+
+    /// Whether this entry still starts a server of its own, because it was
+    /// shared before its deployment went, or by a version of RigRune that
+    /// only changed deployments.
+    pub fn apart(&self, item: &Resource, state: &State) -> bool {
+        self.standalone.is_none()
+            && item.scope != "Missing"
+            && Self::inspect(item, state).is_ok_and(|now| now.standalone.is_some())
+    }
+}
+
+/// The entries of a shared server that don't connect to it.
+pub fn apart<'a>(
+    state: &State,
+    inv: &'a Inventory,
+    id: &'a String,
+    shared: &'a Shared,
+) -> Vec<&'a String> {
+    let ids = std::iter::once(id).chain(shared.members.keys().filter(|member| *member != id));
+    ids.filter(|id| {
+        let Ok(item) = source(inv, id) else {
+            return false;
+        };
+        match shared.members.get(*id) {
+            Some(member) => member.apart(item, state),
+            None => {
+                item.scope != "Missing"
+                    && Member::inspect(item, state).is_ok_and(|m| m.standalone.is_some())
+            }
+        }
+    })
+    .collect()
 }
 
 /// An offline source folder must not hide the whole group or prevent
@@ -119,41 +136,45 @@ pub fn members(
             "Entry is no longer linked. Refresh and review again."
         );
     }
-    // A standalone primary still needs its wrapper and restoration receipt.
-    // A managed primary can return to ordinary single-server sharing.
-    if members.len() == 1
-        && members
-            .get(&primary.id)
-            .is_some_and(|m| m.standalone.is_none())
-    {
-        members.clear();
-    }
-    if members.len() <= 1 && others.is_empty() {
-        return Ok(members);
-    }
-    ensure!(
-        others.is_empty() || mode != Mode::Dedicated,
-        "Choose a shared mode to consolidate servers"
-    );
     if mode == Mode::Dedicated {
+        ensure!(
+            others.is_empty(),
+            "Choose a shared mode to consolidate servers"
+        );
         return Ok(members);
     }
-    let definition = identity(&eligible(primary)?);
-    if members.is_empty() {
+    if !members.contains_key(&primary.id) && primary.scope != "Missing" {
         members.insert(primary.id.clone(), Member::inspect(primary, state)?);
     }
     for id in others {
+        // A server that is shared on its own brings its entries along.
+        let group = state.sharing.get(id);
         ensure!(
-            !members.contains_key(id) && lookup(&state.sharing, id).is_none(),
+            !members.contains_key(id) && (group.is_some() || lookup(&state.sharing, id).is_none()),
             "Entry already belongs to a shared server"
         );
-        let item = source(inv, id)?;
-        members.insert(id.clone(), Member::inspect(item, state)?);
+        members.insert(id.clone(), Member::inspect(source(inv, id)?, state)?);
+        if let Some(group) = group {
+            members.extend(group.members.clone());
+        }
+    }
+    for (id, member) in &mut members {
+        if let Ok(item) = source(inv, id)
+            && member.apart(item, state)
+        {
+            *member = Member::inspect(item, state)?;
+        }
+    }
+    if members.len() <= 1 {
+        // Only an entry in a harness's settings has a command to give back.
+        members.retain(|_, member| member.standalone.is_some());
+        return Ok(members);
     }
     ensure!(
-        (2..=64).contains(&members.len()),
-        "Select between 2 and 64 matching entries"
+        members.len() <= 64,
+        "One server can stand in for up to 64 entries. Select fewer matches"
     );
+    let definition = identity(&eligible(primary)?);
     for id in members.keys() {
         ensure!(
             identity(&eligible(source(inv, id)?)?) == definition,

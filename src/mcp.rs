@@ -124,6 +124,7 @@ fn server_key(h: &str) -> &'static str {
     match h {
         "Codex" | "Grok" => "mcp_servers",
         "OpenCode" | "Kilo Code" => "mcp",
+        "Copilot · VS Code" => "servers",
         _ => "mcpServers",
     }
 }

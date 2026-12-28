@@ -69,7 +69,8 @@ pub(super) enum Mcp {
         #[command(flatten)]
         consent: Consent,
     },
-    /// Choose whether harnesses share one running server
+    /// Choose whether harnesses share one running server. Other entries that
+    /// start the same server join it when you first share one
     Mode {
         #[arg(value_name = "SERVER")]
         id: String,
@@ -78,6 +79,9 @@ pub(super) enum Mcp {
         /// Shut down after this many seconds without clients
         #[arg(long, default_value_t = 300)]
         idle: u64,
+        /// Leave out other entries that start the same server
+        #[arg(long)]
+        alone: bool,
         #[command(flatten)]
         consent: Consent,
     },
@@ -176,20 +180,36 @@ pub(super) fn run(c: &Client, cmd: Mcp) -> Result<()> {
             id,
             mode,
             idle,
+            alone,
             consent,
         } => {
             let word = id.clone();
             let id = one(id)?;
+            let others = match mode {
+                Mode::Dedicated => vec![],
+                _ if alone => vec![],
+                _ => matches(c, &id)?,
+            };
             let heading = match mode {
                 Mode::Dedicated => format!("Start {word} separately for each harness"),
                 Mode::Project => format!("Share {word} between harnesses in each project"),
                 Mode::Global => format!("Share {word} between all harnesses"),
             };
-            review::run(c, consent, &heading, |review| Request::McpMode {
-                id: id.clone(),
-                mode,
-                idle,
-                review,
+            review::run(c, consent, &heading, |review| match others.is_empty() {
+                true => Request::McpMode {
+                    id: id.clone(),
+                    mode,
+                    idle,
+                    review,
+                },
+                false => Request::McpConsolidate {
+                    id: id.clone(),
+                    others: others.iter().cloned().collect(),
+                    unlink: Default::default(),
+                    mode,
+                    idle,
+                    review,
+                },
             })
         }
         Mcp::Config {
@@ -221,6 +241,19 @@ pub(super) fn run(c: &Client, cmd: Mcp) -> Result<()> {
     }
 }
 
+/// The entries that join a server when it is first shared.
+fn matches(c: &Client, id: &str) -> Result<Vec<String>> {
+    let rows = c.call(Request::McpList)?;
+    let row = rows.as_array().into_iter().flatten();
+    let Some(row) = row.into_iter().find(|row| row["id"] == *id) else {
+        return Ok(vec![]);
+    };
+    let joined = |row: &Value| row["members"].as_object().is_some_and(|m| !m.is_empty());
+    let found = row["matches"].as_array().filter(|_| !joined(row));
+    let ids = found.into_iter().flatten().filter_map(Value::as_str);
+    Ok(ids.map(str::to_owned).collect())
+}
+
 fn list(c: &Client) -> Result<()> {
     let servers = c.call(Request::McpList)?;
     if !c.words() {
@@ -240,6 +273,9 @@ fn list(c: &Client) -> Result<()> {
             short(starts.unwrap_or("–"), &home),
             short(text(&server["path"]), &home),
             match text(&server["mode"]) {
+                _ if server["apart"].as_array().is_some_and(|a| !a.is_empty()) => {
+                    "shared, but still starts its own copy. Run mcp mode again".into()
+                }
                 "project" => "shared in each project".into(),
                 "global" => "shared".into(),
                 _ => String::new(),

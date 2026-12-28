@@ -1,7 +1,7 @@
 //! Report matches and conflicts without returning arguments or credentials.
 use super::{
     Mode,
-    consolidate::{Member, include_missing, lookup},
+    consolidate::{Member, apart, include_missing, lookup},
     eligible, identity,
 };
 use crate::{
@@ -69,9 +69,7 @@ pub fn list(mut inv: Inventory, state: &State) -> Value {
                     continue;
                 }
                 compared.insert(&other.id);
-                let reason = if state.sharing.contains_key(&other.id) {
-                    Some("Already shared. Open that server to add a match.".into())
-                } else if let Err(e) = &own {
+                let reason = if let Err(e) = &own {
                     Some(e.to_string())
                 } else {
                     Member::inspect(other, state).err().map(|e| e.to_string())
@@ -120,6 +118,8 @@ pub fn list(mut inv: Inventory, state: &State) -> Value {
             "variables": setting.is_none().then(|| crate::mcp::reads(item)),
             "address": setting.is_none().then(|| item.server.as_ref().and_then(address)),
             "changed": changed,
+            // Entries that still start a server of their own.
+            "apart": setting.map(|s| apart(state, &inv, &item.id, s)),
             "reason": reason,
             "targets": targets,
             "members": members,

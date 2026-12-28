@@ -375,6 +375,11 @@ pub(super) fn convert(h: &str, server: &Value) -> Result<Value> {
             v["type"] = json!("local");
             v
         }
+        ("Copilot · VS Code", None) => {
+            let mut v = server.clone();
+            v["type"] = json!("stdio");
+            v
+        }
         ("Gemini CLI", Some(address)) => json!({"httpUrl":address}),
         ("Antigravity", Some(address)) => json!({"serverUrl":address}),
         ("Kiro" | "Codex" | "Grok" | "Cursor", Some(address)) => json!({"url":address}),

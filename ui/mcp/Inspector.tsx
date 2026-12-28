@@ -23,6 +23,7 @@ export function Inspector({
   remove,
   snapshot,
   row,
+  rows,
   panel,
   setPanel,
   busy,
@@ -35,6 +36,7 @@ export function Inspector({
   panel: Panel;
   setPanel: (panel: Panel) => void;
   row: ServerRow;
+  rows: ServerRow[];
   workers: Instance[];
   reload: () => void;
   close: () => void;
@@ -45,7 +47,13 @@ export function Inspector({
   const [plan, preview] = useState<Plan>();
   const linked = Object.keys(row.members ?? {}).filter((id) => id !== row.id);
   const [selection, setSelection] = useState<string[]>();
-  const selected = selection ?? linked;
+  const apart = row.apart ?? [];
+  // Sharing for the first time takes in every entry that starts the same
+  // server. After that, a match that was left out stays out.
+  const joining =
+    (choice ?? row.mode) !== "dedicated" &&
+    !Object.keys(row.members ?? {}).length;
+  const selected = selection ?? (joining ? (row.matches ?? []) : linked);
   const others = selected.filter((id) => !linked.includes(id));
   const [error, problem] = useState("");
   const matches = useRef<HTMLDivElement>(null);
@@ -60,7 +68,7 @@ export function Inspector({
   const dirty =
     changingLinks ||
     mode !== row.mode ||
-    (shared && (seconds !== row.idle || row.changed));
+    (shared && (seconds !== row.idle || row.changed || apart.length > 0));
   const hasEntries = Object.keys(row.members ?? {}).length > 0;
   const editing = panel === "File";
   const sharedConfig = row.mode !== "dedicated";
@@ -262,7 +270,7 @@ export function Inspector({
               )
             ) : (
               <>
-                <h3 className="mt-5 mb-2">Deployments</h3>
+                <h3 className="mt-5 mb-2">Sharing</h3>
                 <Sharing
                   row={row}
                   mode={mode}
@@ -279,6 +287,7 @@ export function Inspector({
             <div ref={matches}>
               <Deployments
                 row={remote ? { ...row, conflicts: [] } : row}
+                rows={rows}
                 snapshot={snapshot}
                 selected={shared ? selected : []}
                 busy={busy}
@@ -346,11 +355,7 @@ export function Inspector({
               }
               onClick={review}
             >
-              {consolidating && !unlink.length
-                ? "Review consolidation"
-                : dirty
-                  ? "Review changes"
-                  : "Review deployments"}
+              {dirty ? "Review changes" : "Review deployments"}
             </button>
           </div>
         )}

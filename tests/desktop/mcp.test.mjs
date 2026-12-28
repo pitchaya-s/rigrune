@@ -98,7 +98,11 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
   await click("Apply changes");
   await row("context7").getByText("Shared per project").waitFor();
   assert.match(deployed(), /connect/);
-  assert.equal(readFileSync(file, "utf8"), original);
+  // The entry it was shared from connects too, and nothing else changes.
+  const connected = JSON.parse(readFileSync(file, "utf8"));
+  assert.match(JSON.stringify(connected.mcpServers.context7), /connect/);
+  assert.equal(connected.userID, "account-canary");
+  assert.equal(connected.mcpServers.private.command, "example");
   await row("context7").click();
   assert.equal(
     await pane.getByLabel("Idle timeout in seconds").inputValue(),
@@ -109,6 +113,7 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
   await click("Apply changes");
   await row("context7").getByText("Dedicated").waitFor();
   assert.equal(deployed(), before);
+  assert.equal(readFileSync(file, "utf8"), original);
 });
 
 test("MCP dashboard reports live shared clients and confirms a restart", async (t) => {
@@ -252,14 +257,19 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
   await pane.getByRole("button", { name: "Edit config" }).waitFor();
   await pane.getByRole("heading", { name: "Diagnostics" }).waitFor();
   await pane.getByRole("heading", { name: "docs", exact: true }).waitFor();
-  await pane.getByRole("heading", { name: "Deployments" }).waitFor();
-  await pane
-    .getByRole("group", { name: "Deployment entries" })
-    .getByRole("checkbox", { name: /lookup/ })
-    .check();
+  await pane.getByRole("heading", { name: "Sharing" }).waitFor();
+  // Choosing a match suggests sharing, and sharing chooses the matches.
+  const match = pane
+    .getByRole("group", { name: "Entries" })
+    .getByRole("checkbox", { name: /lookup/ });
+  await match.check();
   await pane
     .getByRole("button", { name: "Shared per project", pressed: true })
     .waitFor();
+  await pane.getByRole("button", { name: "Dedicated" }).click();
+  assert.equal(await match.isChecked(), false);
+  await pane.getByRole("button", { name: "Shared per project" }).click();
+  assert.ok(await match.isChecked());
   assert.equal(
     await pane.evaluate((el) => el.scrollWidth > el.clientWidth),
     false,
@@ -273,7 +283,7 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
     await pane.getByLabel("Idle timeout in seconds").inputValue(),
     "65",
   );
-  await click("Review consolidation");
+  await click("Review changes");
   await click("Apply changes");
   await row.getByText("2 entries").waitFor();
   await page
@@ -284,7 +294,7 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
     await pane.getByLabel("Idle timeout in seconds").inputValue(),
     "65",
   );
-  const deployments = pane.getByRole("group", { name: "Deployment entries" });
+  const deployments = pane.getByRole("group", { name: "Entries" });
   assert.equal(await deployments.getByText("Linked").count(), 1);
   assert.equal(
     await row.getByRole("button", { name: "Edit config for docs" }).count(),
