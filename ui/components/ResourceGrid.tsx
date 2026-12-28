@@ -32,13 +32,15 @@ export function sortRows<Key extends string, Row extends { name: string }>(
 ) {
   if (!sort) return rows;
   const value = values[sort.key];
-  return [...rows].sort((a, b) => {
-    const [x, y] = [value(a), value(b)];
-    const order =
-      (x < y ? -1 : x > y ? 1 : 0) ||
-      a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-    return sort.desc ? -order : order;
-  });
+  const { compare } = new Intl.Collator();
+  return rows
+    .map((row) => ({ row, x: value(row), name: row.name.toLowerCase() }))
+    .sort((a, b) => {
+      const order =
+        (a.x < b.x ? -1 : a.x > b.x ? 1 : 0) || compare(a.name, b.name);
+      return sort.desc ? -order : order;
+    })
+    .map(({ row }) => row);
 }
 
 // Each header cycles ascending, descending, then back to the scan order.

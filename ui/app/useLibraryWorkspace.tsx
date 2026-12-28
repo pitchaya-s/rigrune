@@ -45,7 +45,7 @@ export function useLibraryWorkspace(
   showSwitch: (target?: Target, reveal?: string) => void,
   activity: Activity | undefined,
 ) {
-  const { machine, snapshot: source, setProblem, busy, load } = library;
+  const { machine, snapshot: source, setProblem, busy, load, change } = library;
   const { changePage, showSettings } = navigation;
   const {
     inspector: preferredInspector,
@@ -152,14 +152,9 @@ export function useLibraryWorkspace(
       : items.filter((r) => inView(r, "Inbox"))
   ).filter((r) => r.kind === "Skill" || r.kind === "MCP");
   const item = visible.find((r) => r.id === focus) ?? visible[0];
-  const save = (edit: (d: Catalog) => void, after?: () => void) => {
-    const catalog = structuredClone(c);
-    edit(catalog);
-    void load({ action: "save", version: snapshot.version, catalog }, after);
-  };
   function savePaths(edit: (catalog: Catalog) => void, after?: () => void) {
     let removedScope = false;
-    save(
+    change(
       (d) => {
         edit(d);
         removedScope = locations.some(
@@ -181,7 +176,7 @@ export function useLibraryWorkspace(
     edit: (l: Labels) => void,
     after?: () => void,
   ) =>
-    save((d) => {
+    change((d) => {
       for (const id of ids) {
         const l = getLabels(d, id);
         edit(l);
@@ -268,12 +263,14 @@ export function useLibraryWorkspace(
       setModal(undefined);
     });
   const pinCollection = (name: string, on: boolean) =>
-    save((d) => {
+    change((d) => {
       const others = (d.pinned ?? []).filter((g) => g !== name);
       d.pinned = on ? [...others, name] : others;
     });
   const orderCollections = (groups: string[]) =>
-    save((d) => (d.order = groups));
+    change((d) => {
+      d.order = groups;
+    });
   const groupAssignments = assignments.filter((a) => a.target.group === group);
   const collectionMenu = (g: string): MenuItem[] => {
     const pinned = !!c.pinned?.includes(g);
@@ -370,7 +367,7 @@ export function useLibraryWorkspace(
     selection: { item, focus, setFocus, selected, setSelected, ids },
     dialogs: { modal, setModal, value, setValue, open, close },
     actions: {
-      save,
+      save: change,
       savePaths,
       update,
       navigate,

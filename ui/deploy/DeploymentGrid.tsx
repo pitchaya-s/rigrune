@@ -3,6 +3,7 @@ import { LayoutGrid, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { ScrollTable } from "../components/ScrollTable";
+import { ShowMore, step } from "../components/ShowMore";
 import {
   alert,
   change,
@@ -104,6 +105,7 @@ export function DeploymentGrid({
     if (g === peek) setPeek("");
     if (g !== peek || !rowState.folded(g)) rowState.fold(g);
   }
+  const [limit, setLimit] = useState(step);
   const [query, setQuery] = useState("");
   const [onlyActive, setOnlyActive] = useState(false);
   const [details, setDetails] = useState(false);
@@ -262,9 +264,19 @@ export function DeploymentGrid({
     stacked,
     current,
     enabled,
+    limit,
   });
-  const { groups, visibleGroups, listed, stageable, body, index, place, q } =
-    model;
+  const {
+    groups,
+    visibleGroups,
+    listed,
+    drawn,
+    stageable,
+    body,
+    index,
+    place,
+    q,
+  } = model;
   shapeNow.current = [
     view,
     multi && grouping,
@@ -494,6 +506,9 @@ export function DeploymentGrid({
             );
           })}
         </div>
+      )}
+      {view === "grid" && (
+        <ShowMore total={listed.length} shown={drawn.length} show={setLimit} />
       )}
       {view === "grid" && listed.length > 0 && <GridLegend seen={model.seen} />}
       {error && (

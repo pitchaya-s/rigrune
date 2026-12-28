@@ -14,9 +14,10 @@ function topics(r: Resource, tags: string[]) {
   // how to inspect a file and would match unrelated rules such as "server".
   const fields = [r.name, ...tags.map((tag) => "#" + tag)];
   if (r.kind === "Skill") fields.push(r.description);
+  const texts = fields.map((field) => field.replace(/[-_.]/g, " "));
   return rules.flatMap(([topic, rule]) => {
-    for (const field of fields) {
-      const term = field.replace(/[-_.]/g, " ").match(rule)?.[0];
+    for (const text of texts) {
+      const term = text.match(rule)?.[0];
       if (term) return [{ topic, term }];
     }
     return [];

@@ -163,8 +163,15 @@ function tokenize(input: string) {
     .split(/[^\p{L}0-9]+/u)
     .filter(Boolean);
 }
-function match(input: string, mode: "name" | "source" | "prose" = "name") {
+type Mode = "name" | "source" | "prose";
+const found = new Map<string, Icon | undefined>();
+function match(input: string, mode: Mode = "name") {
   if (!input) return undefined;
+  const key = mode + input;
+  if (!found.has(key)) found.set(key, search(input, mode));
+  return found.get(key);
+}
+function search(input: string, mode: Mode) {
   const tokens = tokenize(input).slice(0, mode === "prose" ? 64 : 24);
   const words = tokens.map((word) => word.toLowerCase());
   let topic: Icon | undefined;
@@ -211,6 +218,15 @@ type Input = Pick<Resource, "name" | "kind"> &
     publisher?: string;
   };
 
+/** Where the folder that this is in came from. */
+function originOf(path: string, catalog?: Catalog) {
+  const origins = catalog?.origins ?? {};
+  for (let at = path.length; at > 0; at = path.lastIndexOf("/", at - 1)) {
+    const origin = origins[path.slice(0, at)];
+    if (origin && at < path.length) return origin;
+  }
+}
+
 export function resolveIcon(item: Input, catalog?: Catalog, automatic = false) {
   const meta = item.id ? catalog?.labels[item.id] : undefined;
   const manual = meta?.icon && byId.get(meta.icon);
@@ -226,12 +242,7 @@ export function resolveIcon(item: Input, catalog?: Catalog, automatic = false) {
   const tags = meta?.tags && match(meta.tags.join(" "));
   if (tags) return tags;
   const path = item.path;
-  const origin =
-    item.repo ??
-    (path &&
-      Object.entries(catalog?.origins ?? {}).find(([dir]) =>
-        path.startsWith(dir + "/"),
-      )?.[1]);
+  const origin = item.repo ?? (path && originOf(path, catalog));
   const parts =
     origin
       ?.replace(/@[a-z0-9._-]+$/i, "")

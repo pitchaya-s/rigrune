@@ -1,17 +1,36 @@
 import { suggested } from "../library/organization.ts";
-import type { Catalog, Snapshot } from "../lib/types";
+import type { Catalog, Resource, Snapshot } from "../lib/types";
 import { entryKind, libraryName, publisher, type Entry } from "./catalog.ts";
 
 type Inventory = Snapshot["inventory"];
 
-export function owned(inventory: Inventory, entry: Entry) {
-  const name = libraryName(entry);
-  const kind = entryKind(entry);
-  return inventory.items.find(
-    (i) =>
-      (i.name === name || inventory.declared_names?.[i.id] === name) &&
-      i.kind === kind,
-  );
+const libraries = new WeakMap<Inventory, Map<string, Resource>>();
+function libraryOf(inventory: Inventory) {
+  let found = libraries.get(inventory);
+  if (!found) {
+    found = new Map();
+    for (const item of inventory.items)
+      for (const name of [item.name, inventory.declared_names?.[item.id]]) {
+        const key = item.kind + "\n" + name;
+        if (name && !found.has(key)) found.set(key, item);
+      }
+    libraries.set(inventory, found);
+  }
+  return found;
+}
+
+export const owned = (inventory: Inventory, entry: Entry) =>
+  libraryOf(inventory).get(entryKind(entry) + "\n" + libraryName(entry));
+
+const classified = new WeakMap<Resource, { tags: string; topics: string[] }>();
+/** Changing one label shouldn't classify the whole library again. */
+function topicsOf(item: Resource, labels: string[]) {
+  const tags = labels.join("\n");
+  const known = classified.get(item);
+  if (known?.tags === tags) return known.topics;
+  const topics = suggested(item, labels);
+  classified.set(item, { tags, topics });
+  return topics;
 }
 
 // Only topic labels from the shared classifier can become search terms.
@@ -22,13 +41,41 @@ export function interests(inventory: Inventory, catalog: Catalog) {
     if (item.kind !== "Skill" && item.kind !== "MCP") continue;
     const labels = catalog.labels[item.id];
     const tags = labels ? [...labels.tags, ...labels.groups] : [];
-    for (const topic of suggested(item, tags)) {
+    for (const topic of topicsOf(item, tags)) {
       scores.set(topic, (scores.get(topic) ?? 0) + (labels?.favorite ? 3 : 1));
     }
   }
   return [...scores.keys()]
     .sort((a, b) => scores.get(b)! - scores.get(a)! || a.localeCompare(b))
     .slice(0, 2);
+}
+
+const plain = new Set(
+  "the for and skill skills mcp agent server tools".split(" "),
+);
+const words = (name: string) =>
+  name
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length > 2 && !plain.has(word));
+
+const relations = new WeakMap<Inventory, Map<string, Set<string>>>();
+/** Match specific tools locally, even when they share a broad topic. */
+function relatedTo(inventory: Inventory) {
+  let related = relations.get(inventory);
+  if (!related) {
+    related = new Map();
+    for (const item of inventory.items) {
+      if (item.kind !== "Skill" && item.kind !== "MCP") continue;
+      for (const word of words(item.name)) {
+        const names = related.get(word) ?? new Set<string>();
+        names.add(item.name);
+        related.set(word, names);
+      }
+    }
+    relations.set(inventory, related);
+  }
+  return related;
 }
 
 export type Candidates = { topic?: string; entries: Entry[] };
@@ -38,35 +85,7 @@ export function recommend(
   inventory: Inventory,
   topics: string[],
 ) {
-  const words = (name: string) =>
-    name
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter(
-        (word) =>
-          word.length > 2 &&
-          ![
-            "the",
-            "for",
-            "and",
-            "skill",
-            "skills",
-            "mcp",
-            "agent",
-            "server",
-            "tools",
-          ].includes(word),
-      );
-  // Match specific tools locally, even when they share a broad topic.
-  const related = new Map<string, Set<string>>();
-  for (const item of inventory.items) {
-    if (item.kind !== "Skill" && item.kind !== "MCP") continue;
-    for (const word of words(item.name)) {
-      const names = related.get(word) ?? new Set<string>();
-      names.add(item.name);
-      related.set(word, names);
-    }
-  }
+  const related = relatedTo(inventory);
   const scored = batches
     .flatMap(({ topic, entries }) =>
       entries.flatMap((entry, index) => {
@@ -79,19 +98,21 @@ export function recommend(
         )
           return [];
         const terms = new Set(words(entry.name));
-        const matches = [
-          ...new Set(
-            [...terms].flatMap((word) => [...(related.get(word) ?? [])]),
-          ),
-        ];
+        // Two are enough to name and to count.
+        const matches: string[] = [];
+        for (const word of terms)
+          for (const name of related.get(word) ?? []) {
+            if (matches.length === 2) break;
+            if (!matches.includes(name)) matches.push(name);
+          }
         const score =
           topics.filter((t) => terms.has(t)).length * 2 +
-          Math.min(2, matches.length) +
+          matches.length +
           (topic === topics[0] ? 1 : 0) +
           Math.log10(1 + (entry.installs ?? 0)) +
           1 / (index + 1);
         const reason = matches.length
-          ? "Related to " + matches.slice(0, 2).join(" and ")
+          ? "Related to " + matches.join(" and ")
           : topic
             ? "More for " + topic
             : "From " + (entry.sources?.[0] ?? "GitHub");

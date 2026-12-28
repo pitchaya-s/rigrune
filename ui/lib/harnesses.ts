@@ -1,4 +1,4 @@
-import type { Snapshot } from "./types";
+import type { Resource, Snapshot } from "./types";
 
 function harnessName(reader: string) {
   return reader === "Copilot CLI" || reader === "Copilot · VS Code"
@@ -41,14 +41,25 @@ export function harnessLayout(
   };
 }
 
+type Inventory = Snapshot["inventory"];
+type Layout = ReturnType<typeof harnessLayout>;
+/** Most changes leave the resources as they were. */
+const inventories = new WeakMap<
+  Inventory,
+  { layout: Layout; inventory: Inventory }
+>();
+
 // Visibility is local to the UI. Keep the original snapshot for synchronization,
 // deployment reviews, and operations that need every assignment.
-export function libraryView(
-  source: Snapshot,
-  layout: ReturnType<typeof harnessLayout>,
-): Snapshot {
+export function libraryView(source: Snapshot, layout: Layout): Snapshot {
   const { readers, enabled, compare, visible } = layout;
-  const items = source.inventory.items.flatMap((item) => {
+  const known = inventories.get(source.inventory);
+  const inventory =
+    known?.layout === layout
+      ? known.inventory
+      : { ...source.inventory, items: source.inventory.items.flatMap(show) };
+  inventories.set(source.inventory, { layout, inventory });
+  function show(item: Resource) {
     const names = readers(item.readers);
     if (!names.length) return [];
     const locations =
@@ -59,11 +70,11 @@ export function libraryView(
           .filter(([, values]) => values.length),
       );
     return [{ ...item, readers: names, locations }];
-  });
+  }
   return {
     ...source,
     harnesses: visible,
-    inventory: { ...source.inventory, items },
+    inventory,
     assignments: source.assignments
       .filter((a) => enabled(a.target.harness))
       .sort((a, b) => compare(a.target.harness, b.target.harness)),

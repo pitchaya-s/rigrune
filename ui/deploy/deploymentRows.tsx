@@ -58,6 +58,8 @@ function itemsOf(data: Station["data"]) {
   return items;
 }
 
+type Members = { ids: string[]; some: boolean; every: boolean };
+
 // Grid cells. A cell is on, changed, off or staged; a cell another location
 // already provides shows where it comes from.
 const gridCell = "border-b border-hairline bg-surface p-1 text-left";
@@ -131,6 +133,7 @@ export function buildDeploymentRows({
   stacked,
   current,
   enabled,
+  limit,
 }: {
   stations: Station[];
   locations: Locations;
@@ -153,6 +156,8 @@ export function buildDeploymentRows({
   stacked: boolean;
   current: RefObject<HTMLTableRowElement | null>;
   enabled: (name: string) => boolean;
+  /** How many collections to draw. */
+  limit: number;
 }) {
   const { shown, multi, tone } = locations;
   const index = new Map<string, Assignment>();
@@ -164,6 +169,40 @@ export function buildDeploymentRows({
     const staged = draft[key]?.action;
     return staged === "enable" || (index.has(key) && staged !== "disable");
   };
+  const members = new Map<string, Members>();
+  function membersOf(data: Station["data"], group: string) {
+    const key = stations.findIndex((s) => s.data === data) + "\n" + group;
+    let found = members.get(key);
+    if (!found) {
+      const items = itemsOf(data);
+      const ids = Object.keys(data.memberships[group] ?? {});
+      const skills = ids.filter((id) => items.get(id)?.kind === "Skill");
+      found = {
+        ids,
+        some: skills.length > 0,
+        every: skills.length === ids.length,
+      };
+      members.set(key, found);
+    }
+    return found;
+  }
+  // What deployments put where a harness reads it.
+  const placed = new Map<string, Set<string>>();
+  function placedFor(data: Station["data"], harness: string) {
+    const key = stations.findIndex((s) => s.data === data) + "\n" + harness;
+    let found = placed.get(key);
+    if (!found) {
+      const { home = [], project = [] } = data.skillSources?.[harness] ?? {};
+      const folders = [harness, ...home, ...project];
+      found = new Set(
+        data.assignments
+          .filter((a) => folders.includes(a.target.harness))
+          .flatMap((a) => [...assignmentSkills(a).current]),
+      );
+      placed.set(key, found);
+    }
+    return found;
+  }
   // A harness reads Home in every project, and a collection includes its
   // nested collections, so either can already provide a cell.
   // Where the cell's collection already reaches this harness. `partial`
@@ -197,11 +236,9 @@ export function buildDeploymentRows({
       )
     )
       return { via: [] };
-    const members = Object.keys(data.memberships[group] ?? {});
-    const items = itemsOf(data);
-    const isSkill = (id: string) => items.get(id)?.kind === "Skill";
-    if (!members.some(isSkill)) return { via: [] };
-    const partial = !members.every(isSkill);
+    const skills = membersOf(data, group);
+    if (!skills.some) return { via: [] };
+    const partial = !skills.every;
     const sources = data.skillSources?.[harness];
     const at = (project: string | null, names: string[] = []) =>
       names.filter((name) =>
@@ -219,20 +256,13 @@ export function buildDeploymentRows({
   // The harness already reads every resource from where it is, such as skills
   // in its own folder, so a deployment would have nothing to install.
   function inPlace({ station: { data }, project }: Place, target: Target) {
-    const ids = Object.keys(data.memberships[target.group] ?? {});
+    const { ids } = membersOf(data, target.group);
     const items = itemsOf(data);
     const skips = data.compat?.some(
       (s) => s.harness === target.harness && s.on,
     );
     // Readers a deployment adds don't count. Removing it takes them away.
-    const { home = [], project: local = [] } =
-      data.skillSources?.[target.harness] ?? {};
-    const folders = [target.harness, ...home, ...local];
-    const deployed = new Set(
-      data.assignments
-        .filter((a) => folders.includes(a.target.harness))
-        .flatMap((a) => [...assignmentSkills(a).current]),
-    );
+    const deployed = placedFor(data, target.harness);
     return (
       ids.length > 0 &&
       ids.every((id) => {
@@ -295,6 +325,7 @@ export function buildDeploymentRows({
     (g) => openables.has(g) && visibleGroups.includes(g),
   );
   const listed = matching.filter((g) => inOpenFolder(shelf, g, shut));
+  const drawn = listed.slice(0, Math.max(limit, listed.indexOf(initial) + 1));
   const folding = visibleGroups.some((g) => openables.has(g));
   const indent = (g: string) => depthOf(shelf, g) * 16 + (folding ? 10 : 0);
   // Cells register what selecting them stages, so a drag can reuse it.
@@ -725,9 +756,9 @@ export function buildDeploymentRows({
       </tbody>
     );
   else if (!multi)
-    body = <tbody>{listed.map((g) => deploymentRow(shown[0], g))}</tbody>;
+    body = <tbody>{drawn.map((g) => deploymentRow(shown[0], g))}</tbody>;
   else if (grouping === "collection")
-    body = listed.map((g) => (
+    body = drawn.map((g) => (
       <tbody key={g}>
         <tr
           className={cn(row, collectionRow)}
@@ -772,7 +803,7 @@ export function buildDeploymentRows({
             {place(p, "group")}
           </th>
         </tr>
-        {listed.map((g) => deploymentRow(p, g))}
+        {drawn.map((g) => deploymentRow(p, g))}
       </tbody>
     ));
 
@@ -784,6 +815,7 @@ export function buildDeploymentRows({
     visibleGroups,
     q,
     listed,
+    drawn,
     stageable,
     targets,
     catalogFor,
