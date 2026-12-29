@@ -30,7 +30,7 @@ impl Difference {
     pub fn new(path: String, before: Option<String>, after: Option<String>) -> Self {
         let long = |text: &Option<String>| text.as_ref().is_some_and(|t| t.len() > BYTES);
         if long(&before) || long(&after) {
-            return Self::noted(path, "Too long to show");
+            return Self::long(path);
         }
         Self {
             path,
@@ -38,6 +38,10 @@ impl Difference {
             after,
             note: None,
         }
+    }
+
+    pub fn long(path: String) -> Self {
+        Self::noted(path, "Too long to show")
     }
 
     /// Binary files and other encodings have no text to compare.

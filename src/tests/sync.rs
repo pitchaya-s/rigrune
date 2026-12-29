@@ -451,6 +451,32 @@ fn a_large_skill_goes_both_ways() -> Result<()> {
     assert!(new != dir && dir.join("book.md").is_file());
     let text = fs::read_to_string(new.join("book.md"))?;
     assert!(text.ends_with("The end.\n"));
+    // A review only counts the files of what goes away, until someone looks.
+    let look = |desk: &Desk, plan: &Value, list: &str| {
+        desk.sync(Sync::Files {
+            url: desk.url(),
+            review: plan["review"].as_str().unwrap().into(),
+            list: list.into(),
+            key: "Skill:large".into(),
+        })
+    };
+    one.catalog(|c| c.labels.values_mut().for_each(|l| l.groups.clear()))?;
+    for (desk, list) in [(&one, "outgoing"), (&two, "incoming")] {
+        let plan = desk.check(json!({}))?;
+        assert_eq!(names(&plan[list]), ["remove Skill:large"]);
+        assert_eq!(plan[list][0]["omitted"], 602);
+        assert!(look(desk, &json!({"review": "old"}), list).is_err());
+        let found = look(desk, &plan, list)?;
+        let files = found["files"].as_array().unwrap();
+        assert!(files.contains(&json!({"path": "7.md", "before": "7"})));
+        assert!(
+            files
+                .iter()
+                .any(|f| f["path"] == "book.md" && f["note"].is_string())
+        );
+        desk.settle()?;
+        assert!(look(desk, &plan, list).is_err());
+    }
     Ok(())
 }
 

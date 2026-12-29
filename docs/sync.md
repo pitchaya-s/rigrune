@@ -31,10 +31,10 @@ When both computers already have a collection by the same name, syncing brings i
 
 ## Sync your changes
 
-Choose **Sync** next to the repository, or run `rigrune sync`. RigRune never syncs on its own. You first see what comes from the repository and what goes there, with the lines that differ.
+Choose **Sync** next to the repository, or run `rigrune sync`. RigRune never syncs on its own. You first see what comes from the repository and what goes there. Select a change to open it: a resource shows the lines that differ, and a collection shows the resources that go in or out, a new icon and the harnesses it is deployed to.
 
-![A sync review with changes from the repository and changes to it](assets/sync-light.png#only-light){ .preview loading=lazy }
-![A sync review with changes from the repository and changes to it](assets/sync-dark.png#only-dark){ .preview loading=lazy }
+![A sync review with an open collection, its two new resources, and the lines of a new skill](assets/sync-light.png#only-light){ .preview loading=lazy }
+![A sync review with an open collection, its two new resources, and the lines of a new skill](assets/sync-dark.png#only-dark){ .preview loading=lazy }
 
 A changed resource is updated where it is, so harnesses that link to it have the new version at once. If a deployment uses copies, or its collection gained or lost a resource, choose **Review updates** afterwards.
 
@@ -60,7 +60,7 @@ Open the menu next to the repository and choose **Change what syncs**.
 
 - **Some** sends only the collections you pick, and changes to those already in the repository.
 - **None** only gets changes. Use it for a team's repository that you can read but not change.
-- **Suggest the same harnesses on other computers** records where your collections are deployed. Turn it off to leave that out.
+- **Suggest the same harnesses on other computers** records where your collections are deployed, such as **Deployed to Codex** in the review. Turn it off to leave that out.
 - **Sync the config for every harness** keeps the [config](config.md) the same on your computers. A new version goes into your harnesses only when you write it in **Config**. Two computers can change different settings, and both changes stay.
 - **Sync the notes Claude Code keeps about your projects** is off until you choose it. [Memory](memory.md#sync-notes-between-computers) says which notes go where.
 

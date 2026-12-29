@@ -5,6 +5,7 @@ import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { Prose } from "../components/Prose";
 import { alert, change, cn, empty, outline, primary } from "../components/ui";
 import { call, checkSnapshot } from "../lib/hosts";
+import type { Difference } from "../lib/types";
 import { when } from "../lib/when";
 import { ConnectRepository } from "./ConnectRepository";
 import { GitReview, LeftOut } from "./GitReview";
@@ -186,6 +187,14 @@ export function GitSync({
           key={review.plan.review}
           {...review}
           shown={{ catalog: data.catalog, home: data.home }}
+          look={(list, key) =>
+            sync<{ files: Difference[] }>("files", {
+              url: review.repository.url,
+              review: review.plan.review,
+              list,
+              key,
+            }).then(({ files }) => files)
+          }
           back={() => {
             setReview(undefined);
             setError("");

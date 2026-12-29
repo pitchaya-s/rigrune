@@ -5,8 +5,13 @@ use crate::{
     package::{contents::Contents, discovery::FILE_LIMIT},
 };
 use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
-use std::{collections::BTreeMap, path::Path, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 /// The files of one resource by path, as in [`Contents`].
 pub(super) type Files = BTreeMap<String, Blob>;
@@ -86,6 +91,38 @@ impl Blob {
             }
             Place::Repository => anyhow::bail!("Git has to read this file"),
         }
+    }
+}
+
+/// Where to find a file's content again, after the review was made.
+#[derive(Serialize, Deserialize)]
+pub(super) enum Kept {
+    Text(String),
+    Disk(PathBuf, Id, usize),
+    Repository(Id, usize),
+}
+
+impl From<&Blob> for Kept {
+    fn from(blob: &Blob) -> Self {
+        match &blob.place {
+            // Only text is ever shown, and this isn't any.
+            Place::Memory(bytes) => {
+                Self::Text(String::from_utf8(bytes.to_vec()).unwrap_or_else(|_| "\0".into()))
+            }
+            Place::Disk(path) => Self::Disk(path.to_path_buf(), blob.id, blob.size),
+            Place::Repository => Self::Repository(blob.id, blob.size),
+        }
+    }
+}
+
+impl From<Kept> for Blob {
+    fn from(kept: Kept) -> Self {
+        let (id, size, place) = match kept {
+            Kept::Text(text) => return text.into_bytes().into(),
+            Kept::Disk(path, id, size) => (id, size, Place::Disk(path.into())),
+            Kept::Repository(id, size) => (id, size, Place::Repository),
+        };
+        Self { id, size, place }
     }
 }
 

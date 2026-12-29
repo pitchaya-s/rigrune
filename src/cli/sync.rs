@@ -433,7 +433,7 @@ fn ask(plan: &Value) -> Result<()> {
             let mut hidden = 0;
             for (side, heading) in [("incoming", "From"), ("outgoing", "To")] {
                 for row in plan[side].as_array().into_iter().flatten() {
-                    hidden += usize::from(row["omitted"].is_u64());
+                    hidden += usize::from(row["omitted"].is_u64() && row["change"] != "remove");
                     if row["files"].as_array().is_some_and(|f| !f.is_empty()) {
                         eprintln!("\n{heading} the repository: {}", safe(title(row)));
                         review::differences(&row["files"]);

@@ -37,7 +37,16 @@ export type SyncRow = {
   omitted?: number;
   /** Files on this computer that an update changes. */
   places?: string[];
+  /** Collections it's added to and taken out of. Missing before beta.9, like
+   * the fields below. */
+  joins?: string[];
+  leaves?: string[];
+  /** Before and after, where they differ. */
+  tags?: [string[] | null, string[] | null] | null;
+  /** How a collection looks before and after. */
+  looks?: [Look | null, Look | null];
 };
+type Look = { icon: string | null; color: string | null };
 export type SyncConflict = {
   key: string;
   kind: Resource["kind"] | "Note" | "Config";

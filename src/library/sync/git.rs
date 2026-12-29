@@ -153,6 +153,9 @@ pub(super) struct Listed {
     executable: bool,
 }
 
+/// Beside Git's own files, so it goes away with them.
+const NOTE: &str = "rigrune-review.json";
+
 impl Git {
     pub fn new(root: &Path, url: &str) -> Self {
         Self {
@@ -504,6 +507,25 @@ impl Git {
     pub fn keep(&self, commit: &str) -> Result<()> {
         self.run(&["update-ref", "refs/rigrune/base", commit], None)?;
         Ok(())
+    }
+
+    /// Keep something for the next look at a review, or drop what is there.
+    pub fn note(&self, bytes: Option<&[u8]>) -> Result<()> {
+        let path = self.dir.join(NOTE);
+        let Some(bytes) = bytes else {
+            return match fs::remove_file(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+                _ => Ok(()),
+            };
+        };
+        let mut file = tempfile::NamedTempFile::new_in(&self.dir)?;
+        file.write_all(bytes)?;
+        file.persist(path)?;
+        Ok(())
+    }
+
+    pub fn noted(&self) -> Option<Vec<u8>> {
+        fs::read(self.dir.join(NOTE)).ok()
     }
 
     pub fn forget(&self) -> Result<()> {
