@@ -240,6 +240,16 @@
 
 /* The strip of areas, and the sidebar of the open one. */
 @layer base {
+  /* Labels for screen readers are positioned. One in a long list has to scroll
+     with the list, or it makes the whole window as tall as the list. */
+  :where(
+    [class*="overflow-auto"],
+    [class*="overflow-y-auto"],
+    [class*="overflow-x-auto"]
+  ) {
+    position: relative;
+  }
+
   /* The strip carries the accent color: deep in the light theme, and only a
      shade of it in the dark theme, where a strong color would glare. */
   .rail {

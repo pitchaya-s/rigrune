@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Search the collections when you organize a resource. With hundreds of collections, the dialog was a long list to scroll through. The ones the resource is in come first, and **New collection** starts with what you searched for.
+- A dialog puts the cursor in its first field when it opens. It was on **Close**.
+- The window no longer scrolls past its end into a blank area.
+
 ## 0.1.0-beta.9
 
 A new layout with a sidebar for each area, and a Deploy page for libraries with hundreds of collections.

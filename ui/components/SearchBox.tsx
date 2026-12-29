@@ -9,12 +9,14 @@ export function SearchBox({
   value,
   onChange,
   className,
+  autoFocus,
 }: {
   label: string;
   placeholder?: string;
   value: string;
   onChange: (value: string) => void;
   className?: string;
+  autoFocus?: boolean;
 }) {
   return (
     <label
@@ -24,6 +26,7 @@ export function SearchBox({
       <Search />
       <input
         type="search"
+        autoFocus={autoFocus}
         aria-label={label}
         className={cn(bareInput, "min-w-0 flex-1 py-1 text-ellipsis")}
         placeholder={placeholder}

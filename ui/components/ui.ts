@@ -108,7 +108,7 @@ export const empty =
 
 // A full-width row button in a list.
 export const option =
-  "w-full justify-start border-b border-line p-2.75 wrap-anywhere";
+  "w-full justify-start rounded-none border-b border-line p-2.75 wrap-anywhere";
 
 // A search or tag box: the frame takes the focus ring, the input stays bare.
 export const inputBox =

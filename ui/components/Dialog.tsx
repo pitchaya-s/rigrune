@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { cn, line, outline } from "./ui";
 
 export function Dialog({
@@ -16,9 +16,13 @@ export function Dialog({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // A field can only take the focus once the dialog is open, so what is in it
+  // follows, before anything shows.
+  const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
+    setOpen(true);
     // Closing before removal restores keyboard focus to the opener.
     return () => dialog.close();
   }, []);
@@ -38,7 +42,7 @@ export function Dialog({
           <X />
         </button>
       </div>
-      {children}
+      {open && children}
     </dialog>
   );
 }

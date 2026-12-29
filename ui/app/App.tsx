@@ -203,7 +203,7 @@ export function App() {
     <NavigationPanel.Provider
       value={{ hidden, toggle: () => setHidden(!hidden) }}
     >
-      <div className="flex h-full overflow-hidden">
+      <div className="relative flex h-full overflow-hidden">
         <Rail
           snapshot={snapshot}
           area={area}

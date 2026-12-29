@@ -1,14 +1,11 @@
 import { displayName } from "../lib/kinds";
 import { Dialog, DialogActions } from "../components/Dialog";
 import { IconChoices } from "./IconPicker";
-import {
-  CollectionFolder,
-  CollectionGlyph,
-} from "../components/CollectionFolder";
+import { CollectionGlyph } from "../components/CollectionFolder";
 import { useState } from "react";
 import { ColorChoices } from "../components/resources/ColorChoices";
 import { isIconColor } from "../components/resources/iconColors";
-import { Plus, Check, ChevronRight, ListChecks } from "lucide-react";
+import { ChevronRight, ListChecks } from "lucide-react";
 import { type Modal, type Open, type Navigate, short } from "../app/navigation";
 import {
   type Snapshot,
@@ -27,8 +24,9 @@ import {
 } from "./organization";
 
 import { Composition } from "./Composition";
+import { OrganizeChoice } from "./OrganizeChoice";
 import { entriesOf } from "./sharedServers";
-import { cn, option, outline, primary } from "../components/ui";
+import { cn, outline, primary } from "../components/ui";
 
 const count = (n: number) => n + (n === 1 ? " resource" : " resources");
 
@@ -451,55 +449,24 @@ export function OrganizeDialogs({
         />
       )}
       {modal === "organize" && (
-        <>
-          <p>
-            {c.groups.length
-              ? "Choose a collection to add " +
-                (ids.length === 1 ? "it" : "them") +
-                " to. Choose a ticked one to take " +
-                (ids.length === 1 ? "it" : "them") +
-                " out."
-              : "You have no collections yet. A collection keeps resources together so you can deploy them as one."}
-          </p>
-          {c.groups.map((g) => {
-            const checked = ids.every((id) =>
-              getLabels(c, id).groups.includes(g),
-            );
-            return (
-              <button
-                className={option}
-                key={g}
-                onClick={() =>
-                  checked
-                    ? update(
-                        ids,
-                        (l) => (l.groups = toggle(l.groups, g)),
-                        () => setModal(undefined),
-                      )
-                    : organize(ids, g)
-                }
-              >
-                <CollectionFolder name={g} catalog={c} />
-                <span className="min-w-0 flex-1">{g}</span>
-                {checked ? (
-                  <Check className="ml-auto text-purple" />
-                ) : (
-                  <Plus className="ml-auto text-muted" />
-                )}
-              </button>
-            );
-          })}
-          <button
-            className={cn(outline, "mt-3.5")}
-            onClick={() => {
-              setSelected(ids);
-              open("new");
-            }}
-          >
-            <Plus />
-            New collection
-          </button>
-        </>
+        <OrganizeChoice
+          catalog={c}
+          ids={ids}
+          toggle={(g, checked) =>
+            checked
+              ? update(
+                  ids,
+                  (l) => (l.groups = toggle(l.groups, g)),
+                  () => setModal(undefined),
+                )
+              : organize(ids, g)
+          }
+          create={(name) => {
+            setSelected(ids);
+            open("new");
+            setValue(name);
+          }}
+        />
       )}
     </>
   );
