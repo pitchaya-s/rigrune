@@ -81,7 +81,9 @@ export function ScrollTable({
         </table>
       </div>
       <div
-        className="overflow-x-auto overflow-y-hidden rounded-[9px] [scrollbar-color:var(--muted)_var(--bg)]"
+        // Relative, so that the labels for screen readers in the far columns stay
+        // inside instead of widening the window.
+        className="relative overflow-x-auto overflow-y-hidden rounded-[9px] [scrollbar-color:var(--muted)_var(--bg)]"
         ref={body}
         onScroll={(e) => {
           if (copy.current)
