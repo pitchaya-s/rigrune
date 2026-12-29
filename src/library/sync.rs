@@ -26,6 +26,21 @@ pub(crate) use setup::Side;
 use setup::{CONFIG, Key, Setup, Snapshot, parts};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Changes that wait until someone lets them sync, by the key of their row.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Hold {
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub incoming: BTreeSet<Key>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub outgoing: BTreeSet<Key>,
+}
+
+impl Hold {
+    fn is_empty(&self) -> bool {
+        self.incoming.is_empty() && self.outgoing.is_empty()
+    }
+}
+
 /// A connected repository. The key it's kept under is its address.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(crate) struct Repository {
@@ -58,9 +73,13 @@ pub(crate) struct Repository {
     /// Projects whose notes both sides had last time.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     noted: BTreeSet<String>,
-    /// The last commit both sides had.
+    /// The last commit both sides had. While changes from the repository wait,
+    /// a local commit with what both sides have instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     base: Option<String>,
+    /// Changes left out of the last sync, which stay out of the next one.
+    #[serde(default, skip_serializing_if = "Hold::is_empty")]
+    hold: Hold,
     /// Resources that couldn't follow it, with the commit they stopped at.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     behind: BTreeMap<Key, Option<String>>,
@@ -106,6 +125,7 @@ impl Repository {
             "memory": self.memory,
             "config": self.config,
             "synced": self.synced,
+            "waiting": self.hold.incoming.len() + self.hold.outgoing.len(),
             // Whether anything went either way yet.
             "started": self.base.is_some(),
         })
@@ -161,7 +181,18 @@ pub(crate) enum Request {
         #[serde(default)]
         choices: BTreeMap<Key, Side>,
         review: String,
+        /// Changes to leave out, which stay out of later syncs too. The ones
+        /// left out last time when this is missing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hold: Option<Hold>,
     },
+}
+
+/// What each side becomes, with what waits on its way there.
+struct Settled {
+    here: Setup,
+    there: Setup,
+    hold: Hold,
 }
 
 /// Both sides, and what they become.
@@ -369,16 +400,7 @@ fn rows(
     incoming: bool,
     places: impl Fn(&Key) -> Vec<String>,
 ) -> Vec<Value> {
-    fn within(setup: &Setup) -> BTreeMap<&Key, BTreeSet<String>> {
-        let mut found = BTreeMap::<_, BTreeSet<_>>::new();
-        for (name, collection) in &setup.collections {
-            for key in &collection.resources {
-                found.entry(key).or_default().insert(name.clone());
-            }
-        }
-        found
-    }
-    let (mut before, mut after) = (within(from), within(to));
+    let (mut before, mut after) = (from.homes(), to.homes());
     let mut rows = vec![];
     for name in from
         .collections
@@ -421,7 +443,7 @@ fn rows(
         let looks = [old, new].map(|c| c.map(look));
         if change != "update" || !detail.is_empty() {
             rows.push(json!({
-                "key": format!("Collection:{name}"), "kind": "Collection", "name": name,
+                "key": setup::collection(name), "kind": "Collection", "name": name,
                 "change": change, "detail": detail,
                 "looks": looks,
             }));
@@ -651,8 +673,49 @@ impl Prepared {
         })
     }
 
+    /// What changes on this computer.
+    fn incoming(&self, places: impl Fn(&Key) -> Vec<String>) -> Vec<Value> {
+        let mut rows = rows(&self.here.setup, &self.next, true, places);
+        // These wait until the version here can be compared.
+        rows.retain(|row| {
+            let key = row["key"].as_str().unwrap_or_default();
+            row["change"] == "remove" || !self.here.held.contains_key(key)
+        });
+        rows
+    }
+
+    /// What changes in the repository.
+    fn outgoing(&self, to: &Setup) -> Vec<Value> {
+        rows(&self.there.setup, to, false, |_| vec![])
+    }
+
+    /// Leave out the changes in `wanted`, and what can't go without them.
+    fn settle(&self, wanted: &Hold, send: bool) -> Settled {
+        let present = |wanted: &BTreeSet<Key>, rows: &dyn Fn() -> Vec<Value>| {
+            if wanted.is_empty() {
+                return BTreeSet::new();
+            }
+            let rows = rows();
+            let keys = rows.iter().filter_map(|row| row["key"].as_str());
+            let keys = keys.filter(|key| wanted.contains(*key));
+            keys.map(str::to_owned).collect::<BTreeSet<_>>()
+        };
+        let mut hold = Hold {
+            incoming: present(&wanted.incoming, &|| self.incoming(|_| vec![])),
+            outgoing: match send {
+                true => present(&wanted.outgoing, &|| self.outgoing(&self.next)),
+                false => BTreeSet::new(),
+            },
+        };
+        Settled {
+            here: setup::hold(&self.here.setup, &self.next, &mut hold.incoming),
+            there: setup::hold(&self.there.setup, &self.next, &mut hold.outgoing),
+            hold,
+        }
+    }
+
     /// Deployments other computers have, which this one could have too.
-    fn suggested(&self, home: &std::path::Path) -> Vec<Value> {
+    fn suggested(&self, next: &Setup, home: &std::path::Path) -> Vec<Value> {
         let here = harnesses().into_iter().filter(|h| {
             let folder = h.user.split('/').next().unwrap_or_default();
             home.join(folder).is_dir()
@@ -660,7 +723,7 @@ impl Prepared {
         let here = here.map(|h| h.name).collect::<BTreeSet<_>>();
         let none = BTreeSet::new();
         let mut found = vec![];
-        for (name, collection) in &self.next.collections {
+        for (name, collection) in &next.collections {
             let old = self.base.collections.get(name).map(|c| &c.harnesses);
             let have = self.here.deployed.get(name).unwrap_or(&none)
                 | self.here.at_home.get(name).unwrap_or(&none);
@@ -683,12 +746,7 @@ impl Prepared {
             let items = ids.filter_map(|id| items.get(id.as_str()));
             items.map(|item| item.path.display().to_string()).collect()
         };
-        let mut incoming = rows(&self.here.setup, &self.next, true, places);
-        // These wait until the version here can be compared.
-        incoming.retain(|row| {
-            let key = row["key"].as_str().unwrap_or_default();
-            row["change"] == "remove" || !held.contains_key(key)
-        });
+        let mut incoming = self.incoming(places);
         for row in &mut incoming {
             if row["kind"] == "MCP"
                 && row["change"] != "remove"
@@ -708,10 +766,11 @@ impl Prepared {
         }
         let (here, there) = (&self.here.setup, &self.there.setup);
         let mut outgoing = if repo.send {
-            rows(there, &self.next, false, |_| vec![])
+            self.outgoing(&self.next)
         } else {
             vec![]
         };
+        let settled = self.settle(&repo.hold, repo.send);
         let conflicts = self.conflicts.iter().map(|key| {
             let (kind, name) = title(key, &[here, there]);
             let ours = here.resources.contains_key(key);
@@ -757,7 +816,11 @@ impl Prepared {
             "held": reasons(held.iter().collect()),
             "skipped": reasons(self.there.skipped.iter().map(|(k, r)| (k, r)).collect()),
             "notes": self.notes.apart,
-            "suggested": self.suggested(&session.library.home),
+            "suggested": self.suggested(&settled.here, &session.library.home),
+            "hold": {
+                "incoming": settled.hold.incoming,
+                "outgoing": settled.hold.outgoing,
+            },
             // Both sides had these before they were connected.
             "joined": shared.collect::<Vec<_>>(),
         }))
@@ -863,7 +926,8 @@ impl Library {
                 let mut plan = found.plan(repo, &session, &inv)?;
                 plan["url"] = json!(url);
                 if plan["upToDate"] == true {
-                    session.finish(&url, &found, found.commit.clone(), true)?;
+                    let settled = found.settle(&Hold::default(), true);
+                    session.finish(&url, &found, &settled, found.commit.clone(), true)?;
                 }
                 plan["repositories"] = session.repositories()["repositories"].take();
                 Ok(plan)
@@ -903,6 +967,7 @@ impl Library {
                 url,
                 choices,
                 review,
+                hold,
             } => {
                 let mut session = self.session()?;
                 let inv = session.scan();
@@ -921,13 +986,16 @@ impl Library {
                         .collect::<Vec<_>>()
                         .join(", ")
                 );
-                let send = session.store.state.repositories[&url].send;
+                let repo = &session.store.state.repositories[&url];
+                let send = repo.send;
+                let settled = found.settle(hold.as_ref().unwrap_or(&repo.hold), send);
                 let mut commit = None;
                 if send {
-                    let changes = found.there.changes(&found.next, &found.notes)?;
+                    let changes = found.there.changes(&settled.there, &found.notes)?;
                     if !changes.is_empty() {
-                        let rows = rows(&found.there.setup, &found.next, false, |_| vec![]);
-                        commit = Some(found.git.commit(&changes, &message(&rows))?);
+                        let message = message(&found.outgoing(&settled.there));
+                        let from = found.commit.as_deref();
+                        commit = Some(found.git.commit(from, &changes, &message)?);
                     }
                 }
                 let updated = {
@@ -939,7 +1007,7 @@ impl Library {
                         &found.git,
                         &inv,
                         &found.here,
-                        &found.next,
+                        &settled.here,
                         (&found.notes, &found.there.indexes),
                         (&url, at),
                     )?;
@@ -963,10 +1031,12 @@ impl Library {
                 let repo = repo.context("This repository isn't connected any more")?;
                 repo.left.extend(updated.stay);
                 found.git.note(None)?;
-                session.finish(&url, &found, found.commit.clone(), commit.is_none())?;
+                let at = found.commit.clone();
+                session.finish(&url, &found, &settled, at, commit.is_none())?;
                 let mut result = json!({
                     "sent": commit.is_some(),
-                    "suggested": found.suggested(&self.home),
+                    "suggested": found.suggested(&settled.here, &self.home),
+                    "hold": settled.hold,
                 });
                 if let Some(commit) = commit {
                     // The library stays usable while Git sends it.
@@ -976,7 +1046,7 @@ impl Library {
                     match sent {
                         Ok(()) => {
                             if session.store.state.repositories.contains_key(&url) {
-                                session.finish(&url, &found, Some(commit), true)?;
+                                session.finish(&url, &found, &settled, Some(commit), true)?;
                             }
                         }
                         Err(error) => {
@@ -1000,15 +1070,31 @@ impl Session<'_> {
         json!({"repositories": all.collect::<Vec<_>>()})
     }
 
-    /// Remember the commit that both sides have now.
+    /// Remember the commit that both sides have now. The repository is at
+    /// `commit`.
     fn finish(
         &mut self,
         url: &str,
         found: &Prepared,
+        settled: &Settled,
         commit: Option<String>,
         done: bool,
     ) -> Result<()> {
-        if let Some(commit) = &commit {
+        let hold = &settled.hold;
+        let there = match commit == found.commit {
+            true => &found.there.setup,
+            false => &settled.there,
+        };
+        let mut base = commit;
+        if !hold.incoming.is_empty() {
+            let both = setup::agreed(&found.base, &found.next, &settled.here, there);
+            let changes = found.there.changes(&both, &found.notes)?;
+            let state = &self.store.state;
+            let last = state.repositories.get(url).and_then(|r| r.base.as_deref());
+            let from = found.commit.as_deref();
+            base = Some(found.git.agree(from, last, &changes)?);
+        }
+        if let Some(commit) = &base {
             found.git.keep(commit)?;
         }
         let now = self.now;
@@ -1026,8 +1112,8 @@ impl Session<'_> {
             }
         }
         repo.behind = behind;
-        repo.base = commit;
-        repo.collections = found.next.collections.keys().cloned().collect();
+        repo.base = base;
+        repo.collections = settled.here.collections.keys().cloned().collect();
         repo.noted = found.notes.folders.keys().cloned().collect();
         repo.configured = found.next.resources.contains_key(&setup::config());
         repo.instructions = true;
@@ -1038,8 +1124,15 @@ impl Session<'_> {
             ids.map(move |id| (id.clone(), key.clone()))
         });
         repo.places = ids.collect();
+        repo.hold = hold.clone();
         if done {
-            repo.deployed = found.here.deployed.clone();
+            let mut deployed = found.here.deployed.clone();
+            // Where someone deployed these is still to be sent.
+            deployed.retain(|name, _| !hold.outgoing.contains(&setup::collection(name)));
+            let last = std::mem::take(&mut repo.deployed).into_iter();
+            deployed
+                .extend(last.filter(|(name, _)| hold.outgoing.contains(&setup::collection(name))));
+            repo.deployed = deployed;
             repo.synced = Some(now);
         }
         super::storage::save(&self.store.path, &mut self.store.state)

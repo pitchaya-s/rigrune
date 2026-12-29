@@ -148,6 +148,7 @@ export function QuickOpen({
       },
       page("Discover", "discover", <Compass />, "install marketplace"),
       page("MCP servers", "mcp", <Server />),
+      page("Git sync", "sync", <GitBranch />, "library repository pull push"),
       page(
         "Sessions",
         "sessions",
@@ -179,12 +180,6 @@ export function QuickOpen({
         () => openMode("Machines"),
         <Monitor />,
         "deploy ssh computers",
-      ),
-      at(
-        "Git sync",
-        () => openMode("Git"),
-        <GitBranch />,
-        "deploy repository pull push",
       ),
       at(
         "Usage",

@@ -13,6 +13,7 @@ use std::{
 
 const THEIRS: &str = "refs/rigrune/theirs";
 const NEXT: &str = "refs/rigrune/next";
+const AGREED: &str = "refs/rigrune/agreed";
 /// How long Git can take, in seconds. The first sync of a large library sends
 /// a lot, and a connection that stands still ends sooner.
 const LONGEST: u64 = 3 * 3600;
@@ -420,7 +421,30 @@ impl Git {
 
     /// Record `changes` on top of the repository's newest commit. Nothing
     /// leaves this computer yet.
-    pub fn commit(&self, changes: &Changes, message: &str) -> Result<String> {
+    pub fn commit(&self, from: Option<&str>, changes: &Changes, message: &str) -> Result<String> {
+        self.record(NEXT, from, None, changes, message)
+    }
+
+    /// Note what both sides have in common where the repository has no commit
+    /// like that. It never leaves this computer. `last` stays readable.
+    pub fn agree(
+        &self,
+        from: Option<&str>,
+        last: Option<&str>,
+        changes: &Changes,
+    ) -> Result<String> {
+        let last = last.filter(|commit| self.has(commit));
+        self.record(AGREED, from, last, changes, "What both sides have")
+    }
+
+    fn record(
+        &self,
+        name: &str,
+        from: Option<&str>,
+        also: Option<&str>,
+        changes: &Changes,
+        message: &str,
+    ) -> Result<String> {
         fn data(out: &mut impl Write, bytes: &[u8]) -> std::io::Result<()> {
             writeln!(out, "data {}", bytes.len())?;
             out.write_all(bytes)?;
@@ -430,28 +454,33 @@ impl Git {
             let text = text.replace(['<', '>', '\n'], "");
             Some(text.trim().to_owned()).filter(|text| !text.is_empty())
         };
-        let theirs = self.theirs();
-        let listed = theirs.as_ref().map(|commit| self.list(commit));
+        let listed = from.map(|commit| self.list(commit));
         let listed = listed.transpose()?.unwrap_or_default();
         let modes = listed.iter().map(|f| (f.path.as_str(), f.executable));
         let modes = modes.collect::<BTreeMap<_, _>>();
         let setting = |key: &str| self.line(&["config", "--get", key]).and_then(clean);
-        let name = setting("user.name").unwrap_or_else(|| "RigRune".into());
+        let person = setting("user.name").unwrap_or_else(|| "RigRune".into());
         let email = setting("user.email").unwrap_or_else(|| "rigrune@localhost".into());
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
             .as_secs();
-        if theirs.is_none() {
-            let _ = self.run(&["update-ref", "-d", NEXT], None);
+        if from.is_none() {
+            let _ = self.run(&["update-ref", "-d", name], None);
         }
         let write = |out: &mut dyn Write| -> Result<()> {
             let mut out = std::io::BufWriter::new(out);
-            writeln!(out, "commit {NEXT}\ncommitter {name} <{email}> {now} +0000")?;
+            writeln!(
+                out,
+                "commit {name}\ncommitter {person} <{email}> {now} +0000"
+            )?;
             data(&mut out, message.as_bytes())?;
-            match &theirs {
-                Some(theirs) => writeln!(out, "from {theirs}")?,
+            match from {
+                Some(from) => writeln!(out, "from {from}")?,
                 // Without this, it would continue an earlier attempt.
                 None => writeln!(out, "deleteall")?,
+            }
+            if let Some(also) = also.filter(|also| Some(*also) != from) {
+                writeln!(out, "merge {also}")?;
             }
             // Folders go before the files that take their place.
             for (path, _) in changes.iter().filter(|(_, blob)| blob.is_none()) {
@@ -487,7 +516,7 @@ impl Git {
             "Git failed. {}",
             last_line(&String::from_utf8_lossy(&out.stderr))
         );
-        self.line(&["rev-parse", "--verify", "--quiet", NEXT])
+        self.line(&["rev-parse", "--verify", "--quiet", name])
             .context("Git recorded no commit")
     }
 

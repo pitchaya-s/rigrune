@@ -1,8 +1,15 @@
 export type Page =
-  "library" | "discover" | "deploy" | "usage" | "mcp" | "memory" | "sessions";
+  | "library"
+  | "discover"
+  | "deploy"
+  | "usage"
+  | "mcp"
+  | "sync"
+  | "memory"
+  | "sessions";
 /** The areas in the strip at the left edge. A page belongs to one of them. */
 export const areas = {
-  library: ["library", "mcp"],
+  library: ["library", "mcp", "sync"],
   discover: ["discover"],
   deploy: ["deploy"],
   sessions: ["sessions", "memory"],

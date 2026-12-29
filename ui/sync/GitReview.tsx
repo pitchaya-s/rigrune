@@ -13,9 +13,11 @@ import { change, cn, goBack, primary, seg, segButton } from "../components/ui";
 import { short } from "../app/navigation";
 import { displayName, kindName } from "../lib/kinds";
 import type { Catalog, Difference, Resource } from "../lib/types";
+import { changesIn, going, sameHold, toggled } from "./hold";
 import {
   counted,
   named,
+  type Hold,
   type Picks,
   type Pick,
   type Repository,
@@ -24,8 +26,8 @@ import {
   type SyncPlan,
   type SyncRow,
 } from "./git";
-import { card, lead } from "./styles";
-import { Footer } from "./TransferReview";
+import { card, lead } from "../deploy/styles";
+import { Footer } from "../deploy/TransferReview";
 
 type Shown = { catalog: Catalog; home: string };
 
@@ -109,6 +111,45 @@ function LaterFiles({
   );
 }
 
+/** Which changes wait, for one way they go. */
+type Waits = {
+  held: Set<string>;
+  within: Map<string, Set<string>>;
+  toggle: (rows: SyncRow[], hold: boolean) => void;
+};
+
+/** Ticked while the change is part of the sync. */
+function Ticked({
+  rows,
+  label,
+  waits: { held, within, toggle },
+  className,
+}: {
+  rows: SyncRow[];
+  label: string;
+  waits: Waits;
+  className?: string;
+}) {
+  const keys = rows.flatMap((row) => [
+    row.key,
+    ...((row.kind === "Collection" && within.get(row.name)) || []),
+  ]);
+  const waiting = keys.filter((key) => held.has(key)).length;
+  const some = waiting > 0 && waiting < keys.length;
+  return (
+    <input
+      type="checkbox"
+      className={cn("m-0", className)}
+      aria-label={label}
+      checked={!waiting}
+      ref={(input) => {
+        if (input) input.indeterminate = some;
+      }}
+      onChange={() => toggle(rows, !waiting)}
+    />
+  );
+}
+
 type Member = { row: SyncRow; how: "New" | "Added" | "Taken out" | "Removed" };
 
 /** What goes in and out of each collection. */
@@ -135,15 +176,31 @@ const gone = (how: string) => how === "Taken out" || how === "Removed";
 function Members({
   members,
   catalog,
+  waits,
 }: {
   members: Member[];
   catalog: Catalog;
+  waits?: Waits;
 }) {
   const [shown, show] = useState(20);
   return (
     <ul className="-mt-1.5 mb-0 -ml-1.25 list-none p-0">
       {members.slice(0, shown).map(({ row, how }) => (
-        <li key={row.key} className="flex items-center gap-2 py-0.75">
+        <li
+          key={row.key}
+          className={cn(
+            "flex items-center gap-2 py-0.75",
+            waits?.held.has(row.key) && "[&>:not(input)]:opacity-55",
+          )}
+        >
+          {waits && (
+            <Ticked
+              rows={[row]}
+              label={"Sync " + displayName(row)}
+              waits={waits}
+              className="ml-1.25"
+            />
+          )}
           <Icon {...row} catalog={catalog} />
           <span className="min-w-0 truncate">{displayName(row)}</span>
           <small className="flex-none">{kindName(row.kind)}</small>
@@ -177,11 +234,13 @@ function About({
   incoming,
   members,
   shown: { catalog, home },
+  waits,
 }: {
   row: SyncRow;
   incoming: boolean;
   members: Member[];
   shown: Shown;
+  waits?: Waits;
 }) {
   const facts: [string, ReactNode][] = [];
   const names = (list: string[]) => list.join(", ");
@@ -218,7 +277,7 @@ function About({
     if (members.length)
       facts.push([
         "Resources",
-        <Members members={members} catalog={catalog} />,
+        <Members members={members} catalog={catalog} waits={waits} />,
       ]);
     const other = row.detail.filter(
       (text) => !used.includes(text) && text !== "Another color or icon",
@@ -288,12 +347,14 @@ function Change({
   members,
   shown,
   look,
+  waits,
 }: {
   row: SyncRow;
   incoming: boolean;
   members: Member[];
   shown: Shown;
   look: Look;
+  waits?: Waits;
 }) {
   const { catalog, home } = shown;
   const [open, setOpen] = useState(false);
@@ -326,12 +387,22 @@ function Change({
         : "";
   const flat = "rounded-none border-x-0 border-b-0";
   const now = row.looks?.[1];
-  return (
+  const held = waits?.held.has(row.key);
+  const name = collection
+    ? row.name
+    : displayName({ name: row.name, kind: row.kind });
+  const details = (
     <details
       onToggle={(e) => setOpen(e.currentTarget.open)}
-      className="border-b border-line last:border-0"
+      className={cn(!waits && "border-b border-line last:border-0")}
     >
-      <summary className="px-3 py-2">
+      <summary
+        className={cn(
+          "px-3 py-2",
+          waits && "pl-9.5",
+          held && "[&>*]:opacity-55",
+        )}
+      >
         {now ? (
           <span className="grid size-7 flex-none place-items-center">
             <CollectionGlyph
@@ -344,11 +415,7 @@ function Change({
           <Icon kind={row.kind} name={row.name} catalog={catalog} />
         )}
         <span className="min-w-0 flex-1">
-          <span className="block truncate">
-            {collection
-              ? row.name
-              : displayName({ name: row.name, kind: row.kind })}
-          </span>
+          <span className="block truncate">{name}</span>
           {(detail.length > 0 || warning) && (
             <small className="block truncate font-normal">
               {warning && (
@@ -383,6 +450,7 @@ function Change({
             incoming={incoming}
             members={members}
             shown={shown}
+            waits={waits}
           />
           {row.files?.length ? (
             <FileDifferences files={row.files} className={flat} />
@@ -398,23 +466,44 @@ function Change({
       )}
     </details>
   );
+  if (!waits) return details;
+  return (
+    <div className="relative border-b border-line last:border-0">
+      <Ticked
+        rows={[row]}
+        label={"Sync " + name}
+        waits={waits}
+        className="absolute top-4 left-3 z-1"
+      />
+      {details}
+    </div>
+  );
 }
 
 /** A list that can be long. The first sync has everything in it. */
 function Rows({
   title,
   total,
+  tick,
   children,
 }: {
   title: string;
   total: number;
+  /** A checkbox for all of them. */
+  tick?: ReactNode;
   children: (shown: number) => ReactNode;
 }) {
   const [shown, show] = useState(step);
   if (!total) return null;
   return (
     <section className="mt-5" aria-label={title}>
-      <h3 className="mt-0 mb-2 text-sm text-ink">
+      <h3
+        className={cn(
+          "mt-0 mb-2 flex items-center text-sm text-ink",
+          tick && "gap-0 pl-3.25 [&_input]:mr-2.75",
+        )}
+      >
+        {tick}
         {title}
         <em>{total}</em>
       </h3>
@@ -438,10 +527,28 @@ function Changes({
   incoming: boolean;
   shown: Shown;
   look: Look;
+  waits?: Waits;
 }) {
   const members = useMemo(() => membersOf(rows), [rows]);
+  const { waits } = props;
   return (
-    <Rows title={title} total={rows.length}>
+    <Rows
+      title={title}
+      total={rows.length}
+      tick={
+        waits &&
+        rows.length > 1 && (
+          <Ticked
+            rows={rows}
+            label={
+              "Sync every change " +
+              title.replace("From", "from").replace("To", "to")
+            }
+            waits={waits}
+          />
+        )
+      }
+    >
       {(shown) =>
         rows
           .slice(0, shown)
@@ -602,25 +709,48 @@ export function GitReview({
   back: () => void;
   /** Look at the changes again with these versions. */
   settle: (picks: Picks) => void;
-  apply: () => void;
+  apply: (hold?: Hold) => void;
 }) {
   const [chosen, setChosen] = useState(picks);
+  const [hold, setHold] = useState<Hold>(plan.hold ?? {});
   const { catalog } = shown;
   const { incoming, outgoing, conflicts, held, skipped, joined, notes } = plan;
   const open = conflicts.filter((c) => !chosen[c.key]).length;
+  const insides = useMemo(
+    () => ({
+      incoming: changesIn(plan.incoming),
+      outgoing: changesIn(plan.outgoing),
+    }),
+    [plan],
+  );
+  const waitsOf = (side: keyof typeof insides): Waits | undefined => {
+    if (!plan.hold) return;
+    const held = new Set(hold[side]);
+    const within = insides[side];
+    return {
+      held,
+      within,
+      toggle: (rows, on) => {
+        const keys = toggled(plan[side], within, held, rows, on);
+        setHold({ ...hold, [side]: [...keys] });
+      },
+    };
+  };
+  const get = going(incoming, hold.incoming ?? []).length;
+  const send = going(outgoing, hold.outgoing ?? []).length;
+  const waiting = incoming.length + outgoing.length - get - send;
   const parts = [
-    incoming.length && counted(incoming.length, "change") + " to get",
-    outgoing.length &&
-      (incoming.length ? outgoing.length : counted(outgoing.length, "change")) +
-        " to send",
+    get && counted(get, "change") + " to get",
+    send && (get ? send : counted(send, "change")) + " to send",
   ].filter(Boolean);
+  const kept = sameHold(hold, plan.hold ?? {});
   return (
     <>
       <button className={goBack} onClick={back}>
         <ArrowLeft />
         Back to repositories
       </button>
-      <h2>Sync with {repository.name}</h2>
+      <h2 className="mb-1.5">Sync with {repository.name}</h2>
       {conflicts.length > 0 ? (
         <>
           <p className={lead}>
@@ -658,8 +788,15 @@ export function GitReview({
       ) : (
         <>
           <p className={lead}>
-            {parts.join(" and ")}. Changes to files on this computer go in
-            History, where you can undo them. Nothing is deployed.
+            {parts.length > 0
+              ? parts.join(" and ") +
+                (waiting ? `, and ${waiting} on hold` : "")
+              : "Everything new is on hold"}
+            .{" "}
+            {plan.hold &&
+              "Untick a change to leave it out. It stays on hold in later syncs until you tick it again. "}
+            Changes to files on this computer go in History, where you can undo
+            them. Nothing is deployed.
           </p>
           {joined.length > 0 && (
             <p className={cn(change, "mb-0")}>
@@ -673,6 +810,7 @@ export function GitReview({
             incoming
             shown={shown}
             look={look}
+            waits={waitsOf("incoming")}
           />
           <Changes
             title="To the repository"
@@ -680,6 +818,7 @@ export function GitReview({
             incoming={false}
             shown={shown}
             look={look}
+            waits={waitsOf("outgoing")}
           />
           <LeftOut
             title="Stays on this computer"
@@ -697,13 +836,20 @@ export function GitReview({
             </p>
           ))}
           <Footer>
-            <button className={primary} onClick={apply}>
-              {outgoing.length === 0
-                ? "Get " + counted(incoming.length, "change")
-                : incoming.length === 0
-                  ? "Send " + counted(outgoing.length, "change")
-                  : "Sync " +
-                    counted(incoming.length + outgoing.length, "change")}
+            <button
+              className={primary}
+              disabled={!get && !send && kept}
+              onClick={() => apply(plan.hold && hold)}
+            >
+              {get && send
+                ? "Sync " + counted(get + send, "change")
+                : get
+                  ? "Get " + counted(get, "change")
+                  : send
+                    ? "Send " + counted(send, "change")
+                    : kept
+                      ? "Nothing to sync"
+                      : "Keep on hold"}
             </button>
           </Footer>
         </>

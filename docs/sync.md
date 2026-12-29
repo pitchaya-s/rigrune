@@ -7,7 +7,7 @@ RigRune has no server for this. It uses the Git on your computer and the sign-in
 ## Connect the first computer
 
 1. Make an empty private repository. With the GitHub CLI, that is `gh repo create agent-setup --private`.
-2. Open **Deploy → Git sync** and choose **Connect repository**. Enter `OWNER/NAME` for a repository on GitHub, or any `https://` or SSH address.
+2. Open **Library → Git sync** and choose **Connect repository**. Enter `OWNER/NAME` for a repository on GitHub, or any `https://` or SSH address.
 3. Choose the collections to send. **All collections** includes the ones you make later.
 4. Read the review, then choose **Send**.
 
@@ -39,6 +39,20 @@ Choose **Sync** next to the repository, or run `rigrune sync`. RigRune never syn
 A changed resource is updated where it is, so harnesses that link to it have the new version at once. If a deployment uses copies, or its collection gained or lost a resource, choose **Review updates** afterwards.
 
 Read new hooks and MCP servers before you deploy them. They run commands on your computer.
+
+### Hold changes back
+
+Every change in the review has a checkbox. Untick one to leave it out, in either direction. The rest syncs, and the change stays on hold in later syncs until you tick it again. The page says how many changes are waiting.
+
+Untick a collection to hold it with every change in it. Open it to choose single resources. The checkbox above a list is for everything in that direction.
+
+```bash
+rigrune sync --hold release-notes
+rigrune sync --hold Frontend
+rigrune sync --unhold all
+```
+
+In the terminal, the name of a collection holds every change in it. You can also answer `h` when `rigrune sync` asks whether to go on. What you hold is remembered on this computer only.
 
 ### When both sides changed
 

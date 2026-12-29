@@ -25,7 +25,7 @@ import {
   type Setting,
 } from "./sharedConfig";
 import { DeploymentReview } from "./DeploymentReview";
-import { named } from "./git";
+import { named } from "../sync/git";
 import { startReview, type Review } from "./reviews";
 import type { Station } from "./stations";
 import {

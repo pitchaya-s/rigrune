@@ -520,7 +520,7 @@ try {
       },
     }),
   });
-  await go("Deploy", "Git sync");
+  await go("Library", "Git sync");
   await click("Connect repository");
   await page.getByLabel("Git repository").fill("acme/agent-setup");
   await click("Some");

@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     Request,
-    library::sync::{Request as Sync, Side},
+    library::sync::{Hold, Request as Sync, Side},
 };
 use anyhow::{Context, Result, bail, ensure};
 use clap::Subcommand;
@@ -39,6 +39,13 @@ struct Answers {
     /// Takes a name, or "all"
     #[arg(long, value_name = "RESOURCE")]
     replace: Vec<String>,
+    /// Leave a change out, now and in later syncs. Takes a name, a collection
+    /// for every change in it, or "all"
+    #[arg(long, value_name = "CHANGE")]
+    hold: Vec<String>,
+    /// Let a change sync that is on hold. Takes a name, or "all"
+    #[arg(long, value_name = "CHANGE")]
+    unhold: Vec<String>,
     #[command(flatten)]
     consent: Consent,
 }
@@ -142,7 +149,7 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
                 "--apply works with one repository"
             );
             for repository in &all {
-                sync(c, repository, &command.answers)?;
+                sync(c, repository, &command.answers, all.len() == 1)?;
             }
             Ok(())
         }
@@ -222,7 +229,7 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
                     )?;
                 }
             }
-            let done = sync(c, &found, &answers);
+            let done = sync(c, &found, &answers, true);
             if done.is_err() && !known {
                 let url = text(&found["url"]).to_owned();
                 let now = repositories(c).unwrap_or_default();
@@ -278,12 +285,80 @@ fn list(all: &[Value]) -> Result<()> {
     columns(&rows.collect::<Vec<_>>())
 }
 
-fn sync(c: &Client, repository: &Value, answers: &Answers) -> Result<()> {
+const SIDES: [&str; 2] = ["incoming", "outgoing"];
+
+fn changes<'a>(plan: &'a Value, side: &str) -> &'a [Value] {
+    plan[side].as_array().map_or(&[], Vec::as_slice)
+}
+
+fn side<'a>(hold: &'a mut Hold, side: &str) -> &'a mut BTreeSet<String> {
+    match side {
+        "incoming" => &mut hold.incoming,
+        _ => &mut hold.outgoing,
+    }
+}
+
+/// Put changes on hold, or let them go. The name of a collection means every
+/// change in it. Returns the words that fit no change.
+fn wait(plan: &Value, hold: &mut Hold, words: &[String], on: bool) -> Vec<String> {
+    let mut unknown = words.iter().collect::<BTreeSet<_>>();
+    for name in SIDES {
+        let homes = |row: &Value| {
+            let own = (row["kind"] == "Collection").then(|| title(row).to_owned());
+            let lists = [&row["collections"], &row["leaves"]];
+            let lists = lists.into_iter().filter_map(Value::as_array).flatten();
+            let homes = lists.map(|home| text(home).to_owned());
+            own.into_iter().chain(homes).collect::<BTreeSet<_>>()
+        };
+        let rows = changes(plan, name).iter();
+        let new = rows.filter(|row| row["kind"] == "Collection" && row["change"] == "add");
+        let new = new.map(title).collect::<BTreeSet<_>>();
+        for row in changes(plan, name) {
+            let homes = homes(row);
+            let mut fits = false;
+            for word in words {
+                // Collections inside it belong to it.
+                let above = |home: &String| {
+                    let start = home.get(..word.len());
+                    start.is_some_and(|start| start.eq_ignore_ascii_case(word))
+                        && matches!(home.as_bytes().get(word.len()), None | Some(b'/'))
+                };
+                if word == "all"
+                    || word.eq_ignore_ascii_case(title(row))
+                    || word == text(&row["key"])
+                    || homes.iter().any(above)
+                {
+                    fits = true;
+                    unknown.remove(word);
+                }
+            }
+            if !fits {
+                continue;
+            }
+            let waits = side(hold, name);
+            let key = text(&row["key"]);
+            if on {
+                waits.insert(key.to_owned());
+                continue;
+            }
+            waits.remove(key);
+            // A new collection has to come along for what is in it.
+            if row["change"] != "remove" {
+                for home in homes.iter().filter(|home| new.contains(home.as_str())) {
+                    waits.remove(&format!("Collection:{home}"));
+                }
+            }
+        }
+    }
+    unknown.into_iter().cloned().collect()
+}
+
+fn sync(c: &Client, repository: &Value, answers: &Answers, only: bool) -> Result<()> {
     let url = text(&repository["url"]).to_owned();
     let name = safe(text(&repository["name"]));
     let mut choices = BTreeMap::<String, Side>::new();
     let consent = &answers.consent;
-    let plan = loop {
+    let mut plan = loop {
         let plan = slowly(
             c,
             &format!("Checking {name}."),
@@ -336,13 +411,43 @@ fn sync(c: &Client, repository: &Value, answers: &Answers) -> Result<()> {
         notes(&plan)?;
         return write_line(format!("{name} is up to date."));
     }
+    // An older RigRune on another machine would send everything.
+    let holds = plan["hold"].is_object();
+    ensure!(
+        holds || answers.hold.is_empty() && answers.unhold.is_empty(),
+        "The RigRune there can't hold changes back yet. Update it first"
+    );
+    let mut hold = match holds {
+        true => serde_json::from_value::<Hold>(plan["hold"].clone())?,
+        false => Hold::default(),
+    };
+    for (words, on) in [(&answers.unhold, false), (&answers.hold, true)] {
+        let unknown = wait(&plan, &mut hold, words, on);
+        ensure!(
+            !only || unknown.is_empty(),
+            "No change is called {}. rigrune sync shows them",
+            listed(&unknown.iter().map(|w| safe(w)).collect::<Vec<_>>())
+        );
+    }
+    if holds {
+        plan["hold"] = json!(hold);
+    }
     if !c.words() && !consent.yes && consent.apply.is_none() {
         return c.print(&plan);
     }
     if c.words() && consent.apply.is_none() {
-        show(&name, &plan)?;
-        if !consent.yes {
-            ask(&plan)?;
+        show(&name, &plan, &hold)?;
+        // Nothing goes either way when everything waits.
+        while !consent.yes && going(&plan, &hold) > 0 {
+            let Some(words) = ask(&plan, &hold, holds)? else {
+                break;
+            };
+            let unknown = wait(&plan, &mut hold, &words, true);
+            if !unknown.is_empty() {
+                let unknown = unknown.iter().map(|w| safe(w)).collect::<Vec<_>>();
+                write_line(format!("No change is called {}.", listed(&unknown)))?;
+            }
+            show(&name, &plan, &hold)?;
         }
     }
     let review = consent.apply.clone();
@@ -353,6 +458,7 @@ fn sync(c: &Client, repository: &Value, answers: &Answers) -> Result<()> {
             url,
             choices,
             review: review.unwrap_or_else(|| text(&plan["review"]).into()),
+            hold: holds.then_some(hold),
         },
     )?;
     let after = done["snapshot"].take();
@@ -369,13 +475,25 @@ fn sync(c: &Client, repository: &Value, answers: &Answers) -> Result<()> {
     if !c.words() {
         return Ok(());
     }
-    let count = |side: &str| plan[side].as_array().map_or(0, Vec::len);
-    write_line(match (count("incoming"), count("outgoing")) {
+    let waiting = |side: &str| done["hold"][side].as_array().map_or(0, Vec::len);
+    let count = |side: &str| changes(&plan, side).len().saturating_sub(waiting(side));
+    let held = waiting("incoming") + waiting("outgoing");
+    let went = match (count("incoming"), count("outgoing")) {
+        (0, 0) => "Nothing changed.".into(),
         (0, sent) => format!("Sent {}.", counted(sent, "change")),
         (got, 0) => format!("Got {}.", counted(got, "change")),
         (got, sent) => format!("Got {} and sent {sent}.", counted(got, "change")),
+    };
+    write_line(match held {
+        0 => went,
+        1 => format!("{went} 1 change is on hold. Let it go with rigrune sync --unhold all"),
+        _ => {
+            format!("{went} {held} changes are on hold. Let them go with rigrune sync --unhold all")
+        }
     })?;
-    let mut got = plan["incoming"].as_array().into_iter().flatten();
+    let held = done["hold"]["incoming"].as_array();
+    let held = |row: &&Value| !held.is_some_and(|keys| keys.contains(&row["key"]));
+    let mut got = changes(&plan, "incoming").iter().filter(held);
     if got.any(|row| row["kind"] == "Config") {
         write_line(
             c.hint("The config changed. Write it to your harnesses with rigrune config apply"),
@@ -426,13 +544,40 @@ fn agreed(answer: &str) -> bool {
     matches!(answer.trim().to_lowercase().as_str(), "y" | "yes")
 }
 
-fn ask(plan: &Value) -> Result<()> {
+/// How many changes don't wait.
+fn going(plan: &Value, hold: &Hold) -> usize {
+    let mut hold = hold.clone();
+    let mut left = |name: &&str| {
+        let waits = side(&mut hold, name);
+        let rows = changes(plan, name).iter();
+        rows.filter(|row| !waits.contains(text(&row["key"])))
+            .count()
+    };
+    SIDES.iter().map(|name| left(name)).sum()
+}
+
+/// Whether to go on. Returns the names of changes to hold back first.
+fn ask(plan: &Value, hold: &Hold, holds: bool) -> Result<Option<Vec<String>>> {
     loop {
-        let answer = prompt("Sync this? [y/N, or d to see what differs] ")?;
+        let question = match holds {
+            true => "Sync this? [y/N, d to see what differs, h to hold some back] ",
+            false => "Sync this? [y/N, or d to see what differs] ",
+        };
+        let answer = prompt(question)?;
+        if holds && answer.trim().eq_ignore_ascii_case("h") {
+            let names = prompt("What should wait? Names, with commas between them: ")?;
+            let names = names.split(',').map(|name| name.trim().to_owned());
+            return Ok(Some(names.filter(|name| !name.is_empty()).collect()));
+        }
         if answer.trim().eq_ignore_ascii_case("d") {
             let mut hidden = 0;
             for (side, heading) in [("incoming", "From"), ("outgoing", "To")] {
-                for row in plan[side].as_array().into_iter().flatten() {
+                let waits = match side {
+                    "incoming" => &hold.incoming,
+                    _ => &hold.outgoing,
+                };
+                let rows = changes(plan, side).iter();
+                for row in rows.filter(|row| !waits.contains(text(&row["key"]))) {
                     hidden += usize::from(row["omitted"].is_u64() && row["change"] != "remove");
                     if row["files"].as_array().is_some_and(|f| !f.is_empty()) {
                         eprintln!("\n{heading} the repository: {}", safe(title(row)));
@@ -449,7 +594,7 @@ fn ask(plan: &Value) -> Result<()> {
             continue;
         }
         ensure!(agreed(&answer), "Cancelled");
-        return Ok(());
+        return Ok(None);
     }
 }
 
@@ -516,17 +661,25 @@ fn origin(row: &Value) -> String {
     }
 }
 
-fn show(name: &str, plan: &Value) -> Result<()> {
-    for (side, heading) in [
-        ("incoming", format!("From {name}")),
-        ("outgoing", format!("To {name}")),
+fn show(name: &str, plan: &Value, hold: &Hold) -> Result<()> {
+    for (side, waiting, heading) in [
+        ("incoming", false, format!("From {name}")),
+        ("outgoing", false, format!("To {name}")),
+        ("incoming", true, format!("From {name}, on hold")),
+        ("outgoing", true, format!("To {name}, on hold")),
     ] {
-        let rows = plan[side].as_array().map_or(&[][..], Vec::as_slice);
+        let waits = match side {
+            "incoming" => &hold.incoming,
+            _ => &hold.outgoing,
+        };
+        let rows = changes(plan, side).iter();
+        let rows = rows.filter(|row| waits.contains(text(&row["key"])) == waiting);
+        let rows = rows.cloned().collect::<Vec<_>>();
         if rows.is_empty() {
             continue;
         }
         write_line(format!("\n{heading}\n"))?;
-        let several = several(rows);
+        let several = several(&rows);
         let lines = rows.iter().take(MOST).map(|row| {
             let words = |list: &Value| {
                 let list = list.as_array().into_iter().flatten();

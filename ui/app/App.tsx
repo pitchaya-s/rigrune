@@ -19,6 +19,7 @@ import { useHarnesses, usePreferences } from "../settings/preferences";
 import { Settings } from "../settings/Settings";
 import { McpPage } from "./McpPage";
 import { SessionsPage } from "./SessionsPage";
+import { SyncPage } from "../sync/SyncPage";
 import { Usage, type UsagePlace } from "../usage/Usage";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { LibraryDialogs } from "./LibraryDialogs";
@@ -112,7 +113,8 @@ export function App() {
   }, [creating]);
   // Pick up edits made in another program. Leave the page alone while an
   // open editor, plan or settings panel depends on the last scan.
-  const settled = page !== "deploy" && !settings && !model?.editor.item;
+  const settled =
+    page !== "deploy" && page !== "sync" && !settings && !model?.editor.item;
   useEffect(() => {
     if (!settled) return;
     addEventListener("focus", refresh);
@@ -321,6 +323,31 @@ export function App() {
                     />
                   </main>
                 </PaneSlot>
+              )}
+              {visited.has("sync") && (
+                <main
+                  data-page="sync"
+                  hidden={page !== "sync"}
+                  className={pageClass}
+                >
+                  <SyncPage
+                    key={machine.alias}
+                    station={{ machine, data: source }}
+                    shown={page === "sync"}
+                    enabled={layout.enabled}
+                    busy={busy}
+                    setBusy={setBusy}
+                    changed={({ data }) => setSnapshot(data)}
+                    deploy={(rows) => {
+                      setStaged(rows);
+                      showSwitch();
+                    }}
+                    configure={() => {
+                      showSwitch();
+                      setMode("Config");
+                    }}
+                  />
+                </main>
               )}
               {visited.has("discover") && (
                 <PaneSlot value={slot(page === "discover")}>

@@ -130,7 +130,22 @@ impl Desk {
             url: self.url(),
             choices: serde_json::from_value(choices)?,
             review: plan["review"].as_str().unwrap().into(),
+            hold: None,
         })
+    }
+
+    /// Sync all but these changes.
+    fn hold(&self, incoming: &[&str], outgoing: &[&str]) -> Result<Value> {
+        let plan = self.check(json!({}))?;
+        let hold = json!({"incoming": incoming, "outgoing": outgoing});
+        let done = self.sync(Sync::Apply {
+            url: self.url(),
+            choices: BTreeMap::new(),
+            review: plan["review"].as_str().unwrap().into(),
+            hold: Some(serde_json::from_value(hold)?),
+        })?;
+        assert!(done["problem"].is_null(), "{}", done["problem"]);
+        Ok(done)
     }
 
     /// Accept whatever a sync would change. Fails when it has a conflict.
@@ -886,6 +901,80 @@ fn collections_follow_a_rename_and_stay_while_deployed() -> Result<()> {
     // It stayed here, and doesn't go back to everyone else.
     let plan = one.check(json!({}))?;
     assert_eq!(plan["upToDate"], true, "{plan:#}");
+    Ok(())
+}
+
+#[test]
+fn a_change_on_hold_stays_out_until_someone_lets_it_go() -> Result<()> {
+    let desks = Desks::new()?;
+    let (one, two) = (desks.desk("one")?, desks.desk("two")?);
+    let read = |desk: &Desk, name: &str| fs::read_to_string(desk.skill(name).join("SKILL.md"));
+    for name in ["first", "second", "third"] {
+        one.add("Work", name, "One")?;
+    }
+    one.connect(&["Work"])?;
+    one.settle()?;
+    two.connect(&[])?;
+    two.settle()?;
+
+    // On its way out. The other computer doesn't hear of it.
+    one.add("New", "draft", "Draft")?;
+    one.connect(&["New"])?;
+    fs::write(one.skill("first").join("SKILL.md"), "Better")?;
+    let done = one.hold(&[], &["Collection:New"])?;
+    // What is only in there waits as well.
+    assert_eq!(
+        done["hold"],
+        json!({"outgoing": ["Collection:New", "Skill:draft"]})
+    );
+    assert_eq!(names(&two.settle()?["incoming"]), ["update Skill:first"]);
+    assert!(!desks.show("rigrune.json")?.contains("New"));
+
+    // On its way in. It's no edit of this computer's, so nothing goes back.
+    let theirs = two.place("Work", "second")?;
+    fs::write(theirs.join("SKILL.md"), "Two")?;
+    let third = two.place("Work", "third")?;
+    two.catalog(|c| {
+        let labels = c.labels.get_mut(third.to_str().unwrap());
+        labels.unwrap().groups.clear();
+    })?;
+    two.settle()?;
+    let plan = one.check(json!({}))?;
+    let incoming = names(&plan["incoming"]);
+    assert_eq!(incoming, ["update Skill:second", "remove Skill:third"]);
+    assert_eq!(plan["hold"]["incoming"], json!([]));
+    assert_eq!(
+        plan["hold"]["outgoing"],
+        json!(["Collection:New", "Skill:draft"])
+    );
+    one.hold(
+        &["Skill:second", "Skill:third"],
+        &["Collection:New", "Skill:draft"],
+    )?;
+    assert_eq!(read(&one, "second")?, "One");
+    assert_eq!(two.settle()?["upToDate"], true);
+
+    // They wait through later syncs without anyone saying so again.
+    fs::write(one.skill("first").join("SKILL.md"), "Best")?;
+    let plan = one.check(json!({}))?;
+    assert_eq!(names(&plan["incoming"]), incoming);
+    assert_eq!(
+        plan["hold"]["incoming"],
+        json!(["Skill:second", "Skill:third"])
+    );
+    one.apply(&plan, json!({}))?;
+    assert_eq!(read(&one, "second")?, "One");
+    assert_eq!(names(&two.settle()?["incoming"]), ["update Skill:first"]);
+    assert_eq!(fs::read_to_string(theirs.join("SKILL.md"))?, "Two");
+    assert!(two.place("Work", "third").is_err());
+
+    one.hold(&[], &[])?;
+    assert_eq!(read(&one, "second")?, "Two");
+    assert!(one.place("Work", "third").is_err());
+    assert_eq!(one.check(json!({}))?["upToDate"], true);
+    two.settle()?;
+    assert!(two.place("New", "draft").is_ok());
+    assert_eq!(one.check(json!({}))?["upToDate"], true);
     Ok(())
 }
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Hold back single changes in a [sync](https://pitchaya-s.github.io/rigrune/sync/#hold-changes-back). Every change in the review has a checkbox, for what comes in and what goes out. Untick one, and the rest syncs without it. It stays on hold until you tick it again. In the terminal, use `rigrune sync --hold` and `--unhold`, or answer `h` in the review.
+- **Git sync** is in the sidebar of the **Library** now, because it keeps your collections the same on every computer. It was under **Deploy**.
 - Copy a skill, MCP server or any other resource from a harness or project to the library. The collections use the library's copy from then on, so changing the harness's settings no longer changes the collection. Right-click a row and choose **Copy to library**, or run `rigrune copy`. See [Copy something from a harness to the library](https://pitchaya-s.github.io/rigrune/library/#copy-something-from-a-harness-to-the-library).
 - Search the collections when you organize a resource. With hundreds of collections, the dialog was a long list to scroll through. The ones the resource is in come first, and **New collection** starts with what you searched for.
 - A dialog puts the cursor in its first field when it opens. It was on **Close**.

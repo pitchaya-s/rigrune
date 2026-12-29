@@ -10,6 +10,7 @@ import {
   CircleDashed,
   Copy,
   EqualApproximately,
+  GitBranch,
   Server,
   Star,
   List,
@@ -473,6 +474,12 @@ export function Sidebar({
                 />
               );
             })}
+            <PaneItem
+              icon={<GitBranch />}
+              label="Git sync"
+              current={page === "sync"}
+              onClick={() => changePage("sync")}
+            />
             {Object.keys(c.filters).map((name) => (
               <PaneItem
                 key={name}

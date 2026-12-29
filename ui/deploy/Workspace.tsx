@@ -3,7 +3,6 @@ import { PaneHeading, PaneItem } from "../components/Pane";
 import { useEffect, useState } from "react";
 import {
   ArrowLeftRight,
-  GitBranch,
   Monitor,
   ShieldBan,
   Plus,
@@ -21,8 +20,6 @@ import { placeKey } from "./DeploymentLocations";
 import { MachineStatus } from "./MachineStatus";
 import { Compare } from "./Compare";
 import { Config } from "./Config";
-import { GitSync } from "./GitSync";
-import type { Suggested } from "./git";
 import { Permissions } from "./Permissions";
 import { Deployments, type Start } from "./Deployments";
 import { hostKey, readStation, type Row, type Station } from "./stations";
@@ -35,7 +32,6 @@ const pages = {
   Permissions: ["Permissions", ShieldBan],
   Machines: ["Machines", Monitor],
   Compare: ["Compare machines", ArrowLeftRight],
-  Git: ["Git sync", GitBranch],
 } as const;
 export type Mode = "Deploy" | keyof typeof pages;
 type Props = {
@@ -103,10 +99,7 @@ export function Workspace({
     remote ?? (activation && { station: current, target: activation });
 
   const [adding, setAdding] = useState(false);
-  const [connecting, setConnecting] = useState(false);
   const [listed, setListed] = useState(false);
-  // What the last sync suggests, kept while its deployments are reviewed.
-  const [suggested, setSuggested] = useState<Suggested[]>();
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
   const [generation, setGeneration] = useState(0);
@@ -151,7 +144,6 @@ export function Workspace({
     setRemote(undefined);
     setMode(next);
     setAdding(false);
-    setConnecting(false);
     setError("");
     setReceipt("");
   }
@@ -191,9 +183,6 @@ export function Workspace({
     <fieldset className="min-w-0 border-0 p-0 wrap-anywhere" disabled={busy}>
       {mode !== "Deploy" ? (
         <PageHeader scrolls title={pages[mode][0]} below={messages}>
-          {mode === "Git" &&
-            listed &&
-            add("Connect repository", () => setConnecting(true))}
           {mode === "Permissions" &&
             listed &&
             add("Add rule", () => setAdding(true))}
@@ -309,7 +298,6 @@ export function Workspace({
               <PaneHeading>Other computers</PaneHeading>
               {page("Machines")}
               {page("Compare")}
-              {page("Git")}
             </>
           }
         />
@@ -322,25 +310,6 @@ export function Workspace({
           add={all.length < 2 ? () => setAdding(true) : undefined}
           setBusy={setBusy}
           changed={store}
-        />
-      )}
-      {mode === "Git" && (
-        <GitSync
-          key={hostKey(current.machine)}
-          station={current}
-          enabled={enabled}
-          connecting={connecting}
-          setConnecting={setConnecting}
-          setListed={setListed}
-          suggested={suggested}
-          setSuggested={setSuggested}
-          setBusy={setBusy}
-          changed={store}
-          deploy={(rows) => {
-            setStaged(rows);
-            setMode("Deploy");
-          }}
-          configure={() => setMode("Config")}
         />
       )}
       {mode === "Config" && (

@@ -20,7 +20,12 @@ export type Repository = {
   /** Whether the config for every harness syncs too. Missing before beta.6. */
   config?: boolean;
   synced: number | null;
+  /** How many changes are on hold. Missing before beta.10. */
+  waiting?: number;
 };
+
+/** The keys of changes that stay out of a sync, for each way they go. */
+export type Hold = { incoming?: string[]; outgoing?: string[] };
 
 /** One change, on its way to this computer or to the repository. */
 export type SyncRow = {
@@ -82,12 +87,17 @@ export type SyncPlan = {
   suggested: Suggested[];
   /** Collections both sides had before they were connected. */
   joined: string[];
+  /** Changes on hold since an earlier sync. Missing before beta.10, which
+   * can't leave any out. */
+  hold?: Hold;
   repositories: Repository[];
 };
 export type SyncResult = {
   sent: boolean;
   problem?: string;
   suggested: Suggested[];
+  /** What was left out. */
+  hold?: Hold;
   repositories: Repository[];
   snapshot: Snapshot;
 };

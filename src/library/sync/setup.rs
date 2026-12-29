@@ -33,6 +33,9 @@ const SERVERS: &str = ".mcp.json";
 /// The settings for every harness, and their file in the repository.
 pub(super) const CONFIG: &str = "Config";
 const SETTINGS: &str = "rigrune.toml";
+/// Lists what both sides have in no collection that both have. Only in commits
+/// that stay on this computer.
+const LOOSE: &str = "On its way (RigRune)";
 
 /// `Skill:name`, as in a shared collection.
 pub(super) type Key = String;
@@ -47,6 +50,11 @@ pub(super) fn parts(key: &Key) -> (&str, &str) {
 
 pub(super) fn config() -> Key {
     key(CONFIG, "config.toml")
+}
+
+/// The key of a change to a collection itself.
+pub(super) fn collection(name: &str) -> Key {
+    key("Collection", name)
 }
 
 /// Whether it's of a kind that no collection has.
@@ -254,6 +262,17 @@ fn collection_name(name: &str) -> bool {
 }
 
 impl Setup {
+    /// The collections each resource is in.
+    pub fn homes(&self) -> BTreeMap<&Key, BTreeSet<&str>> {
+        let mut found = BTreeMap::<_, BTreeSet<_>>::new();
+        for (name, collection) in &self.collections {
+            for key in &collection.resources {
+                found.entry(key).or_default().insert(name.as_str());
+            }
+        }
+        found
+    }
+
     /// Leave a resource out, wherever it's mentioned.
     pub fn forget(&mut self, key: &Key) {
         self.resources.remove(key);
@@ -263,6 +282,20 @@ impl Setup {
         for collection in self.collections.values_mut() {
             collection.resources.remove(key);
         }
+    }
+
+    /// Take a resource from another setup, without the collections it's in.
+    fn copy(&mut self, key: &Key, from: &Self) {
+        fn copy<T: Clone>(key: &Key, from: &BTreeMap<Key, T>, to: &mut BTreeMap<Key, T>) {
+            match from.get(key) {
+                Some(value) => _ = to.insert(key.clone(), value.clone()),
+                None => _ = to.remove(key),
+            }
+        }
+        copy(key, &from.resources, &mut self.resources);
+        copy(key, &from.tags, &mut self.tags);
+        copy(key, &from.names, &mut self.names);
+        copy(key, &from.sources, &mut self.sources);
     }
 
     /// What a resource is called.
@@ -656,6 +689,150 @@ fn one<T: PartialEq + Clone>(base: &T, ours: &T, theirs: &T) -> T {
     if theirs == base { ours } else { theirs }.clone()
 }
 
+/// What a side becomes when some of its changes wait. Finds what can't go
+/// without those, and adds it to `waits`.
+pub(super) fn hold(now: &Setup, next: &Setup, waits: &mut BTreeSet<Key>) -> Setup {
+    let mut held = next.clone();
+    if waits.is_empty() {
+        return held;
+    }
+    let (was, will) = (now.homes(), next.homes());
+    held.collections
+        .retain(|name, _| now.collections.contains_key(name) || !waits.contains(&collection(name)));
+    for (key, homes) in &will {
+        let known = now.resources.get(*key);
+        let left = homes.iter().filter(|c| held.collections.contains_key(**c));
+        let left = left.copied().collect::<BTreeSet<_>>();
+        // Nothing would list it, or nothing else changes about it.
+        let same = known == next.resources.get(*key)
+            && was.get(key) == Some(&left)
+            && now.tags.get(*key) == next.tags.get(*key);
+        if left.is_empty() || left.len() < homes.len() && same {
+            waits.insert((*key).clone());
+        }
+    }
+    for collection in held.collections.values_mut() {
+        collection.resources.retain(|key| !waits.contains(key));
+    }
+    for key in waits.clone() {
+        held.copy(&key, now);
+        if !held.resources.contains_key(&key) {
+            continue;
+        }
+        for name in was.get(&key).into_iter().flatten() {
+            // One that would go away stays for it.
+            let home = held.collections.entry((*name).into()).or_insert_with(|| {
+                waits.insert(collection(name));
+                Collection::default()
+            });
+            home.resources.insert(key.clone());
+        }
+    }
+    for (name, old) in &now.collections {
+        if waits.contains(&collection(name)) {
+            let kept = held.collections.entry(name.clone()).or_default();
+            kept.color.clone_from(&old.color);
+            kept.icon.clone_from(&old.icon);
+            kept.harnesses.clone_from(&old.harnesses);
+        }
+    }
+    held
+}
+
+/// What to compare both sides with the next time, when they aren't both at
+/// `next` yet. Merging from it leads to `next` again. What waits on its way
+/// here counts as unchanged here, and the same goes for the repository.
+pub(super) fn agreed(base: &Setup, next: &Setup, ours: &Setup, theirs: &Setup) -> Setup {
+    fn pick<T: PartialEq>(base: T, next: &T, ours: T, theirs: T) -> T {
+        if theirs == *next {
+            ours
+        } else if ours == *next {
+            theirs
+        } else {
+            base
+        }
+    }
+    fn each<T: Ord + Clone>([base, next, ours, theirs]: [&BTreeSet<T>; 4]) -> BTreeSet<T> {
+        let had = |x: &&T| {
+            let [b, n, o, t] = [base, next, ours, theirs].map(|set| set.contains(*x));
+            pick(b, &n, o, t)
+        };
+        let all = ours.union(theirs).chain(base);
+        all.filter(had).cloned().collect()
+    }
+    fn all<T: PartialEq + Clone>(sides: [&BTreeMap<Key, T>; 4]) -> BTreeMap<Key, T> {
+        let keys = sides.iter().flat_map(|side| side.keys());
+        let found = keys.collect::<BTreeSet<_>>().into_iter().filter_map(|key| {
+            let [b, n, o, t] = sides.map(|side| side.get(key));
+            Some((key.clone(), pick(b, &n, o, t)?.clone()))
+        });
+        found.collect()
+    }
+    let sides = [base, next, ours, theirs];
+    let mut found = Setup {
+        resources: all(sides.map(|s| &s.resources)),
+        names: all(sides.map(|s| &s.names)),
+        sources: all(sides.map(|s| &s.sources)),
+        ..Default::default()
+    };
+    let none = BTreeSet::new();
+    let tagged = ours.tags.keys().chain(theirs.tags.keys());
+    for key in tagged.collect::<BTreeSet<_>>() {
+        let tags = each(sides.map(|s| s.tags.get(key).unwrap_or(&none)));
+        if !tags.is_empty() {
+            found.tags.insert(key.clone(), tags);
+        }
+    }
+    let empty = Collection::default();
+    let names = ours.collections.keys().chain(theirs.collections.keys());
+    for name in names.collect::<BTreeSet<_>>() {
+        let [b, n, o, t] = sides.map(|s| s.collections.get(name));
+        let collection = match (o, t) {
+            (Some(o), Some(t)) => {
+                let (b, n) = (b.unwrap_or(&empty), n.unwrap_or(&empty));
+                let sides = [b, n, o, t];
+                let [color, icon] = [
+                    sides.map(|c| c.color.as_ref()),
+                    sides.map(|c| c.icon.as_ref()),
+                ]
+                .map(|[b, n, o, t]| pick(b, &n, o, t).cloned());
+                Collection {
+                    color,
+                    icon,
+                    resources: each(sides.map(|c| &c.resources)),
+                    harnesses: each(sides.map(|c| &c.harnesses)),
+                }
+            }
+            // One that goes away was the same on both sides, and nothing else
+            // tells it from a new one.
+            (Some(only), None) | (None, Some(only)) if n.is_none() => only.clone(),
+            _ => continue,
+        };
+        found.collections.insert(name.clone(), collection);
+    }
+    // A list needs what is in it, and only what a list has is read back.
+    for key in found.homes().into_keys().cloned().collect::<Vec<_>>() {
+        if !found.resources.contains_key(&key) {
+            let mut sides = [ours, theirs, base].into_iter();
+            if let Some(side) = sides.find(|side| side.resources.contains_key(&key)) {
+                let tags = found.tags.remove(&key);
+                found.copy(&key, side);
+                found.tags.remove(&key);
+                found.tags.extend(tags.map(|tags| (key, tags)));
+            }
+        }
+    }
+    let listed = found.homes();
+    let loose = found.resources.keys();
+    let loose = loose.filter(|key| !alone(key) && !listed.contains_key(key));
+    let loose = loose.cloned().collect::<BTreeSet<_>>();
+    if !loose.is_empty() {
+        let home = found.collections.entry(LOOSE.into()).or_default();
+        home.resources = loose;
+    }
+    found
+}
+
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Side {
@@ -789,4 +966,117 @@ pub(super) fn merge(
         }
     }
     Ok((next, conflicts))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The same edits every time.
+    struct Dice(u64);
+
+    impl Dice {
+        fn roll(&mut self, sides: u64) -> u64 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (self.0 >> 33) % sides
+        }
+
+        /// Change some of a setup, the way one computer would.
+        fn edit(&mut self, setup: &Setup) -> Setup {
+            let mut new = setup.clone();
+            for _ in 0..self.roll(6) {
+                let key = key("Skill", &format!("s{}", self.roll(5)));
+                let name = ["A", "B", "B/C", "D"][self.roll(4) as usize].to_owned();
+                match self.roll(8) {
+                    0 | 1 => {
+                        let text = format!("version {}", self.roll(1000)).into_bytes();
+                        let files = files::held([("SKILL.md".to_owned(), text)].into());
+                        new.resources.insert(key.clone(), files);
+                        let home = new.collections.entry(name).or_default();
+                        home.resources.insert(key);
+                    }
+                    2 if new.resources.contains_key(&key) => {
+                        let home = new.collections.entry(name).or_default();
+                        home.resources.insert(key);
+                    }
+                    3 => {
+                        if let Some(home) = new.collections.get_mut(&name) {
+                            home.resources.remove(&key);
+                        }
+                    }
+                    4 => new.forget(&key),
+                    5 => _ = new.collections.remove(&name),
+                    6 => {
+                        let home = new.collections.entry(name).or_default();
+                        home.icon = Some(format!("icon {}", self.roll(1000)));
+                    }
+                    7 if new.resources.contains_key(&key) => {
+                        let tag = format!("tag {}", self.roll(3));
+                        new.tags.entry(key).or_default().insert(tag);
+                    }
+                    _ => (),
+                }
+            }
+            let listed = new.homes().into_keys().cloned().collect::<BTreeSet<_>>();
+            new.resources.retain(|key, _| listed.contains(key));
+            new.tags.retain(|key, _| listed.contains(key));
+            new
+        }
+
+        /// Some of the changes that a review has a row for.
+        fn some(&mut self, from: &Setup, to: &Setup) -> BTreeSet<Key> {
+            let rows = super::super::rows(from, to, true, |_| vec![]);
+            let keys = rows.iter().map(|row| row["key"].as_str().unwrap());
+            let keys = keys.filter(|_| self.roll(3) == 0);
+            keys.map(str::to_owned).collect()
+        }
+    }
+
+    #[test]
+    fn changes_that_wait_come_later_and_nothing_else_changes() {
+        let mut dice = Dice(7);
+        let mut waited = 0;
+        for round in 0..3_000 {
+            let base = dice.edit(&first());
+            let (ours, theirs) = (dice.edit(&base), dice.edit(&base));
+            let merge = |b: &Setup, o: &Setup, t: &Setup| {
+                merge(b, o, t, &BTreeMap::new(), |_, _, _, _| Ok(None)).unwrap()
+            };
+            let (next, conflicts) = merge(&base, &ours, &theirs);
+            if !conflicts.is_empty() {
+                continue;
+            }
+            let mut incoming = dice.some(&ours, &next);
+            let mut outgoing = dice.some(&theirs, &next);
+            let here = hold(&ours, &next, &mut incoming);
+            let there = hold(&theirs, &next, &mut outgoing);
+            let both = agreed(&base, &next, &here, &there);
+            for setup in [&here, &there, &both] {
+                let listed = setup.homes().into_keys().collect::<BTreeSet<_>>();
+                assert!(setup.resources.keys().all(|key| listed.contains(key)));
+                assert!(listed.iter().all(|key| setup.resources.contains_key(*key)));
+            }
+            let (later, conflicts) = merge(&both, &here, &there);
+            assert!(conflicts.is_empty(), "round {round}: {conflicts:?}");
+            assert!(later == next, "round {round}");
+            waited += usize::from(here != next || there != next);
+        }
+        assert!(waited > 1_000, "{waited}");
+    }
+
+    fn first() -> Setup {
+        let mut setup = Setup::default();
+        for (name, skills) in [("A", [0, 1]), ("B", [1, 2]), ("B/C", [2, 3])] {
+            let mut home = Collection::default();
+            for n in skills {
+                let key = key("Skill", &format!("s{n}"));
+                let text = b"first".to_vec();
+                let files = files::held([("SKILL.md".to_owned(), text)].into());
+                setup.resources.insert(key.clone(), files);
+                home.resources.insert(key);
+            }
+            setup.collections.insert(name.into(), home);
+        }
+        setup
+    }
 }
