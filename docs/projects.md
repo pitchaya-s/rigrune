@@ -6,7 +6,7 @@ There are two ways to give a project what it needs. RigRune can [suggest collect
 
 RigRune reads which frameworks, services and tools a project uses, and lists the collections in your library that are about them. You add the ones you want, whole or without the resources you clear.
 
-1. Open **Deploy & sync → Deploy** and choose the project on the left. Folders where you used Claude Code or Codex are listed under **Found on this computer**.
+1. Open **Deploy** and choose the project in the sidebar. Folders where you used Claude Code or Codex are listed under **Found on this computer**.
 2. Look at **Suggested for this project**. Each collection says what in the project it is about, and in which file. Select it to see what is inside, and clear the checkbox of anything to leave out.
 3. Check **Deploy to**. It starts with the harnesses that you use in this project.
 4. Choose **Add**, or **Add all** beside the heading.

@@ -1,6 +1,6 @@
 # Versions and upgrades
 
-Under **Usage & accounts → Accounts**, select a machine and enable **Show harness details**. Each supported installation shows its detected CLI version. Compare the installed version with what your shell resolves if you have several installations.
+Open **Usage → Harnesses** and select a machine. Each supported installation shows its detected CLI version. Compare the installed version with what your shell resolves if you have several installations.
 
 ```bash
 rigrune versions

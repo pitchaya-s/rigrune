@@ -5,12 +5,14 @@ import { notes, settle } from "./notes.mjs";
 import { sessions } from "./sessions.mjs";
 import { repository } from "./repository.mjs";
 import { projectFile, trials } from "./answers.mjs";
-import { suggestions } from "./suggestions.mjs";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
 const cleanup = [];
-const { left, page, click } = await desktop({ after: (f) => cleanup.push(f) });
+const { left, page, click, go } = await desktop(
+  { after: (f) => cleanup.push(f) },
+  { machine: null },
+);
 async function capture(name, target = page) {
   await page.mouse.move(0, 0);
   for (const colorScheme of ["light", "dark"]) {
@@ -24,7 +26,6 @@ async function capture(name, target = page) {
     await page.waitForTimeout(200);
     const height = {
       quickstart: 450,
-      deploy: 520,
       sync: 640,
       settings: 595,
       permissions: 645,
@@ -141,12 +142,15 @@ try {
       .filter({ has: page.getByRole("switch") })
       .first(),
   );
-  await click("Back");
-  await click("Deploy & sync");
-  await click("Review demo · This computer · Home · Codex · Off");
-  await page.setViewportSize({ width: 1360, height: 740 });
-  await capture("deploy", page.locator("main:visible"));
-  await page.setViewportSize({ width: 1160, height: 740 });
+  await go("Deploy", "Home");
+  const harnesses = page.getByRole("group", { name: "Deploy to" });
+  await harnesses.getByRole("button", { name: "Codex" }).click();
+  for (const name of ["Claude Code", "Kiro"]) {
+    const button = harnesses.getByRole("button", { name });
+    if ((await button.getAttribute("aria-pressed")) === "true")
+      await button.click();
+  }
+  await click("Add Review demo");
   await click("Review 1 destination");
   await page.getByText("Review changes").waitFor();
   await page
@@ -171,7 +175,7 @@ try {
       },
     }),
   });
-  await click("Git");
+  await go("Deploy", "Git sync");
   await click("Connect repository");
   await page.getByLabel("Git repository").fill("acme/agent-setup");
   await click("Some");
@@ -184,14 +188,12 @@ try {
   await capture("sync", page.locator("main:visible"));
   await click("Back to repositories");
   notes(left.home, left.home + "/code");
-  await click("Sessions & memory");
-  await click("Memory");
+  await go("Sessions", "Memory");
   await page.getByText("Commit rules").click();
   await page.locator(".cm-content").waitFor();
   await settle(page, left.home);
   await capture("memory", page.locator("main:visible"));
-  await click("Deploy & sync");
-  await click("Machines");
+  await go("Deploy", "Machines");
   await click("Add machine");
   await page.getByLabel("Address").fill("dev@staging");
   await capture("machines", page.getByRole("dialog"));
@@ -344,7 +346,7 @@ try {
       return result;
     };
   });
-  await click("Discover");
+  await go("Discover", "For you");
   await page.getByLabel("Search marketplace").fill("frontend");
   await page.getByLabel("Search marketplace").press("Enter");
   await page
@@ -352,24 +354,23 @@ try {
     .first()
     .waitFor();
   await capture("discover");
-  await click("Usage & accounts");
+  await go("Usage", "Overview");
   await page.getByText("Codex", { exact: true }).first().waitFor();
   await capture("usage");
-  await click("Accounts");
+  await go("Usage", "All accounts");
   await page.getByText("studio@example.test").first().waitFor();
   await capture("accounts");
   await click("Reset history");
   await page.getByText("Left unused").waitFor();
   const accounts = page.getByRole("list", { name: "Accounts" });
   await capture("resets", accounts.getByRole("listitem").first());
-  await page.getByRole("switch", { name: "Show harness details" }).click();
+  await go("Usage", "Harnesses");
   await click("Check for updates");
   await page.getByText("Upgrade to 1.4.0").waitFor();
   await capture("versions");
-  await page.getByRole("button", { name: /^All resources/ }).click();
+  await go("Library", "All resources");
   await click("Rescan");
-  await page.locator('[title="Scan notices"] small').waitFor();
-  await page.locator('[title="Scan notices"]').click();
+  await click("Scan notices");
   await capture("troubleshooting", page.getByRole("dialog"));
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
@@ -455,10 +456,7 @@ try {
   }
   await page.setViewportSize({ width: 1160, height: 960 });
   await page.reload();
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "MCP servers" })
-    .click();
+  await go("Library", "MCP servers");
   await page.evaluate(() => {
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (cmd, params) => {
@@ -521,25 +519,27 @@ try {
 
   forbid(left);
   // Wide enough for every harness.
-  await page.setViewportSize({ width: 1280, height: 740 });
-  await page.getByRole("button", { name: /^Deploy & sync/ }).click();
-  await click("Permissions");
+  await page.setViewportSize({ width: 1320, height: 740 });
+  await go("Deploy", "Permissions");
   await page.getByText("git push --force", { exact: true }).waitFor();
   await capture("permissions", page.locator("main:visible"));
   configure(left);
-  await click("Config");
+  await go("Deploy", "Config");
   await page.getByText("Checkpoints", { exact: true }).waitFor();
+  // Wide enough for every harness.
+  await click("Hide sidebar");
   await capture("config", page.locator("main:visible"));
+  await click("Show sidebar");
 
   sessions(left.home, left.home + "/code");
-  await click("Sessions & memory");
+  await go("Sessions", "All sessions");
   await page.getByLabel("Search sessions").fill("coupon");
   await page.getByText("Checkout coupon bug").click();
   await page.getByText("All 42 checkout tests pass").waitFor();
   await capture("sessions", page.locator("main:visible"));
 
   await trials(page);
-  await page.getByRole("button", { name: /^All resources/ }).click();
+  await go("Library", "All resources");
   await page.getByText("release-notes", { exact: true }).first().click();
   await page.getByRole("button", { name: "More actions" }).first().click();
   await page.getByRole("menuitem", { name: "Test with prompts…" }).click();
@@ -560,24 +560,13 @@ try {
   await projectFile(page, left.home + "/code/storefront");
   await page.setViewportSize({ width: 1160, height: 900 });
   await click("Rescan");
-  await click("Discover");
-  await click("Project setup");
+  await go("Discover", "Project setup");
   await page
     .getByLabel(/^(Project folder|Another project)$/)
     .fill("~/code/storefront");
   await click("Review");
   await page.getByText("What it asks for").waitFor();
   await capture("projects", page.locator("main:visible"));
-
-  await suggestions(page, left);
-  await page.setViewportSize({ width: 1280, height: 930 });
-  await page.getByRole("button", { name: /^All resources/ }).click();
-  await click("Rescan");
-  await page.getByRole("button", { name: /^Deploy & sync/ }).click();
-  await click("Deploy");
-  await click("Suggest for projects");
-  await page.getByRole("button", { name: /^storefront/ }).click();
-  await capture("suggest", page.locator("main:visible"));
 } finally {
   for (const f of cleanup) await f();
 }

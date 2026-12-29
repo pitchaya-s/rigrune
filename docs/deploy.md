@@ -27,7 +27,7 @@ A new worktree has only what's committed, so a deployment you didn't commit isn'
 
 ## Deploy to Home or a project
 
-1. Open **Deploy & sync → Deploy** and choose **Home** or a project on the left. Folders where you used Claude Code or Codex are listed under **Found on this computer**. For another one, choose **Add project**.
+1. Open **Deploy** and choose **Home** or a project in the sidebar. Folders where you used Claude Code or Codex are listed under **Found on this computer**. For another one, choose **Add project** (**+** above the list).
 2. Check **Deploy to**. It starts with the harnesses that you use there.
 3. Choose **Add** beside a collection. What [suits the project](projects.md#get-suggestions-from-your-library) comes first, then the rest of your library. To find something in a large library, search for a technology, a collection or a skill.
 4. To leave something out, select the collection to open it and clear its checkbox. When a search finds one skill in a collection, **Add only that one** leaves the others out.
@@ -41,9 +41,9 @@ Each circle beside a collection is one harness. Select it to change only that ha
 
 The page says about how many tokens the collections take at the start of a session, because each harness lists the skills it has there.
 
-### Compare places in the grid
+### See every place in one grid
 
-**Grid** shows what is deployed in several places side by side. It starts with every place that has a deployment. Choose others beside **Where**.
+**Everywhere** shows what is deployed in several places side by side. It starts with every place that has a deployment. Choose others under **Place**.
 
 ![The deployment grid, with four collections against the harnesses in Home and two projects](assets/grid-light.png#only-light){ .preview loading=lazy }
 ![The deployment grid, with four collections against the harnesses in Home and two projects](assets/grid-dark.png#only-dark){ .preview loading=lazy }
@@ -176,7 +176,7 @@ The switches affect discovery, including files you added yourself. Turning one o
 | Kilo Code | Adds the same rules in `~/.config/kilo/config.json`. |
 | Cursor | RigRune can't change this. In the Cursor app, turn off **Settings → Rules, Skills, Subagents → Include third-party Plugins, Skills, and other configs**. The Cursor CLI always reads Claude Code's skills. |
 
-OpenCode and Kilo Code use skill deny rules by name. These rules leave `CLAUDE.md` discovery unchanged. Resources keeps both harnesses listed as potential readers of Claude instructions.
+OpenCode and Kilo Code use skill deny rules by name. These rules leave `CLAUDE.md` discovery unchanged. Resources keeps both harnesses listed as possible readers of Claude instructions.
 
 - A denied skill is left out of the skill list the model sees, and the skill tool refuses it. Typing `/name` still runs it.
 - The rules apply everywhere. A skill deployed to OpenCode in any location stays visible in every project.
@@ -307,7 +307,7 @@ Most harnesses run a project's hooks only once you trust the folder. Codex also 
 
 ## Update a deployment
 
-Links show an edited skill at once. Everything else needs an update: a collection that gained or lost resources, a copy or [translation](#share-agents-and-commands-between-harnesses) of a file you edited, a hook or MCP server that changed, and anything you [updated from GitHub](discover.md#update-what-you-installed). Those deployments show **Update available**, and **Deploy & sync** in the sidebar counts them.
+Links show an edited skill at once. Everything else needs an update: a collection that gained or lost resources, a copy or [translation](#share-agents-and-commands-between-harnesses) of a file you edited, a hook or MCP server that changed, and anything you [updated from GitHub](discover.md#update-what-you-installed). Those deployments show **Update available**, and a number on **Deploy** counts them.
 
 Choose **Review updates** at the top to go through all of them in one review, or select a single circle.
 
@@ -339,6 +339,6 @@ Renaming or moving a collection doesn't touch its files. Its deployments and res
 
 ## Recover after an interruption
 
-If a connection drops, the machine may already have applied the change. In **Deploy & sync → Machines**, use **Check outcome** before retrying. The CLI equivalent is `rigrune outcome REVIEW_TOKEN` on that machine.
+If a connection drops, the machine may already have applied the change. In **Deploy → Machines**, use **Check outcome** before retrying. The CLI equivalent is `rigrune outcome REVIEW_TOKEN` on that machine.
 
 For a completed operation, open **History** and inspect the latest restore point. From the command line, `rigrune history` lists the changes and `rigrune undo` takes back the latest one after you confirm it. What a harness or another program has written to the same settings file since then stays. If it edited an entry that RigRune would take back, the undo stops and names the file.

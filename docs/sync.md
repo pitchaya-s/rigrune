@@ -7,7 +7,7 @@ RigRune has no server for this. It uses the Git on your computer and the sign-in
 ## Connect the first computer
 
 1. Make an empty private repository. With the GitHub CLI, that is `gh repo create agent-setup --private`.
-2. Open **Deploy & sync → Git** and choose **Connect repository**. Enter `OWNER/NAME` for a repository on GitHub, or any `https://` or SSH address.
+2. Open **Deploy → Git sync** and choose **Connect repository**. Enter `OWNER/NAME` for a repository on GitHub, or any `https://` or SSH address.
 3. Choose the collections to send. **All collections** includes the ones you make later.
 4. Read the review, then choose **Send**.
 

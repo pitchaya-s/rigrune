@@ -21,7 +21,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-deploy-dark.png">
-  <img src="docs/assets/readme-deploy-light.png" alt="The Deploy grid: collections of skills and MCP servers against ten coding agents, for this computer and a build server, with four staged changes waiting for review">
+  <img src="docs/assets/readme-deploy-light.png" alt="Everywhere, the deployment grid: collections of skills and MCP servers against ten coding agents, for this computer and a build server, with four staged changes waiting for review">
 </picture>
 
 Claude Code reads skills from `.claude/skills`, Codex from `.codex/skills` and `.agents/skills`, OpenCode from `.config/opencode/skills`, and each keeps MCP servers in its own config format. Use two agents on two machines and you end up copying folders by hand and losing track of which copy is current.
@@ -58,7 +58,7 @@ Stage a collection for any harness, project or machine. Before anything is writt
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-places-dark.png">
-  <img src="docs/assets/readme-places-light.png" alt="The Deploy grid with every project on two machines, with a legend: on, update available, off, provided by another harness, already there and staged">
+  <img src="docs/assets/readme-places-light.png" alt="The deployment grid with every project on two machines, with a legend: on, update available, off, provided by another harness, already there and staged">
 </picture>
 
 ### One library
@@ -76,7 +76,7 @@ The same grid works for other machines over SSH. Compare two machines and copy w
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-compare-dark.png">
-  <img src="docs/assets/readme-compare-light.png" alt="Compare, listing what exists only on this computer, only on the build server, or differs between them">
+  <img src="docs/assets/readme-compare-light.png" alt="Compare machines, listing what exists only on this computer, only on the build server, or differs between them">
 </picture>
 
 ### Sync through Git
@@ -182,7 +182,7 @@ See which account each harness is signed in with, how much of its limits is left
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-accounts-dark.png">
-  <img src="docs/assets/readme-accounts-light.png" alt="Accounts, with the harness that uses each one and its five-hour and weekly limits">
+  <img src="docs/assets/readme-accounts-light.png" alt="All accounts, with the harness that uses each one and its five-hour and weekly limits">
 </picture>
 
 ### Runs and subagents

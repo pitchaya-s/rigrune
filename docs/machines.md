@@ -65,9 +65,9 @@ RigRune keeps the connection open for 10 minutes after you use it, and a machine
 
 ## Compare libraries
 
-To keep several computers the same over time, [sync them through Git](sync.md). Compare is for a one-time look at two machines.
+To keep several computers the same over time, [sync them through Git](sync.md). **Compare machines** is for a one-time look at two machines.
 
-Open **Deploy & sync → Compare** and choose **Compare now**. RigRune reads both machines and lists the skills, MCP servers, agents, commands and hooks that differ. When several share a name, it matches the ones in the same place first, then the ones with the same contents.
+Open **Deploy → Compare machines** and choose **Compare now**. RigRune reads both machines and lists the skills, MCP servers, agents, commands and hooks that differ. When several share a name, it matches the ones in the same place first, then the ones with the same contents.
 
 - **Only on** one machine: choose **Copy to**, or select several and copy them together. You see every file first, and can pick a collection for them. The copies go into the other machine's library, and nothing is deployed.
 - **Changed on** one machine, or **Different**: choose **Review** to see the lines that differ, pick which version to use, and replace the other one. **History** on that machine can undo it.

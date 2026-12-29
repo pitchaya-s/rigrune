@@ -19,18 +19,18 @@ Sharing is local to one Linux account and one machine. It applies to the server 
 
 ## Inspect a server
 
-Select a server name to see its sharing settings, matches and diagnostics in the right sidebar. Choose its icon to change how it looks here and in the library. Choose **Edit config** to open the shared configuration or the dedicated server’s entry. For dedicated servers you can also click the file path in the server list. For local dedicated servers, the adjacent **Open in external editor** button opens the file in your configured editor.
+Select a server name to see its sharing settings, matches and diagnostics in the details pane. Choose its icon to change how it looks here and in the library. Choose **Edit config** to open the shared configuration or the dedicated server’s entry. For dedicated servers you can also click the file path in the server list. For local dedicated servers, the adjacent **Open in external editor** button opens the file in your configured editor.
 
 ![The server list beside the docs-lookup shared configuration editor](assets/shared-mcp-file-light.png#only-light){ .preview loading=lazy }
 ![The server list beside the docs-lookup shared configuration editor](assets/shared-mcp-file-dark.png#only-dark){ .preview loading=lazy }
 
-Choose **Full screen** to expand the editor. Press **Esc** to return to the sidebar. For dedicated servers, **Edit config** opens on **This entry**, which shows only the selected server's entry. Saving changes only that entry and keeps the rest of the file, comments included. Choose **Whole file** to see everything else in the file.
+Choose **Full screen** to expand the editor. Press **Esc** to return to the details pane. For dedicated servers, **Edit config** opens on **This entry**, which shows only the selected server's entry. Saving changes only that entry and keeps the rest of the file, comments included. Choose **Whole file** to see everything else in the file.
 
 Entries in private account files such as `.claude.json` can be viewed and edited this way, because the rest of the file stays hidden. The whole file stays closed unless you turn on **Settings → Privacy → Show private files**. Even then it opens read-only.
 
 ## Enable sharing
 
-1. Open **MCP servers** on the machine where the agents run. The list has the servers in your harnesses' own settings and in your library. Select one and check its command. To start with a new server, [add it from its setup page](library.md#add-an-mcp-server). A server you add with variables is already shared per project.
+1. Open **Library → MCP servers** on the machine where the agents run. The list has the servers in your harnesses' own settings and in your library. Select one and check its command. To start with a new server, [add it from its setup page](library.md#add-an-mcp-server). A server you add with variables is already shared per project.
 2. Under **Sharing**, choose **Per project** or **Global**. The idle timeout defaults to 300 seconds and accepts 1 to 86,400 seconds.
 
     ![The docs-lookup server with Shared globally selected, a 300-second idle timeout, deployments to Codex and Gemini CLI and a ticked Cursor entry](assets/shared-mcp-mode-light.png#only-light){ .preview loading=lazy }
@@ -48,7 +48,7 @@ Up to version 0.1.0-beta.6, sharing changed deployments only, and an entry in a 
 
 ## Choose which entries share
 
-If you already configured the same server in several harnesses, choose **with matches** to see only those rows. Select the match count under a server's mode to compare the names, readers and paths.
+If you already configured the same server in several harnesses, choose **with matches** to see only those rows. Select the match count under a server's mode to compare the names, harnesses and paths.
 
 RigRune compares the program and its arguments in order, across configuration formats. Different environment variables or working folders don't keep entries apart. An entry with the same name and another command is listed with the reason it stays separate.
 
@@ -86,7 +86,7 @@ In the library, a shared server is one resource, however many harnesses have an 
 
 ## Check the connection
 
-Open **MCP servers**. In this example, `docs-lookup` is **Running** with **2** clients, which confirms that Codex and Gemini CLI are using the same process. The status bar below the list totals shared processes, clients and memory. Select a column heading to sort, or select the row to see the connected agents, process ID and uptime.
+Open **Library → MCP servers**. In this example, `docs-lookup` is **Running** with **2** clients, which confirms that Codex and Gemini CLI are using the same process. The status bar below the list totals shared processes, clients and memory. Select a column heading to sort, or select the row to see the connected agents, process ID and uptime.
 
 ![MCP servers showing docs-lookup running with two clients, Playwright dedicated and repo-search idle](assets/shared-mcp-light.png#only-light){ .preview loading=lazy }
 ![MCP servers showing docs-lookup running with two clients, Playwright dedicated and repo-search idle](assets/shared-mcp-dark.png#only-dark){ .preview loading=lazy }

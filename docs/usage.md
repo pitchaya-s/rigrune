@@ -1,13 +1,13 @@
 # Usage and budgets
 
-Open **Usage & accounts → Usage** and choose the machine and time window you want to investigate. Start with the daily chart, then group by model or project to identify the source of a spike.
+Open **Usage** and choose the machine and time window you want to investigate. Start with the daily chart, then group by model or project to identify the source of a spike.
 
 ![Seven days of sample input and output tokens split between Codex and Claude Code](assets/usage-light.png#only-light){ .preview loading=lazy }
 ![Seven days of sample input and output tokens split between Codex and Claude Code](assets/usage-dark.png#only-dark){ .preview loading=lazy }
 
 In this example, two harnesses logged 406.5K tokens across 14 sessions. **Estimated cost** uses public list prices for the two models. It is an estimate of API-rate cost, not a bill.
 
-Open **All harnesses** to select one or more harnesses. The chart and totals update with each selection. Choose **All harnesses** again to clear the filter.
+Open **Harness** above the chart to select one or more harnesses. The chart and totals update with each selection. Choose **All harnesses** to clear the filter.
 
 Choose a preset, or click the dates beside it to pick a range on the calendar: click the first day, then the last. Arrow keys move by day and Page Up or Page Down by month. The menu shows the matching preset or **Custom**. You can select any period within the last 366 days. Both endpoints count, and dates use UTC.
 
@@ -21,7 +21,7 @@ Choose **Daily** or **Weekly** on the chart for any date range. RigRune remember
 | Estimated cost | Cost the harness recorded, or tokens multiplied by the model's rate. Writing to the cache costs more than other input, and Claude Code mostly pays the higher rate for keeping it an hour. Models without a rate are left out. Subscription plans are not measured. |
 | Account limit | A quota window and reset time reported by a provider, when available. |
 
-**Accounts** shows when each limit is back, whether it will last until then, and [how it refilled before](accounts.md#limits-and-resets).
+**All accounts** shows when each limit is back, whether it will last until then, and [how it refilled before](accounts.md#limits-and-resets).
 
 A successful sign-in does not guarantee access to quota data. A missing limit means the provider or integration did not return one. Token totals alone cannot establish a remaining subscription balance.
 
@@ -43,7 +43,7 @@ If a harness is missing, check **Settings → Harnesses**. Explicit harness argu
 
 ## See what loads before you type
 
-Every skill, agent and instruction file adds text to the start of each session. Open **Usage & accounts → Context** to see how much, for each harness, in Home or in a project. Select a harness to list what it loads, largest first, and select a row to open it in the library. Plugins aren't in the library, so their rows don't open.
+Every skill, agent and instruction file adds text to the start of each session. Open **Usage → Context** to see how much, for each harness, in Home or in a project. Select a harness to list what it loads, largest first, and select a row to open it in the library. Plugins aren't in the library, so their rows don't open.
 
 The numbers are estimates at about four characters per token.
 

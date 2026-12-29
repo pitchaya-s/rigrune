@@ -1,6 +1,6 @@
 # Memory
 
-Claude Code writes notes for itself while you work, such as how you like your commits or which port the API uses. It calls them [auto memory](https://code.claude.com/docs/en/memory), and keeps a separate folder of them for every project. **Sessions & memory → Memory** shows them all in one place, so you can correct what it got wrong, delete what is out of date, and give a good note to your other harnesses.
+Claude Code writes notes for itself while you work, such as how you like your commits or which port the API uses. It calls them [auto memory](https://code.claude.com/docs/en/memory), and keeps a separate folder of them for every project. **Sessions → Memory** shows them all in one place, so you can correct what it got wrong, delete what is out of date, and give a good note to your other harnesses.
 
 ![Notes from two projects, with one open next to the list](assets/memory-light.png#only-light){ .preview loading=lazy }
 ![Notes from two projects, with one open next to the list](assets/memory-dark.png#only-dark){ .preview loading=lazy }

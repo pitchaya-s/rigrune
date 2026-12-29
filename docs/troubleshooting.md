@@ -2,7 +2,7 @@
 
 ## My skill is missing
 
-Check the selected machine, clear search and scope filters, then press **F5**. If **Scan notices** appears at the bottom of the sidebar, open it. Verify that the skill folder contains a readable `SKILL.md` and that its parent is in [Resource folders](library.md#choose-what-to-scan).
+Check the selected machine, clear search and scope filters, then press **F5**. If **Notices** appears in the strip on the left, open it. Verify that the skill folder contains a readable `SKILL.md` and that its parent is in [Resource folders](library.md#choose-what-to-scan).
 
 ![Scan notices reporting permission denied for a sample SKILL.md](assets/troubleshooting-light.png#only-light){ .preview loading=lazy }
 ![Scan notices reporting permission denied for a sample SKILL.md](assets/troubleshooting-dark.png#only-dark){ .preview loading=lazy }
@@ -60,7 +60,7 @@ Only the harness itself follows such a setting. Cursor, Grok, OpenCode and Kilo 
 
 ## Sign-in opens the wrong account
 
-Check the selected machine, then verify the identity under **Show harness details**. Close running sessions and reopen the harness. Check for a custom configuration directory or a separate IDE login. For interrupted changes, follow [switch recovery](accounts.md#recover-an-interrupted-switch).
+Check the selected machine, then verify the identity under **Usage → Harnesses**. Close running sessions and reopen the harness. Check for a custom configuration directory or a separate IDE login. For interrupted changes, follow [switch recovery](accounts.md#recover-an-interrupted-switch).
 
 ## A signed-in account has no limit
 

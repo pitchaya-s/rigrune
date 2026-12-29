@@ -4,7 +4,7 @@ Effort, approvals, telemetry, theme: every harness has these settings, each with
 
 ## Choose a setting
 
-1. Open **Deploy & sync → Config**. Each cell shows what a harness has now.
+1. Open **Deploy → Config**. Each cell shows what a harness has now.
 2. Choose a value under **Every harness**. To make one harness different, choose a value in its own cell.
 3. Choose **Review changes**, read what changes in which file, and choose **Apply changes**.
 

@@ -80,6 +80,7 @@ The guides and the README have light and dark screenshots, taken from the deskto
 npm run build
 cargo build --locked
 node scripts/docs-images.mjs
+node scripts/deploy-images.mjs
 node scripts/readme-images.mjs
 ```
 

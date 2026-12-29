@@ -2,16 +2,16 @@
 
 Open **All resources** to see what RigRune found on the selected machine. Press **Ctrl+K** on any page to go straight to a resource, collection, page or machine. A resource can be a skill directory, an MCP server definition, an agent, command or hook, or a configuration file.
 
-![The Frontend collection with browser-testing selected and its potential readers listed](assets/library-light.png#only-light){ .preview loading=lazy }
-![The Frontend collection with browser-testing selected and its potential readers listed](assets/library-dark.png#only-dark){ .preview loading=lazy }
+![The Frontend collection with browser-testing selected and the harnesses that read it listed](assets/library-light.png#only-light){ .preview loading=lazy }
+![The Frontend collection with browser-testing selected and the harnesses that read it listed](assets/library-dark.png#only-dark){ .preview loading=lazy }
 
-The example skill lives in a shared folder. **Potential readers** lists tools that can discover it there. It does not prove that a running session loaded it.
+The example skill lives in a shared folder. **Harnesses that read it** lists the tools that can discover it there. It does not prove that a running session loaded it.
 
 **Deployed through** shows each collection and destination that deployed the selected resource. The logos underneath identify the harnesses. **Home** applies across projects. A project path limits that deployment to the selected project.
 
 Open a collection and choose **Deploy** to use it somewhere. Once it's deployed, the button reads **Deployed**. Choose it to review, update or remove the deployment. Hover over the button to see the harnesses and locations.
 
-The name before search shows the current view or collection. Hover over a shortened name to see it in full. Use the button at the top of each panel to hide it. Its button moves to the toolbar so you can reopen it. Drag either divider or focus it and use the left and right arrow keys. RigRune remembers the widths on this device. Double-click a divider or press **Home** to reset it.
+The name at the top shows the current view or collection. Hover over a shortened name to see it in full. Use the button at the top of each panel to hide it. Its button moves to the header so you can reopen it. Drag either divider or focus it and use the left and right arrow keys. RigRune remembers the widths on this device. Double-click a divider or press **Home** to reset it.
 
 ## Choose what to scan
 
@@ -54,7 +54,7 @@ rigrune create command fix-issue
 
 ## Add an MCP server
 
-Choose **New**, then **MCP server**, in the library or on the **MCP servers** page. Paste what the server's setup page gives you:
+Choose **New**, then **MCP server**, in the library or under **MCP servers**. Paste what the server's setup page gives you:
 
 - a command, such as `npx -y @upstash/context7-mcp`
 - an HTTPS URL
@@ -101,11 +101,11 @@ rigrune list --similar-names
 
 ## Organize resources
 
-Use **Inbox** to find resources awaiting organization. The number beside the view name counts its resources, and reads **3 of 24** while a search or filter is on. To review suggested groupings for Inbox resources, choose **New collection** (**+** beside **Collections**) and then **Suggest collections**. Press **Ctrl+F** to search names, descriptions, tags and paths, combine filters and choose **Save filter** to revisit the same query. Select several types above the list to see them together, or **All types** to clear them; types that don't fit the window move into **More**. The scope and reader menus also take several choices: a resource shows when it matches any of them. **Deployed** appears once you deploy a collection.
+Use **Inbox** to find resources awaiting organization. The number beside the view name counts its resources, and reads **3 of 24** while a search or filter is on. To review suggested groupings for Inbox resources, choose **New collection** (**+** beside **Collections**) and then **Suggest collections**. Press **Ctrl+F** to search names, descriptions, tags and paths, combine filters and choose **Save filter** to revisit the same query. **Type**, **Harness** and **Scope** above the list each take several choices. A resource shows when it matches any of them, and **All types** clears the types. **Deployed** appears once you deploy a collection.
 
 Create a collection with the **+** next to **Collections**, then drag a resource onto its name. A resource can belong to multiple collections. Removing a membership leaves the original file intact. To go to one of its collections, click the name in the **Collections** column, or in the details under **Deployed through** or **Collections**.
 
-Click the collection name in the toolbar once or double-click it in the sidebar to rename it. Press **Enter** or click away to save. Press **Esc** to cancel.
+Click the collection name in the header once or double-click it in the sidebar to rename it. Press **Enter** or click away to save. Press **Esc** to cancel.
 
 ```bash
 rigrune collection create Frontend review --icon palette
@@ -138,7 +138,7 @@ To send resources to someone else, select them, or open **Collection actions** (
 
 ## Choose a collection icon
 
-Click the icon before the collection name in the toolbar, or right-click the collection in the sidebar and choose **Change collection icon…**. When creating a collection, use **Choose icon**.
+Click the icon before the collection name in the header, or right-click the collection in the sidebar and choose **Change collection icon…**. When creating a collection, use **Choose icon**.
 
 Search by name or filter by icon library. Pick a color first if you want one, then select an icon to save both choices. **Apply color** changes only the color. **Automatic** restores the folder and keeps your color.
 
@@ -154,7 +154,7 @@ rigrune collection icon Frontend
 
 ## Inspect and edit
 
-Select a row and choose **Edit config** for an MCP server or hook, or **Edit file** for a whole file. The editor opens in the right sidebar. Choose **Full screen** for more room. Press **Esc** to return to the sidebar with your draft intact.
+Select a row and choose **Edit config** for an MCP server or hook, or **Edit file** for a whole file. The editor opens in the details pane. Choose **Full screen** for more room. Press **Esc** to return to it with your draft intact.
 
 Check its path and readers before editing. Changes to a linked source can affect every reader immediately.
 
@@ -162,9 +162,9 @@ MCP servers and hooks share their files with other settings, so they open on **T
 
 A [shared MCP server](shared-mcp.md#edit-the-shared-config) opens its shared config instead, in the app and in the terminal. A server that you turned off in a harness opens read-only, because its entry isn't in the file until you deploy its collection again.
 
-Files that also hold sign-in and account details, such as `~/.claude.json`, stay closed by default. Their MCP entries still open and save on **This entry**, because the rest of the file stays hidden. Turn on **Settings → Privacy → Show private files** to read the whole file in the sidebar. It always opens read-only, so change other settings in the harness or your own editor. From the terminal, add `--private` to `rigrune inspect`.
+Files that also hold sign-in and account details, such as `~/.claude.json`, stay closed by default. Their MCP entries still open and save on **This entry**, because the rest of the file stays hidden. Turn on **Settings → Privacy → Show private files** to read the whole file in the details pane. It always opens read-only, so change other settings in the harness or your own editor. From the terminal, add `--private` to `rigrune inspect`.
 
-Potential readers follow the applied **Deployment isolation** settings for each resource and location. A harness that skips a Claude hook can still appear if you deploy a separate copy to it. Pending switches, manual Cursor preferences and individual shell overrides cannot be inferred from the switch alone.
+The harnesses that are listed follow the applied **Deployment isolation** settings for each resource and location. A harness that skips a Claude hook can still appear if you deploy a separate copy to it. Pending switches, manual Cursor preferences and individual shell overrides cannot be inferred from the switch alone.
 
 To see whether harnesses open a skill when they should, [test it with prompts](skill-test.md).
 

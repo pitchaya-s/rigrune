@@ -1,13 +1,13 @@
 # Sessions
 
-You fixed something like this a month ago, but was that in Codex or in Claude Code? **Sessions & memory → Sessions** has the sessions of all ten harnesses in one list. Search what was said in them, read a session, and pick it up where it stopped.
+You fixed something like this a month ago, but was that in Codex or in Claude Code? **Sessions** has the sessions of all ten harnesses in one list. Search what was said in them, read a session, and pick it up where it stopped.
 
 ![Sessions that mention a coupon, with one open next to the list](assets/sessions-light.png#only-light){ .preview loading=lazy }
 ![Sessions that mention a coupon, with one open next to the list](assets/sessions-dark.png#only-dark){ .preview loading=lazy }
 
 ## Find a session
 
-Enter words that you or the agent wrote. A session has to have all of them, in any order and in any message. Sessions with the words in their title come first, then the ones where a single message has them all. You can also choose harnesses and a project.
+Enter words that you or the agent wrote. A session has to have all of them, in any order and in any message. Sessions with the words in their title come first, then the ones where a single message has them all. You can also choose harnesses above the list, and a project in the sidebar.
 
 Select a session to read it. The arrows next to **Copy command** go from one match to the next.
 

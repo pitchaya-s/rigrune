@@ -4,7 +4,7 @@ Stop your coding agents from running a command such as `git push --force`, or ha
 
 ## Add a rule
 
-1. Open **Deploy & sync → Permissions** and choose **Add rule**.
+1. Open **Deploy → Permissions** and choose **Add rule**.
 2. Enter the start of a command, such as `git push`. The rule covers whatever comes after those words.
 3. Choose **Block** or **Ask first**, and the harnesses that get the rule.
 4. Choose **Review**, read which files change, and choose **Apply changes**.

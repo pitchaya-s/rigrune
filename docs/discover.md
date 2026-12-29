@@ -31,11 +31,11 @@ rigrune recommend
 ![Discover showing six sample results for frontend with Install buttons](assets/discover-light.png#only-light){ .preview loading=lazy }
 ![Discover showing six sample results for frontend with Install buttons](assets/discover-dark.png#only-dark){ .preview loading=lazy }
 
-Type at least two characters. Discover searches online after half a second without typing. Press **Enter** to search immediately. To restrict the results, select one or more of **Skills**, **MCP**, **Agents**, **Commands**, **Hooks** and **Plugins**. The result names and counts here are examples.
+Type at least two characters. Discover searches online after half a second without typing. Press **Enter** to search immediately. To restrict the results, choose **Skills**, **MCP servers**, **Agents**, **Commands**, **Hooks** or **Plugins** in the sidebar. The result names and counts here are examples.
 
 Search results depend on enabled sources, their indexing and pagination. Duplicate matches and **Hide items in library** can reduce the total. Turn off that option to find skills that share a name with something you already have.
 
-Recommendations use broad topics derived from your library, including names, tags, collections and skill descriptions. The CLI gives favorites more weight and searches enabled directories for relevant items.
+**For you** has recommendations. They use broad topics derived from your library, including names, tags, collections and skill descriptions. The CLI gives favorites more weight and searches enabled directories for relevant items.
 
 ## Review a repository
 

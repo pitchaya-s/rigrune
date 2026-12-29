@@ -142,14 +142,14 @@ Run `rigrune self-update` to check crates.io on demand. Stable builds follow sta
 
 For system packages, install the newer file with the same package manager. For archives, replace the extracted directory. Reopen RigRune after updating.
 
-Shared MCP servers and translated hooks start RigRune from the place it had when you deployed them. After you move it, for example from a Cargo install to a package, **Deploy & sync** offers an update that points them at the new place. In the terminal, run `rigrune deploy --update`. For a server you shared without a deployment, open it in **MCP servers** and choose **Review connections**.
+Shared MCP servers and translated hooks start RigRune from the place it had when you deployed them. After you move it, for example from a Cargo install to a package, **Deploy** offers an update that points them at the new place. In the terminal, run `rigrune deploy --update`. For a server you shared without a deployment, open it in **MCP servers** and choose **Review connections**.
 
 ## Uninstall
 
 Shared MCP servers and translated hooks need RigRune to run, so take your deployments out first:
 
-1. In **Deploy & sync**, switch to **List** and choose **Remove all** for Home and for each project. [Whatever they replaced comes back](deploy.md#remove-a-deployment).
-2. In **MCP servers**, set each server that is still shared to **Dedicated**.
+1. In **Deploy**, open Home and each project and choose **Remove all**. [Whatever they replaced comes back](deploy.md#remove-a-deployment).
+2. In **Library → MCP servers**, set each server that is still shared to **Dedicated**.
 3. Remove the package, for example with `sudo apt remove rigrune` or `cargo uninstall rigrune`.
 
 Your library stays in `~/.local/share/rigrune`. It holds the skills you installed from Discover or moved into RigRune, and the backups behind **History**. Copy out what you want to keep before you delete it.

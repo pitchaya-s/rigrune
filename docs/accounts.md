@@ -1,6 +1,6 @@
 # Accounts and sign-in
 
-Go to **Usage & accounts → Accounts**. The account list groups matching identities. **Active in** shows which harnesses currently use that identity. Edit the label to give an account a local nickname. This leaves the provider's account name unchanged.
+Go to **Usage → All accounts**. The list groups matching identities, and the sidebar opens a single account. **Active in** shows which harnesses currently use that identity. Edit the label to give an account a local nickname. This leaves the provider's account name unchanged.
 
 ```bash
 rigrune accounts --identities
@@ -8,12 +8,12 @@ rigrune accounts --all-machines --identities
 rigrune account status codex
 ```
 
-Choose **Show harness details** to see individual installations, configured providers and actions. Select one machine before changing a sign-in.
+**Usage → Harnesses** shows individual installations, configured providers and actions. Select one machine before changing a sign-in.
 
 ![Example accounts with Active in badges, a saved sign-in and a five-hour quota](assets/accounts-light.png#only-light){ .preview loading=lazy }
 ![Example accounts with Active in badges, a saved sign-in and a five-hour quota](assets/accounts-dark.png#only-dark){ .preview loading=lazy }
 
-In this example, the same OpenAI identity is active in two harnesses. The second OpenAI entry is a saved sign-in. Turn on **Show harness details** to choose which harness to switch.
+In this example, the same OpenAI identity is active in two harnesses. The second OpenAI entry is a saved sign-in. Open **Harnesses** to choose which harness to switch.
 
 ## Add an account
 
@@ -37,9 +37,9 @@ For terminal-only flows, start `rigrune account login opencode --native` locally
 
 ## Switch the default account
 
-1. Close active harness sessions. Under **Show harness details**, find the intended harness.
+1. Close active harness sessions. Under **Usage → Harnesses**, find the intended harness.
 2. Choose **Switch to** beside a saved account and confirm the destination.
-3. Launch the harness normally. Check the identity in **Accounts**.
+3. Launch the harness normally. Check the identity in **All accounts**.
 
 ```bash
 rigrune account switch codex "name@example.org"
@@ -63,16 +63,16 @@ Switching works by moving a harness's own login file aside and putting another o
 | Claude Code | `~/.claude/.credentials.json` and the account section of `~/.claude.json` |
 | Antigravity | Its entry in the desktop keyring, renamed rather than copied |
 
-Inactive sign-ins go into your desktop keyring (GNOME Keyring, KWallet or another Secret Service provider), the same place `gh` and Codex keep tokens. **Accounts** shows *in your keyring* beside each one, for example *Saved Codex sign-in, in your keyring*. RigRune reads the keyring only while it is unlocked and never shows an unlock prompt of its own.
+Inactive sign-ins go into your desktop keyring (GNOME Keyring, KWallet or another Secret Service provider), the same place `gh` and Codex keep tokens. **All accounts** shows *in your keyring* beside each one, for example *Saved Codex sign-in, in your keyring*. RigRune reads the keyring only while it is unlocked and never shows an unlock prompt of its own.
 
-When no keyring is reachable, for example over SSH or on a server without a desktop session, a saved sign-in stays in an owner-only file under `~/.local/share/rigrune/sign-ins` and **Accounts** shows *in a private file* beside it. That file is as sensitive as the harness's own login file. Keep the folder out of backups you share and synced folders. The next time RigRune runs with the keyring unlocked, it moves the file into the keyring and deletes it.
+When no keyring is reachable, for example over SSH or on a server without a desktop session, a saved sign-in stays in an owner-only file under `~/.local/share/rigrune/sign-ins` and **All accounts** shows *in a private file* beside it. That file is as sensitive as the harness's own login file. Keep the folder out of backups you share and synced folders. The next time RigRune runs with the keyring unlocked, it moves the file into the keyring and deletes it.
 
 !!! note "Provider terms"
     Saving several sign-ins for one harness is meant for people who own more than one account, such as work and personal. Check your provider's terms before sharing an account.
 
 ## Limits and resets
 
-Each account in **Accounts** shows how much of its limits is used, when they reset, and how full they will be by then if you go on as you did since the window started. At the start of a window it is too early to say.
+Each account in **All accounts** shows how much of its limits is used, when they reset, and how full they will be by then if you go on as you did since the window started. At the start of a window it is too early to say.
 
 A limit normally refills when its window ends. It can also refill early. OpenAI and Anthropic now and then refill everyone at once, and they give accounts a **saved reset** that you use when you choose, until it expires. The account shows how many you have and when the first one expires. Three days before, RigRune also warns you in **Usage**.
 
@@ -101,7 +101,7 @@ If Claude Code reports a saved reset, RigRune shows it too, but can't use it for
 
 ### Where the history comes from
 
-Codex writes its limits into the log of every session, so its history goes back as far as your logs do. Other harnesses only tell their limits now, so their history starts when RigRune first reads them and grows each time you open **Usage & accounts** or run `rigrune accounts`.
+Codex writes its limits into the log of every session, so its history goes back as far as your logs do. Other harnesses only tell their limits now, so their history starts when RigRune first reads them and grows each time you open **Usage** or run `rigrune accounts`.
 
 - Codex's logs don't name the account, so what they tell is under the account that is signed in now. If you used another one, its limit can look like an early refill.
 - The time is when the new window started. For Codex that is your first message after the refill.

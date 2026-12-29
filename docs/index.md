@@ -95,11 +95,11 @@ Keep skills and MCP servers in one library, choose which coding agents can use t
 
 ## Inside the library
 
-![All resources with seven example skills, reader icons and collection labels](assets/index-light.png#only-light){ .preview loading=lazy }
-![All resources with seven example skills, reader icons and collection labels](assets/index-dark.png#only-dark){ .preview loading=lazy }
+![All resources with seven example skills, harness icons and collection labels](assets/index-light.png#only-light){ .preview loading=lazy }
+![All resources with seven example skills, harness icons and collection labels](assets/index-dark.png#only-dark){ .preview loading=lazy }
 
-Select a row to inspect its files, or open a collection in the sidebar to narrow the list.
+The strip on the left has the areas of the app: **Library**, **Discover**, **Deploy**, **Sessions** and **Usage**. The sidebar beside it has the pages of the area you are in. Select a row to inspect its files, or open a collection in the sidebar to narrow the list.
 
-A **harness** is a coding tool such as Codex or Claude Code. A **reader** is a harness that can see a resource at its current location. Several harnesses may share a directory. Check the readers in your deployment preview before applying it.
+A **harness** is a coding tool such as Codex or Claude Code. A **reader** is a harness that can see a resource at its current location, and the **Harnesses** column shows the readers of each one. Several harnesses may share a directory. Check the readers in your deployment preview before applying it.
 
 Prefer the terminal? Start with the [command reference](commands.md).
