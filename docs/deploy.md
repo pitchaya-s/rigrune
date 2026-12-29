@@ -110,7 +110,7 @@ For a collection you need only once, [start a harness with it](run.md) instead.
 
 ## Share instructions between harnesses
 
-`CLAUDE.md`, `AGENTS.md` and other instruction files deploy like any other resource, under the name each harness reads. To keep one apart from any harness, put it in the `instructions/` folder of a [source](library.md#choose-what-to-scan), as in `~/dotfiles/instructions/everyday.md`.
+`CLAUDE.md`, `AGENTS.md` and other instruction files deploy like any other resource, under the name each harness reads. To keep one apart from any harness, put it in the `instructions/` folder of a [source](library.md#choose-what-to-scan), as in `~/dotfiles/instructions/everyday.md`. From there it also [syncs](sync.md) with your other computers when it is in a collection.
 
 | Harness | In a project | At Home |
 | --- | --- | --- |

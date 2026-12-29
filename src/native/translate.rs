@@ -98,10 +98,13 @@ pub(crate) fn translate(
     })
 }
 
-/// Check a Markdown agent or command in Claude Code's format and return its
-/// description. Downloads and library folders use this before listing one.
+/// Check a Markdown agent or command in Claude Code's format, or a file of
+/// instructions, and return its description. Downloads and library folders use this before listing one.
 pub(crate) fn inspect(kind: &str, text: &str) -> Result<String> {
     ensure!(!text.contains('\0'), "The file is not text");
+    if kind == super::instructions::KIND {
+        return Ok(String::new());
+    }
     let (mut fields, body) = frontmatter(text)?;
     let description = take_text(&mut fields, "description")?;
     match kind {

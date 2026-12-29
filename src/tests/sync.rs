@@ -239,6 +239,8 @@ fn a_setup_reaches_another_computer_and_edits_come_back() -> Result<()> {
         "---\nname: tester\ndescription: Tests\n---\nTest",
     )?;
     fs::write(own.join("commands/ship.md"), "Ship it")?;
+    fs::create_dir_all(own.join("instructions"))?;
+    fs::write(own.join("instructions/lazy.md"), "Write less")?;
     fs::write(
         own.join("hooks/format.json"),
         r#"{"hooks":{"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/format/run.sh"}]}]}}"#,
@@ -274,7 +276,7 @@ fn a_setup_reaches_another_computer_and_edits_come_back() -> Result<()> {
     assert_eq!(plan["held"], json!([]));
     assert_eq!(
         names(&plan["outgoing"]).len(),
-        7,
+        8,
         "{:?}",
         names(&plan["outgoing"])
     );
@@ -286,6 +288,7 @@ fn a_setup_reaches_another_computer_and_edits_come_back() -> Result<()> {
             "commands/ship.md",
             "hooks/format.json",
             "hooks/format/run.sh",
+            "instructions/lazy.md",
             "rigrune.json",
             "skills/review/SKILL.md",
             "skills/review/scripts/run",
@@ -299,7 +302,10 @@ fn a_setup_reaches_another_computer_and_edits_come_back() -> Result<()> {
     two.connect(&[])?;
     let plan = two.settle()?;
     assert_eq!(plan["outgoing"], json!([]));
-    assert_eq!(names(&plan["incoming"]).len(), 7);
+    assert_eq!(names(&plan["incoming"]).len(), 8);
+    let lazy = two.place("Work/Review", "lazy.md")?;
+    assert!(lazy.ends_with("instructions/lazy.md"));
+    assert_eq!(fs::read_to_string(lazy)?, "Write less");
     let there = two.place("Work/Review", "review")?;
     assert_eq!(fs::read(there.join("shot.png"))?, picture);
     let mode = fs::metadata(there.join("scripts/run"))?
@@ -313,10 +319,10 @@ fn a_setup_reaches_another_computer_and_edits_come_back() -> Result<()> {
             .as_object()
             .unwrap()
             .len(),
-        6
+        7
     );
     let tagged = snap["catalog"]["labels"].as_object().unwrap().values();
-    assert_eq!(tagged.filter(|l| l["tags"] == json!(["team"])).count(), 5);
+    assert_eq!(tagged.filter(|l| l["tags"] == json!(["team"])).count(), 6);
 
     // Edits there change the files here where they are.
     fs::write(there.join("SKILL.md"), "Review it well")?;
@@ -576,6 +582,71 @@ fn what_cannot_be_sent_stays_and_is_never_deleted_there() -> Result<()> {
     assert_eq!(
         fs::read_to_string(one.skill("notes").join("SKILL.md"))?,
         "Second"
+    );
+    Ok(())
+}
+
+#[test]
+fn an_older_version_does_not_lose_instructions() -> Result<()> {
+    let desks = Desks::new()?;
+    let (one, two) = (desks.desk("one")?, desks.desk("two")?);
+    one.add("Team", "review", "Review it")?;
+    one.add("Other", "notes", "Take notes")?;
+    let own = one.lib.home.join("own");
+    fs::create_dir_all(own.join("instructions"))?;
+    fs::write(own.join("instructions/lazy.md"), "Write less")?;
+    fs::write(own.join("instructions/web.instructions.md"), "Some files")?;
+    // The harness's own file stays, also when a collection has it.
+    let mine = one.lib.home.join(".claude/CLAUDE.md");
+    fs::write(&mine, "Mine")?;
+    one.catalog(|c| {
+        c.sources.insert(own.clone());
+        for path in [own.join("instructions/lazy.md"), mine] {
+            let id = format!("native:{}", path.display());
+            let labels = c.labels.entry(id).or_default();
+            labels.groups.insert("Team".into());
+        }
+    })?;
+    one.connect(&["Team", "Other"])?;
+    let plan = one.settle()?;
+    assert_eq!(names(&plan["held"]), ["- Instructions:CLAUDE.md"]);
+    assert_eq!(desks.show("instructions/lazy.md")?, "Write less");
+
+    // The other computer synced before it knew of instructions.
+    two.connect(&[])?;
+    two.settle()?;
+    fs::remove_file(two.place("Team", "lazy.md")?)?;
+    let saved = two.lib.root.join("library-v1.json");
+    let mut state: Value = serde_json::from_slice(&fs::read(&saved)?)?;
+    let repo = state["repositories"][desks.remote.to_str().unwrap()].as_object_mut();
+    assert_eq!(repo.unwrap().remove("instructions"), Some(json!(true)));
+    let labels = state["catalog"]["labels"].as_object_mut().unwrap();
+    labels.retain(|id, _| !id.ends_with("lazy.md"));
+    fs::write(&saved, state.to_string())?;
+    // It dropped them from the lists too when it sent something.
+    desks.commit(|dir| {
+        let list = dir.join("rigrune.json");
+        let mut all: Value = serde_json::from_slice(&fs::read(&list)?)?;
+        let team = all["collections"]["Team"]["resources"].as_array_mut();
+        team.unwrap().retain(|key| key != "Instructions:lazy.md");
+        fs::write(list, all.to_string())?;
+        Ok(())
+    })?;
+
+    let plan = one.settle()?;
+    assert_eq!(names(&plan["outgoing"]), ["organize Instructions:lazy.md"]);
+    assert_eq!(plan["incoming"], json!([]));
+    let plan = two.settle()?;
+    assert_eq!(names(&plan["incoming"])[0], "add Instructions:lazy.md");
+    assert_eq!(plan["outgoing"], json!([]));
+    let lazy = two.place("Team", "lazy.md")?;
+    assert_eq!(fs::read_to_string(lazy)?, "Write less");
+
+    // One that someone adds by hand has no list yet either.
+    desks.commit(|dir| Ok(fs::write(dir.join("instructions/more.md"), "More")?))?;
+    assert_eq!(
+        names(&one.settle()?["incoming"]),
+        ["add Collection:setup", "add Instructions:more.md"]
     );
     Ok(())
 }

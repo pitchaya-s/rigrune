@@ -12,6 +12,11 @@ use std::{
 
 pub(crate) const KIND: &str = "Instructions";
 
+/// GitHub Copilot's rules for some files, not for a whole project.
+pub(crate) fn partial(name: &str) -> bool {
+    name.ends_with(".instructions.md")
+}
+
 /// Files and the tools that always read them. The first owns the file.
 const PROJECT: &[(&str, &[&str])] = &[
     (

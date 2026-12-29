@@ -4,6 +4,7 @@
 
 - Click a collection in the **Collections** column, or under **Deployed through** in the details, to open it. The resource stays selected, and the sidebar scrolls to the collection.
 - Delete a skill or file that other harnesses have a link to, as `npx skills` sets them up. RigRune stopped with **Remove links to … before deleting it** and didn't say where they are. It now names them in the dialog and removes them too. **Undo** brings everything back.
+- Instructions in the `instructions` folder of a source sync, and go along when you share their collection or copy it to another computer. They stayed behind with **Instructions files stay on each computer**, like a harness's own `CLAUDE.md`, which still does. Update every computer that syncs, because older versions skip them.
 - An MCP server with a timeout, such as `startup_timeout_sec` in Codex, syncs and copies to other computers and harnesses. It stayed behind with **settings can't be copied. Share this server under MCP servers**, also when it was shared already. The timeout stays on the harness it is for, and the review of a deployment lists it under **Not carried over**.
 - A shared MCP server syncs with its shared config only. The settings that a harness keeps for it no longer hold it back.
 - A server that starts from a program in `~/.local/bin` or `~/.cargo/bin` syncs by its name, also when you open RigRune from a menu that doesn't have those folders on its PATH.

@@ -275,14 +275,17 @@ pub fn discover(inv: &mut Inventory, catalog: &crate::Catalog, root: &Path, proj
 /// Claude Code plugin: `agents/NAME.md` and `commands/NAME.md`. Instructions
 /// that you keep for several harnesses are in `instructions/NAME.md`. A folder
 /// that is itself a skill keeps them as part of that skill.
-pub const LIBRARY: [(&str, &str); 2] = [("agents", "Agent"), ("commands", "Command")];
+pub const LIBRARY: [(&str, &str); 3] = [
+    ("agents", "Agent"),
+    ("commands", "Command"),
+    ("instructions", super::instructions::KIND),
+];
 
 pub fn discover_library(inv: &mut Inventory, root: &Path) {
     if root.join("SKILL.md").exists() {
         return;
     }
-    let instructions = ("instructions", super::instructions::KIND);
-    for (folder, kind) in LIBRARY.into_iter().chain([instructions]) {
+    for (folder, kind) in LIBRARY {
         let path = root.join(folder);
         // A skill can have the name of a folder.
         if !path.is_dir() || path.join("SKILL.md").exists() {
@@ -300,16 +303,13 @@ pub fn discover_library(inv: &mut Inventory, root: &Path) {
             let item = entry.path();
             if !entry.file_type().is_ok_and(|t| t.is_file())
                 || item.extension().is_none_or(|e| e != "md")
-                // GitHub Copilot's rules for some files, not for a whole project.
-                || item.to_string_lossy().ends_with(".instructions.md")
+                || kind == super::instructions::KIND
+                    && super::instructions::partial(&entry.file_name().to_string_lossy())
             {
                 continue;
             }
             let description = crate::inventory::read_text(&item)
-                .and_then(|text| match kind {
-                    super::instructions::KIND => Ok(String::new()),
-                    _ => super::translate::inspect(kind, &text),
-                })
+                .and_then(|text| super::translate::inspect(kind, &text))
                 .unwrap_or_else(|error| {
                     format!("Cannot read this {}: {error}", kind.to_lowercase())
                 });

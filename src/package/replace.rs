@@ -5,6 +5,7 @@ use crate::{
     State,
     deploy::{Operation, Plan, difference::Difference, hash},
     inventory::{Inventory, read_text},
+    native::instructions::KIND,
 };
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -38,6 +39,7 @@ pub fn replace(
             "Skill" => pack.skills.get(&item.name).cloned(),
             "Agent" => pack.agents.get(&item.name).map(file),
             "Command" => pack.commands.get(&item.name).map(file),
+            KIND => pack.instructions.get(&item.name).map(file),
             _ => bail!(
                 "{} is an entry in a settings file, which RigRune can't replace",
                 item.name

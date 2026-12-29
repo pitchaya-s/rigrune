@@ -14,6 +14,7 @@ use crate::{
     },
     inventory::{Resource, harnesses},
     memory::INDEX,
+    native::instructions,
     package::{
         Package,
         contents::{Contents, hook, server, tidy},
@@ -116,6 +117,9 @@ pub(super) struct Snapshot {
     /// The parsed `.mcp.json`, whose other settings stay.
     servers: Map<String, Value>,
     paths: BTreeSet<String>,
+    /// The collection for resources that none lists, those resources, and
+    /// whether it's only there for them.
+    loose: Option<(String, Vec<Key>, bool)>,
     /// Where the manifest lists what was skipped.
     unread: BTreeMap<String, BTreeSet<Key>>,
     /// The index of each project's notes.
@@ -132,6 +136,9 @@ fn place(path: &str) -> Option<(Key, String)> {
         ("skills", Some((name, inside))) => Some((key("Skill", name), inside.into())),
         ("agents", None) if rest.ends_with(".md") => Some((key("Agent", rest), String::new())),
         ("commands", None) if rest.ends_with(".md") => Some((key("Command", rest), String::new())),
+        ("instructions", None) if rest.ends_with(".md") && !instructions::partial(rest) => {
+            Some((key(instructions::KIND, rest), String::new()))
+        }
         ("hooks", None) => {
             let name = rest.strip_suffix(".json")?;
             Some((key("Hook", name), String::new()))
@@ -152,6 +159,7 @@ fn file(key: &Key, inside: &str) -> Option<String> {
         ("Skill", _) => format!("skills/{name}/{inside}"),
         ("Agent", _) => format!("agents/{name}"),
         ("Command", _) => format!("commands/{name}"),
+        (instructions::KIND, _) => format!("instructions/{name}"),
         ("Hook", "") => format!("hooks/{name}.json"),
         ("Hook", _) => format!("hooks/{name}/{inside}"),
         (CONFIG, "") => SETTINGS.into(),
@@ -478,8 +486,39 @@ impl Snapshot {
                 (Some(only), None) => only.clone(),
                 _ => fallback.to_owned(),
             };
-            let home = setup.collections.entry(name).or_default();
-            home.resources.extend(loose);
+            let new = !setup.collections.contains_key(&name);
+            let home = setup.collections.entry(name.clone()).or_default();
+            home.resources.extend(loose.iter().cloned());
+            self.loose = Some((name, loose, new));
+        }
+    }
+
+    /// RigRune 0.1.0-beta.8 and older leave instructions in the repository, but
+    /// drop them from the lists in `rigrune.json`. Nobody chose that, so
+    /// neither side counts as changed and this computer's lists go back in.
+    pub fn unlisted(&mut self, base: &mut Setup) {
+        let Some((name, keys, new)) = self.loose.take() else {
+            return;
+        };
+        let old = |key: &Key| {
+            let mut lists = base.collections.iter();
+            parts(key).0 == instructions::KIND
+                && lists.any(|(other, list)| *other != name && list.resources.contains(key))
+        };
+        let dropped = keys.into_iter().filter(old).collect::<Vec<_>>();
+        let Some(home) = self.setup.collections.get_mut(&name) else {
+            return;
+        };
+        home.resources.retain(|key| !dropped.contains(key));
+        if new && home.resources.is_empty() {
+            self.setup.collections.remove(&name);
+        }
+        for key in dropped {
+            for collection in base.collections.values_mut() {
+                collection.resources.remove(&key);
+            }
+            base.tags.remove(&key);
+            base.names.remove(&key);
         }
     }
 

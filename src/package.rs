@@ -22,6 +22,7 @@ pub(crate) use replace::replace;
 use crate::{
     Catalog, deploy,
     inventory::{Inventory, read_text},
+    native::instructions,
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -51,6 +52,9 @@ pub struct Package {
     pub agents: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub commands: BTreeMap<String, String>,
+    /// Markdown for every session, from the `instructions` folder of a library.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub instructions: BTreeMap<String, String>,
     /// Hooks in Claude Code's format by file name, as in a plugin's `hooks`
     /// folder, and the scripts they run by `NAME/PATH`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -102,6 +106,7 @@ impl Package {
         for (folder, files) in [
             ("agents", &mut self.agents),
             ("commands", &mut self.commands),
+            ("instructions", &mut self.instructions),
             ("hooks", &mut self.hooks),
             ("hooks", &mut self.hook_files),
         ] {
@@ -206,7 +211,7 @@ pub(crate) fn executable(path: &str, body: &[u8]) -> bool {
     script(path) || body.starts_with(b"#!") || path.ends_with(".cmd") && body.starts_with(b": <<")
 }
 
-/// An agent or command file: a valid name ending in `.md`.
+/// An agent, a command or instructions: a valid name ending in `.md`.
 fn document_name(name: &str) -> bool {
     deploy::valid_name(name)
         && name
@@ -215,9 +220,14 @@ fn document_name(name: &str) -> bool {
 }
 
 impl Package {
-    /// Agents and commands with the kind each is listed under.
-    fn documents(&self) -> [(&'static str, &BTreeMap<String, String>); 2] {
-        [("Agent", &self.agents), ("Command", &self.commands)]
+    /// Markdown files with the kind each is listed under, in the order of
+    /// [`crate::native::LIBRARY`].
+    fn documents(&self) -> [(&'static str, &BTreeMap<String, String>); 3] {
+        [
+            ("Agent", &self.agents),
+            ("Command", &self.commands),
+            (instructions::KIND, &self.instructions),
+        ]
     }
 
     pub fn check(&self) -> Result<String> {
@@ -226,6 +236,7 @@ impl Package {
             + self.servers.len()
             + self.agents.len()
             + self.commands.len()
+            + self.instructions.len()
             + self.hooks.len();
         ensure!(
             (1..=500).contains(&count),
@@ -255,7 +266,9 @@ impl Package {
         for (kind, documents) in self.documents() {
             for (name, text) in documents {
                 ensure!(
-                    document_name(name) && text.len() <= 2_000_000,
+                    document_name(name)
+                        && !(kind == instructions::KIND && instructions::partial(name))
+                        && text.len() <= 2_000_000,
                     "Invalid {} file name",
                     kind.to_lowercase()
                 );
@@ -283,14 +296,12 @@ impl Package {
                 "Invalid hook script"
             );
         }
-        ensure!(
-            !self.skills.keys().any(|name| {
-                crate::native::LIBRARY
-                    .iter()
-                    .any(|(folder, _)| name == folder)
-            }) || self.agents.is_empty() && self.commands.is_empty(),
-            "A skill named agents or commands cannot be installed with agents or commands"
-        );
+        for ((folder, _), (_, documents)) in crate::native::LIBRARY.iter().zip(self.documents()) {
+            ensure!(
+                !self.skills.contains_key(*folder) || documents.is_empty(),
+                "A skill named {folder} cannot be installed with {folder}"
+            );
+        }
         ensure!(
             !self.skills.contains_key("hooks") || self.hooks.is_empty(),
             "A skill named hooks cannot be installed with hooks"
@@ -369,6 +380,17 @@ impl Package {
                 };
                 let kinds = format!("{}s", item.kind.to_lowercase());
                 once(documents, &item.name, text, &kinds)?;
+            } else if item.kind == instructions::KIND {
+                ensure!(
+                    item.readers.first() == Some(&crate::native::LIBRARY_READER),
+                    "Instructions of a harness or project stay on each computer. To share {}, put a copy in the instructions folder of a source",
+                    item.name
+                );
+                let text = read_text(&item.path)?;
+                limit = limit
+                    .checked_sub(text.len())
+                    .context("Bundle exceeds 6 MiB")?;
+                once(&mut pack.instructions, &item.name, text, "instructions")?;
             } else if item.kind == "Hook" {
                 let text = crate::hooks::export(item)
                     .with_context(|| format!("Cannot share {}", item.name))?;
@@ -391,7 +413,7 @@ impl Package {
             } else {
                 ensure!(
                     item.kind == "Skill",
-                    "Export supports skills, portable MCP servers, agents, commands and hooks"
+                    "Export supports skills, portable MCP servers, agents, commands, instructions and hooks"
                 );
                 let mut files = Files::new();
                 collect(&item.path, Path::new(""), &mut files, &mut limit)?;

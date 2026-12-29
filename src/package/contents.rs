@@ -5,6 +5,7 @@ use super::{Files, Package, visit_files};
 use crate::{
     Catalog,
     inventory::{Inventory, Resource, read_bytes},
+    native::instructions,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
@@ -15,7 +16,14 @@ use std::{
 
 pub(crate) type Contents = BTreeMap<String, Vec<u8>>;
 
-pub(crate) const KINDS: [&str; 5] = ["Skill", "MCP", "Agent", "Command", "Hook"];
+pub(crate) const KINDS: [&str; 6] = [
+    "Skill",
+    "MCP",
+    "Agent",
+    "Command",
+    instructions::KIND,
+    "Hook",
+];
 
 /// JSON that means the same reads the same, whoever wrote it.
 pub(crate) fn tidy(value: &Value) -> String {
@@ -63,6 +71,7 @@ pub(crate) fn contents(item: &Resource, catalog: &Catalog) -> Result<Contents> {
         "MCP" => server(pack.servers.values().next().context("No server")?),
         "Agent" => only(&pack.agents),
         "Command" => only(&pack.commands),
+        instructions::KIND => only(&pack.instructions),
         "Hook" => {
             let text = pack.hooks.values().next().context("No hook")?;
             let scripts = pack.hook_files.iter().filter_map(|(path, text)| {
@@ -156,6 +165,9 @@ impl Package {
             "Command" => {
                 self.commands.insert(name.into(), text("")?);
             }
+            instructions::KIND => {
+                self.instructions.insert(name.into(), text("")?);
+            }
             "Hook" => {
                 self.hooks.insert(format!("{name}.json"), text("")?);
                 for path in contents.keys().filter(|path| !path.is_empty()) {
@@ -191,6 +203,7 @@ impl Package {
             "MCP" => server(&self.servers[name]),
             "Agent" => one(&self.agents[name]),
             "Command" => one(&self.commands[name]),
+            instructions::KIND => one(&self.instructions[name]),
             _ => {
                 let scripts = self.hook_files.iter();
                 let scripts = scripts
@@ -214,6 +227,8 @@ impl Package {
         all.extend(named("MCP", self.servers.keys().collect()));
         all.extend(named("Agent", self.agents.keys().collect()));
         all.extend(named("Command", self.commands.keys().collect()));
+        let instructions = self.instructions.keys().collect();
+        all.extend(named(instructions::KIND, instructions));
         all.extend(
             self.hooks
                 .keys()
@@ -230,6 +245,7 @@ pub(crate) fn installed_id(dest: &Path, kind: &str, name: &str) -> String {
         "MCP" => format!("mcp:{dest}/.mcp.json#{name}"),
         "Agent" => format!("native:{dest}/agents/{name}"),
         "Command" => format!("native:{dest}/commands/{name}"),
+        instructions::KIND => format!("native:{dest}/instructions/{name}"),
         "Hook" => format!("hook:{dest}/hooks/{name}.json#{name}"),
         _ => format!("{dest}/{name}"),
     }

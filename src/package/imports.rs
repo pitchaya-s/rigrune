@@ -4,6 +4,7 @@ use crate::{
     deploy::files::{MAX_BYTES, MAX_FILES},
     deploy::{self, difference::Difference},
     inventory::{read_text, read_up_to},
+    native::instructions::KIND,
 };
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -167,6 +168,7 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
                 + pack.servers.len()
                 + pack.agents.len()
                 + pack.commands.len()
+                + pack.instructions.len()
                 + pack.hooks.len(),
         "Resources changed. Save as a separate collection."
     );
@@ -176,6 +178,7 @@ pub fn update(root: &Path, source: &Path, pack: Package, state: &mut crate::Stat
                 "MCP" => pack.servers.contains_key(&r.name),
                 "Agent" => pack.agents.contains_key(&r.name),
                 "Command" => pack.commands.contains_key(&r.name),
+                KIND => pack.instructions.contains_key(&r.name),
                 "Hook" => pack.hooks.contains_key(&format!("{}.json", r.name)),
                 _ => pack.skills.contains_key(&r.name),
             },

@@ -1,6 +1,6 @@
 # Sync through Git
 
-Keep your collections in a private Git repository, and every computer you connect can have the same skills, agents, commands, hooks and MCP servers. It works for a team too: one repository holds the setup, and everyone gets its changes.
+Keep your collections in a private Git repository, and every computer you connect can have the same skills, agents, commands, hooks, instructions and MCP servers. It works for a team too: one repository holds the setup, and everyone gets its changes.
 
 RigRune has no server for this. It uses the Git on your computer and the sign-in you already have.
 
@@ -75,6 +75,7 @@ You can connect several repositories, such as your own and your team's. A collec
 | `skills/NAME/` | Skills, with all their files |
 | `agents/NAME.md`, `commands/NAME.md` | Agents and slash commands |
 | `hooks/NAME.json`, `hooks/NAME/` | Hooks and their scripts |
+| `instructions/NAME.md` | [Instructions that you share between harnesses](deploy.md#share-instructions-between-harnesses) |
 | `.mcp.json` | MCP servers |
 | `memory/HOST/OWNER/NAME/` | Claude Code's notes about the project with that address, if you sync them |
 | `rigrune.toml` | The config for every harness, if you sync it |
@@ -93,7 +94,7 @@ A skill can have 16,384 files and 256 MB, with up to 32 MB in one file. There is
 ## What stays on each computer
 
 - Resources that aren't in a collection, and collections you didn't choose
-- Instruction files, such as `CLAUDE.md` and `AGENTS.md`
+- The instruction files of a harness or project, such as `~/.claude/CLAUDE.md`. Those in the `instructions/` folder of a source sync like any other resource, from version 0.1.0-beta.9 on. An older version leaves them alone in the repository.
 - The notes Claude Code keeps about your projects, unless you choose to sync them
 - What each harness has in its own settings files
 - Resources with something that looks like a secret. The review lists them under **Stays on this computer** with the reason. An MCP server can [refer to an environment variable](deploy.md#servers-that-need-an-api-key) instead. Unchanged skills from a public GitHub repository are sent, because everyone can read them already. Most have example keys or tests in them.

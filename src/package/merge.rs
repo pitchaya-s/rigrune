@@ -4,6 +4,7 @@ use crate::{
     State,
     deploy::hash,
     inventory::{Inventory, Resource},
+    native::instructions::KIND,
     package::{self, Package},
 };
 use anyhow::{Result, ensure};
@@ -40,6 +41,7 @@ pub fn merge(
                     "Skill" => local.skills.get(&name) == pack.skills.get(&name),
                     "Agent" => local.agents.get(&name) == pack.agents.get(&name),
                     "Command" => local.commands.get(&name) == pack.commands.get(&name),
+                    KIND => local.instructions.get(&name) == pack.instructions.get(&name),
                     "Hook" => {
                         let file = format!("{name}.json");
                         local.hooks.get(&file) == pack.hooks.get(&file)
@@ -75,6 +77,7 @@ pub fn merge(
                     "Skill" => pack.skills.remove(&name).is_some(),
                     "Agent" => pack.agents.remove(&name).is_some(),
                     "Command" => pack.commands.remove(&name).is_some(),
+                    KIND => pack.instructions.remove(&name).is_some(),
                     "Hook" => {
                         let prefix = format!("{name}/");
                         pack.hook_files.retain(|path, _| !path.starts_with(&prefix));
@@ -108,6 +111,7 @@ pub fn merge(
         || !pack.servers.is_empty()
         || !pack.agents.is_empty()
         || !pack.commands.is_empty()
+        || !pack.instructions.is_empty()
         || !pack.hooks.is_empty()
     {
         // The subset is a local snapshot. It cannot follow repository updates.

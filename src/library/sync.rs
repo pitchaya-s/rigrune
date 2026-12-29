@@ -11,6 +11,7 @@ use super::{Library, Session, storage::State};
 use crate::{
     deploy::{Ids, difference::Difference, hash},
     inventory::{Inventory, harnesses},
+    native::instructions,
     package::contents::Contents,
 };
 use anyhow::{Context, Result, ensure};
@@ -51,6 +52,9 @@ pub(crate) struct Repository {
     /// Whether both sides had those settings last time.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     configured: bool,
+    /// Whether the last sync knew of instructions. Older versions didn't.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    instructions: bool,
     /// Projects whose notes both sides had last time.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     noted: BTreeSet<String>,
@@ -469,6 +473,15 @@ impl Prepared {
                 }
             }
         }
+        if !repo.instructions {
+            // What an older version left out was never deleted here.
+            let keys = base.resources.keys();
+            let keys = keys.filter(|key| parts(key).0 == instructions::KIND);
+            for key in keys.cloned().collect::<Vec<_>>() {
+                base.forget(&key);
+            }
+        }
+        there.unlisted(&mut base);
         let mut notes = match repo.memory {
             true => Notes::read(&session.library.home, state),
             false => Notes::default(),
@@ -919,6 +932,7 @@ impl Session<'_> {
         repo.collections = found.next.collections.keys().cloned().collect();
         repo.noted = found.notes.folders.keys().cloned().collect();
         repo.configured = found.next.resources.contains_key(&setup::config());
+        repo.instructions = true;
         repo.left.retain(|name| !repo.collections.contains(name));
         let names = found.here.setup.names.keys().chain(found.next.names.keys());
         let ids = names.flat_map(|key| {

@@ -14,7 +14,7 @@ use crate::{
         hash, recovery,
     },
     inventory::{Inventory, Resource, read_bytes},
-    native::{LIBRARY_READER, entry, managed},
+    native::{LIBRARY_READER, entry, instructions, managed},
     package::{
         self, Package,
         contents::{KINDS, contents, installed_id},
@@ -51,7 +51,7 @@ fn lost(id: &str, base: &Setup) -> Option<Key> {
     let kinds: &[&str] = match id.split_once(':').map(|(prefix, _)| prefix) {
         Some("mcp") => &["MCP"],
         Some("hook") => &["Hook"],
-        Some("native") => &["Agent", "Command"],
+        Some("native") => &["Agent", "Command", instructions::KIND],
         _ => &["Skill"],
     };
     let mut keys = kinds.iter().map(|kind| key(kind, name));
@@ -662,7 +662,8 @@ fn install(
                 let more = files.values().map(|file| file.size).sum::<usize>();
                 // These are folders for the other kinds.
                 let folder = |(kind, name): &(&str, &str)| {
-                    *kind == "Skill" && matches!(*name, "agents" | "commands" | "hooks")
+                    *kind == "Skill"
+                        && matches!(*name, "agents" | "commands" | "instructions" | "hooks")
                 };
                 let fits = names.is_empty()
                     || names.len() < 200

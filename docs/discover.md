@@ -103,7 +103,7 @@ rigrune browse OWNER/REPO --path agents/reviewer.md
 rigrune install OWNER/REPO --path agents/reviewer.md --group Review
 ```
 
-The library keeps installed files in `agents/` and `commands/` folders, the same layout as a Claude Code plugin. A library folder you add yourself works the same way. [Deploying the collection](deploy.md#share-agents-and-commands-between-harnesses) links them for Claude Code and translates them for harnesses that use another format. Portable collections carry agents and commands too.
+The library keeps installed files in `agents/` and `commands/` folders, the same layout as a Claude Code plugin. A library folder you add yourself works the same way. [Deploying the collection](deploy.md#share-agents-and-commands-between-harnesses) links them for Claude Code and translates them for harnesses that use another format. Portable collections carry agents, commands and the files in an `instructions/` folder too.
 
 ## Install hooks
 
