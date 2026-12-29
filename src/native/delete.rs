@@ -14,6 +14,7 @@ use std::{
 pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Plan> {
     ensure!(!ids.is_empty(), "Select resources to delete");
     let mut files = BTreeMap::new();
+    let mut aliases = BTreeMap::new();
     let mut changes = vec![];
     // Undo in History brings back the shared config with the entry.
     let mut sharing = state.sharing.clone();
@@ -46,11 +47,17 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
             item.name,
             users.into_iter().collect::<Vec<_>>().join(", ")
         );
-        ensure!(
-            item.links.is_empty(),
-            "Remove links to {} before deleting it.",
-            item.name
-        );
+        // They would lead nowhere. In a linked folder it's the same file, by
+        // another path.
+        for link in item.links.iter().filter(|link| link.is_symlink()) {
+            ensure!(
+                !state.owned.contains_key(link),
+                "RigRune deployed the link {}. Remove its deployment before deleting {}.",
+                link.display(),
+                item.name
+            );
+            aliases.insert(link, std::fs::read_link(link)?);
+        }
         // An entry can go from the file a link leads to.
         let entry = item.kind == "MCP" || (item.hook.is_some() && item.scope != "Source");
         ensure!(
@@ -63,6 +70,11 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
     }
     let mut operations = vec![];
     let mut fingerprints = vec![];
+    for (link, to) in aliases {
+        changes.push(format!("Remove link · {}", link.display()));
+        fingerprints.push((link.clone(), to.to_string_lossy().into_owned()));
+        operations.push(Operation::Unlink(link.clone(), to));
+    }
     for (path, items) in files {
         let first = items[0];
         let mut after = state.owned.get(path).cloned();

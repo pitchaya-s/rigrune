@@ -260,20 +260,27 @@ fn delete_skill_undo_includes_collection_membership() -> Result<()> {
     let f = Fixture::new()?;
     let skill = f.source.join("review");
     fs::write(skill.join("asset"), [0, 1, 255])?;
+    // Someone else's link would lead nowhere, so it goes too.
+    let link = f.lib.home.join(".config/opencode/skills/review");
+    fs::create_dir_all(link.parent().unwrap())?;
+    std::os::unix::fs::symlink(&skill, &link)?;
     let before = f.lib.execute(Request::Scan)?;
     let delete = |review| Request::DeleteResources {
         version: before["version"].as_u64().unwrap(),
         ids: BTreeSet::from([skill.display().to_string()]),
         review,
     };
-    let id = f.lib.execute(delete(None))?["review"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let plan = f.lib.execute(delete(None))?;
+    let line = format!("Remove link · {}", link.display());
+    assert!(plan["changes"].as_array().unwrap().contains(&json!(line)));
+    let id = plan["review"].as_str().unwrap().to_owned();
     f.lib.execute(delete(Some(id.clone())))?;
+    assert!(!link.is_symlink() && !skill.exists());
     let restored = f.lib.execute(Request::Restore { id })?;
     assert_eq!(restored["catalog"], before["catalog"]);
     assert_eq!(fs::read(skill.join("asset"))?, [0, 1, 255]);
+    assert_eq!(fs::read_link(&link)?, skill);
+    fs::remove_file(&link)?;
     f.apply("Work", true)?;
     let snap = f.lib.execute(Request::Scan)?;
     assert!(

@@ -27,6 +27,8 @@ export function useDeleteResources(model: LibraryWorkspace) {
     confirmDelete: [confirm, setConfirm],
   } = usePreferences();
   const [pending, setPending] = useState<Deletion>();
+  /** Links to them, which the deletion removes too. */
+  const [links, setLinks] = useState<string[]>([]);
   const [skip, setSkip] = useState(false);
   const [deleted, setDeleted] = useState<Deletion>();
   const disabled = busy || !!snapshot.history.pending;
@@ -49,10 +51,16 @@ export function useDeleteResources(model: LibraryWorkspace) {
         ids,
         version: snapshot.version,
       };
-      const { review } = await request<Plan>(payload);
+      const { review, changes } = await request<Plan>(payload);
       if (!review) throw new Error("Could not verify deletion.");
       if (confirm) {
         setSkip(false);
+        const mark = "Remove link · ";
+        setLinks(
+          changes
+            .filter((line) => line.startsWith(mark))
+            .map((line) => line.slice(mark.length)),
+        );
         setPending({ ...payload, review });
       } else {
         setBusy(false);
@@ -121,6 +129,13 @@ export function useDeleteResources(model: LibraryWorkspace) {
                   {short(r.path, snapshot.home)}
                   {root ? "/SKILL.md" : ""}
                 </div>
+                {r.links
+                  ?.filter((path) => links.includes(path))
+                  .map((path) => (
+                    <div key={path} className="mt-0.5 text-xs text-muted">
+                      Also removes the link {short(path, snapshot.home)}
+                    </div>
+                  ))}
               </li>
             );
           })}
