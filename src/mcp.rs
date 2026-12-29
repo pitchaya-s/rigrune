@@ -12,7 +12,7 @@ use crate::{
 use anyhow::{Context, Result, bail, ensure};
 pub use definition::{
     by_name, canonical, command_line, deployable, environment, fill, launch, names_secret,
-    personal, portable, reads, translate,
+    personal, portable, reads, timeouts, translate,
 };
 use serde_json::{Value, json};
 use std::{
@@ -175,13 +175,7 @@ pub(crate) fn paused(
     };
     let server = match shared::lookup(&state.sharing, id) {
         None => own()?,
-        // The shared config with the entry's own harness settings.
-        Some(shared) => {
-            let mut config = shared.config().ok()?;
-            let extras = own().map(|own| definition::extras(&own));
-            config.as_object_mut()?.extend(extras.unwrap_or_default());
-            config
-        }
+        Some(shared) => shared.config_for(own().as_ref()).ok()?,
     };
     Some(definition::library(h?, &server).unwrap_or(server))
 }

@@ -98,5 +98,6 @@ A skill can have 16,384 files and 256 MB, with up to 32 MB in one file. There is
 - What each harness has in its own settings files
 - Resources with something that looks like a secret. The review lists them under **Stays on this computer** with the reason. An MCP server can [refer to an environment variable](deploy.md#servers-that-need-an-api-key) instead. Unchanged skills from a public GitHub repository are sent, because everyone can read them already. Most have example keys or tests in them.
 - MCP servers that start from a full path, such as `/opt/tools/docs`, because another computer may not have it. When the same program is on your PATH, RigRune sends the server with the program's name instead. The other computers need that program on their PATH too.
+- Settings of an MCP server that only its harness reads. The server syncs without its timeouts, so set those again on the other computer if it needs them. A [shared server](shared-mcp.md) syncs without all of them. A server that isn't shared stays behind if it has others, such as a list of tools it may not use.
 - Resources with the same name and different content, when they are not from different repositories. Keep one of them in your collections.
 - Projects, deployments, settings, sign-ins and usage

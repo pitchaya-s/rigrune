@@ -593,7 +593,7 @@ fn a_server_that_is_turned_off_still_syncs_by_its_name() -> Result<()> {
         fs::write(
             &file,
             format!(
-                "[mcp_servers.{name}]\ncommand = {program:?}\nargs = [\"mcp\"]\nenv_vars = [\"DOCS_KEY\"]\n"
+                "[mcp_servers.{name}]\ncommand = {program:?}\nargs = [\"mcp\"]\nenv_vars = [\"DOCS_KEY\"]\nstartup_timeout_sec = 30\n"
             ),
         )?;
         let id = format!("mcp:{}#{name}", file.display());

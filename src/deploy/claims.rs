@@ -265,6 +265,14 @@ impl Planner<'_> {
             {
                 return Ok(self.leave_out(item, &error.to_string(), exclusions));
             }
+            let timeouts = crate::mcp::timeouts(item);
+            if shared.is_none() && !timeouts.is_empty() {
+                self.plan.changes.push(format!(
+                    "Not carried over · {} · {}",
+                    item.name,
+                    timeouts.join(", ")
+                ));
+            }
             self.fingerprint.push(hash(server.to_string()));
             // Arguments can hold private values, so a review names the file.
             let source = item.path.display();

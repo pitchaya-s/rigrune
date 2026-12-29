@@ -436,7 +436,8 @@ fn conversion_never_silently_drops_credentials_or_native_options() -> Result<()>
             false,
         ),
         (json!({"command":"docs","enabled":false}), false),
-        (json!({"command":"docs","timeout":500}), false),
+        (json!({"command":"docs","disabledTools":["delete"]}), false),
+        (json!({"command":"docs","timeout":500}), true),
     ] {
         fs::write(&file, json!({"mcp":{"tools":body}}).to_string())?;
         let response = f.lib.execute(Request::Export {

@@ -20,7 +20,7 @@ pub fn config_path(root: &std::path::Path, s: &Shared) -> std::path::PathBuf {
 pub(crate) use runtime::{connect, instances, restart, worker};
 
 pub(super) use super::definition::convert;
-use super::definition::{extras, identity, launch};
+use super::definition::{identity, launch};
 use crate::{
     State,
     deploy::{Plan, hash},
@@ -94,15 +94,9 @@ pub fn original(item: &mut Resource, state: &State) {
                     .get(&item.path)
                     .is_some_and(|ids| ids.contains(&item.id))
             }))
+        && let Ok(config) = s.config_for(item.server.as_ref())
     {
-        // Show the shared config with the entry's own harness settings.
-        let Ok(Value::Object(mut config)) = s.config() else {
-            return;
-        };
-        if let Some(server) = &item.server {
-            config.extend(extras(server));
-        }
-        item.server = Some(Value::Object(config));
+        item.server = Some(config);
     }
 }
 
@@ -118,6 +112,16 @@ impl Shared {
             "The shared config file is missing or changed outside RigRune. Switch to Dedicated to restore the original entries",
         )?;
         Ok(serde_json::from_str(text)?)
+    }
+
+    /// The shared config with the names of the variables that an entry gets
+    /// from its harness. Its other settings, such as a timeout, stay there.
+    pub(super) fn config_for(&self, entry: Option<&Value>) -> Result<Value> {
+        let mut config = self.config()?;
+        if let Some(names) = entry.and_then(|entry| entry.get("env_vars")) {
+            config["env_vars"] = names.clone();
+        }
+        Ok(config)
     }
 
     /// The harness entry that connects to this server. `keep` holds the

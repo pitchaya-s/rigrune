@@ -514,7 +514,18 @@ fn portable(item: &Resource, state: &State) -> Result<Files, String> {
         .map_err(|error| {
             let reason = error.root_cause().to_string();
             let known = format!("Cannot share {}. ", item.name);
-            reason.strip_prefix(&known).unwrap_or(&reason).to_owned()
+            let reason = reason.strip_prefix(&known).unwrap_or(&reason);
+            // Sharing helps a deployment on this computer, not the others.
+            let shared = crate::mcp::shared::lookup(&state.sharing, &item.id).is_some();
+            match reason.split_once(". ") {
+                Some((what, how)) if how.contains("under MCP servers") => {
+                    match how.split_once(", or share") {
+                        Some((own, _)) if !shared => format!("{what}. {own}"),
+                        _ => what.to_owned(),
+                    }
+                }
+                _ => reason.to_owned(),
+            }
         })
 }
 

@@ -26,7 +26,21 @@ pub(super) const LABELS: [&str; 10] = [
     "source",
 ];
 
-/// Translate only definitions that can be represented without dropping fields.
+/// How long a harness waits. Each one has its own names and units for this, and
+/// a server does the same without it.
+fn timeout(key: &str) -> bool {
+    key.to_lowercase().contains("timeout")
+}
+
+/// Timeouts in an entry, which only its own harness keeps.
+pub fn timeouts(item: &Resource) -> Vec<&str> {
+    let server = item.server.as_ref().and_then(Value::as_object);
+    let keys = server.into_iter().flat_map(Map::keys).map(String::as_str);
+    keys.filter(|key| timeout(key)).collect()
+}
+
+/// Translate only definitions that can be represented without dropping fields
+/// that change what a server does or may do.
 /// References to environment variables get one form for every harness.
 /// No environment lookup or command execution occurs here.
 pub fn canonical(item: &Resource) -> Result<Value> {
@@ -44,7 +58,7 @@ pub(super) fn library(h: &str, value: &Value) -> Result<Value> {
             !(value.as_object().is_some_and(Map::is_empty)
                 || value.as_array().is_some_and(Vec::is_empty))
         }
-        key => !LABELS.contains(&key),
+        key => !LABELS.contains(&key) && !timeout(key),
     });
     let env = variables::take_env(h, &mut map)?;
     let headers = variables::take_headers(h, &mut map)?;
@@ -287,7 +301,10 @@ pub fn by_name(definition: &mut Value) {
         return;
     };
     let name = program.file_name().and_then(|name| name.to_str());
+    // An app that starts from a menu can lack the folders that a shell adds.
+    let home = std::env::var("HOME").unwrap_or_default();
     let path = std::env::var("PATH").unwrap_or_default();
+    let path = format!("{path}:{home}/.local/bin:{home}/.cargo/bin");
     if let Some(name) = name.filter(|name| program.is_absolute() && crate::deploy::valid_name(name))
         && let Some(found) = super::shared::which(name, &path)
         && let (Ok(found), Ok(program)) = (found.canonicalize(), program.canonicalize())
