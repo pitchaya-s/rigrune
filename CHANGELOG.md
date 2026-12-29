@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.9
+
+A new layout with a sidebar for each area, and a Deploy page for libraries with hundreds of collections.
 
 - A new layout. A strip on the left has **Library**, **Discover**, **Deploy**, **Sessions** and **Usage**, and the sidebar beside it belongs to the area you are in. Before, the sidebar listed your collections on every page, also where they had no use. Every page has the same header now, with its search and filters below it. What were tabs moved into the sidebar: **Config**, **Permissions**, **Machines**, **Compare machines** and **Git sync** are under Deploy, and **Context**, **Budgets** and a page for each account are under Usage. **MCP servers** is part of the library. **Usage → Harnesses** replaces the **Show harness details** switch. The strip takes your accent color, in a tone for the light and one for the dark theme.
 - A new Deploy page for large libraries. Choose Home or a project in the sidebar to see what it has, what suits it and the rest of your library. Search for a technology, a collection or a skill, open a collection to leave parts of it out, and choose **Add**. The harnesses to deploy to are chosen once for the place, and the page says about how many tokens its collections take at the start of a session. The grid is now under **Everywhere**. It shows what is deployed in every place side by side, and lists collections that aren't deployed only when you turn that on under **Display**. See [Deploy to Home or a project](https://pitchaya-s.github.io/rigrune/deploy/#deploy-to-home-or-a-project).
@@ -17,6 +19,7 @@
 - An MCP server with a timeout, such as `startup_timeout_sec` in Codex, syncs and copies to other computers and harnesses. It stayed behind with **settings can't be copied. Share this server under MCP servers**, also when it was shared already. The timeout stays on the harness it is for, and the review of a deployment lists it under **Not carried over**.
 - A shared MCP server syncs with its shared config only. The settings that a harness keeps for it no longer hold it back.
 - A server that starts from a program in `~/.local/bin` or `~/.cargo/bin` syncs by its name, also when you open RigRune from a menu that doesn't have those folders on its PATH.
+- A deployment grid that is wider than its page scrolls on its own. It also put a scrollbar under the whole window.
 
 ## 0.1.0-beta.8
 
