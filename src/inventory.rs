@@ -55,6 +55,10 @@ pub struct Inventory {
     /// Entries of shared MCP servers, with the ID of the server each uses.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub shared: BTreeMap<String, String>,
+    /// The full path that each MCP server starts from, where no such program
+    /// is on this computer.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub missing: BTreeMap<String, String>,
     /// The harness of each settings file with MCP servers.
     #[serde(skip)]
     pub settings: BTreeMap<PathBuf, &'static str>,
@@ -345,6 +349,9 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
     for item in inv.items.iter().filter(|item| item.kind == "MCP") {
         if let Some((server, _)) = crate::mcp::shared::group(&state.sharing, &item.id) {
             inv.shared.insert(item.id.clone(), server.clone());
+        }
+        if let Some(path) = item.server.as_ref().and_then(crate::mcp::missing) {
+            inv.missing.insert(item.id.clone(), path.into());
         }
     }
     for item in &mut inv.items {

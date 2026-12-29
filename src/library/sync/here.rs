@@ -14,10 +14,11 @@ use crate::{
         hash, recovery,
     },
     inventory::{Inventory, Resource, read_bytes},
+    mcp,
     native::{LIBRARY_READER, entry, instructions, managed},
     package::{
         self, Package,
-        contents::{KINDS, contents, installed_id},
+        contents::{self, KINDS, contents, installed_id},
         discovery,
     },
 };
@@ -285,7 +286,7 @@ impl Here {
             kind: item.kind,
             name: item.name.clone(),
             of: origin(state, item.kind, &item.name, &item.path).map(|(_, source)| source.of()),
-            files: portable(item, state),
+            files: portable(item, state, home, known),
         });
         let mut keys = keys(&copies, places, known);
         let mut found = BTreeMap::<Key, Vec<(String, Result<Files, String>)>>::new();
@@ -359,7 +360,7 @@ impl Here {
             for folder in folders {
                 for (file, contents) in folder.units() {
                     let at = folder.at(&file);
-                    let fits = crate::mcp::own_file(&at).map_err(|error| error.to_string());
+                    let fits = mcp::own_file(&at).map_err(|error| error.to_string());
                     let copies = found.entry(key(notes::KIND, &format!("{project}/{file}")));
                     let id = at.to_string_lossy().into_owned();
                     let files = fits.map(|()| files::held(contents));
@@ -500,13 +501,56 @@ impl Here {
     }
 }
 
-/// A resource as a repository keeps it, or why it has to stay here.
-fn portable(item: &Resource, state: &State) -> Result<Files, String> {
+/// A server as a repository keeps it. While it's the same one here, that is
+/// what the repository has, because each computer can find the program in
+/// another place.
+fn server(item: &Resource, home: &Path, [base, theirs]: [&Setup; 2]) -> Result<Files> {
+    let mut ours = mcp::canonical(item)?;
+    let start = key("MCP", "");
+    for (setup, exact) in [(theirs, true), (base, false), (theirs, false)] {
+        let servers = setup.resources.range(start.clone()..);
+        let servers = servers.take_while(|(key, _)| key.starts_with(&start));
+        for (key, files) in servers.filter(|(key, _)| setup.name(key) == item.name) {
+            let mut other = local(files, home)?;
+            if other != ours && (exact || !mcp::same_program(&other, &ours)) {
+                continue;
+            }
+            // Both sides have this one, so there is no other change to it.
+            // Older versions sent this computer's own home folder.
+            if theirs.resources.get(key) == Some(files) {
+                mcp::leave_home(&mut other, home);
+                return Ok(files::held(contents::server(&other)));
+            }
+            return Ok(files.clone());
+        }
+    }
+    mcp::by_name(&mut ours);
+    mcp::leave_home(&mut ours, home);
+    ensure!(!mcp::personal(&ours), mcp::PERSONAL);
+    Ok(files::held(contents::server(&ours)))
+}
+
+/// A server from a repository, for this computer.
+pub(super) fn local(files: &Files, home: &Path) -> Result<Value> {
+    let mut server = serde_json::from_slice(&files::only(files)?)?;
+    mcp::at_home(&mut server, home);
+    Ok(server)
+}
+
+/// A resource as a repository keeps it, or why it has to stay here. `known`
+/// has what both sides had, and what the repository has now.
+fn portable(
+    item: &Resource,
+    state: &State,
+    home: &Path,
+    known: [&Setup; 2],
+) -> Result<Files, String> {
     if !KINDS.contains(&item.kind) {
         return Err(format!("{} files stay on each computer", item.kind));
     }
     let files = match item.kind {
         "Skill" => skill(&item.path),
+        "MCP" => server(item, home, known),
         _ => contents(item, &state.catalog).map(files::held),
     };
     files
@@ -516,7 +560,7 @@ fn portable(item: &Resource, state: &State) -> Result<Files, String> {
             let known = format!("Cannot share {}. ", item.name);
             let reason = reason.strip_prefix(&known).unwrap_or(&reason);
             // Sharing helps a deployment on this computer, not the others.
-            let shared = crate::mcp::shared::lookup(&state.sharing, &item.id).is_some();
+            let shared = mcp::shared::lookup(&state.sharing, &item.id).is_some();
             match reason.split_once(". ") {
                 Some((what, how)) if how.contains("under MCP servers") => {
                     match how.split_once(", or share") {
@@ -539,7 +583,13 @@ type Body = Option<Vec<u8>>;
 impl Edits {
     /// Change a resource where it is. False when RigRune can't, as for one
     /// inside a harness's own settings file.
-    fn replace(&mut self, git: &Git, item: &Resource, state: &State, new: &Files) -> Result<bool> {
+    fn replace(
+        &mut self,
+        git: &Git,
+        item: &Resource,
+        (state, home): (&State, &Path),
+        new: &Files,
+    ) -> Result<bool> {
         if item.scope == "Managed"
             || managed(state, &item.path)
             || item.path.canonicalize().ok().as_ref() != Some(&item.path)
@@ -555,7 +605,17 @@ impl Edits {
                 Some((_, Some(text))) => text.clone(),
                 _ => read_bytes(&item.path)?,
             };
-            let value: Value = serde_json::from_slice(&files::only(new)?)?;
+            let mut value = local(new, home)?;
+            // The full path to the same program works here for sure.
+            let ours = item.server.as_ref().map(|server| &server["command"]);
+            let named = json!({ "command": value["command"] });
+            let ours = ours.filter(|path| {
+                let path = json!({ "command": path });
+                mcp::same_program(&named, &path) && mcp::missing(&path).is_none()
+            });
+            if let Some(path) = ours {
+                value["command"] = path.clone();
+            }
             let entry = serde_json::to_string_pretty(&json!({ item.name.clone(): value }))?;
             let Ok(text) = entry::splice(item, std::str::from_utf8(&now)?, &entry) else {
                 return Ok(false);
@@ -584,7 +644,7 @@ impl Edits {
         if changed.iter().any(|path| {
             large(old.get(*path))
                 || large(new.get(*path))
-                || old.contains_key(*path) && crate::mcp::own_file(&place(path)).is_err()
+                || old.contains_key(*path) && mcp::own_file(&place(path)).is_err()
         }) {
             return Ok(false);
         }
@@ -606,7 +666,7 @@ impl Edits {
         }
         let before = match path.symlink_metadata() {
             Ok(_) => {
-                crate::mcp::own_file(&path)?;
+                mcp::own_file(&path)?;
                 Some(read_bytes(&path)?)
             }
             Err(_) => None,
@@ -640,7 +700,7 @@ impl Edits {
 /// Put resources that aren't here yet in the library, several at a time.
 /// Returns the ID each one got.
 fn install(
-    root: &Path,
+    (root, home): (&Path, &Path),
     state: &mut State,
     git: &Git,
     fresh: &[(&Key, &Files)],
@@ -680,10 +740,14 @@ fn install(
             rest = later;
             let mut pack = Package::empty();
             pack.origin = Some(origin.chars().take(399).collect());
+            pack.local = true;
             let blobs = now.iter().flat_map(|(_, files)| files.values());
             let mut bytes = git.load(&blobs.collect::<Vec<_>>())?.into_iter();
             for (key, files) in &now {
-                let contents = files.keys().cloned().zip(bytes.by_ref()).collect();
+                let mut contents = files.keys().cloned().zip(bytes.by_ref()).collect();
+                if parts(key).0 == "MCP" {
+                    contents = contents::server(&local(files, home)?);
+                }
                 pack.add(parts(key).0, next.name(key), &contents)?;
                 let source = next.sources.get(*key);
                 pack.paths.extend(source.map(|source| source.path.clone()));
@@ -809,7 +873,7 @@ pub(super) struct Updated {
 /// Make this computer hold `next`. `indexes` has the ones in the repository.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn update(
-    root: &Path,
+    (root, home): (&Path, &Path),
     state: &mut State,
     git: &Git,
     inv: &Inventory,
@@ -850,9 +914,10 @@ pub(super) fn update(
         let copies = copies.filter_map(|id| known.get(id.as_str()).copied());
         let copies = copies.collect::<Vec<_>>();
         if copies.is_empty() {
+            let known = [next, &Setup::default()];
             let same = named.get(&(parts(key).0, next.name(key)));
             let same = same.into_iter().flatten().find(|item| {
-                item.scope != "Managed" && portable(item, state).as_ref() == Ok(wanted)
+                item.scope != "Managed" && portable(item, state, home, known).as_ref() == Ok(wanted)
             });
             match same {
                 Some(item) => _ = ids.insert(key.clone(), vec![item.id.clone()]),
@@ -862,7 +927,7 @@ pub(super) fn update(
         }
         let mut stuck = vec![];
         for item in copies {
-            match edits.replace(git, item, state, wanted)? {
+            match edits.replace(git, item, (state, home), wanted)? {
                 true => _ = edited.insert(item.id.as_str(), key),
                 false => stuck.push(item.id.clone()),
             }
@@ -875,7 +940,7 @@ pub(super) fn update(
     }
     let followed = followed(state, inv, here, next, &edited);
     let origin = format!("{}@{commit}", git::shown(url).replace('@', "-"));
-    let installed = install(root, state, git, &fresh, next, &origin)?;
+    let installed = install((root, home), state, git, &fresh, next, &origin)?;
     let mut moved = Ids::new();
     for (key, id) in installed {
         for old in moving.remove(&key).unwrap_or_default() {

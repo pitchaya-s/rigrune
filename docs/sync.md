@@ -87,6 +87,14 @@ Two skills from different repositories can both be called `review`. The second o
 
 Skills from GitHub can [update](discover.md#update-what-you-installed) on every computer, wherever you installed them first. An update that you sync from one computer counts as the installed version on the others.
 
+### MCP servers that start from a full path
+
+A server can start from a program in your home folder. The repository then has `${HOME}`, as in `${HOME}/tools/docs-server`, and every computer fills in its own home folder. The same goes for the server's arguments. When your PATH finds the program, the repository has only its name. Other full paths, such as `/opt/tools/docs`, sync as they are.
+
+RigRune syncs how the server starts, not the program. If the program isn't on this computer, the review and the server's details say so, and [the test before deploying](deploy.md#test-before-deploying) does too. Update RigRune on every computer that syncs, because versions before 0.1.0-beta.9 skip these servers.
+
+A collection that you share with other people is stricter. There, a server has to start from a program on your PATH.
+
 ### Large libraries
 
 A skill can have 16,384 files and 256 MB, with up to 32 MB in one file. There is no limit for the whole repository, but a host can have one: GitHub takes [2 GB in one push](https://docs.github.com/en/get-started/using-git/troubleshooting-the-2-gb-push-limit). The first sync of thousands of skills takes a few minutes. Later ones only send what changed.
@@ -98,7 +106,6 @@ A skill can have 16,384 files and 256 MB, with up to 32 MB in one file. There is
 - The notes Claude Code keeps about your projects, unless you choose to sync them
 - What each harness has in its own settings files
 - Resources with something that looks like a secret. The review lists them under **Stays on this computer** with the reason. An MCP server can [refer to an environment variable](deploy.md#servers-that-need-an-api-key) instead. Unchanged skills from a public GitHub repository are sent, because everyone can read them already. Most have example keys or tests in them.
-- MCP servers that start from a full path, such as `/opt/tools/docs`, because another computer may not have it. When the same program is on your PATH, RigRune sends the server with the program's name instead. The other computers need that program on their PATH too.
 - Settings of an MCP server that only its harness reads. The server syncs without its timeouts, so set those again on the other computer if it needs them. A [shared server](shared-mcp.md) syncs without all of them. A server that isn't shared stays behind if it has others, such as a list of tools it may not use.
 - Resources with the same name and different content, when they are not from different repositories. Keep one of them in your collections.
 - Projects, deployments, settings, sign-ins and usage

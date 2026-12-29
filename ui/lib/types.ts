@@ -108,6 +108,8 @@ export type Snapshot = {
     linked?: Record<string, string>;
     /** Entries of shared MCP servers, with the ID of the server each uses. */
     shared?: Record<string, string>;
+    /** The full path an MCP server starts from, where that isn't there. */
+    missing?: Record<string, string>;
   };
   assignments: Assignment[];
   rootChoices: string[];

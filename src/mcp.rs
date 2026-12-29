@@ -11,8 +11,9 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 pub use definition::{
-    by_name, canonical, command_line, deployable, environment, fill, launch, names_secret,
-    personal, portable, reads, timeouts, translate,
+    HOME, PERSONAL, at_home, by_name, canonical, command_line, deployable, environment, fill,
+    launch, leave_home, missing, names_secret, personal, portable, reads, same_program, timeouts,
+    translate,
 };
 use serde_json::{Value, json};
 use std::{

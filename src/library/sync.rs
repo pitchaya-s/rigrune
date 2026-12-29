@@ -690,6 +690,13 @@ impl Prepared {
             row["change"] == "remove" || !held.contains_key(key)
         });
         for row in &mut incoming {
+            if row["kind"] == "MCP"
+                && row["change"] != "remove"
+                && let Some(files) = row["key"].as_str().and_then(|k| self.next.resources.get(k))
+            {
+                let server = here::local(files, &session.library.home)?;
+                row["missing"] = json!(crate::mcp::missing(&server));
+            }
             if row["kind"] == "Collection"
                 && row["change"] == "remove"
                 && let Some(name) = row["name"].as_str()
@@ -927,7 +934,7 @@ impl Library {
                     let state = &mut session.store.state;
                     let at = found.commit.as_deref().unwrap_or_default();
                     let mut updated = here::update(
-                        &self.root,
+                        (&self.root, &self.home),
                         state,
                         &found.git,
                         &inv,

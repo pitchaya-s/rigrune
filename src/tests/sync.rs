@@ -746,6 +746,85 @@ fn a_server_that_is_turned_off_still_syncs_by_its_name() -> Result<()> {
 }
 
 #[test]
+fn a_server_starts_from_the_home_folder_of_each_computer() -> Result<()> {
+    let desks = Desks::new()?;
+    let (one, two) = (desks.desk("one")?, desks.desk("two")?);
+    let program = |desk: &Desk| desk.lib.home.join(".studio/studio-mcp");
+    fs::create_dir_all(program(&one).parent().unwrap())?;
+    fs::write(program(&one), "")?;
+    let own = one.lib.home.join("own/.mcp.json");
+    fs::create_dir_all(own.parent().unwrap())?;
+    let home = one.lib.home.to_str().unwrap();
+    let args = json!([
+        format!("--data={home}/data"),
+        "/opt/plugins",
+        format!("{home}2")
+    ]);
+    let servers = json!({"mcpServers": {
+        "studio": {"command": program(&one), "args": args},
+        "tools": {"command": "/opt/no-such-folder/tools"},
+    }});
+    fs::write(&own, servers.to_string())?;
+    one.catalog(|c| {
+        c.add_group("Team");
+        c.sources.insert(own.parent().unwrap().into());
+        for name in ["studio", "tools"] {
+            let id = format!("mcp:{}#{name}", own.display());
+            let labels = c.labels.entry(id).or_default();
+            labels.groups.insert("Team".into());
+        }
+    })?;
+    one.connect(&["Team"])?;
+    assert_eq!(one.settle()?["held"], json!([]));
+    let there = || -> Result<Value> {
+        let all: Value = serde_json::from_str(&desks.show(".mcp.json")?)?;
+        Ok(all["mcpServers"].clone())
+    };
+    let args = json!(["--data=${HOME}/data", "/opt/plugins", format!("{home}2")]);
+    let studio = json!({"command": "${HOME}/.studio/studio-mcp", "args": args});
+    let tools = json!({"command": "/opt/no-such-folder/tools"});
+    assert_eq!(there()?, json!({"studio": studio, "tools": tools}));
+
+    two.connect(&[])?;
+    let plan = two.settle()?;
+    let rows = plan["incoming"].as_array().unwrap();
+    let row = rows.iter().find(|row| row["name"] == "studio");
+    assert_eq!(row.unwrap()["missing"], json!(program(&two)));
+    let place = two.place("Team", "studio")?;
+    let server = |path: &Path| -> Result<Value> {
+        let all: Value = serde_json::from_slice(&fs::read(path)?)?;
+        Ok(all["mcpServers"]["studio"].clone())
+    };
+    assert_eq!(server(&place)?["command"], json!(program(&two)));
+    let data = format!("--data={}/data", two.lib.home.display());
+    assert_eq!(server(&place)?["args"][0], json!(data));
+    assert_eq!(one.settle()?["upToDate"], true);
+
+    // An edit there arrives with this computer's own folder.
+    let text = fs::read_to_string(&place)?;
+    fs::write(&place, text.replace("/opt/plugins", "/opt/more"))?;
+    assert_eq!(names(&two.settle()?["outgoing"]), ["update MCP:studio"]);
+    assert_eq!(names(&one.settle()?["incoming"]), ["update MCP:studio"]);
+    assert_eq!(server(&own)?["command"], json!(program(&one)));
+    assert_eq!(server(&own)?["args"][1], "/opt/more");
+
+    // Someone's PATH finds it by name. The full path stays where it works.
+    desks.commit(|dir| {
+        let file = dir.join(".mcp.json");
+        let text = fs::read_to_string(&file)?;
+        Ok(fs::write(file, text.replace("${HOME}/.studio/", ""))?)
+    })?;
+    one.settle()?;
+    two.settle()?;
+    assert_eq!(server(&own)?["command"], json!(program(&one)));
+    assert_eq!(server(&place)?["command"], "studio-mcp");
+    fs::remove_file(program(&one))?;
+    assert_eq!(one.settle()?["upToDate"], true);
+    assert_eq!(there()?["studio"]["command"], "studio-mcp");
+    Ok(())
+}
+
+#[test]
 fn collections_follow_a_rename_and_stay_while_deployed() -> Result<()> {
     let desks = Desks::new()?;
     let (one, two) = (desks.desk("one")?, desks.desk("two")?);
@@ -940,7 +1019,7 @@ fn a_repository_someone_else_made_is_read_with_care() -> Result<()> {
             ("skills/hooks/SKILL.md", "A folder's name"),
             ("skills/binary/SKILL.md", "Not\0text"),
             ("agents/broken.md", "---\nname: [\n---\n"),
-            (".mcp.json", r#"{"note":"keep","mcpServers":{"ok":{"command":"ok"},"bad":{"command":"/home/x/run"}}}"#),
+            (".mcp.json", r#"{"note":"keep","mcpServers":{"ok":{"command":"ok"},"bad":{"command":"./run"}}}"#),
             ("rigrune.json", r##"{"format":1,"collections":{"Team":{"color":"red","resources":["Skill:good","Skill:hidden","Skill:gone"],"harnesses":["Claude Code","Unknown"]},"../x":{"resources":["Skill:good"]},"a//b":{"resources":[]}}}"##),
         ] {
             let file = dir.join(path);
@@ -990,7 +1069,7 @@ fn a_repository_someone_else_made_is_read_with_care() -> Result<()> {
     desk.settle()?;
     let text = desks.show(".mcp.json")?;
     assert!(
-        text.contains("keep") && text.contains("/home/x/run") && text.contains("fine"),
+        text.contains("keep") && text.contains("./run") && text.contains("fine"),
         "{text}"
     );
     assert!(desks.show("rigrune.json")?.contains("Skill:hidden"));

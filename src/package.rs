@@ -67,9 +67,9 @@ pub struct Package {
     pub origin: Option<String>,
     #[serde(default)]
     pub paths: BTreeSet<String>,
-    /// Written on this computer, so a server can start from a full path.
+    /// Someone's own, so a server can start from a full path.
     #[serde(skip)]
-    local: bool,
+    pub(crate) local: bool,
 }
 
 /// Several harnesses often have a copy of the same skill, and one is enough.
@@ -357,8 +357,9 @@ impl Package {
                 );
                 ensure!(
                     !crate::mcp::personal(&server),
-                    "Cannot share {}. Its address looks like one made for you, and anyone who has it could use the server as you",
-                    item.name
+                    "Cannot share {}. {}",
+                    item.name,
+                    crate::mcp::PERSONAL
                 );
                 once(&mut pack.servers, &item.name, server, "MCP servers")?;
             } else if matches!(item.kind, "Agent" | "Command") {

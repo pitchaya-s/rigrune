@@ -1,7 +1,7 @@
 use crate::inventory::Resource;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, path::Path};
 
 use super::variables;
 
@@ -226,6 +226,10 @@ pub fn address(url: &str) -> Result<()> {
     Ok(())
 }
 
+/// Why such an address stays here.
+pub const PERSONAL: &str =
+    "Its address looks like one made for you, and anyone who has it could use the server as you";
+
 /// Whether an address has a long random part. Some services give each person
 /// their own address and need no other sign-in.
 pub fn personal(server: &Value) -> bool {
@@ -297,7 +301,7 @@ pub fn runnable(program: &str) -> bool {
 /// Start a program by its name instead of its full path, where this computer's
 /// PATH finds the same one. Other computers can have it somewhere else.
 pub fn by_name(definition: &mut Value) {
-    let Some(program) = definition["command"].as_str().map(std::path::Path::new) else {
+    let Some(program) = definition["command"].as_str().map(Path::new) else {
         return;
     };
     let name = program.file_name().and_then(|name| name.to_str());
@@ -312,6 +316,75 @@ pub fn by_name(definition: &mut Value) {
     {
         definition["command"] = json!(name);
     }
+}
+
+/// How a repository writes a home folder, so that each computer fills in its
+/// own. Claude Code reads the same variable in a project's `.mcp.json`.
+pub const HOME: &str = "${HOME}";
+
+/// Change what a path in the program or its arguments starts with, also behind
+/// an option as in `--root=/home/me/notes` or `/home/me/notes:/data`.
+fn rebase(definition: &mut Value, from: &str, to: &str) {
+    let change = |text: &str| {
+        let (mut out, mut rest) = (String::new(), text);
+        while let Some((before, after)) = rest.split_once(from) {
+            out.push_str(before);
+            let starts = out.is_empty() || out.ends_with(['=', ':', ',']);
+            let ends = after.is_empty() || after.starts_with(['/', ':', ',']);
+            out.push_str(if starts && ends { to } else { from });
+            rest = after;
+        }
+        out + rest
+    };
+    let map = definition.as_object_mut().into_iter().flatten();
+    for (_, value) in map.filter(|(key, _)| matches!(key.as_str(), "command" | "args")) {
+        let texts = match value {
+            Value::Array(values) => &mut values[..],
+            value => std::slice::from_mut(value),
+        };
+        for value in texts {
+            if let Some(text) = value.as_str() {
+                *value = json!(change(text));
+            }
+        }
+    }
+}
+
+/// Write this computer's home folder as `${HOME}`.
+pub fn leave_home(definition: &mut Value, home: &Path) {
+    if let Some(home) = home.to_str().filter(|home| home.len() > 1) {
+        rebase(definition, home, HOME);
+    }
+}
+
+/// Write `${HOME}` as this computer's home folder. Not every harness fills in
+/// variables there.
+pub fn at_home(definition: &mut Value, home: &Path) {
+    if let Some(home) = home.to_str() {
+        rebase(definition, HOME, home);
+    }
+}
+
+/// The full path a server starts from, if that program isn't on this computer.
+pub fn missing(definition: &Value) -> Option<&str> {
+    let program = match &definition["command"] {
+        Value::Array(words) => words.first()?,
+        program => program,
+    };
+    let program = program.as_str()?;
+    (program.starts_with('/') && !Path::new(program).exists()).then_some(program)
+}
+
+/// Whether `ours` is `other`, only started from a full path where the other
+/// has the program's name. Whether a name is enough depends on the computer,
+/// and on whether RigRune runs in a terminal.
+pub fn same_program(other: &Value, ours: &Value) -> bool {
+    let [name, path] = [other, ours].map(|server| server["command"].as_str().map(Path::new));
+    let named = path
+        .is_some_and(|path| path.is_absolute() && path.file_name() == name.map(Path::as_os_str));
+    let mut ours = ours.clone();
+    ours["command"] = other["command"].clone();
+    named && *other == ours
 }
 
 /// Whether other harnesses on this computer could run or reach the server.
@@ -467,7 +540,7 @@ pub fn launch(server: &Value) -> Result<(Value, Map<String, Value>)> {
     }
     let program = argv.remove(0);
     ensure!(
-        std::path::Path::new(&program).file_name() != Some("rigrune".as_ref()),
+        Path::new(&program).file_name() != Some("rigrune".as_ref()),
         "This entry already runs RigRune"
     );
     let mut config = Map::new();

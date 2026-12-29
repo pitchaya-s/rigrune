@@ -13,6 +13,7 @@ use crate::{
         hash, valid_name,
     },
     inventory::{Resource, harnesses},
+    mcp,
     memory::INDEX,
     native::instructions,
     package::{
@@ -199,9 +200,20 @@ pub(super) fn checked(kind: &str, name: &str, files: Files) -> Result<Files> {
         "It has a file that may hold a key"
     );
     let mut contents = files::plain(&files);
+    let mut pack = Package::empty();
+    // Someone's own computers can have a program in the same place. What
+    // follows the home folder is a full path too.
+    pack.local = true;
+    let mut home = "";
     match kind {
         "MCP" => {
-            let value = serde_json::from_slice(&contents[""])?;
+            let mut value: Value = serde_json::from_slice(&contents[""])?;
+            let path = value["command"]
+                .as_str()
+                .and_then(|command| command.strip_prefix(mcp::HOME));
+            if let Some(path) = path.filter(|path| path.starts_with('/')) {
+                (home, value["command"]) = (mcp::HOME, json!(path));
+            }
             let item = Resource {
                 id: String::new(),
                 name: name.into(),
@@ -215,7 +227,7 @@ pub(super) fn checked(kind: &str, name: &str, files: Files) -> Result<Files> {
                 server: Some(value),
                 hook: None,
             };
-            contents = server(&crate::mcp::canonical(&item)?);
+            contents = server(&mcp::canonical(&item)?);
         }
         "Hook" => {
             let text = contents.get("").context("Its .json file is missing")?;
@@ -224,9 +236,14 @@ pub(super) fn checked(kind: &str, name: &str, files: Files) -> Result<Files> {
         }
         _ => (),
     }
-    let mut pack = Package::empty();
     pack.add(kind, name, &contents)?;
     pack.check()?;
+    if !home.is_empty() {
+        let mut value: Value = serde_json::from_slice(&contents[""])?;
+        let path = value["command"].as_str().unwrap_or_default();
+        value["command"] = json!(format!("{home}{path}"));
+        contents = server(&value);
+    }
     Ok(files::held(contents))
 }
 

@@ -253,6 +253,11 @@ function About({
       facts.push(["Tags", `${now}, before: ${old}`]);
     }
     if (row.from && row.change !== "add") facts.push(["From", row.from]);
+    if (row.missing)
+      facts.push([
+        "Program",
+        `${short(row.missing, home)} isn't on this computer. The server can't start here until you install it there.`,
+      ]);
     if (row.places?.length)
       facts.push([
         "Changes",
@@ -313,7 +318,12 @@ function Change({
       ? "Changes " + named(row.places.map((path) => short(path, home)))
       : "",
   ].filter(Boolean);
-  const runs = incoming && row.kind === "Hook" && row.change !== "remove";
+  const warning =
+    incoming && row.kind === "Hook" && row.change !== "remove"
+      ? "Runs by itself once deployed"
+      : row.missing
+        ? "Its program isn't installed here"
+        : "";
   const flat = "rounded-none border-x-0 border-b-0";
   const now = row.looks?.[1];
   return (
@@ -339,11 +349,11 @@ function Change({
               ? row.name
               : displayName({ name: row.name, kind: row.kind })}
           </span>
-          {(detail.length > 0 || runs) && (
+          {(detail.length > 0 || warning) && (
             <small className="block truncate font-normal">
-              {runs && (
+              {warning && (
                 <span className="text-warn">
-                  Runs by itself once deployed
+                  {warning}
                   {detail.length > 0 && ". "}
                 </span>
               )}

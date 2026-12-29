@@ -90,6 +90,7 @@ export function Inspector({
   const deployments = item ? active(item.id) : [];
   const places = Object.entries(item?.locations ?? {});
   const server = item && snapshot.inventory.shared?.[item.id];
+  const missing = item && snapshot.inventory.missing?.[item.id];
   return (
     <section className="overflow-auto border-l border-line px-5.5 pb-8 [scrollbar-width:thin] max-[1150px]:px-3.75 motion-full:animate-panel-in motion-full:*:animate-content-in">
       {item ? (
@@ -163,6 +164,11 @@ export function Inspector({
                 {origin.replace(/@([0-9a-f]{7})[0-9a-f]+$/, ", commit $1")}
               </p>
             ))}
+          {missing && (
+            <p className="mt-1 mb-0 text-warn wrap-anywhere" title={missing}>
+              Its program {short(missing, home)} isn't installed here.
+            </p>
+          )}
           <h3>Potential readers</h3>
           {places.length > 1 ? (
             places.map(([place, names]) => (

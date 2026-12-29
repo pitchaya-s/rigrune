@@ -550,6 +550,10 @@ fn show(name: &str, plan: &Value) -> Result<()> {
                 about += if about.is_empty() { "" } else { ". " };
                 about += "It runs by itself once deployed";
             }
+            if let Some(program) = row["missing"].as_str() {
+                about += if about.is_empty() { "" } else { ". " };
+                about += &format!("{} isn't on this computer", safe(program));
+            }
             [
                 format!("{} {verb}", if hook { '!' } else { ' ' }),
                 kind(row),

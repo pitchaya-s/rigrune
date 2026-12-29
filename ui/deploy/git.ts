@@ -37,6 +37,8 @@ export type SyncRow = {
   omitted?: number;
   /** Files on this computer that an update changes. */
   places?: string[];
+  /** The program an MCP server starts from, where this computer hasn't got it. */
+  missing?: string | null;
   /** Collections it's added to and taken out of. Missing before beta.9, like
    * the fields below. */
   joins?: string[];
