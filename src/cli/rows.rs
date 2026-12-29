@@ -2,7 +2,7 @@
 //! applies them.
 use super::{
     client::*,
-    names::{Names, title},
+    names::{Names, counted, title},
     review::{self, Consent},
 };
 use crate::{
@@ -23,6 +23,9 @@ pub(super) struct Answers {
     /// Keep a different version already there. Takes a name, or "all"
     #[arg(long, value_name = "RESOURCE")]
     pub keep: Vec<String>,
+    /// Don't start new MCP servers once to see whether they work
+    #[arg(long)]
+    pub no_test: bool,
 }
 
 /// `together` sends even one row as a batch, which is how the library notices
@@ -158,6 +161,49 @@ pub(super) fn review(
     });
     let sections = library.into_iter().chain(places).collect::<Vec<_>>();
     review::finish(c, consent.yes, &plan, &sections, names.home, |review| {
+        if !answers.no_test {
+            test(c, &plan["servers"], consent.yes)?;
+        }
         request(&rows, Some(review))
     })
+}
+
+/// Start the servers that a plan adds once, and ask about those that fail.
+fn test(c: &Client, servers: &Value, yes: bool) -> Result<()> {
+    let count = servers.as_array().map_or(0, Vec::len);
+    if count == 0 {
+        return Ok(());
+    }
+    eprintln!("Testing {}…", counted(count, "MCP server"));
+    let servers = serde_json::from_value(servers.clone())?;
+    let found = match c.call(Request::McpTry {
+        servers,
+        again: false,
+    }) {
+        Ok(found) => found,
+        Err(error) => {
+            eprintln!("Not tested. {}", safe(&error.to_string()));
+            return Ok(());
+        }
+    };
+    let failed = found["failed"].as_array().map_or(&[][..], Vec::as_slice);
+    if failed.is_empty() {
+        return Ok(());
+    }
+    for server in failed {
+        let mut lines = text(&server["reason"]).lines().filter(|l| !l.is_empty());
+        let reason = lines.next().unwrap_or_default();
+        eprintln!(
+            "\n{} doesn't work. {}",
+            safe(text(&server["name"])),
+            safe(reason)
+        );
+        lines.for_each(|line| eprintln!("  {}", safe(line)));
+    }
+    let what = if failed.len() == 1 { "it" } else { "them" };
+    if yes {
+        eprintln!("\nDeploying {what} anyway.");
+        return Ok(());
+    }
+    confirm_unless(&format!("\nDeploy {what} anyway?"))
 }

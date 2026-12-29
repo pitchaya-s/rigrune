@@ -92,6 +92,8 @@ Add `--yes` to apply without a question. If something needs a decision, the comm
 rigrune deploy Frontend codex claude --replace all --yes
 ```
 
+`deploy` [tests new MCP servers](deploy.md#test-before-deploying) first. With `--yes`, it warns about the ones that don't work and deploys them. Add `--no-test` to leave the test out.
+
 Commands print JSON when their output goes to a pipe or a file, or with `--json`. `list`, `usage`, `accounts`, `context` and `versions` print tables there too, unless you add `--json`.
 
 To look at a plan before a later step applies it, use its review token.

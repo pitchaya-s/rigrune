@@ -165,6 +165,8 @@ export type Plan = {
   blocked: string[];
   review: string;
   conflicts?: Conflict[];
+  /** MCP servers it adds, with the project each one is for. */
+  servers?: { id: string; name: string; project: string | null }[];
 };
 export function getLabels(catalog: Catalog, id: string): Labels {
   return catalog.labels[id] ?? { groups: [], tags: [], favorite: false };

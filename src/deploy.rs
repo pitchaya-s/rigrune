@@ -141,6 +141,9 @@ pub struct Plan {
     /// Taken destinations that need a choice. Each is also in `blocked`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub conflicts: Vec<Conflict>,
+    /// Servers this plan adds or changes somewhere, to try them first.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub servers: BTreeSet<crate::mcp::shared::Added>,
     pub review: String,
     #[serde(skip)]
     pub operations: Vec<Operation>,

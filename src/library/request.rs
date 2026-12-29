@@ -14,6 +14,13 @@ pub(crate) enum Request {
         project: Option<PathBuf>,
         test: Option<String>,
     },
+    /// Try the servers that a reviewed deployment adds.
+    McpTry {
+        servers: Vec<crate::mcp::shared::Added>,
+        /// With the variables of a terminal, after they failed without.
+        #[serde(default)]
+        again: bool,
+    },
     McpStatus,
     McpRestart {
         instance: String,

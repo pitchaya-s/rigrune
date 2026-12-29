@@ -340,6 +340,7 @@ pub(super) fn handshake(
                 | Request::Trial(_)
                 | Request::Project(_)
                 | Request::Suggest { .. }
+                | Request::McpTry { .. }
         ) {
             300
         } else {

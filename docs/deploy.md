@@ -31,7 +31,7 @@ A new worktree has only what's committed, so a deployment you didn't commit isn'
 2. Select the machine and project beside **Where**.
 3. Select a cell for one harness, or select the row label to deploy to all visible harnesses at that location. Select the label again to clear the row's staged changes. Existing deployments stay as they are.
 4. Choose **Review**. Check paths, possible readers and anything left out on each machine, and [choose a version](#choose-between-versions) where a different one is already there.
-5. Choose **Apply changes**. The grid comes back with the result, and **History** can undo it. A failure on one machine leaves successful changes on the others in place, and the review stays open to show it.
+5. Choose **Apply changes**. RigRune [tests new MCP servers](#test-before-deploying) first. The grid comes back with the result, and **History** can undo it. A failure on one machine leaves successful changes on the others in place, and the review stays open to show it.
 
 ![Deployment grid with Review demo staged for Codex at Home](assets/deploy-light.png#only-light){ .preview loading=lazy }
 ![Deployment grid with Review demo staged for Codex at Home](assets/deploy-dark.png#only-dark){ .preview loading=lazy }
@@ -176,6 +176,16 @@ From the command line, use `rigrune compat HARNESS` to turn a switch on and `rig
 Choose **Home** to add servers to the top-level `mcpServers` in `~/.claude.json`. Choose a project for its `.mcp.json`. When another server there has the same name, [choose which one to keep](#choose-between-versions).
 
 RigRune manages only the servers it added. Claude Code, Codex and other harnesses can rewrite the rest of their settings at any time, and updating or removing the deployment keeps those changes.
+
+### Test before deploying
+
+After you choose **Apply changes**, RigRune tries each MCP server that a harness doesn't have yet, or whose settings changed, on the machine it goes to. A server on that machine has to start and list its tools, and one with an address has to answer. If they all work, the deployment goes ahead.
+
+If one doesn't, you see its name, the reason and the last lines it wrote. Choose **Deploy anyway**, or go back to fix it first. For example, you may want to deploy a server before you install its program. **Skip the test** goes ahead without waiting.
+
+`rigrune deploy` does the same and asks **Deploy it anyway? [Y/n]**. With `--yes` it prints the warning and goes on, `--no-test` leaves the test out, and so does `--apply`.
+
+The test runs the server's command with your access to files, as a harness would, and never calls a tool. When a server doesn't start from the app or from another computer, RigRune tries it once more with the variables your shell sets in a terminal. For an address, a server that asks you to sign in counts as working, because RigRune sends no keys to it.
 
 ### Servers that need an API key
 

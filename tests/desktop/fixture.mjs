@@ -24,7 +24,9 @@ function library(home) {
       run(
         "request",
         request,
-        request.action === "mcpdoctor" && { PATH: dirname(process.execPath) },
+        /^mcp(doctor|try)$/.test(request.action) && {
+          PATH: dirname(process.execPath),
+        },
       ),
     );
   let identity;

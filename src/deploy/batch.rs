@@ -180,6 +180,7 @@ pub fn plan(
         );
         combined.conflicts.extend(plan.conflicts);
         combined.merged.extend(plan.merged);
+        combined.servers.extend(plan.servers);
         digests.push(plan.review);
         let after = plan.next.into_iter().find(|a| a.target == *target);
         let mut paths = BTreeMap::new();

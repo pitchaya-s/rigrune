@@ -106,6 +106,9 @@ impl Probe {
             secrets,
         })
     }
+    pub(super) fn review(&self) -> &str {
+        &self.review
+    }
     pub fn report(&self) -> Value {
         json!({
             "command": self.command,

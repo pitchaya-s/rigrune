@@ -4,7 +4,7 @@ use super::{
     Action, Assignment, Operation, Owned, Planner, Settings, files::folder_hash, hash,
     matches_receipt, outdated,
 };
-use crate::{inventory::links, native::instructions};
+use crate::{inventory::links, mcp::shared::Added, native::instructions};
 use anyhow::{Context, Result, ensure};
 use std::{collections::BTreeSet, fs, path::Path};
 
@@ -146,6 +146,10 @@ impl Planner<'_> {
                 if same && !self.entries_changed(path, ids) {
                     self.plan.changes.push(format!("Keep · {}", path.display()));
                 } else {
+                    if enable {
+                        let servers = self.added(path, prior, ids);
+                        self.plan.servers.extend(servers);
+                    }
                     self.reconcile_servers(path, desired);
                 }
                 continue;
@@ -270,6 +274,29 @@ impl Planner<'_> {
             .iter()
             .find(|item| ids.contains(&item.id))
             .is_some_and(|item| path.canonicalize().is_ok_and(|real| real != item.path))
+    }
+
+    /// The servers among `ids` that `path` doesn't have like this yet.
+    fn added(
+        &self,
+        path: &Path,
+        prior: Option<&BTreeSet<String>>,
+        ids: &BTreeSet<String>,
+    ) -> Vec<Added> {
+        let fresh = |id: &String| {
+            prior.is_none_or(|prior| !prior.contains(id))
+                || self.entries_changed(path, &BTreeSet::from([id.clone()]))
+        };
+        let items = self.inventory.items.iter();
+        items
+            .filter(|item| item.kind == "MCP" && item.path != path)
+            .filter(|item| ids.contains(&item.id) && fresh(&item.id))
+            .map(|item| Added {
+                id: item.id.clone(),
+                name: item.name.clone(),
+                project: self.project.then(|| self.base.to_owned()),
+            })
+            .collect()
     }
 
     /// Whether the source of a server or hook changed since RigRune wrote

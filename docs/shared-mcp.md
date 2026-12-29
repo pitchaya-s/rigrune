@@ -104,7 +104,7 @@ Review the source file before choosing **Test connection**. The test runs a temp
 ![A successful connection test showing the MCP version, elapsed time and three tool names](assets/shared-mcp-diagnostics-light.png#only-light){ .preview loading=lazy }
 ![A successful connection test showing the MCP version, elapsed time and three tool names](assets/shared-mcp-diagnostics-dark.png#only-dark){ .preview loading=lazy }
 
-A successful test confirms that the command can start and advertise tools. Check the live client count separately to verify that agents have reconnected. If the test times out after 30 seconds, try once more in case a package was still downloading, then check whether the server needs you to sign in. For SSH machines, run the active test locally on the destination.
+A successful test confirms that the command can start and advertise tools. Check the live client count separately to verify that agents have reconnected. If the test times out after 30 seconds, try once more in case a package was still downloading, then check whether the server needs you to sign in. For SSH machines, run the active test locally on the destination. RigRune also [tests a server when you deploy it](deploy.md#test-before-deploying), on other machines too.
 
 ## Limits and troubleshooting
 

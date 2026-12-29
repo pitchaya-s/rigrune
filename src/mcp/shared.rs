@@ -6,6 +6,7 @@ mod diagnostics;
 mod router;
 mod runtime;
 mod store;
+mod trial;
 
 pub use catalog::list;
 use consolidate::Member;
@@ -13,6 +14,7 @@ pub use consolidate::{group, lookup};
 pub use diagnostics::Probe;
 pub(crate) use diagnostics::which;
 pub(crate) use store::{load as load_configs, save as save_configs};
+pub use trial::{Added, Trial, retry};
 
 pub fn config_path(root: &std::path::Path, s: &Shared) -> std::path::PathBuf {
     store::folder(root).join(format!("{}.json", s.digest))

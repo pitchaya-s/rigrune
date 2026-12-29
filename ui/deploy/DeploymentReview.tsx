@@ -3,6 +3,7 @@ import { call, checkSnapshot } from "../lib/hosts";
 import type { Snapshot } from "../lib/types";
 import { alert, change, cn, outline, primary } from "../components/ui";
 import { ReviewedPlan } from "./PlannedChanges";
+import { ApplyTested, ServerProblems, useServerTest } from "./ServerTest";
 import { ready, undecided, useAnswers, type Review } from "./reviews";
 import { hostKey, label, type Station } from "./stations";
 import { buttons, card, lead } from "./styles";
@@ -39,6 +40,7 @@ export function DeploymentReview({
   const included = reviews.filter((r) => !skipped.includes(idOf(r)));
   // One blocked machine doesn't hold back the others.
   const going = included.filter(ready);
+  const tested = useServerTest(going);
   const open = included.reduce((n, r) => n + undecided(r), 0);
   const status = (id: string, message: string) =>
     setStates((prev) => ({ ...prev, [id]: message }));
@@ -152,6 +154,7 @@ export function DeploymentReview({
           </section>
         );
       })}
+      {!started && <ServerProblems tested={tested} />}
       <div
         className={cn(
           buttons,
@@ -182,9 +185,9 @@ export function DeploymentReview({
               Done
             </button>
           ) : (
-            <button
-              className={cn(primary, "shrink-0")}
-              onClick={commit}
+            <ApplyTested
+              tested={tested}
+              go={commit}
               disabled={!going.length || checking || (open > 0 && !several)}
             >
               {several
@@ -192,7 +195,7 @@ export function DeploymentReview({
                   going.length +
                   (going.length === 1 ? " machine" : " machines")
                 : "Apply changes"}
-            </button>
+            </ApplyTested>
           )}
         </div>
       </div>

@@ -750,6 +750,24 @@ done"#);
         error.contains("cannot open notes.db\nsent [hidden]"),
         "{error}"
     );
+    // Deploying it warns first, and a server that's already there isn't tried.
+    r.run(&["collection", "create", "Tools"]);
+    r.run(&["collection", "add", "Tools", &id]);
+    let deploy = |harness, more| {
+        let out = r.call(&["deploy", "Tools", harness, more, "--yes"], "");
+        let told = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(out.status.success(), "{told}");
+        told
+    };
+    let told = deploy("codex", "--replace=all");
+    assert!(told.contains("cannot open notes.db"), "{told}");
+    assert!(
+        fs::read_to_string(home.join(".codex/config.toml"))
+            .unwrap()
+            .contains("lookup")
+    );
+    assert_eq!(deploy("codex", "--update"), "");
+    assert_eq!(deploy("cursor", "--no-test"), "");
 }
 
 #[cfg(feature = "desktop")]

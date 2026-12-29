@@ -28,6 +28,7 @@ import {
 import { runsCode } from "./DeploymentReview";
 import { adoptable, destinations } from "./destinations";
 import { ReviewedPlan } from "./PlannedChanges";
+import { ApplyTested, ServerProblems, useServerTest } from "./ServerTest";
 import {
   ready,
   startReview,
@@ -102,6 +103,7 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
   const { choose, checking } = useAnswers((next) =>
     setReview((prev) => prev && { ...prev, ...next }),
   );
+  const tested = useServerTest(review ? [review] : []);
   const [problem, setProblem] = useState("");
   const [search, setSearch] = useState("");
   const { harness, project, group } = target;
@@ -175,6 +177,11 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
     harness +
     (machine.alias ? " on " + machine.alias : "") +
     ".";
+  const commit = (review: Review & { kind: Kind }) =>
+    apply(
+      { ...review.payload, review: review.plan.review },
+      receipt(review.kind),
+    );
   const name = (id: string) => nameOf(resources, id);
   const filtered = members
     .filter((id) =>
@@ -237,6 +244,7 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
             review={review}
             choose={(decisions) => choose(review, decisions)}
           />
+          <ServerProblems tested={tested} />
           <div className={actions}>
             <button
               className={cn(outline, "shrink-0")}
@@ -244,18 +252,13 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
             >
               Back
             </button>
-            <button
-              className={cn(primary, "shrink-0")}
+            <ApplyTested
+              tested={tested}
+              go={() => commit(review)}
               disabled={!ready(review) || checking}
-              onClick={() =>
-                apply(
-                  { ...review.payload, review: review.plan.review },
-                  receipt(review.kind),
-                )
-              }
             >
               {verbs[review.kind][0]}
-            </button>
+            </ApplyTested>
             {(checking || undecided(review) > 0) && (
               <span role="status" className="text-sm text-muted">
                 {checking

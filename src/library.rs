@@ -488,6 +488,16 @@ impl Session<'_> {
                     (Err(error), Some(_)) => Err(error),
                 };
             }
+            Request::McpTry { servers, again } => {
+                let home = &self.library.home;
+                let trial = crate::mcp::shared::Trial::prepare(&self.scan(), state, home, servers);
+                drop(self.store);
+                let mut failed = trial.run(self.library.hides_secrets()?);
+                if !again {
+                    failed = crate::mcp::shared::retry(failed);
+                }
+                return Ok(json!({"failed": failed}));
+            }
             Request::McpList => return Ok(crate::mcp::shared::list(self.scan(), state)),
             Request::McpConsolidate {
                 id,

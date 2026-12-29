@@ -232,6 +232,15 @@ pub(super) fn prompt(question: &str) -> Result<String> {
     ensure!(read > 0, "Cancelled");
     Ok(line)
 }
+/// Go ahead unless someone says no.
+pub(super) fn confirm_unless(question: &str) -> Result<()> {
+    let line = prompt(&format!("{question} [Y/n] "))?;
+    ensure!(
+        matches!(line.trim().to_lowercase().as_str(), "" | "y" | "yes"),
+        "Cancelled"
+    );
+    Ok(())
+}
 pub(super) fn confirm(question: &str, yes: bool) -> Result<()> {
     if yes {
         return Ok(());

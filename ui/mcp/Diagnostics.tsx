@@ -6,6 +6,7 @@ import { SelectField } from "../components/FilterMenu";
 import { alert, cn, line, outline } from "../components/ui";
 import { tokenCount } from "../library/activity";
 import { call } from "../lib/hosts";
+import { ServerOutput, told } from "./ServerOutput";
 import type { DashboardProps, Instance, ServerRow } from "./model";
 
 type Check =
@@ -100,8 +101,7 @@ export function Diagnostics({
       }).then(setResult, (error) => setFailure(String(error))),
     );
   }
-  // The server's own words follow a blank line.
-  const [reason, ...output] = failure.replace(/^(Error: )+/, "").split("\n\n");
+  const { reason, output } = told(failure);
   const status = explain(row, workers);
   const ready = check && "review" in check ? check : undefined;
   // An older version on another machine doesn't send the whole command.
@@ -190,13 +190,7 @@ export function Diagnostics({
               {output.length > 0 && (
                 <>
                   <h3 className="mt-0 mb-1.5">What the server wrote</h3>
-                  <pre
-                    tabIndex={0}
-                    aria-label="What the server wrote"
-                    className="mt-0 mb-3 max-h-64 overflow-auto rounded-lg bg-bg px-3.25 py-2.5 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere"
-                  >
-                    {output.join("\n\n")}
-                  </pre>
+                  <ServerOutput className="mb-3">{output}</ServerOutput>
                 </>
               )}
               <p className="text-muted">

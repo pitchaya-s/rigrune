@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Deploying an MCP server tests it first. If it doesn't start or its address doesn't answer, RigRune says why, shows what the server wrote, and asks whether to deploy it anyway, with yes as the default. It only tries servers that are new in a harness or changed. **Skip the test** or `--no-test` goes ahead without it. See [Test before deploying](https://pitchaya-s.github.io/rigrune/deploy/#test-before-deploying).
 - Click a collection in the **Collections** column, or under **Deployed through** in the details, to open it. The resource stays selected, and the sidebar scrolls to the collection.
 - Delete a skill or file that other harnesses have a link to, as `npx skills` sets them up. RigRune stopped with **Remove links to … before deleting it** and didn't say where they are. It now names them in the dialog and removes them too. **Undo** brings everything back.
 - Instructions in the `instructions` folder of a source sync, and go along when you share their collection or copy it to another computer. They stayed behind with **Instructions files stay on each computer**, like a harness's own `CLAUDE.md`, which still does. Update every computer that syncs, because older versions skip them.

@@ -345,6 +345,28 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
     .waitFor();
 });
 
+test("deploying a server that doesn't start warns first", async (t) => {
+  const { left, page, click } = await desktop(t);
+  const file = join(left.home, ".claude.json");
+  writeFileSync(file, '{"mcpServers":{"docs":{"command":"no-such-docs"}}}');
+  const { catalog, version } = left.execute({ action: "scan" });
+  const labels = { groups: ["Review"], tags: [], favorite: false };
+  catalog.labels[`mcp:${file}#docs`] = labels;
+  left.execute({ action: "save", catalog, version });
+  await page.reload();
+  await click("Deploy & sync");
+  await click("Review · This computer · Home · Codex · Off");
+  await click("Review 1 destination");
+  await click("Apply changes");
+  await page.getByText(/Can't run no-such-docs/).waitFor();
+  const deployed = join(left.home, ".codex/config.toml");
+  assert.equal(existsSync(deployed), false);
+  // Going ahead is the default.
+  await page.keyboard.press("Enter");
+  await page.getByText(/^Applied \d changes/).waitFor();
+  assert.match(readFileSync(deployed, "utf8"), /no-such-docs/);
+});
+
 test("server paths open the editor alongside the list and full screen preserves drafts", async (t) => {
   const { left, page, click } = await desktop(t);
   const file = join(left.home, ".cursor/mcp.json");
