@@ -13,13 +13,18 @@ import {
   type MenuItem,
 } from "../components/ContextMenu";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
+import { resolveIcon } from "../components/resources/icons";
+import { ResourceIcon } from "../components/resources/ResourceIcon";
 import { change, cn, option, outline, placeholder } from "../components/ui";
+import { publisher, type Entry } from "../discover/catalog";
+import { entryOf, popularity, varied, type Choice } from "../discover/choices";
 import {
   folderOf,
   sortCollections,
   type CollectionSort,
 } from "../lib/collections";
-import { toggle, type Target } from "../lib/types";
+import { displayName } from "../lib/kinds";
+import { toggle, type Catalog, type Target } from "../lib/types";
 import { tokenCount, type Activity } from "../library/activity";
 import { stages } from "./Cell";
 import {
@@ -33,12 +38,19 @@ import { findCollections } from "./find";
 import { itemsOf, type Looks } from "./looks";
 import { nameOf } from "./Places";
 import { rowKey, type Row, type Station } from "./stations";
-import { evidence, useSuggestions, useWeights } from "./suggestions";
+import {
+  evidence,
+  useSuggestions,
+  useWeights,
+  type Suggestion,
+} from "./suggestions";
 import { membership, refresh, removal } from "./updates";
 
 const list = new Intl.ListFormat("en");
 /** How many results of a search show at first. */
 const first = 40;
+/** How many things that the library lacks show at first. */
+const few = 5;
 
 /** What someone chose for places and didn't deploy yet. The page keeps it
  * while a review takes the place of the list. */
@@ -82,8 +94,8 @@ export function PlaceList({
   initial: string;
   /** Opens another place. */
   show: (key: string) => void;
-  /** Searches Discover for something the library doesn't have. */
-  find: (query: string) => void;
+  /** Searches Discover for something the library doesn't have, or opens it. */
+  find: (query: string, entry?: Entry) => void;
   open: (station: Station, target: Target) => void;
   openCollection: (group: string) => void;
 }) {
@@ -146,18 +158,18 @@ export function PlaceList({
   const groupsOf = (rows: { target: Target }[]) =>
     new Set(rows.map((r) => r.target.group));
   const deployed = groupsOf(here);
-  const fits = (found?.collections ?? []).filter(
-    ({ group }) =>
-      !deployed.has(group) &&
-      memberships[group] &&
-      !(
-        columns.length &&
-        columns.every((h) =>
-          ["Provided", "There"].includes(look(place, group, h).mark),
-        )
-      ),
-  );
-  const suits = new Set(fits.map((fit) => fit.group));
+  const offered = ({ group }: Suggestion) =>
+    !deployed.has(group) &&
+    memberships[group] &&
+    !(
+      columns.length &&
+      columns.every((h) =>
+        ["Provided", "There"].includes(look(place, group, h).mark),
+      )
+    );
+  const fits = (found?.collections ?? []).filter(offered);
+  const others = (found?.more ?? []).filter(offered);
+  const suits = new Set([...fits, ...others].map((fit) => fit.group));
   // A suggestion stays where it is when someone adds it.
   const mine = shelf.filter(
     (g) => deployed.has(g) || (groupsOf(staged).has(g) && !suits.has(g)),
@@ -352,6 +364,7 @@ export function PlaceList({
     groups: string[],
     rows: ReactNode,
     action?: ReactNode,
+    about?: string,
   ) {
     const all = title === "Your library" ? [] : groups;
     return (
@@ -399,11 +412,37 @@ export function PlaceList({
             })}
           </span>
         </div>
+        {about && <p className="mt-1.5 mb-1 text-xs text-muted">{about}</p>}
         {rows}
       </section>
     );
   }
 
+  const suggestion = ({ group, reasons, only, picks = [] }: Suggestion) => {
+    const names = picks.map(({ id }) => items.get(id));
+    const share = picks[0] && popularity(picks[0]);
+    return (
+      <CollectionRow
+        key={group}
+        group={group}
+        section="suggested"
+        only={only ?? undefined}
+        picks={picks}
+        why={
+          <span title={reasons.map(evidence).join("\n") || undefined}>
+            {!share
+              ? reasons.slice(0, 3).map(evidence).join(", ")
+              : (only
+                  ? some(names.map((item) => item && displayName(item))) +
+                    ", in "
+                  : "In ") +
+                (picks.length > 1 ? "up to " : "") +
+                share}
+          </span>
+        }
+      />
+    );
+  };
   const adding = fits.filter(
     ({ group }) => !columns.some((h) => look(place, group, h).staged),
   );
@@ -414,7 +453,7 @@ export function PlaceList({
           ? "What you deploy here loads in every project."
           : gone
             ? "This folder is no longer there. Put it back, or remove what was deployed to it."
-            : found?.technologies.length
+            : found?.technologies?.length
               ? "Uses " + list.format(found.technologies)
               : reading
                 ? "Reading what this project uses…"
@@ -563,17 +602,9 @@ export function PlaceList({
             )}
             {fits.length > 0 &&
               section(
-                "Suggested for this project",
-                [...suits],
-                fits.map(({ group, reasons, only }) => (
-                  <CollectionRow
-                    key={group}
-                    group={group}
-                    section="suggested"
-                    only={only ?? undefined}
-                    why={reasons.slice(0, 3).map(evidence).join(", ")}
-                  />
-                )),
+                project ? "Suggested for this project" : "Suggested for Home",
+                fits.map((fit) => fit.group),
+                fits.map(suggestion),
                 adding.length > 1 && (
                   <button
                     disabled={!chosen.length}
@@ -589,8 +620,27 @@ export function PlaceList({
                     Add all
                   </button>
                 ),
+                fits.some((fit) => fit.picks?.length)
+                  ? project
+                    ? "What public projects on GitHub with the same technologies use most."
+                    : "What public projects on GitHub use most, whatever they are made of."
+                  : undefined,
               )}
-            {reading && !found && (
+            {others.length > 0 &&
+              section(
+                "Also about what it uses",
+                others.map((fit) => fit.group),
+                others.map(suggestion),
+              )}
+            {!gone && (
+              <Absent
+                key={place.key}
+                choices={found?.absent ?? []}
+                catalog={catalog}
+                view={(entry) => find(entry.name, entry)}
+              />
+            )}
+            {reading && !found && project && (
               <p
                 role="status"
                 className="mt-6 mb-0 flex items-center gap-2 text-sm text-muted"
@@ -602,7 +652,7 @@ export function PlaceList({
             {!gone && (found?.missing ?? []).length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-muted">
                 <span className="mr-1">
-                  Not in your library. Find in Discover:
+                  Your library has nothing about these. Find in Discover:
                 </span>
                 {found!.missing.map((reason) => (
                   <button
@@ -637,6 +687,76 @@ export function PlaceList({
         />
       )}
     </div>
+  );
+}
+
+/** What many projects have and the library doesn't. */
+function Absent({
+  choices,
+  catalog,
+  view,
+}: {
+  choices: Choice[];
+  catalog: Catalog;
+  view: (entry: Entry) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const rows = varied(choices);
+  if (!rows.length) return null;
+  return (
+    <section aria-label="Not in your library" className="mt-6">
+      <h3 className="m-0 flex min-h-8 items-center border-b border-line pb-1 text-sm font-semibold tracking-normal text-ink normal-case">
+        Not in your library
+      </h3>
+      {rows.slice(0, all ? undefined : few).map((choice) => {
+        const entry = entryOf(choice);
+        const kind = entry.repo ? "Skill" : "MCP";
+        return (
+          <div
+            key={(entry.repo ?? "") + entry.name}
+            className="flex items-center gap-2 min-h-11 border-b border-hairline py-1.5 pr-10.5 pl-7 last:border-b-0 hover:bg-bg"
+          >
+            <ResourceIcon
+              kind={kind}
+              icon={resolveIcon(
+                { ...entry, kind, publisher: publisher(entry) },
+                catalog,
+              )}
+              className="-mx-0.75 size-6 flex-none"
+            />
+            <span className="min-w-0 flex-1 text-sm">
+              <span className="flex min-w-0 items-baseline gap-2">
+                <span className="truncate font-medium text-ink">
+                  {entry.name}
+                </span>
+                <small className="min-w-0 shrink-99 truncate text-xs font-normal text-muted">
+                  {publisher(entry)}
+                </small>
+              </span>
+              <small
+                className="block truncate text-xs font-normal text-muted"
+                title={entry.description}
+              >
+                {entry.reason}
+              </small>
+            </span>
+            <button
+              className={cn(outline, "h-7.5 min-h-7.5 px-3 text-xs")}
+              aria-label={"View " + entry.name}
+              title="Open it in Discover"
+              onClick={() => view(entry)}
+            >
+              View
+            </button>
+          </div>
+        );
+      })}
+      {!all && rows.length > few && (
+        <button className={option} onClick={() => setAll(true)}>
+          Show {rows.length - few} more
+        </button>
+      )}
+    </section>
   );
 }
 

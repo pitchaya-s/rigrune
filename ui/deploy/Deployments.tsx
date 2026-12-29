@@ -5,6 +5,7 @@ import { alert, cn, empty, outline, primary, toolbar } from "../components/ui";
 import { Pane, PaneItem } from "../components/Pane";
 import { SearchBox } from "../components/SearchBox";
 import { PageHeader } from "../components/WorkspacePanels";
+import type { Entry } from "../discover/catalog";
 import type { Machine } from "../lib/hosts";
 import type { Target } from "../lib/types";
 import type { Activity } from "../library/activity";
@@ -35,7 +36,7 @@ type Props = {
   addProject: () => void;
   start: Start;
   /** Searches Discover. */
-  find: (query: string) => void;
+  find: (query: string, entry?: Entry) => void;
   /** Deployments chosen on another tab, to review here at once. */
   staged?: Row[];
   reviewed: () => void;
@@ -209,17 +210,17 @@ export function Deployments({
           <h2>Nothing to deploy yet</h2>
           <p>
             {start.find
-              ? "Your library is empty. Add a folder of skills or install some from Discover first."
+              ? "Your library is empty. Discover starts with what public projects like yours use. You can also add a folder of skills."
               : "Put skills, MCP servers and other files in a collection. Then choose the harnesses and projects that get it."}
           </p>
           <div className="mt-1 flex flex-wrap justify-center gap-2">
             {start.find ? (
               <>
-                <button className={primary} onClick={start.find.add}>
-                  Add folder
-                </button>
-                <button className={outline} onClick={start.find.discover}>
+                <button className={primary} onClick={start.find.discover}>
                   Browse Discover
+                </button>
+                <button className={outline} onClick={start.find.add}>
+                  Add folder
                 </button>
               </>
             ) : (

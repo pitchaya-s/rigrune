@@ -1,20 +1,29 @@
 import { useEffect, useState } from "react";
+import type { Lacking, Share } from "../discover/choices";
 import { call } from "../lib/hosts";
 import type { Place } from "./DeploymentLocations";
 import type { Station } from "./stations";
 
 /** Why something suits a project: what says so, and in which file. */
 export type Reason = { name: string; what: string; file: string };
-export type Suggested = {
+/** A resource that public projects choose. */
+export type Pick = Share & { id: string };
+export type Suggestion = {
+  group: string;
+  reasons: Reason[];
+  /** The resources that fit, when that isn't everything. */
+  only: string[] | null;
+  /** The most chosen first. An older RigRune doesn't say. */
+  picks?: Pick[];
+};
+export type Suggested = Lacking & {
   /** Harnesses that people use in the project. */
   harnesses: string[];
-  technologies: string[];
-  collections: {
-    group: string;
-    reasons: Reason[];
-    /** The resources that fit, when the rest is about something else. */
-    only: string[] | null;
-  }[];
+  /** Home has none. */
+  technologies?: string[];
+  collections: Suggestion[];
+  /** Others about what the project uses. */
+  more?: Suggestion[];
   /** Technologies that nothing in the library is about. */
   missing: Reason[];
 };
@@ -28,20 +37,21 @@ export function evidence({ name, what, file }: Reason) {
 // What a place got before shows until the new answer is there.
 const known = new Map<string, Suggested>();
 
-/** The collections that suit the project of a place. */
+/** The collections that suit a project, or any of them in Home. */
 export function useSuggestions(place: Place, skip: boolean) {
   const { key, project, station } = place;
   const { version } = station.data;
   const [state, setState] = useState<{ key: string; error?: string }>();
   useEffect(() => {
-    if (skip || !project) return;
+    if (skip) return;
     let active = true;
-    call<{ projects: Suggested[] }>(station.machine, {
+    call<{ projects: Suggested[]; everywhere?: Suggested }>(station.machine, {
       action: "suggest",
-      folders: [project],
+      folders: project ? [project] : [],
     })
-      .then(({ projects: [found] }) => {
-        known.set(key, found);
+      .then(({ projects, everywhere }) => {
+        const found = project ? projects[0] : everywhere;
+        if (found) known.set(key, found);
         if (active) setState({ key: key + version });
       })
       .catch((e) => active && setState({ key: key + version, error: "" + e }));
@@ -52,7 +62,7 @@ export function useSuggestions(place: Place, skip: boolean) {
   const done = state?.key === key + version;
   return {
     found: known.get(key),
-    reading: !skip && !!project && !done,
+    reading: !skip && !done,
     error: done ? state.error : undefined,
   };
 }

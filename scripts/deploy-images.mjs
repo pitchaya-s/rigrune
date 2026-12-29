@@ -1,9 +1,18 @@
-// Pictures of the Deploy page for the guides and the README, with a made-up
-// library. Run after npm run build and cargo build.
+// Pictures of the Deploy page for the guides and the README. The library has
+// made-up skills, and some that public projects choose, with what those say
+// about themselves. Run after npm run build and cargo build.
 import { desktop } from "../tests/desktop/fixture.mjs";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import choices from "../src/stack/choices.json" with { type: "json" };
 
+const chosen = (...names) =>
+  Object.fromEntries(
+    names.map((name) => [
+      name,
+      choices.skills.find((skill) => skill.name === name).about,
+    ]),
+  );
 const library = {
   Everyday: {
     "code-review":
@@ -14,13 +23,19 @@ const library = {
       "Write release notes that start with what changes for people.",
   },
   "Frontend/Next.js": {
+    ...chosen("next-best-practices"),
     "nextjs-app-router":
       "Routing, layouts and loading states in the App Router.",
     "nextjs-caching": "Choose what to cache and when to refresh it.",
     "nextjs-images": "Serve images at the right size and format.",
     "nextjs-upgrade": "Move an app to the next major version step by step.",
   },
+  "Frontend/Design": {
+    ...chosen("frontend-design", "web-design-guidelines"),
+    "landing-pages": "Lay out a landing page around one thing to do.",
+  },
   "Frontend/React": {
+    ...chosen("vercel-react-best-practices", "vercel-composition-patterns"),
     "react-components": "Split a page into components that are easy to change.",
     "react-effects": "Use effects only for what is outside React.",
     "react-forms": "Build forms with validation, errors and focus handling.",
@@ -49,11 +64,13 @@ const library = {
     "postgres-schema": "Design tables, keys and constraints.",
   },
   "Backend/Prisma": {
+    ...chosen("prisma-client-api", "prisma-database-setup", "prisma-cli"),
     "prisma-migrations":
       "Change a Prisma schema and its migrations without losing data.",
     "prisma-queries": "Write Prisma queries that don't load too much.",
   },
   "Backend/Stripe": {
+    ...chosen("stripe-best-practices", "upgrade-stripe"),
     "stripe-checkout": "Take payments with Stripe Checkout.",
     "stripe-subscriptions": "Plans, trials and upgrades with Stripe Billing.",
     "stripe-webhooks": "Handle Stripe webhooks once and in any order.",
@@ -95,6 +112,7 @@ const icons = {
   DevOps: "lucide:container",
   Testing: "lucide:flask-conical",
   Writing: "lucide:pencil",
+  "Frontend/Design": "lucide:pen-tool",
   "Frontend/Next.js": "nextdotjs",
   "Frontend/React": "react",
   "Frontend/Tailwind CSS": "tailwindcss",
@@ -133,7 +151,7 @@ for (const [group, skills] of Object.entries(library))
 const cleanup = [];
 const { left, page, click, go } = await desktop(
   { after: (f) => cleanup.push(f) },
-  { machine: null },
+  { machine: null, popular: true },
 );
 const { home, execute } = left;
 

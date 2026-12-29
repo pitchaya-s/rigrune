@@ -77,8 +77,8 @@ export function App() {
   const [usage, setUsage] = useState<UsagePlace>("Overview");
   // Deployments chosen elsewhere, to review on the Deploy tab.
   const [staged, setStaged] = useState<Row[]>();
-  // What to search Discover for, asked on another page.
-  const [search, setSearch] = useState<{ query: string }>();
+  // What to search Discover for or open there, asked on another page.
+  const [search, setSearch] = useState<{ query: string; entry?: Entry }>();
   const [server, setServer] = useState<string>();
   // An MCP server from Discover that needs its variables filled in.
   const [setup, setSetup] = useState<Entry>();
@@ -405,15 +405,18 @@ export function App() {
                         suggest: model.inboxItems.length
                           ? () => open("suggest")
                           : undefined,
-                        find: source.inventory.items.length
+                        // Every harness has settings of its own.
+                        find: source.inventory.items.some(
+                          (item) => item.kind !== "Settings",
+                        )
                           ? undefined
                           : {
                               add: () => showSettings("sources"),
                               discover: () => changePage("discover"),
                             },
                       }}
-                      find={(query) => {
-                        setSearch({ query });
+                      find={(query, entry) => {
+                        setSearch({ query, entry });
                         changePage("discover");
                       }}
                       openCollection={(name) =>

@@ -12,6 +12,7 @@ import {
 import { AddMachineDialog } from "../app/AddMachineDialog";
 import { Activation } from "./Activation";
 import { call, checkSnapshot, local, type Machine } from "../lib/hosts";
+import type { Entry } from "../discover/catalog";
 import type { Activity } from "../library/activity";
 import { useStored } from "../lib/stored";
 import type { Snapshot, Target } from "../lib/types";
@@ -39,7 +40,7 @@ type Props = {
   addProject: () => void;
   start: Start;
   /** Searches Discover. */
-  find: (query: string) => void;
+  find: (query: string, entry?: Entry) => void;
   /** Shows a collection in the library. */
   openCollection: (group: string) => void;
   /** Deployments to review on the Deploy tab, chosen somewhere else. */

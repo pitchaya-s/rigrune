@@ -12,6 +12,7 @@ import { CollectionFolder } from "../components/CollectionFolder";
 import { MemberIcon } from "../components/resources/ResourceIcon";
 import { ShowMore } from "../components/ShowMore";
 import { cn, outline } from "../components/ui";
+import { popularity } from "../discover/choices";
 import { folderOf, leafOf } from "../lib/collections";
 import { displayName, kindName } from "../lib/kinds";
 import type { Resource } from "../lib/types";
@@ -20,6 +21,7 @@ import { tokenCount } from "../library/activity";
 import { Cell } from "./Cell";
 import type { Place } from "./DeploymentLocations";
 import type { Look } from "./looks";
+import type { Pick } from "./suggestions";
 import { membership } from "./updates";
 
 export const count = (n: number, noun = "resource") =>
@@ -65,6 +67,8 @@ type Props = {
   only?: string[];
   /** The resources that a search found. */
   hits?: string[];
+  /** The ones that many projects have. */
+  picks?: Pick[];
   /** Shows what is in a folder as rows of their own. */
   browse?: boolean;
   depth?: number;
@@ -76,6 +80,7 @@ export function CollectionRow({
   why,
   only,
   hits,
+  picks,
   browse,
   depth = 0,
 }: Props) {
@@ -293,6 +298,7 @@ export function CollectionRow({
             group={group}
             kept={kept}
             hits={hits}
+            picks={picks}
             pad={pad + 20}
             fixed={covered}
             tick={(ids, include) =>
@@ -318,6 +324,7 @@ function Contents({
   group,
   kept,
   hits = [],
+  picks = [],
   pad,
   fixed,
   tick,
@@ -325,6 +332,7 @@ function Contents({
   group: string;
   kept: Set<string>;
   hits?: string[];
+  picks?: Pick[];
   pad: number;
   /** Another deployment decides what is in it. */
   fixed: boolean;
@@ -338,15 +346,21 @@ function Contents({
       ? ""
       : (why[0]?.split(" · ").at(-1) ?? "");
   const rows = Object.entries(memberships[group] ?? {})
-    .map(([id, why]) => ({
-      id,
-      item: items.get(id),
-      from: from(why),
-      hit: hits.includes(id),
-    }))
+    .map(([id, why]) => {
+      const pick = picks.find((p) => p.id === id);
+      return {
+        id,
+        item: items.get(id),
+        // The ones that many projects have come first, wherever they are from.
+        from: pick ? "" : from(why),
+        pick,
+        hit: hits.includes(id),
+      };
+    })
     .sort(
       (a, b) =>
         Number(b.hit) - Number(a.hit) ||
+        (b.pick?.share ?? 0) - (a.pick?.share ?? 0) ||
         a.from.localeCompare(b.from) ||
         (a.item?.name ?? a.id).localeCompare(b.item?.name ?? b.id),
     );
@@ -383,7 +397,7 @@ function Contents({
             : `${kept.size} of ${ids.length} chosen`}
         </label>
       )}
-      {rows.slice(0, limit).map(({ id, item, from }, i) => (
+      {rows.slice(0, limit).map(({ id, item, from, pick }, i) => (
         <div key={id}>
           {from && from !== rows[i - 1]?.from && (
             <h4 className="mt-2 mb-0.5 text-xs font-medium text-muted">
@@ -411,6 +425,11 @@ function Contents({
             {item && item.kind !== "Skill" && (
               <small className="flex-none text-xs text-muted">
                 {kindName(item.kind)}
+              </small>
+            )}
+            {pick && (
+              <small className="flex-none text-xs text-muted tabular-nums">
+                {popularity(pick)}
               </small>
             )}
           </label>
