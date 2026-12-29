@@ -4,10 +4,10 @@ There are two ways to give a project what it needs. RigRune can [suggest collect
 
 ## Get suggestions from your library
 
-RigRune reads which frameworks, services and tools a project uses, and lists the collections in your library that are about them. You add the ones you want, whole or without the resources you clear.
+RigRune reads which frameworks, services and tools a project uses, and finds what people with the same ones choose for their projects. It lists the collections in your library that have those skills and MCP servers, with only those ticked.
 
 1. Open **Deploy** and choose the project in the sidebar. Folders where you used Claude Code or Codex are listed under **Found on this computer**.
-2. Look at **Suggested for this project**. Each collection says what in the project it is about, and in which file. Select it to see what is inside, and clear the checkbox of anything to leave out.
+2. Look at **Suggested for this project**. The most common choices come first, such as **react-best-practices, in 19% of projects with React**. Select a collection to see the rest of it, and tick or clear what you like.
 3. Check **Deploy to**. It starts with the harnesses that you use in this project.
 4. Choose **Add**, or **Add all** beside the heading.
 5. Choose **Review**, then **Apply changes**. **History** can undo it.
@@ -16,20 +16,30 @@ RigRune reads which frameworks, services and tools a project uses, and lists the
 cd ~/code/storefront
 rigrune project suggest
 rigrune project suggest --skip Docker         # a collection or a technology
+rigrune project suggest --more                # also the other collections about what it uses
 rigrune project suggest --all                 # every project
+rigrune project suggest --home                # what suits any project
 ```
 
-![The suggestions for a project, with the file that says why, and one collection open](assets/suggest-light.png#only-light){ .preview loading=lazy }
-![The suggestions for a project, with the file that says why, and one collection open](assets/suggest-dark.png#only-dark){ .preview loading=lazy }
+![The suggestions for a project, with how many public projects have each, and one collection open](assets/suggest-light.png#only-light){ .preview loading=lazy }
+![The suggestions for a project, with how many public projects have each, and one collection open](assets/suggest-dark.png#only-dark){ .preview loading=lazy }
 
-Suggestions only come from your library. For what your library has nothing about, the page has buttons that search [Discover](discover.md).
+Below them, the page has more:
+
+- **Also about what it uses** lists collections about something in the project that hold none of the common choices. **Add all** leaves them out.
+- **Not in your library** has common choices that you don't have. Choose **View** to read one in [Discover](discover.md) and install it.
+
+**Home** has suggestions too: what many projects have whatever they are made of, such as a browser server or a skill for planning.
 
 ### How RigRune picks
 
 - It reads package files such as `package.json`, `pyproject.toml`, `Cargo.toml` and `go.mod`, along with Dockerfiles, Compose files, GitHub workflows and Terraform files. It also looks at the names of files and the languages of the code. It doesn't read source code or `.env` files.
-- It compares those technologies with the names of your collections and of what is in them. A collection named **React** comes whole. For one about several things, such as **PyTorch, JAX and TensorFlow**, it ticks only what is about the ones you use.
-- It can't tell which skills inside a collection help you most, so that choice is yours. Narrow collections get better suggestions than one called **Web**.
+- It looks up what goes with those technologies in a table that comes with RigRune. The table counts about 7,700 public GitHub projects that list their skills in `skills-lock.json`, and 1,600 that list their MCP servers in `.mcp.json`. A skill has to be clearly more common with a technology than without it, for at least ten different people.
+- It leaves out what is about something else. Many Rust projects have `tauri-v2`, but only one that uses Tauri gets it.
+- Fewer than 40 of those projects use some technologies, such as Roblox. A collection with that name comes whole. So does a collection of up to six resources that is about something in the project, because someone chose those with care.
 - What already loads in the project, from Home or from its own files, isn't suggested again.
+
+The percentages show what is popular, which isn't always what is best for you. In a test with 6,596 of those projects, 11% of what RigRune suggested was in the project already, and it found 38% of what people had chosen from the library in the test. Matching names alone, as RigRune did before, suggested six times as much, and 2% of it was there. People whose projects aren't in the table get suggestions that are about as good.
 
 RigRune does this on your machine and sends nothing.
 

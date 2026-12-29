@@ -1,9 +1,11 @@
-//! Find what in the library is about the technologies of a project.
+//! Find what in the library suits the technologies of a project.
 //!
-//! A collection called "React" suits a project that uses React, all of it.
-//! From "Vitest and Jest" or "Desktop apps" it's only what is about something
-//! in the project. "react-native-expert" isn't about React.
+//! What public projects with the same technologies choose comes first. For a
+//! technology that few of them use, a collection with its name suits as a
+//! whole. From "Vitest and Jest" or "Desktop apps" it's only what is about
+//! something in the project. "react-native-expert" isn't about React.
 use super::{
+    choices::{self, Owned, Pick},
     reader::{self, Stack},
     words::{Vocabulary, common, general, named, soft, stand_in, term, words},
 };
@@ -25,6 +27,8 @@ pub(crate) const FOLDER: &str = "Projects";
 const ENOUGH: f32 = 0.7;
 /// A collection goes in whole when this much of it fits.
 const MOSTLY: f32 = 0.6;
+/// Someone chose what is in a collection of this size with care.
+const FEW: usize = 6;
 
 /// What the name of a collection says it's about.
 struct Label {
@@ -58,6 +62,7 @@ pub(crate) struct Shelf<'a> {
     /// By collection: what its own name says, then its folders' names.
     labels: HashMap<&'a str, Vec<Label>>,
     known: HashSet<String>,
+    owned: Owned,
 }
 
 /// How a resource is about a technology.
@@ -98,8 +103,19 @@ pub(crate) struct Fit<'a> {
     pub group: &'a str,
     /// The ones that matter most come first.
     pub reasons: Vec<Reason>,
-    /// What fits, when the rest is about something else.
+    /// What fits, when that isn't everything.
     pub only: Option<BTreeSet<&'a str>>,
+    /// What public projects choose, the most chosen first.
+    pub picks: Vec<Chosen<'a>>,
+}
+
+/// A resource that public projects choose.
+#[derive(Serialize, Debug)]
+pub(crate) struct Chosen<'a> {
+    pub id: &'a str,
+    /// How many percent of the projects with that technology have it.
+    share: f64,
+    with: Option<&'static str>,
 }
 
 #[derive(Default)]
@@ -115,6 +131,11 @@ struct Match<'a> {
 pub(crate) struct Found<'a> {
     /// The most important ones first.
     pub fits: Vec<Fit<'a>>,
+    /// Collections about something in the project, without anything that
+    /// many projects choose.
+    pub more: Vec<Fit<'a>>,
+    /// What many projects choose and the library doesn't have.
+    pub absent: Vec<Pick>,
     /// Technologies that nothing in the library is about.
     pub missing: Vec<Reason>,
 }
@@ -153,6 +174,12 @@ impl Label {
             vec![]
         }
     }
+}
+
+/// Whether a collection is somewhere below another.
+fn inside(group: &str, folder: &str) -> bool {
+    let rest = group.strip_prefix(folder);
+    rest.is_some_and(|rest| rest.starts_with('/'))
 }
 
 impl<'a> Shelf<'a> {
@@ -196,6 +223,16 @@ impl<'a> Shelf<'a> {
         });
         let items = items.collect::<Vec<_>>();
         let parts = items.chunks(500).collect::<Vec<_>>();
+        let repo = |item: &Resource| {
+            let mut dirs = item.path.ancestors();
+            let origin = dirs.find_map(|dir| catalog.origins.get(dir))?;
+            let repo = origin.split('@').next()?;
+            (repo.matches('/').count() == 1 && !repo.contains(' ')).then_some(repo)
+        };
+        let owned = Owned::new(
+            items.iter().map(|item| (*item, repo(item))),
+            &inventory.items,
+        );
         let read = |item: &&'a Resource| {
             let words = words(&item.name);
             let names = vocabulary.find(&words);
@@ -204,13 +241,7 @@ impl<'a> Shelf<'a> {
             let said = super::words::words(text);
             let mentions = vocabulary.find(&said);
             let left = words.iter().filter(|word| !general(word) && !soft(word));
-            let origin = item
-                .path
-                .ancestors()
-                .find_map(|dir| catalog.origins.get(dir));
-            let repo = origin.and_then(|origin| origin.split('@').next());
-            let repo = repo.filter(|repo| repo.matches('/').count() == 1 && !repo.contains(' '));
-            let owner = repo.and_then(|repo| repo.split('/').next());
+            let owner = repo(item).and_then(|repo| repo.split('/').next());
             let meta = catalog.labels.get(&item.id);
             let groups = meta.into_iter().flat_map(|meta| &meta.groups);
             Fact {
@@ -232,11 +263,98 @@ impl<'a> Shelf<'a> {
             facts: facts.into_iter().flatten().collect(),
             labels,
             known,
+            owned,
         }
     }
 
-    /// The collections that suit a project.
-    pub fn suit(&self, stack: &Stack, members: &Memberships) -> Found<'a> {
+    /// The picks that the library has, by collection, and those it doesn't.
+    /// The ones in `here` come first, then what all of `whole` is for.
+    fn shelve(
+        &self,
+        picks: Vec<Pick>,
+        here: &BTreeSet<&str>,
+        whole: &BTreeSet<&'a str>,
+        project: Option<&Project>,
+    ) -> (BTreeMap<&'a str, Vec<Chosen<'a>>>, Vec<Pick>) {
+        let within = |group: &str, folder: &str| group == folder || inside(group, folder);
+        let has = |name: &str| project.is_none_or(|project| project.has(name));
+        // Its collection is about something else.
+        let away = |group: &&str| {
+            let names = &self.labels[group][0].names;
+            let lacks = |name: &String| self.known.contains(name) && !has(name) && !common(name);
+            !names.is_empty() && names.iter().all(lacks)
+        };
+        let mut absent = vec![];
+        let mut left = vec![];
+        for pick in picks {
+            if let Some(at) = self.owned.at(pick.choice) {
+                if self.facts[at].groups.iter().any(away) {
+                    continue;
+                }
+                let groups = self.facts[at].groups.iter().map(|group| {
+                    let mut folders = whole.iter();
+                    folders.find(|f| within(group, f)).unwrap_or(group)
+                });
+                left.push((at, groups.copied().collect::<BTreeSet<_>>(), pick));
+            } else if pick.choice.offer(has) && !self.owned.named(pick.choice) {
+                absent.push(pick);
+            }
+        }
+        let mut found = BTreeMap::new();
+        loop {
+            let mut sums = BTreeMap::<&'a str, f64>::new();
+            for (_, groups, pick) in &left {
+                for group in groups {
+                    *sums.entry(group).or_default() += pick.share;
+                }
+            }
+            let rank = |group: &str| {
+                let there = here.iter().any(|folder| within(group, folder));
+                (there, whole.contains(group))
+            };
+            let best = sums.iter().max_by(|(a, x), (b, y)| {
+                let first = rank(a).cmp(&rank(b)).then(x.total_cmp(y));
+                first.then(b.cmp(a))
+            });
+            let Some(group) = best.map(|(group, _)| *group) else {
+                break;
+            };
+            let (some, rest) = left
+                .into_iter()
+                .partition(|(_, all, _)| all.contains(group));
+            left = rest;
+            let some: Vec<(usize, BTreeSet<&str>, Pick)> = some;
+            let some = some.into_iter().map(|(at, _, pick)| Chosen {
+                id: &self.facts[at].item.id,
+                share: pick.share,
+                with: pick.with,
+            });
+            found.insert(group, some.collect());
+        }
+        (found, absent)
+    }
+
+    /// What suits any project.
+    pub fn everywhere(&self, here: &BTreeSet<&str>) -> Found<'a> {
+        let (some, absent) = self.shelve(choices::everywhere(), here, &BTreeSet::new(), None);
+        let fits = some.into_iter().map(|(group, picks)| Fit {
+            group,
+            reasons: vec![],
+            only: Some(picks.iter().map(|one| one.id).collect()),
+            picks,
+        });
+        let mut fits = fits.collect::<Vec<_>>();
+        fits.sort_by(|a, b| b.picks[0].share.total_cmp(&a.picks[0].share));
+        Found {
+            fits,
+            more: vec![],
+            absent,
+            missing: vec![],
+        }
+    }
+
+    /// What suits a project that has the collections `here`.
+    pub fn suit(&self, stack: &Stack, members: &Memberships, here: &BTreeSet<&str>) -> Found<'a> {
         let project = Project::new(stack);
         let mut fits = BTreeMap::<&'a str, Match<'a>>::new();
         for (group, labels) in &self.labels {
@@ -251,16 +369,18 @@ impl<'a> Shelf<'a> {
             }
         }
         // A collection brings the ones in it along.
-        let inside = |group: &str, folder: &str| {
-            let rest = group.strip_prefix(folder);
-            rest.is_some_and(|rest| rest.starts_with('/'))
-        };
         let all = fits.keys().copied().collect::<Vec<_>>();
         fits.retain(|group, _| !all.iter().any(|folder| inside(group, folder)));
 
         let whole = fits.values().flat_map(|fit| fit.names.clone());
         let whole = whole.collect::<HashSet<_>>();
         let mut about = whole.clone();
+        let picks = choices::picks(project.techs.keys(), |name| project.has(name));
+        let (mut picks, absent) =
+            self.shelve(picks, here, &fits.keys().copied().collect(), Some(&project));
+        for pick in picks.values().flatten() {
+            about.extend(pick.with.map(named));
+        }
         for fact in &self.facts {
             let Some(found) = self.compare(fact, &project) else {
                 continue;
@@ -288,13 +408,26 @@ impl<'a> Shelf<'a> {
                 fit.only.get_or_insert_default().insert(found.id);
             }
         }
+        for group in picks.keys() {
+            fits.entry(group).or_default();
+        }
 
-        let found = fits.into_iter().map(|(group, fit)| {
+        let mut found = vec![];
+        let mut more = vec![];
+        for (group, fit) in fits {
+            let picks = picks.remove(group).unwrap_or_default();
             let mut reasons: Vec<Reason> = vec![];
-            for names in [&fit.names, &fit.guides] {
+            let chosen = picks.iter().filter_map(|one| Some(named(one.with?)));
+            for (names, sort) in [
+                (&chosen.collect(), false),
+                (&fit.names, true),
+                (&fit.guides, true),
+            ] {
                 let all = names.iter().filter_map(|name| project.reason(name));
                 let mut all = all.collect::<Vec<_>>();
-                all.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+                if sort {
+                    all.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+                }
                 for reason in all {
                     let same = |r: &Reason| (&r.what, &r.file) == (&reason.what, &reason.file);
                     if !reasons.iter().any(same) {
@@ -302,18 +435,42 @@ impl<'a> Shelf<'a> {
                     }
                 }
             }
-            let all = members.get(group).map_or(0, BTreeMap::len) as f32;
-            Fit {
+            let all = members.get(group).map_or(0, BTreeMap::len);
+            // Public projects say nothing about what few of them use. That is
+            // worth all of a collection, but one of many packages isn't.
+            let rare = |name: &String| project.techs.contains_key(name) && !choices::known(name);
+            let known = !fit.names.iter().any(rare);
+            let own = fit.only.is_none() && !fit.names.is_empty();
+            let few = !fit.names.is_empty() && all <= FEW;
+            let only = if own && (few || picks.is_empty()) {
+                None
+            } else if picks.is_empty() || few || !known {
+                let some = fit.only.into_iter().flatten();
+                Some(some.chain(picks.iter().map(|one| one.id)).collect())
+            } else {
+                Some(picks.iter().map(|one| one.id).collect())
+            };
+            let only = only.filter(|only: &BTreeSet<_>| (only.len() as f32) < all as f32 * MOSTLY);
+            let fits = !picks.is_empty() || few || !known;
+            let to = if fits { &mut found } else { &mut more };
+            to.push(Fit {
                 group,
                 reasons,
-                only: fit.only.filter(|only| (only.len() as f32) < all * MOSTLY),
-            }
-        });
-        let mut found = found.collect::<Vec<_>>();
-        let first = |fit: &Fit| fit.reasons.first().map_or(0., |reason| reason.weight);
-        found.sort_by(|a, b| {
+                only,
+                picks,
+            });
+        }
+        // Many projects could have told if anything stood out for these.
+        let told = |reason: &Reason| choices::known(&named(&reason.name));
+        let rank = |fit: &Fit| match (fit.picks.first(), fit.reasons.first()) {
+            (Some(pick), _) => pick.share,
+            (None, Some(reason)) => f64::from(reason.weight) * if told(reason) { 5. } else { 20. },
+            (None, None) => 0.,
+        };
+        found.sort_by(|a, b| rank(b).total_cmp(&rank(a)));
+        more.sort_by(|a, b| {
             let part = a.only.is_some().cmp(&b.only.is_some());
-            part.then(first(b).total_cmp(&first(a)))
+            part.then(rank(b).total_cmp(&rank(a)))
         });
         let mut seen = HashSet::new();
         let missing = stack.techs.iter().map(|tech| named(tech.name));
@@ -321,6 +478,8 @@ impl<'a> Shelf<'a> {
         Found {
             missing: missing.filter_map(|term| project.reason(&term)).collect(),
             fits: found,
+            more,
+            absent,
         }
     }
 

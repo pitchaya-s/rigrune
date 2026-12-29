@@ -71,6 +71,12 @@ pub(super) fn known() -> impl Iterator<Item = &'static str> {
     rules().iter().flat_map(|rule| [&*rule.name, &*rule.id])
 }
 
+/// What sort of technology it is, such as `framework`.
+pub(super) fn kind(name: &str) -> Option<&'static str> {
+    let rule = rules().iter().find(|rule| rule.name == name);
+    rule.map(|rule| rule.kind.as_str())
+}
+
 /// A technology that a project uses.
 #[derive(Clone, Debug)]
 pub(crate) struct Tech {

@@ -1,0 +1,316 @@
+//! What public projects choose for the technologies they use.
+//! `scripts/update-choices.mjs` counts it and writes `choices.json`.
+use super::{
+    reader,
+    words::{Vocabulary, common, named, words},
+};
+use crate::inventory::Resource;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::LazyLock,
+};
+
+/// With fewer projects than this, nobody can say what most of them choose.
+const ENOUGH: usize = 40;
+
+#[derive(Deserialize)]
+struct Table {
+    skills: Vec<Choice>,
+    servers: Vec<Choice>,
+    technologies: HashMap<String, Counted>,
+}
+
+/// A skill or MCP server that many projects have.
+#[derive(Deserialize, Serialize, Debug)]
+pub(crate) struct Choice {
+    pub name: String,
+    /// The repository of a skill.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// Its folder there, unless it's gone or deprecated.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
+    /// The package or host of a server.
+    #[serde(skip_serializing)]
+    is: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub args: Option<Vec<String>>,
+    /// How many of all projects have it, when it suits any of them.
+    #[serde(skip_serializing)]
+    any: Option<f64>,
+    /// The technologies in its name.
+    #[serde(skip)]
+    names: Vec<String>,
+    /// The ones in its description.
+    #[serde(skip)]
+    mentions: Vec<String>,
+}
+
+/// What projects with a technology have: which one, and how many percent.
+#[derive(Deserialize)]
+struct Counted {
+    /// The projects that list their skills, and those that list servers.
+    n: [usize; 2],
+    skills: Vec<(usize, f64)>,
+    servers: Vec<(usize, f64)>,
+}
+
+/// Something to suggest, and how many percent of projects have it.
+#[derive(Clone, Copy, Serialize, Debug)]
+pub(crate) struct Pick {
+    #[serde(flatten)]
+    pub choice: &'static Choice,
+    pub share: f64,
+    /// The name of the technology those projects use. None for any project.
+    pub with: Option<&'static str>,
+}
+
+static TABLE: LazyLock<Table> = LazyLock::new(|| {
+    let mut table: Table =
+        serde_json::from_str(include_str!("choices.json")).expect("the choices are valid");
+    let mut vocabulary = Vocabulary::default();
+    for name in reader::known() {
+        vocabulary.add(name);
+    }
+    for choice in table.skills.iter_mut().chain(&mut table.servers) {
+        let find = |text: &str| {
+            let names = vocabulary.find(&words(text)).into_iter();
+            let names = names.map(|(name, _)| name);
+            // Every project with JavaScript has Node.js, and few say so.
+            let names = names.filter(|name| !common(name) && name != "nodejs");
+            names.collect::<Vec<_>>()
+        };
+        choice.names = find(&choice.name);
+        choice.mentions = find(choice.about.as_deref().unwrap_or_default());
+        // Vercel puts its name on guides to React, which aren't about hosting.
+        let hosting = choice.mentions.iter().any(|name| name == "vercel");
+        if choice.names == ["vercel"] && !choice.mentions.is_empty() && !hosting {
+            choice.names = choice.mentions.clone();
+        } else if choice.names.len() > 1 {
+            choice.names.retain(|name| name != "vercel");
+        }
+    }
+    table
+});
+/// The technologies by the name to compare.
+static TECHNOLOGIES: LazyLock<HashMap<String, Technology>> = LazyLock::new(|| {
+    let all = TABLE.technologies.iter().map(|(name, counted)| {
+        let kind = reader::kind(name).unwrap_or_default();
+        let one = Technology {
+            name,
+            counted,
+            base: ["framework", "ui_framework"].contains(&kind),
+            aside: ["ci", "linter", "builder", "app", "monitoring"].contains(&kind),
+        };
+        (named(name), one)
+    });
+    all.collect()
+});
+struct Technology {
+    name: &'static str,
+    counted: &'static Counted,
+    /// What a project is built on.
+    base: bool,
+    /// It says little about what the work is.
+    aside: bool,
+}
+
+/// What projects with these technologies choose, the most chosen first.
+pub(super) fn picks<'a>(
+    techs: impl Iterator<Item = &'a String>,
+    has: impl Fn(&str) -> bool,
+) -> Vec<Pick> {
+    // "tauri-v2" often goes with Rust, but only suits a project with Tauri.
+    let suits = |choice: &Choice| {
+        let postgres = ["postgresql", "supabase", "neon"];
+        let mut names = choice.names.iter();
+        names.all(|name| has(name) || name == postgres[0] && postgres.iter().any(|name| has(name)))
+    };
+    let mut found = BTreeMap::<Key, Vec<(bool, bool, Pick)>>::new();
+    for term in techs {
+        let Some(tech) = TECHNOLOGIES.get(term) else {
+            continue;
+        };
+        let rows = [
+            (&TABLE.skills, &tech.counted.skills),
+            (&TABLE.servers, &tech.counted.servers),
+        ];
+        let rows = rows.into_iter().flat_map(|(all, some)| {
+            let some = some.iter();
+            some.map(|(i, share)| (&all[*i], *share))
+        });
+        for (choice, share) in rows {
+            let about = choice.names.contains(term);
+            if suits(choice) && (!tech.aside || about || choice.mentions.contains(term)) {
+                let with = Some(tech.name);
+                let pick = Pick {
+                    choice,
+                    share,
+                    with,
+                };
+                let all = found.entry(key(choice)).or_default();
+                all.push((about, tech.base, pick));
+            }
+        }
+    }
+    // A guide to React is there for React, also when more of the projects with
+    // something else have it. A guide to design is there for what they are
+    // built on, unless something else says much more.
+    let picks = found.into_values().filter_map(|all| {
+        let most = all.iter().map(|(.., pick)| pick.share);
+        let near = most.fold(0., f64::max) * 0.6;
+        let all = all.into_iter().max_by(|(a, x, p), (b, y, q)| {
+            let base = (*x && p.share >= near).cmp(&(*y && q.share >= near));
+            a.cmp(b).then(base).then(p.share.total_cmp(&q.share))
+        });
+        all.map(|(.., pick)| pick)
+    });
+    sorted(picks)
+}
+
+fn sorted(picks: impl Iterator<Item = Pick>) -> Vec<Pick> {
+    let mut picks = picks.collect::<Vec<_>>();
+    picks.sort_by(|a, b| b.share.total_cmp(&a.share));
+    picks
+}
+
+/// What projects choose whatever they are made of.
+pub(super) fn everywhere() -> Vec<Pick> {
+    let all = TABLE.skills.iter().chain(&TABLE.servers);
+    sorted(all.filter_map(|choice| {
+        Some(Pick {
+            choice,
+            share: choice.any?,
+            with: None,
+        })
+    }))
+}
+
+/// Whether enough projects use a technology to know what they choose for it.
+pub(super) fn known(term: &str) -> bool {
+    let counted = TECHNOLOGIES.get(term);
+    counted.is_some_and(|tech| tech.counted.n[0] >= ENOUGH)
+}
+
+/// What an MCP server is, by its package or its host.
+fn launched(item: &Resource) -> Vec<String> {
+    let Ok(server) = crate::mcp::canonical(item) else {
+        return vec![];
+    };
+    let args = server["args"].as_array().into_iter().flatten();
+    let all = [&server["url"], &server["command"]].into_iter().chain(args);
+    let all = all.filter_map(|value| value.as_str());
+    all.map(|text| {
+        if let Some((_, rest)) = text.split_once("://") {
+            let host = rest.split(['/', ':', '?']).next();
+            return host.unwrap_or(rest).to_lowercase();
+        }
+        let name = text.strip_prefix("npm:").unwrap_or(text);
+        // The first letter can be the `@` of a scope.
+        let version = name.char_indices().skip(1);
+        let version = version.filter(|(_, c)| ['@', '='].contains(c));
+        let end = version.map(|(at, _)| at).next();
+        name[..end.unwrap_or(name.len())].to_lowercase()
+    })
+    .collect()
+}
+
+/// Which choices are in a library.
+pub(super) struct Owned {
+    /// By the choice, where the resource is in what the library was read from.
+    at: HashMap<Key, usize>,
+    /// The names of everything on this computer.
+    names: HashSet<(bool, String)>,
+}
+type Key = (bool, &'static str, Option<&'static str>);
+
+/// A server is the same one with a package or an address.
+fn key(choice: &'static Choice) -> Key {
+    (choice.from.is_none(), &choice.name, choice.from.as_deref())
+}
+
+impl Owned {
+    /// Takes the resources of the library with the repository of each, and
+    /// everything there is.
+    pub fn new<'a>(
+        library: impl Iterator<Item = (&'a Resource, Option<&'a str>)>,
+        all: &'a [Resource],
+    ) -> Self {
+        let mut skills = HashMap::<&str, Vec<_>>::new();
+        let mut servers = HashMap::<String, usize>::new();
+        for (at, (item, repo)) in library.enumerate() {
+            match item.kind {
+                "Skill" => skills.entry(&item.name).or_default().push((item, repo, at)),
+                "MCP" => {
+                    for name in launched(item) {
+                        servers.entry(name).or_insert(at);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let owner = |repo: &str| repo.split('/').next().unwrap_or(repo).to_lowercase();
+        let skill = |choice: &Choice| {
+            let folder = choice.path.as_deref().and_then(|p| p.rsplit('/').next());
+            let names = [Some(choice.name.as_str()), folder];
+            let from = choice.from.as_deref().unwrap_or_default();
+            let all = names.into_iter().flatten().filter_map(|n| skills.get(n));
+            let all = all.flatten().filter_map(|(item, repo, at)| {
+                let rank = match repo {
+                    Some(repo) if repo.eq_ignore_ascii_case(from) => 0,
+                    Some(repo) if owner(repo) == owner(from) => 1,
+                    // "vue-best-practices" from elsewhere is about the same.
+                    // Any skill can be called "design".
+                    _ if item.name.contains('-') => 2 + usize::from(repo.is_some()),
+                    _ => return None,
+                };
+                Some((rank, &item.id, *at))
+            });
+            all.min().map(|(_, _, at)| at)
+        };
+        let server = |choice: &Choice| servers.get(choice.is.as_deref()?).copied();
+        let skills = TABLE.skills.iter().map(|one| (one, skill(one)));
+        let servers = TABLE.servers.iter().map(|one| (one, server(one)));
+        let at = skills.chain(servers);
+        let names = all.iter().flat_map(|item| match item.kind {
+            "Skill" => vec![(false, item.name.to_lowercase())],
+            "MCP" => {
+                let names = launched(item).into_iter().chain([item.name.to_lowercase()]);
+                names.map(|name| (true, name)).collect()
+            }
+            _ => vec![],
+        });
+        Self {
+            at: at.filter_map(|(one, at)| Some((key(one), at?))).collect(),
+            names: names.collect(),
+        }
+    }
+
+    /// Where in the library it is.
+    pub fn at(&self, choice: &'static Choice) -> Option<usize> {
+        self.at.get(&key(choice)).copied()
+    }
+
+    /// Whether something here has its name.
+    pub fn named(&self, choice: &Choice) -> bool {
+        let server = choice.from.is_none();
+        let mut names = [Some(&choice.name), choice.is.as_ref()]
+            .into_iter()
+            .flatten();
+        names.any(|name| self.names.contains(&(server, name.to_lowercase())))
+    }
+}
+
+impl Choice {
+    /// Whether to offer it to someone who doesn't have it.
+    pub fn offer(&self, has: impl Fn(&str) -> bool) -> bool {
+        // In a library, its collections say what it is about.
+        (self.mentions.is_empty() || self.mentions.iter().any(|name| has(name)))
+            && (self.path.is_some() || self.url.is_some() || self.args.is_some())
+    }
+}

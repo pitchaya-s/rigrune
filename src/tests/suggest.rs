@@ -1,9 +1,22 @@
 use super::*;
 
+fn guide(f: &Fixture, name: &str, about: &str, group: &str) -> Result<()> {
+    let folder = f.source.join(name);
+    fs::create_dir(&folder)?;
+    let text = format!("---\nname: {name}\ndescription: {about}\n---\n");
+    fs::write(folder.join("SKILL.md"), text)?;
+    f.change_catalog(|catalog| {
+        catalog.add_group(group);
+        let id = folder.display().to_string();
+        let labels = catalog.labels.entry(id).or_default();
+        labels.groups.insert(group.into());
+    })
+}
+
 /// The library with a few guides, by collection.
 fn guides(f: &Fixture) -> Result<()> {
     for (name, about, group) in [
-        ("react-best-practices", "React components", "Frontend/React"),
+        ("react-components", "React components", "Frontend/React"),
         ("form-design", "Forms that people finish", "Frontend/React"),
         ("react-motion", "Move things", "Frontend/React/Animation"),
         ("react-native-expert", "React Native apps", "Mobile"),
@@ -12,16 +25,7 @@ fn guides(f: &Fixture) -> Result<()> {
         ("jest", "Tests with Jest", "Vitest and Jest"),
         ("vue", "Vue components", "Frontend/Vue"),
     ] {
-        let folder = f.source.join(name);
-        fs::create_dir(&folder)?;
-        let text = format!("---\nname: {name}\ndescription: {about}\n---\n");
-        fs::write(folder.join("SKILL.md"), text)?;
-        f.change_catalog(|catalog| {
-            catalog.add_group(group);
-            let id = folder.display().to_string();
-            let labels = catalog.labels.entry(id).or_default();
-            labels.groups.insert(group.into());
-        })?;
+        guide(f, name, about, group)?;
     }
     Ok(())
 }
@@ -96,5 +100,47 @@ fn a_project_gets_the_collections_for_what_it_uses() -> Result<()> {
     let groups = ["Vitest and Jest".to_owned()].into();
     let tokens = f.lib.execute(Request::Weigh { groups })?;
     assert_eq!(tokens["tokens"].as_object().unwrap().len(), 2);
+    Ok(())
+}
+
+#[test]
+fn what_public_projects_choose_comes_first() -> Result<()> {
+    let f = Fixture::new()?;
+    guide(&f, "rust-best-practices", "Rust", "Languages/Rust")?;
+    for n in 0..9 {
+        guide(&f, &format!("rust-part-{n}"), "Rust", "Languages/Rust")?;
+        guide(&f, &format!("docker-part-{n}"), "Docker", "Docker")?;
+    }
+    guide(&f, "grill-me", "Questions about a plan", "Everyday")?;
+    fs::write(
+        f.project.join("Cargo.toml"),
+        "[dependencies]\nserde = '1'\n",
+    )?;
+    fs::write(f.project.join("main.rs"), "x".repeat(900))?;
+    fs::write(f.project.join("Dockerfile"), "FROM scratch\n")?;
+
+    let folders = Some(vec![f.project.clone()]);
+    let found = f.lib.execute(Request::Suggest { folders })?;
+    let id = |name: &str| f.source.join(name).display().to_string();
+    let groups = |found: &Value, key: &str| -> Vec<String> {
+        let all = found[key].as_array().unwrap().iter();
+        all.map(|fit| fit["group"].as_str().unwrap().into())
+            .collect()
+    };
+    let project = &found["projects"][0];
+    assert_eq!(groups(project, "collections"), ["Languages/Rust"]);
+    let rust = &project["collections"][0];
+    assert_eq!(rust["only"], json!([id("rust-best-practices")]));
+    assert_eq!(rust["picks"][0]["with"], "Rust");
+    assert_eq!(groups(project, "more"), ["Docker"]);
+    // Many Rust projects have it, and this one has nothing to do with Tauri.
+    let offered = |found: &Value, name: &str| {
+        let absent = found["absent"].as_array().unwrap().iter();
+        absent.map(|one| &one["name"]).any(|one| one == name)
+    };
+    assert!(!offered(project, "tauri-v2"));
+    let everywhere = &found["everywhere"];
+    assert_eq!(groups(everywhere, "collections"), ["Everyday"]);
+    assert!(offered(everywhere, "frontend-design") && !offered(everywhere, "grill-me"));
     Ok(())
 }

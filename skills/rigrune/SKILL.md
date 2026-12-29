@@ -49,11 +49,17 @@ rigrune deploy --update                            # everything that is behind
 rigrune deploy Research codex --remove
 ```
 
-To give a project what suits it, run `rigrune project suggest` in its folder. It reads what the project uses and picks from the user's library, and changes nothing without `--yes`. Each entry of `technologies` has the file that shows it, `items` with the `pick`, what `loads` there already, and how many `more` there are, which `--more` lists. You know the project better than the picks do, so drop what doesn't help and swap what fits worse. Tell the user what you would deploy and why, then run it again with `--yes`, and `--skip NAME` or `--add NAME` for each change.
+To give a project what suits it, run `rigrune project suggest` in its folder. It reads what the project uses, picks what public projects with the same technologies use most from the user's library, and changes nothing without `--yes`. Under `projects`:
+
+- `collections` are the suggestions. `picks` says how common each choice is, as a `share` in percent of the projects `with` that technology. `only` lists the resources it would deploy, and is null for a whole collection. `reasons` names the files that show what the project uses.
+- `more` are other collections about what the project uses, which `--more` adds whole.
+- `absent` are common choices that the library doesn't have, with what `rigrune install` or `rigrune mcp add` needs to get them.
+
+You know the project better than the numbers do, so leave out what doesn't help. Tell the user what you would deploy and why, then run it again with `--yes`, and `--skip NAME` for each collection or technology to leave out. `--home` suggests what suits any project.
 
 ```bash
 rigrune project suggest
-rigrune project suggest --skip Docker --add stripe-cli --harness codex,claude --yes
+rigrune project suggest --skip Docker --harness codex,claude --yes
 ```
 
 A project can list what it needs in an `apm.yml`. `rigrune project install` puts that into a collection and deploys it to the project, and `rigrune project save COLLECTION` writes the file from a collection. Both take the project's folder as the last argument. Without `--yes`, `install` only shows what it found: `items`, what it leaves out and why in `left`, and `can`.

@@ -1,8 +1,8 @@
-//! Suggest which collections suit a project, and deploy them there.
+//! Suggest what in the library suits a project, and deploy it there.
 use super::{
     client::*,
     deploy,
-    names::{Names, counted, listed, short},
+    names::{Names, counted, listed, short, typed},
     review::Consent,
     rows::{self, Answers},
 };
@@ -11,9 +11,9 @@ use crate::{
     deploy::{Action, batch::Selection},
 };
 use anyhow::{Result, bail, ensure};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     path::{Path, PathBuf},
 };
 
@@ -25,6 +25,12 @@ pub(super) struct Suggest {
     /// Every project you added, and the ones where you used a harness
     #[arg(long, conflicts_with = "folders")]
     all: bool,
+    /// What suits any project, to deploy to Home
+    #[arg(long, conflicts_with_all = ["folders", "all", "more"])]
+    home: bool,
+    /// Also deploy the other collections about what the project uses
+    #[arg(long)]
+    more: bool,
     /// Deploy to these, instead of the ones you use in the project
     #[arg(long, value_name = "HARNESS", value_delimiter = ',')]
     harness: Vec<String>,
@@ -56,11 +62,25 @@ struct Plan<'a> {
     project: &'a Value,
     harnesses: Vec<String>,
     skip: &'a [String],
+    more: bool,
 }
 
 impl<'a> Plan<'a> {
-    fn folder(&self) -> &'a str {
-        text(&self.project["folder"])
+    /// The folder of the project. Home has none.
+    fn folder(&self) -> Option<&'a str> {
+        self.project["folder"].as_str()
+    }
+
+    fn place(&self, home: &str) -> String {
+        let folder = self.folder().map(|folder| safe(&short(folder, home)));
+        folder.unwrap_or_else(|| "Home".into())
+    }
+
+    /// The collections to deploy.
+    fn fits(&self) -> impl Iterator<Item = &'a Value> {
+        let more = if self.more { "more" } else { "" };
+        let all = list(self.project, "collections").iter();
+        all.chain(list(self.project, more))
     }
 
     /// The harnesses that would get a collection.
@@ -76,7 +96,7 @@ impl<'a> Plan<'a> {
 
     fn rows(&self, scan: &Value) -> Vec<Selection> {
         let mut rows = vec![];
-        for fit in list(self.project, "collections") {
+        for fit in self.fits() {
             let group = text(&fit["group"]);
             let all = scan["memberships"][group].as_object();
             let all = all.into_iter().flatten().map(|(id, _)| id);
@@ -88,7 +108,7 @@ impl<'a> Plan<'a> {
                 target: Target {
                     group: group.into(),
                     harness: harness.into(),
-                    project: Some(self.folder().into()),
+                    project: self.folder().map(Into::into),
                 },
                 action: Action::Enable,
                 adopt: false,
@@ -105,6 +125,7 @@ pub(super) fn run(c: &Client, choice: Suggest) -> Result<()> {
     let harnesses = harnesses.collect::<Result<Vec<String>>>()?;
     let scan = c.call(Request::Scan)?;
     let folders = match (choice.all, choice.folders.as_slice()) {
+        _ if choice.home => Some(vec![]),
         (true, _) => None,
         (_, []) => Some(vec![folder(c, &scan, Path::new("."))?]),
         (_, some) => {
@@ -116,15 +137,20 @@ pub(super) fn run(c: &Client, choice: Suggest) -> Result<()> {
     if !choice.yes && !c.words() {
         return c.print(&report);
     }
-    let projects = list(&report, "projects");
+    let projects = match choice.home {
+        true => std::slice::from_ref(&report["everywhere"]),
+        false => list(&report, "projects"),
+    };
     ensure!(
         !projects.is_empty(),
         c.hint("You have no projects yet. Name a folder: rigrune project suggest PATH")
     );
     for word in &choice.skip {
-        let mut fits = projects.iter().flat_map(|p| list(p, "collections"));
+        let all = |key| projects.iter().flat_map(move |p| list(p, key));
         ensure!(
-            fits.any(|fit| means(fit, word)),
+            all("collections")
+                .chain(all("more"))
+                .any(|fit| means(fit, word)),
             "Nothing called {word} is suggested"
         );
     }
@@ -137,25 +163,26 @@ pub(super) fn run(c: &Client, choice: Suggest) -> Result<()> {
             harnesses.clone()
         },
         skip: &choice.skip,
+        more: choice.more,
     });
     let plans = plans.collect::<Vec<_>>();
     let home = text(&scan["home"]);
     if c.words() {
         for plan in &plans {
-            show(plan, home)?;
+            show(c, plan, &scan)?;
         }
         missing(c, projects)?;
     }
     for plan in &plans {
-        if plan.harnesses.is_empty() && !list(plan.project, "collections").is_empty() {
-            let place = safe(&short(plan.folder(), home));
+        if plan.harnesses.is_empty() && plan.fits().next().is_some() {
+            let place = plan.place(home);
             bail!("Say which harnesses {place} is for, with --harness");
         }
     }
     let rows = plans.iter().flat_map(|plan| plan.rows(&scan));
     let rows = rows.collect::<Vec<_>>();
     if rows.is_empty() {
-        let report = serde_json::json!({"changes": [], "projects": report["projects"]});
+        let report = json!({"changes": [], "projects": projects});
         return c.say(&report, || "\nThere is nothing to deploy.".into());
     }
     let consent = Consent {
@@ -219,7 +246,30 @@ fn contents(fit: &Value) -> String {
     }
 }
 
-fn why(fit: &Value) -> String {
+/// How many public projects have something.
+pub(super) fn share(pick: &Value) -> String {
+    let percent = pick["share"].as_f64().unwrap_or(0.).round();
+    match pick["with"].as_str() {
+        Some(with) => format!("{percent}% of projects with {with}"),
+        None => format!("{percent}% of projects"),
+    }
+}
+
+/// What many projects choose, or else what in the project says so.
+fn why(fit: &Value, names: &HashMap<&str, &str>) -> String {
+    let picks = list(fit, "picks");
+    let some = picks.iter().take(3).map(|pick| {
+        let id = text(&pick["id"]);
+        let name = names.get(id).copied().unwrap_or(id);
+        let share = share(pick).replace(" of projects", "");
+        format!("{name} ({share})")
+    });
+    let more = picks.len().saturating_sub(3);
+    let rest = (more > 0).then(|| format!("{more} more"));
+    let some = some.chain(rest).collect::<Vec<_>>();
+    if !some.is_empty() {
+        return some.join(", ");
+    }
     let reasons = list(fit, "reasons").iter().take(3).map(|reason| {
         let (name, what, file) = (
             safe(text(&reason["name"])),
@@ -236,23 +286,19 @@ fn why(fit: &Value) -> String {
     reasons.collect::<Vec<_>>().join(", ")
 }
 
-fn show(plan: &Plan, home: &str) -> Result<()> {
+fn show(c: &Client, plan: &Plan, scan: &Value) -> Result<()> {
     let project = plan.project;
-    let place = safe(&short(plan.folder(), home));
     let to = match plan.harnesses.as_slice() {
         [] => String::new(),
         some => format!(", for {}", listed(some)),
     };
+    let place = plan.place(text(&scan["home"]));
     write_line(format!("\n{place}{to}\n"))?;
-    let fits = list(project, "collections");
-    if fits.is_empty() {
-        return write_line(match list(project, "technologies") {
-            [] => "  RigRune found no package files or code here that it knows.",
-            _ => "  Your library has no collection for what this project uses.",
-        });
-    }
+    let items = list(&scan["inventory"], "items").iter();
+    let names = items.map(|item| (text(&item["id"]), text(&item["name"])));
+    let names = names.collect::<HashMap<_, _>>();
     let mut total = BTreeMap::<&str, u64>::new();
-    let rows = fits.iter().map(|fit| {
+    let rows = plan.fits().map(|fit| {
         let new = plan.wanted(fit);
         for harness in &new {
             let tokens = fit["tokens"][harness].as_u64();
@@ -268,11 +314,20 @@ fn show(plan: &Plan, home: &str) -> Result<()> {
             if there {
                 "There already".into()
             } else {
-                why(fit)
+                why(fit, &names)
             },
         ]
     });
     let rows = rows.collect::<Vec<_>>();
+    if rows.is_empty() {
+        write_line(match plan.folder() {
+            None => "  Your library has nothing that many projects have.",
+            Some(_) if list(project, "technologies").is_empty() => {
+                "  RigRune found no package files or code here that it knows."
+            }
+            _ => "  Your library has nothing that stands out for this project.",
+        })?;
+    }
     deploy::columns(&rows)?;
     let weights = total.iter().filter(|(_, tokens)| **tokens > 0);
     let weights = weights.map(|(harness, tokens)| format!("{tokens} tokens in {harness}"));
@@ -282,6 +337,47 @@ fn show(plan: &Plan, home: &str) -> Result<()> {
         write_line(format!(
             "\n  Adds about {weights} to the start of a session"
         ))?;
+    }
+    if plan.fits().any(|fit| !list(fit, "picks").is_empty()) {
+        write_line(match plan.folder() {
+            Some(_) => {
+                "  Percentages are from public projects on GitHub that use the same technology"
+            }
+            None => "  Percentages are from public projects on GitHub",
+        })?;
+    }
+    let more = list(project, "more").iter();
+    let more = more.map(|fit| text(&fit["group"]).to_owned());
+    let more = more.collect::<Vec<_>>();
+    if !plan.more && !more.is_empty() {
+        write_line(format!(
+            "\n  Also about what it uses, with --more: {}",
+            safe(&more.join(", "))
+        ))?;
+    }
+    let absent = list(project, "absent").iter().take(5);
+    let absent = absent.map(|one| {
+        let get = match (&one["from"], &one["url"]) {
+            (Value::String(repo), _) => {
+                let path = text(&one["path"]);
+                format!("rigrune install {repo} --path {}", typed(path))
+            }
+            (_, Value::String(url)) => format!("rigrune mcp add {url}"),
+            _ => {
+                let args = list(one, "args").iter().map(text).collect::<Vec<_>>();
+                format!("rigrune mcp add -- npx -y {}", args.join(" "))
+            }
+        };
+        [
+            format!("  {}", text(&one["name"])),
+            share(one),
+            c.hint(get).to_string(),
+        ]
+    });
+    let absent = absent.collect::<Vec<_>>();
+    if !absent.is_empty() {
+        write_line("\n  Other projects have these, and your library doesn't:")?;
+        deploy::columns(&absent)?;
     }
     Ok(())
 }
@@ -296,7 +392,7 @@ fn missing(c: &Client, projects: &[Value]) -> Result<()> {
     };
     let search = c.hint(format!(
         "rigrune discover search {}",
-        super::names::typed(&first.to_lowercase())
+        typed(&first.to_lowercase())
     ));
     let names = names.iter().cloned().collect::<Vec<_>>().join(", ");
     write_line(format!(

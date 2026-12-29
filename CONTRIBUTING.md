@@ -59,6 +59,15 @@ node scripts/update-stack-rules.mjs /tmp/stack-analyser
 
 Add what is missing there to `src/stack/own.json`.
 
+`src/stack/choices.json` says which skills and MCP servers public projects choose for each technology. [Suggestions for a project](docs/projects.md#how-rigrune-picks) come from it. Refresh it now and then, because people change what they use:
+
+```sh
+cargo build --release
+node scripts/update-choices.mjs ~/.cache/rigrune-choices
+```
+
+The script reads public repositories with your GitHub sign-in and takes a few hours. It leaves 1,000 of your 5,000 requests an hour for your other tools, and goes on where it stopped when you give it the same folder. The table has no names of projects or people, only counts and the skills and servers themselves. Read the diff before you commit it: a skill that nobody knows shouldn't be near the top.
+
 ## Documentation
 
 The guides in `docs/` are built with MkDocs Material. Preview them with Python 3:
