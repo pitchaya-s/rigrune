@@ -8,6 +8,7 @@ import {
   useHarnesses,
   usePreferences,
 } from "../settings/preferences";
+import { dragLabel } from "../components/dragLabel";
 import { RuneMark } from "../components/RuneMark";
 import {
   BookMarked,
@@ -397,6 +398,7 @@ export function Sidebar({
             onDragStart={(e) => {
               e.dataTransfer.effectAllowed = "move";
               e.dataTransfer.setData(collectionType, g);
+              dragLabel(e, e.currentTarget);
               setDragging(g);
             }}
             onDragEnd={() => {

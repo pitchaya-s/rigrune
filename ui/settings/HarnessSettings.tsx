@@ -5,6 +5,7 @@ import {
   ChevronUp,
   GripVertical,
 } from "lucide-react";
+import { dragLabel } from "../components/dragLabel";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { SwitchButton } from "../components/SwitchButton";
 import { cn, line, outline } from "../components/ui";
@@ -87,6 +88,7 @@ export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = "move";
                   e.dataTransfer.setData("text/plain", name);
+                  dragLabel(e, e.currentTarget);
                   setDrag(i);
                 }}
                 onDragEnd={() => {

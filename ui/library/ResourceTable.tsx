@@ -36,6 +36,7 @@ import {
 import { ago, listNames, type Activity } from "./activity";
 import { CollectionChips } from "./CollectionChips";
 import { useResourceColumns } from "./useResourceColumns";
+import { dragLabel } from "../components/dragLabel";
 import { ResourceIcon } from "../components/resources/ResourceIcon";
 import { resolveIcon } from "../components/resources/icons";
 import { notices } from "../app/scanNotices";
@@ -347,9 +348,10 @@ export function ResourceTable({
               ref={r.id === focus ? focused : undefined}
               style={grid}
               draggable
-              onDragStart={(e) =>
-                e.dataTransfer.setData("application/x-rigrune", r.id)
-              }
+              onDragStart={(e) => {
+                e.dataTransfer.setData("application/x-rigrune", r.id);
+                dragLabel(e, e.currentTarget.querySelector("button")!);
+              }}
               className={cn(
                 gridRow(compact, current, selectedIds.has(r.id)),
                 "scroll-my-11",
