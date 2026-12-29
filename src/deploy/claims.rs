@@ -110,6 +110,11 @@ impl Planner<'_> {
                     ids.remove(&rival.id);
                 }
             }
+            if !shares && let Some(other) = self.taken_by(id, &path) {
+                let reason = format!("{other} already has another one at {}", path.display());
+                self.leave_out(item, &reason, &mut exclusions);
+                continue;
+            }
             if !shares && !self.settle(item, &path, &mut exclusions)? {
                 continue;
             }
@@ -125,6 +130,14 @@ impl Planner<'_> {
         Ok(!assignment.claims.is_empty()
             || !self.covered.is_empty()
             || !self.plan.blocked.is_empty())
+    }
+
+    /// The collection that puts another resource at `path`.
+    fn taken_by(&self, id: &str, path: &Path) -> Option<&str> {
+        let mut others = self.others.iter().filter(|a| a.target != self.target);
+        others
+            .find(|a| a.claims.get(path).is_some_and(|ids| !ids.contains(id)))
+            .map(|a| a.target.group.as_str())
     }
 
     /// A copy or an entry still works after its source has gone. A link

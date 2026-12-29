@@ -124,6 +124,92 @@ fn one_collection_takes_over_what_another_gives_up() -> Result<()> {
 }
 
 #[test]
+fn collections_with_the_same_skills_change_in_one_review() -> Result<()> {
+    let f = Fixture::new()?;
+    let second = f.source.with_file_name("second");
+    for (root, name) in [(&f.source, "extra"), (&second, "review"), (&second, "lint")] {
+        let folder = root.join(name);
+        fs::create_dir_all(&folder)?;
+        let text = format!("---\ndescription: {name} from elsewhere\n---");
+        fs::write(folder.join("SKILL.md"), text)?;
+    }
+    let id = |root: &Path, name: &str| root.join(name).to_str().unwrap().to_owned();
+    f.change_catalog(|c| {
+        c.sources.insert(second.clone());
+        c.groups.insert("Other".into());
+        for (group, item) in [
+            ("Shared", id(&f.source, "extra")),
+            ("Other", id(&second, "review")),
+            ("Other", id(&second, "lint")),
+        ] {
+            c.labels
+                .entry(item)
+                .or_default()
+                .groups
+                .insert(group.into());
+        }
+    })?;
+    let link = |name: &str| fs::read_link(f.project.join(".claude/skills").join(name)).ok();
+    let apply = |rows: &[(&str, &str, &[String])]| -> Result<Value> {
+        let rows = rows
+            .iter()
+            .map(|(group, action, exclude)| {
+                json!({"target":{"group":group,"harness":"Claude Code","project":f.project},"action":action,"exclude":exclude})
+            })
+            .collect::<Vec<_>>();
+        let version = f.lib.execute(Request::Scan)?["version"].clone();
+        let send = |review: Value| {
+            f.lib.execute(serde_json::from_value(
+                json!({"action":"batch","version":version,"rows":rows,"review":review}),
+            )?)
+        };
+        let plan = send(Value::Null)?;
+        assert_eq!(plan["blocked"], json!([]));
+        send(plan["review"].clone())?;
+        Ok(plan["changes"].clone())
+    };
+    let review = [id(&f.source, "review")];
+    let extra = [id(&f.source, "extra")];
+    apply(&[("Shared", "enable", &[])])?;
+    // One stays as it is while another collection wants the same skill.
+    apply(&[
+        ("Work/Review", "enable", &[]),
+        ("Shared", "refresh", &extra),
+    ])?;
+    assert!(link("review").is_some() && link("extra").is_none());
+    // Both give it up, one of them entirely.
+    let changes = apply(&[("Shared", "refresh", &[]), ("Work/Review", "disable", &[])])?;
+    assert!(link("review").is_some(), "{changes}");
+    apply(&[
+        ("Work/Review", "enable", &[]),
+        ("Shared", "refresh", &review),
+    ])?;
+    assert!(link("review").is_some());
+    apply(&[("Shared", "refresh", &[])])?;
+    let changes = apply(&[
+        ("Shared", "refresh", &review),
+        ("Work/Review", "disable", &[]),
+    ])?;
+    assert!(
+        link("review").is_none() && link("extra").is_some(),
+        "{changes}"
+    );
+    apply(&[("Shared", "disable", &[])])?;
+    // Another skill with the same name stays out.
+    let changes = apply(&[("Other", "enable", &[]), ("Shared", "enable", &[])])?;
+    assert!(
+        changes.to_string().contains("Left out · review"),
+        "{changes}"
+    );
+    assert!(
+        ["review", "extra", "lint"]
+            .iter()
+            .all(|name| link(name).is_some())
+    );
+    Ok(())
+}
+
+#[test]
 fn a_blocked_batch_never_applies_the_other_rows() -> Result<()> {
     let f = Fixture::new()?;
     let hosts = ["Codex", "Claude Code"];

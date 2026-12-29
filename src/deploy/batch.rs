@@ -99,7 +99,8 @@ pub fn plan(
         ..Default::default()
     };
     let mut digests = vec![];
-    let mut affected = BTreeMap::<PathBuf, Vec<(Action, BTreeSet<String>)>>::new();
+    // Who has something at each path, and whether they still do afterwards.
+    let mut affected = BTreeMap::<PathBuf, Vec<(bool, BTreeSet<String>)>>::new();
     let mut operations = BTreeMap::<PathBuf, Operation>::new();
     // Settings files, with how many rows write each one.
     let mut settings = BTreeMap::<PathBuf, (usize, Settings)>::new();
@@ -123,8 +124,15 @@ pub fn plan(
             })
     };
     // Removals go before that, so a row can take over what one gives up.
+    // What is deployed keeps its place over new namesakes.
     let mut ordered: Vec<&Selection> = rows.iter().collect();
-    ordered.sort_by_key(|s| (s.action != Action::Disable, !shares(s)));
+    ordered.sort_by_key(|s| {
+        (
+            s.action != Action::Disable,
+            !shares(s),
+            s.action == Action::Enable,
+        )
+    });
     let reviewed: Vec<&Target> = rows.iter().map(|s| &s.target).collect();
     let mut skipped = 0;
     for row in ordered {
@@ -171,6 +179,30 @@ pub fn plan(
             digests.push(plan.review);
             continue;
         }
+        let after = plan.next.into_iter().find(|a| a.target == *target);
+        let mut paths = BTreeMap::new();
+        for a in before.into_iter().chain(after.as_ref()) {
+            paths.extend(a.claims.clone());
+        }
+        for (path, ids) in paths {
+            let claims: &mut Vec<_> = affected.entry(path.clone()).or_default();
+            let known = claims.len();
+            let keeps = after.as_ref().is_some_and(|a| a.claims.contains_key(&path));
+            if keeps {
+                claims.retain(|(kept, _)| *kept);
+            } else if claims.iter().any(|(kept, _)| *kept) {
+                continue;
+            }
+            if claims.len() < known {
+                operations.remove(&path);
+                let (removal, _) = state.replaced.removal(&path, &state.journal);
+                let retained = format!("Shared · retain {} · ", path.display());
+                combined
+                    .changes
+                    .retain(|msg| *msg != removal && !msg.starts_with(&retained));
+            }
+            claims.push((keeps, ids));
+        }
         combined.changes.push(format!("{:?} · {label}", row.action));
         combined.changes.extend(plan.changes);
         combined.blocked.extend(
@@ -182,29 +214,6 @@ pub fn plan(
         combined.merged.extend(plan.merged);
         combined.servers.extend(plan.servers);
         digests.push(plan.review);
-        let after = plan.next.into_iter().find(|a| a.target == *target);
-        let mut paths = BTreeMap::new();
-        for a in before.into_iter().chain(after.as_ref()) {
-            paths.extend(a.claims.clone());
-        }
-        for (path, ids) in paths {
-            let claims: &mut Vec<_> = affected.entry(path.clone()).or_default();
-            let removals = claims.len();
-            if row.action != Action::Disable
-                && after.as_ref().is_some_and(|a| a.claims.contains_key(&path))
-            {
-                claims.retain(|(action, _)| *action != Action::Disable);
-            }
-            if claims.len() < removals {
-                operations.remove(&path);
-                let (removal, _) = state.replaced.removal(&path, &state.journal);
-                let retained = format!("Shared · retain {} · ", path.display());
-                combined
-                    .changes
-                    .retain(|msg| *msg != removal && !msg.starts_with(&retained));
-            }
-            claims.push((row.action, ids));
-        }
         combined.next.retain(|a| a.target != *target);
         if let Some(a) = after {
             combined.next.push(a);
@@ -268,12 +277,12 @@ pub fn plan(
         }
         let same = claims.iter().all(|c| c == &claims[0]);
         let kept = combined.next.iter().any(|a| a.claims.contains_key(&path));
-        if !same || (claims[0].0 == Action::Refresh && !kept) {
+        if !same {
             combined.blocked.push(format!(
                 "Two of these changes share {}. Review them separately.",
                 path.display()
             ));
-        } else if claims[0].0 == Action::Disable && !kept {
+        } else if !kept {
             let receipt = state.owned.get(&path);
             ensure!(
                 matches!(
@@ -287,6 +296,7 @@ pub fn plan(
                 .retain(|msg| !msg.starts_with(&format!("Shared · retain {} · ", path.display())));
             if receipt.is_some_and(|receipt| deploy::matches_receipt(&path, receipt)) {
                 let (change, operation) = state.replaced.removal(&path, &state.journal);
+                combined.changes.retain(|msg| *msg != change);
                 combined.changes.push(change);
                 operations.insert(path, operation);
             } else {
