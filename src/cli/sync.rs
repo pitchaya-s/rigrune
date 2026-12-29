@@ -547,13 +547,13 @@ fn agreed(answer: &str) -> bool {
 /// How many changes don't wait.
 fn going(plan: &Value, hold: &Hold) -> usize {
     let mut hold = hold.clone();
-    let mut left = |name: &&str| {
+    let left = |name: &&str| {
         let waits = side(&mut hold, name);
         let rows = changes(plan, name).iter();
         rows.filter(|row| !waits.contains(text(&row["key"])))
             .count()
     };
-    SIDES.iter().map(|name| left(name)).sum()
+    SIDES.iter().map(left).sum()
 }
 
 /// Whether to go on. Returns the names of changes to hold back first.

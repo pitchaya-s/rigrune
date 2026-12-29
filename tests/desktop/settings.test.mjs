@@ -168,6 +168,8 @@ test("removing the filtered project restores the all-scopes library", async (t) 
   await click("Settings");
   await click("Projects");
   await click("Remove ~/project");
+  // Settings stay open while they save.
+  await page.getByLabel("Remove ~/project").waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
   assert.equal(await scope.innerText(), "Scope");
   await page.locator("main [draggable=true]").first().waitFor();
