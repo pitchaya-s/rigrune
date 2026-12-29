@@ -35,7 +35,9 @@ Type at least two characters. Discover searches online after half a second witho
 
 Search results depend on enabled sources, their indexing and pagination. Duplicate matches and **Hide items in library** can reduce the total. Turn off that option to find skills that share a name with something you already have.
 
-**For you** has recommendations. They use broad topics derived from your library, including names, tags, collections and skill descriptions. The CLI gives favorites more weight and searches enabled directories for relevant items.
+**For you** starts with what public projects with the technologies of [your projects](projects.md#how-rigrune-picks) use most and your library doesn't have, such as **21% with Prisma**. RigRune finds these on your machine.
+
+The rest comes from the enabled directories, by broad topics of what your harnesses load, or of your library when nothing is deployed. Favorites count more. `rigrune recommend` lists both.
 
 ## Review a repository
 

@@ -1,5 +1,10 @@
 import { suggested } from "../library/organization.ts";
-import type { Catalog, Resource, Snapshot } from "../lib/types";
+import {
+  assignmentSkills,
+  type Catalog,
+  type Resource,
+  type Snapshot,
+} from "../lib/types.ts";
 import { entryKind, libraryName, publisher, type Entry } from "./catalog.ts";
 
 type Inventory = Snapshot["inventory"];
@@ -21,6 +26,20 @@ function libraryOf(inventory: Inventory) {
 
 export const owned = (inventory: Inventory, entry: Entry) =>
   libraryOf(inventory).get(entryKind(entry) + "\n" + libraryName(entry));
+
+/** What harnesses load. Most of a large library says little about someone, so
+ * it only counts when nothing is in use. */
+export function inUse({ inventory, assignments }: Snapshot): Inventory {
+  const deployed = new Set(
+    assignments.flatMap((a) => [...assignmentSkills(a).current]),
+  );
+  const items = inventory.items.filter(
+    (item) =>
+      deployed.has(item.id) ||
+      !["Source", "Managed", "Paused"].includes(item.scope),
+  );
+  return items.length ? { ...inventory, items } : inventory;
+}
 
 const classified = new WeakMap<Resource, { tags: string; topics: string[] }>();
 /** Changing one label shouldn't classify the whole library again. */
@@ -51,7 +70,10 @@ export function interests(inventory: Inventory, catalog: Catalog) {
 }
 
 const plain = new Set(
-  "the for and skill skills mcp agent server tools".split(" "),
+  (
+    "the for and with skill skills mcp agent server tools best practices " +
+    "guide expert pro high code project create setup core"
+  ).split(" "),
 );
 const words = (name: string) =>
   name
@@ -84,8 +106,9 @@ export function recommend(
   batches: Candidates[],
   inventory: Inventory,
   topics: string[],
+  used = inventory,
 ) {
-  const related = relatedTo(inventory);
+  const related = relatedTo(used);
   const scored = batches
     .flatMap(({ topic, entries }) =>
       entries.flatMap((entry, index) => {

@@ -71,7 +71,7 @@ export function Cards({
               className={cn(
                 "relative flex min-w-0 flex-col items-stretch gap-0 rounded-xl border border-line bg-surface px-4 pt-3.5 pb-3.5 hover:border-[color-mix(in_srgb,var(--line),var(--muted)_45%)] hover:bg-surface",
                 list &&
-                  "group/row grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1.9fr)_76px_96px_90px] items-center gap-x-3.5 gap-y-0 rounded-none border-0 border-b border-hairline px-2.5 py-2.25 [grid-template-areas:'art_title_summary_kind_info_action'_'art_publisher_summary_kind_info_action'] hover:border-hairline hover:bg-bg @max-[750px]:grid-cols-[24px_minmax(0,1fr)_110px_90px] @max-[750px]:[grid-template-areas:'art_title_kind_action'_'art_publisher_info_action'_'art_summary_summary_action']",
+                  "group/row grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1.9fr)_76px_118px_90px] items-center gap-x-3.5 gap-y-0 rounded-none border-0 border-b border-hairline px-2.5 py-2.25 [grid-template-areas:'art_title_summary_kind_info_action'_'art_publisher_summary_kind_info_action'] hover:border-hairline hover:bg-bg @max-[750px]:grid-cols-[24px_minmax(0,1fr)_110px_90px] @max-[750px]:[grid-template-areas:'art_title_kind_action'_'art_publisher_info_action'_'art_summary_summary_action']",
               )}
             >
               <span className={list ? "contents" : line}>
@@ -161,6 +161,13 @@ export function Cards({
                   >
                     <Check />
                     Name in library
+                  </small>
+                ) : entry.share && entry.description ? (
+                  <small
+                    className={cn(info, "min-w-0 max-w-full")}
+                    title={entry.reason + " on GitHub"}
+                  >
+                    <span className="truncate">{entry.share}</span>
                   </small>
                 ) : entry.installs != null ? (
                   <small

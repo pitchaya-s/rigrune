@@ -17,6 +17,7 @@ import {
   toolbar,
 } from "../components/ui";
 import { type Machine } from "../lib/hosts";
+import type { Snapshot } from "../lib/types";
 import { sorts, usePreferences } from "../settings/preferences";
 import { Cards, type CardActions } from "./MarketplaceCards";
 import {
@@ -35,7 +36,10 @@ import {
   unknownSource,
   type Source,
 } from "./sources";
-import { useFeeds } from "./useRecommendations";
+import { useChoices, useFeeds } from "./useRecommendations";
+
+/** The topic of what public projects like yours choose. */
+const yours = "your projects";
 
 /** What Discover searches for, in the order every type filter uses. */
 export const searchable: Record<EntryKind, string> = {
@@ -75,6 +79,7 @@ const order: Record<string, (a: Entry, b: Entry) => number> = {
 export function Marketplace({
   machine,
   inventory,
+  used,
   catalog,
   choose,
   install,
@@ -86,6 +91,8 @@ export function Marketplace({
   messages,
 }: Omit<CardActions, "choose"> & {
   machine: Machine;
+  /** What harnesses load. */
+  used: Snapshot["inventory"];
   /** Shows only this type, chosen in the sidebar. */
   kind?: EntryKind;
   /** Goes back to every type. */
@@ -119,10 +126,7 @@ export function Marketplace({
   const listing = (kind: EntryKind) =>
     sources.filter((key) => sourceKinds[key].includes(kind));
   const online = sources.length > 0;
-  const topics = useMemo(
-    () => interests(inventory, catalog),
-    [inventory, catalog],
-  );
+  const topics = useMemo(() => interests(used, catalog), [used, catalog]);
   const feeds = useFeeds(machine, enabled, topics, refresh);
   const pending = sources.some((key) => feeds[key].loading);
   const failed = sources
@@ -130,11 +134,21 @@ export function Marketplace({
     .map((key) => sourceNames[key])
     .join(", ");
   const batches = allSources.map((key) => feeds[key].batches);
-  const recommendations = useMemo(
-    () => recommend(batches.flat(), inventory, topics),
-    [...batches, inventory, topics],
-  );
-  const filters = topics.filter((t) =>
+  const choices = useChoices(machine, inventory, refresh);
+  const recommendations = useMemo(() => {
+    // Without a source, Discover offers nothing.
+    const popular = (online ? choices : [])
+      .filter((entry) => !owned(inventory, entry))
+      .map((entry) => ({ ...entry, topic: yours }));
+    const same = (a: Entry, b: Entry) =>
+      a.name === b.name && a.repo?.toLowerCase() === b.repo?.toLowerCase();
+    const rest = recommend(batches.flat(), inventory, topics, used);
+    return [
+      ...popular,
+      ...rest.filter((entry) => !popular.some((one) => same(one, entry))),
+    ];
+  }, [online, choices, ...batches, inventory, topics, used]);
+  const filters = [yours, ...topics].filter((t) =>
     recommendations.some((entry) => entry.topic === t),
   );
   // Topics combine like the type filter. Choosing all of them shows everything.
@@ -142,8 +156,10 @@ export function Marketplace({
     filters.length > 1 ? topic.filter((t) => filters.includes(t)) : [];
   const selectedTopics = chosen.length === filters.length ? [] : chosen;
   const sourceHint = topics.length
-    ? "Based on " + topics.join(" and ") + " in your library"
-    : "From " + listed(sources);
+    ? "Based on " + topics.join(" and ") + " in what you use"
+    : filters.length
+      ? "Based on " + yours
+      : "From " + listed(sources);
   function scheduleSearch(input: HTMLInputElement) {
     window.clearTimeout(timer.current);
     if (composing.current || !online || input.value.trim().length < 2) return;
@@ -391,7 +407,7 @@ export function Marketplace({
       {!results && filters.length > 1 ? (
         <div
           role="group"
-          aria-label="Based on your library"
+          aria-label="Based on"
           className="mb-3 flex flex-wrap items-center gap-1.25"
         >
           <small className="mr-0.5">Based on</small>

@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
-import { type Machine } from "../lib/hosts";
+import { call, type Machine } from "../lib/hosts";
+import type { Snapshot } from "../lib/types";
 import { allSources, searchPage, sourceKinds, type Source } from "./sources";
-import type { EntryKind } from "./catalog";
+import type { Entry, EntryKind } from "./catalog";
+import { entryOf, varied, type Lacking } from "./choices";
 import type { Candidates } from "./recommendations";
 
 type Feed = { batches: Candidates[]; loading: boolean; failed: boolean };
 const empty: Feed = { batches: [], loading: false, failed: false };
+
+/** How much of what public projects choose shows before the rest. */
+const most = 12;
 
 /** What to look for before the library suggests a topic. */
 const starters: Record<EntryKind, string> = {
@@ -16,6 +21,32 @@ const starters: Record<EntryKind, string> = {
   Command: "review",
   Hook: "review",
 };
+
+/** What public projects with the technologies of your projects choose, without
+ * what is in the library. Nothing leaves the machine to find these. */
+export function useChoices(
+  machine: Machine,
+  inventory: Snapshot["inventory"],
+  refresh: number,
+) {
+  const [entries, setEntries] = useState<Entry[]>([]);
+  useEffect(() => {
+    let active = true;
+    call<{ projects: Lacking[]; everywhere?: Lacking }>(machine, {
+      action: "suggest",
+    })
+      .then(({ projects, everywhere }) => {
+        const all = [...projects, everywhere].flatMap((p) => p?.absent ?? []);
+        if (active) setEntries(varied(all).slice(0, most).map(entryOf));
+      })
+      // The other recommendations don't need them.
+      .catch(() => active && setEntries([]));
+    return () => {
+      active = false;
+    };
+  }, [machine, inventory, refresh]);
+  return entries;
+}
 
 /** Suggestions from every enabled source. */
 export function useFeeds(

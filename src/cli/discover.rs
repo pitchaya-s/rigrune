@@ -98,18 +98,67 @@ pub(super) enum Discover {
     },
 }
 
-fn terms(scan: &Value) -> Result<(Vec<String>, Vec<Value>)> {
+/// What harnesses load. Most of a large library says little about someone, so
+/// it only counts when nothing is in use.
+fn in_use(scan: &Value) -> Vec<&Value> {
+    let items = scan["inventory"]["items"].as_array().into_iter().flatten();
+    let items = items.filter(|item| matches!(text(&item["kind"]), "Skill" | "MCP"));
+    let items = items.collect::<Vec<_>>();
+    let assignments = scan["assignments"].as_array().into_iter().flatten();
+    let claims = assignments.flat_map(|a| a["claims"].as_object().into_iter().flatten());
+    let claims = claims.flat_map(|(_, ids)| ids.as_array().into_iter().flatten());
+    let deployed = claims.map(text).collect::<BTreeSet<_>>();
+    let used = items.iter().copied().filter(|item| {
+        let stored = matches!(text(&item["scope"]), "Source" | "Managed" | "Paused");
+        !stored || deployed.contains(text(&item["id"]))
+    });
+    let used = used.collect::<Vec<_>>();
+    if used.is_empty() { items } else { used }
+}
+
+/// What public projects with the technologies of these projects choose, without
+/// what is here already.
+fn choices(c: &Client) -> Result<Vec<Value>> {
+    let report = c.call(Request::Suggest { folders: None })?;
+    let projects = report["projects"].as_array().into_iter().flatten();
+    let all = projects.chain([&report["everywhere"]]);
+    let all = all.flat_map(|place| place["absent"].as_array().into_iter().flatten());
+    let mut all = all.collect::<Vec<_>>();
+    let share = |one: &Value| one["share"].as_f64().unwrap_or(0.);
+    all.sort_by(|a, b| share(b).total_cmp(&share(a)));
+    let mut seen = BTreeSet::new();
+    let mut from = BTreeMap::<_, usize>::new();
+    all.retain(|one| {
+        let repo = text(&one["from"]);
+        let of = from.entry(repo).or_default();
+        let new = seen.insert((repo, text(&one["name"])));
+        *of += usize::from(new);
+        new && (repo.is_empty() || *of <= 2)
+    });
+    let entries = all.into_iter().map(|one| {
+        let args = one["args"].as_array();
+        json!({
+            "name": one["name"],
+            "repo": one["from"],
+            "path": one["path"],
+            "url": one["url"],
+            "description": one["about"],
+            "setup": args.map(|args| {
+                let args = [json!("-y")].iter().chain(args).cloned().collect::<Vec<_>>();
+                json!({"config": {"command": "npx", "args": args}, "variables": []})
+            }),
+            "share": super::suggest::share(one),
+        })
+    });
+    Ok(entries.collect())
+}
+
+fn terms(scan: &Value, items: &[&Value]) -> Result<(Vec<String>, Vec<Value>)> {
     let rules: BTreeMap<String, Vec<String>> =
         serde_json::from_str(include_str!("../catalog/topics.json"))?;
     let mut scores = BTreeMap::<String, usize>::new();
     let mut suggestions = Vec::new();
-    for item in scan["inventory"]["items"]
-        .as_array()
-        .context("No inventory")?
-    {
-        if !matches!(text(&item["kind"]), "Skill" | "MCP") {
-            continue;
-        }
+    for item in items {
         let id = text(&item["id"]);
         let labels = &scan["catalog"]["labels"][id];
         let mut fields = vec![text(&item["name"])];
@@ -172,7 +221,9 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
     let prefs = preferences()?;
     let scan = c.call(Request::Scan)?;
     if matches!(cmd, Discover::Organize) {
-        let suggestions = terms(&scan)?.1;
+        let all = scan["inventory"]["items"].as_array().into_iter().flatten();
+        let all = all.filter(|item| matches!(text(&item["kind"]), "Skill" | "MCP"));
+        let suggestions = terms(&scan, &all.collect::<Vec<_>>())?.1;
         if !c.words() {
             return c.print(&json!({ "suggestions": suggestions }));
         }
@@ -190,8 +241,14 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
         )));
     }
     let recommend = matches!(cmd, Discover::Recommend { .. });
+    let used = in_use(&scan);
+    let choices = match recommend {
+        // An older RigRune on another machine has none.
+        true => choices(c).unwrap_or_default(),
+        false => vec![],
+    };
     let (queries, specific, page, hide, similar, limit) = match cmd {
-        Discover::Recommend { limit } => (terms(&scan)?.0, None, 0, true, None, Some(limit)),
+        Discover::Recommend { limit } => (terms(&scan, &used)?.0, None, 0, true, None, Some(limit)),
         Discover::Search {
             query,
             source,
@@ -215,11 +272,8 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
     };
     let inventory = &scan["inventory"];
     let items = inventory["items"].as_array().context("Invalid inventory")?;
-    let related = items
-        .iter()
-        .filter(|r| matches!(text(&r["kind"]), "Skill" | "MCP"))
-        .flat_map(|r| words(text(&r["name"])))
-        .collect::<BTreeSet<_>>();
+    let related = used.iter().flat_map(|r| words(text(&r["name"])));
+    let related = related.collect::<BTreeSet<_>>();
     let mut results = Vec::new();
     let mut errors = Vec::new();
     let mut more = false;
@@ -329,16 +383,19 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
         }
     }
     ensure!(
-        successes > 0,
+        // Choices are here without a network, but not when every source is off.
+        successes > 0 || !choices.is_empty() && !errors.is_empty(),
         "No search source available. {}",
         errors.join(" · ")
     );
     results.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
     let mut seen = BTreeSet::new();
     let mut publishers = BTreeSet::new();
-    let mut found = results
-        .into_iter()
-        .map(|(_, _, entry)| entry)
+    // What projects like these have comes first, and leaves room for others.
+    let first = limit.map_or(0, |limit| limit.div_ceil(2));
+    let first = choices.into_iter().take(first);
+    let mut found = first
+        .chain(results.into_iter().map(|(_, _, entry)| entry))
         .filter(|v| {
             let repo = text(&v["repo"]).to_ascii_lowercase();
             let publisher = if repo.is_empty() {
@@ -347,7 +404,8 @@ fn directory(c: &Client, cmd: Discover) -> Result<()> {
                 repo.clone()
             };
             let key = ["kind", "name", "url"].map(|key| v[key].to_string());
-            seen.insert((repo, key)) && (!recommend || publishers.insert(publisher))
+            let chosen = v["share"].is_string();
+            seen.insert((repo, key)) && (!recommend || publishers.insert(publisher) || chosen)
         })
         .collect::<Vec<_>>();
     if !recommend && similar.is_none() {
@@ -380,7 +438,9 @@ fn show(c: &Client, found: &[Value], errors: &[String], next: Option<u32>) -> Re
             repo
         };
         let installs = result["installs"].as_u64().filter(|n| *n > 0);
-        let installs = installs.map(|n| format!("  {}", counted(n as usize, "install")));
+        let installs = installs.map(|n| counted(n as usize, "install"));
+        let share = result["share"].as_str().map(str::to_owned);
+        let often = share.or(installs).map(|often| format!("  {often}"));
         let kind = match (result["kind"].as_str(), repo.is_empty()) {
             (Some(kind), _) => format!("  {}", kind.to_lowercase()),
             (None, true) => "  MCP server".into(),
@@ -394,7 +454,7 @@ fn show(c: &Client, found: &[Value], errors: &[String], next: Option<u32>) -> Re
         write_line(safe(&format!(
             "{}{kind}{from}{}",
             text(&result["name"]),
-            installs.unwrap_or_default()
+            often.unwrap_or_default()
         )))?;
         let about = safe(text(&result["description"]));
         if !about.is_empty() {

@@ -4,7 +4,7 @@ import { SelectField } from "../components/FilterMenu";
 import { CollectionField } from "../components/CollectionChoice";
 import { DialogActions } from "../components/Dialog";
 import { CollectionReview, type Hidden, type Secret } from "./CollectionReview";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Blocks,
   Bot,
@@ -27,6 +27,7 @@ import { deployments as projectRows, waiting } from "../deploy/updates";
 import type { Row } from "../deploy/stations";
 import { useHarnesses, usePreferences } from "../settings/preferences";
 import { Marketplace, searchable } from "./Marketplace";
+import { inUse } from "./recommendations";
 import { allSources, sourceKinds } from "./sources";
 import {
   pathsNoun,
@@ -66,8 +67,8 @@ type Input = {
   ids: string[];
   collection?: string;
   sharing: boolean;
-  /** A search that another page asked for. */
-  search?: { query: string };
+  /** A search that another page asked for, or an entry to open. */
+  search?: { query: string; entry?: Entry };
   setWorking?: (busy: boolean) => void;
   /** Closes the dialog this is shown in when sharing. */
   close?: () => void;
@@ -155,7 +156,9 @@ export function Exchange({
     setSelection(undefined);
     setTree(undefined);
     setReview("");
+    if (search.entry) openEntry(search.entry);
   }, [search]);
+  const used = useMemo(() => inUse(snapshot), [snapshot]);
   const { enabled } = useHarnesses(snapshot.harnesses);
   const { searchSources } = usePreferences();
   const listed = allSources
@@ -244,6 +247,12 @@ export function Exchange({
     setMessage("");
     setSent("");
     setSelection({ entry, matches, paths, update, kinds });
+  };
+  const openEntry = (entry: Entry, matches?: Entry[]) => {
+    if (entry.kind === "Plugin") openPlugin(entry);
+    else if (entry.repo) openSkill(entry, matches);
+    else if (entry.setup && setUp) setUp(entry);
+    else stage(remote(entry));
   };
   const alias = selection ? target : machine.alias;
   const folder = selection ? group.trim() : collection;
@@ -492,7 +501,7 @@ export function Exchange({
         <div hidden={!browsing}>
           <Marketplace
             machine={machine}
-            asked={search}
+            asked={search?.entry ? undefined : search}
             kind={isPage(source) || source === forYou ? undefined : source}
             showAll={() => {
               if (!isPage(source)) setSource(forYou);
@@ -500,15 +509,10 @@ export function Exchange({
             messages={browsing && messages}
             {...actions}
             inventory={snapshot.inventory}
+            used={used}
             catalog={snapshot.catalog}
             setUp={setUp}
-            choose={(entry, matches) =>
-              entry.kind === "Plugin"
-                ? openPlugin(entry)
-                : entry.repo
-                  ? openSkill(entry, matches)
-                  : stage(remote(entry))
-            }
+            choose={openEntry}
           />
         </div>
       )}

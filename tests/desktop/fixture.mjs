@@ -51,7 +51,7 @@ function library(home) {
 
 // Run the built UI against two real CLI libraries. Replace only the desktop
 // bridge, so a missing acknowledgement is deterministic and needs no SSH server.
-export async function desktop(t, { machine = "lab" } = {}) {
+export async function desktop(t, { machine = "lab", popular = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "rigrune-"));
   let browser;
   t.after(async () => {
@@ -105,6 +105,10 @@ export async function desktop(t, { machine = "lab" } = {}) {
       };
     }
     const data = (host ? right : left).answer(request, base);
+    // What public projects choose changes with the table in src/stack.
+    if (request.action === "suggest" && !popular)
+      for (const place of [...data.projects, data.everywhere])
+        place.absent = [];
     if (host && request.action === "batch" && request.review)
       throw Error("Dropped response");
     return host ? { ...data, identity: "a".repeat(64) } : data;

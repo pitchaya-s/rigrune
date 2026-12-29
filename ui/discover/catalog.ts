@@ -10,6 +10,8 @@ export type Entry = {
   sources?: string[];
   topic?: string;
   reason?: string;
+  /** How many public projects have it, such as "18% with React". */
+  share?: string;
   path?: string;
   revision?: string;
   /** Set for all but skills and MCP servers. Skills have a repo and no kind. */
