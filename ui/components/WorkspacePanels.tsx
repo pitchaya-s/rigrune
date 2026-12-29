@@ -13,7 +13,7 @@ import {
   PanelRightOpen,
 } from "lucide-react";
 import { useStored } from "../lib/stored";
-import { cn, pageBar } from "./ui";
+import { cn, gutter, headerButton, pageHeader, title as titleFont } from "./ui";
 
 export const NavigationPanel = createContext<{
   hidden: boolean;
@@ -23,13 +23,13 @@ export const NavigationPanel = createContext<{
 export function NavigationButton({ inside = false }: { inside?: boolean }) {
   const panel = useContext(NavigationPanel);
   if (!panel || inside === panel.hidden) return null;
-  const label = panel.hidden ? "Show navigation" : "Hide navigation";
+  const label = panel.hidden ? "Show sidebar" : "Hide sidebar";
   return (
     <button
       title={label}
       aria-label={label}
       aria-expanded={!panel.hidden}
-      className="shrink-0 text-muted hover:text-ink"
+      className={cn(headerButton, !inside && "-ml-2")}
       onClick={panel.toggle}
     >
       {inside ? <PanelLeftClose /> : <PanelLeftOpen />}
@@ -48,7 +48,7 @@ export function DetailsButton({
 }) {
   return (
     <button
-      className="shrink-0 text-muted hover:text-ink"
+      className={headerButton}
       title={open ? "Hide details" : "Show details"}
       aria-label="Details panel"
       aria-pressed={open}
@@ -60,32 +60,80 @@ export function DetailsButton({
   );
 }
 
-/** A message for the open page, shown below its bar. */
+/** A message for the open page, shown below its header. */
 export const PageNotice = createContext<ReactNode>(null);
 
-export function WorkspaceBar({
+/** The header that every page has: its name, then what you can do there. */
+export function PageHeader({
   title,
-  className,
+  icon,
+  beside,
+  below,
+  scrolls,
   children,
 }: {
-  title: string;
-  className?: string;
-  children: ReactNode;
+  title: ReactNode;
+  icon?: ReactNode;
+  /** Shown after the name, such as a path or a count. */
+  beside?: ReactNode;
+  /** Search, filters and messages, which stay in view with the name. */
+  below?: ReactNode;
+  /** The whole page scrolls, and the header stays in view. */
+  scrolls?: boolean;
+  /** Buttons at the right edge. */
+  children?: ReactNode;
 }) {
+  const notice = useContext(PageNotice);
+  const own = useRef<HTMLDivElement>(null);
+  // What sticks inside the page does so below this.
+  useLayoutEffect(() => {
+    const el = own.current;
+    const page = el?.closest("main");
+    if (!scrolls || !el || !page) return;
+    const measure = () => {
+      const height = el.offsetHeight;
+      if (height) page.style.setProperty("--head", height + "px");
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [scrolls]);
   return (
-    <>
-      <header className={cn(pageBar, className)}>
+    <div
+      ref={own}
+      className={cn(
+        "shrink-0",
+        scrolls
+          ? "page-header sticky top-0 z-10 -mx-6.5 mb-3 bg-surface px-6.5 max-[1150px]:-mx-4 max-[1150px]:px-4"
+          : gutter,
+      )}
+    >
+      <header className={pageHeader}>
         <NavigationButton />
-        <h1 className="sr-only">{title}</h1>
-        {children}
+        {icon}
+        <h1 className={cn(titleFont, "flex min-w-0 items-baseline text-xl")}>
+          {typeof title === "string" ? (
+            <span className="truncate" title={title}>
+              {title}
+            </span>
+          ) : (
+            title
+          )}
+        </h1>
+        {beside}
+        <div className="ml-auto flex shrink-0 items-center gap-2 pl-3">
+          {children}
+        </div>
       </header>
-      {useContext(PageNotice)}
-    </>
+      {below}
+      {notice}
+    </div>
   );
 }
 
 const panels = {
-  navigation: ["navigation", 188, 360],
+  navigation: ["sidebar", 188, 360],
   details: ["details", 242, 540],
   editor: ["file editor", 340, 840],
   mcp: ["MCP details", 240, 840],

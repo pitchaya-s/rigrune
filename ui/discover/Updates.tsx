@@ -65,8 +65,8 @@ export function Updates({
   if (!imports.length)
     return (
       <p className={cn(change, placeholder)}>
-        Nothing here was installed from GitHub yet. What you install from Browse
-        or GitHub appears here when you want to update it.
+        Nothing here was installed from GitHub yet. What you install in Discover
+        appears here when you want to update it.
       </p>
     );
   return (

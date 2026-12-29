@@ -169,7 +169,7 @@ export function Inspector({
               Its program {short(missing, home)} isn't installed here.
             </p>
           )}
-          <h3>Potential readers</h3>
+          <h3>Harnesses that read it</h3>
           {places.length > 1 ? (
             places.map(([place, names]) => (
               <div key={place} className="mb-3">

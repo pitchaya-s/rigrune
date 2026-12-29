@@ -251,7 +251,7 @@ export function DateRangePicker({
             openAt(through);
           }
         }}
-        className="h-9 gap-2 rounded-lg border border-line bg-surface px-2.5 py-0 text-sm font-normal whitespace-nowrap text-ink tabular-nums hover:border-purple hover:bg-surface aria-expanded:border-purple [&_svg]:w-3.75 [&_svg]:text-muted"
+        className="h-8.5 gap-1.75 rounded-md px-2.25 py-0 text-sm font-medium whitespace-nowrap text-ink tabular-nums hover:bg-bg aria-expanded:bg-bg [&_svg]:w-3.75 [&_svg]:text-muted"
       >
         <CalendarDays />
         {formatRange(from, through, max)}

@@ -20,7 +20,7 @@ pub(super) struct Shared {
 
 const HEADER: &str =
     "# One configuration for every coding agent. RigRune writes it into the settings
-# of each harness, in Deploy & sync > Config or with rigrune config apply.
+# of each harness, in Deploy > Config or with rigrune config apply.
 # A table such as [codex] holds what is different there.
 # https://pitchaya-s.github.io/rigrune/config/
 ";

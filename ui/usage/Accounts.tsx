@@ -1,8 +1,9 @@
 import { storeDevice } from "../lib/devicePreferences";
 import { AccountButtons, useAccountActions } from "./AccountActions";
-import { ChevronRight, Pencil, Users } from "lucide-react";
-import { useState } from "react";
-import { SelectField } from "../components/FilterMenu";
+import { ArrowDownWideNarrow, ChevronRight, Pencil, Users } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Filter, FilterMenu } from "../components/FilterMenu";
+import { SearchBox } from "../components/SearchBox";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import {
   cn,
@@ -23,7 +24,7 @@ import {
 } from "./Refills";
 import { HarnessFilter, Limits } from "./UsageComponents";
 
-function labelKey(a: AccountRowData, legacy = false) {
+export function labelKey(a: AccountRowData, legacy = false) {
   const name = a.name?.trim().toLowerCase();
   return name && !legacy
     ? "account:identity-label:" +
@@ -46,15 +47,41 @@ function savedLabel(a: AccountRowData) {
     return "";
   }
 }
+/** What people call their accounts, which only this computer knows. */
+export function useAccountNames() {
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  const label = (a: AccountRowData) => labels[labelKey(a)] ?? savedLabel(a);
+  return {
+    label,
+    name: (a: AccountRowData) => label(a) || a.name || a.method || a.title,
+    rename(a: AccountRowData, value: string) {
+      const key = labelKey(a);
+      setLabels((old) => ({ ...old, [key]: value }));
+      try {
+        storeDevice(key, value);
+      } catch {
+        /* Retain the label in this view. */
+      }
+    },
+  };
+}
 export function AccountList({
+  names: { label, name, rename },
+  only,
+  header,
   machines,
   refresh,
   pending,
-  items,
+  items: every,
   now,
   threshold,
   harnesses,
 }: {
+  names: ReturnType<typeof useAccountNames>;
+  /** The one account to show, chosen in the sidebar. */
+  only?: string;
+  /** Draws the header with the filters of the list in it. */
+  header: (filters?: ReactNode) => ReactNode;
   machines: Machine[];
   refresh: number;
   /** More accounts are coming in. */
@@ -67,14 +94,12 @@ export function AccountList({
   const refills = useRefills(machines, refresh, harnesses, pending);
   const [using, use] = useState<AccountRowData>();
   const { update } = useAccountActions();
+  const items = only ? every.filter((a) => labelKey(a) === only) : every;
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const tools = selected.filter((name) => harnesses.includes(name));
   const [order, setOrder] = useState("Default order");
-  const [labels, setLabels] = useState<Record<string, string>>({});
-  const label = (a: AccountRowData) => labels[labelKey(a)] ?? savedLabel(a);
-  const name = (a: AccountRowData) => label(a) || a.name || a.method || a.title;
   const quota = (a: AccountRowData) =>
     Math.max(-1, ...(a.limits ?? []).map((v) => v.percent));
   const reset = (a: AccountRowData) =>
@@ -86,6 +111,7 @@ export function AccountList({
     );
   const search = query.trim().toLowerCase();
   const visible = items.filter((a) => {
+    if (only) return true;
     if (tools.length && !tools.some((name) => a.harnesses.includes(name)))
       return false;
     if (status === "Active" && !a.activeHarnesses.length) return false;
@@ -108,63 +134,69 @@ export function AccountList({
   }
   if (!items.length)
     return (
-      <div className={empty}>
-        <Users />
-        <h2>No accounts found</h2>
-        <p>
-          Sign in to one of your harnesses, then refresh to see its plan and
-          quota here.
-        </p>
-      </div>
+      <>
+        {header()}
+        <div className={empty}>
+          <Users />
+          <h2>No accounts found</h2>
+          <p>
+            Sign in to one of your harnesses, then refresh to see its plan and
+            quota here.
+          </p>
+        </div>
+      </>
     );
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          aria-label="Search accounts"
-          placeholder="Search accounts…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="min-w-40 flex-1 basis-48"
-        />
-        <HarnessFilter
-          label="Account harness"
-          harnesses={harnesses}
-          value={tools}
-          onChange={setSelected}
-        />
-        <SelectField
-          label="Account status"
-          className="w-36"
-          options={[
-            { value: "", label: "All statuses" },
-            "Active",
-            "Saved only",
-            "With quota",
-          ]}
-          value={status}
-          onChange={setStatus}
-        />
-        <SelectField
-          label="Sort accounts"
-          className="w-40"
-          options={[
-            "Default order",
-            "Name A–Z",
-            "Provider A–Z",
-            "Highest usage",
-            "Next reset",
-          ]}
-          value={order}
-          onChange={setOrder}
-        />
-        {(tools.length > 0 || query || status) && (
-          <button className="text-sm text-purple" onClick={clear}>
-            Clear filters
-          </button>
-        )}
-      </div>
+      {header(
+        !only && (
+          <>
+            <SearchBox
+              label="Search accounts"
+              value={query}
+              onChange={setQuery}
+            />
+            <HarnessFilter
+              harnesses={harnesses}
+              value={tools}
+              onChange={setSelected}
+            />
+            <Filter
+              name="Status"
+              label="Filter by status"
+              options={[
+                { value: "", label: "All statuses" },
+                ...["Active", "Saved only", "With quota"].map((value) => ({
+                  value,
+                  label: value,
+                })),
+              ]}
+              value={status}
+              onChange={setStatus}
+            />
+            {(tools.length > 0 || query || status) && (
+              <button className="text-sm text-purple" onClick={clear}>
+                Clear filters
+              </button>
+            )}
+            <div className="ml-auto">
+              <FilterMenu
+                icon={ArrowDownWideNarrow}
+                label="Sort accounts"
+                options={[
+                  "Default order",
+                  "Name A–Z",
+                  "Provider A–Z",
+                  "Highest usage",
+                  "Next reset",
+                ].map((value) => ({ value, label: value }))}
+                value={order}
+                onChange={setOrder}
+              />
+            </div>
+          </>
+        ),
+      )}
       {visible.length ? (
         <ul
           aria-label="Accounts"
@@ -172,7 +204,7 @@ export function AccountList({
         >
           {visible.map((a) => (
             <li
-              key={labelKey(a)}
+              key={labelKey(a) + !!only}
               className="@container min-w-0 border-line px-5 py-4 not-first:border-t"
             >
               <AccountRow
@@ -182,15 +214,8 @@ export function AccountList({
                 refills={refills}
                 useReset={() => use(a)}
                 label={label(a)}
-                onSave={(value) => {
-                  const key = labelKey(a);
-                  setLabels((old) => ({ ...old, [key]: value }));
-                  try {
-                    storeDevice(key, value);
-                  } catch {
-                    /* Retain the label in this view. */
-                  }
-                }}
+                onSave={(value) => rename(a, value)}
+                history={!!only}
               />
             </li>
           ))}
@@ -227,8 +252,11 @@ export function AccountRow({
   attached,
   refills,
   useReset,
+  history: opened = false,
 }: {
   attached?: string;
+  /** Shows the reset history at once. */
+  history?: boolean;
   refills?: Refills;
   useReset?: () => void;
   label?: string;
@@ -239,7 +267,7 @@ export function AccountRow({
 }) {
   const displayName = (label ?? savedLabel(a)) || a.name || a.method || "";
   const [draft, setDraft] = useState<string>();
-  const [history, showHistory] = useState(false);
+  const [history, showHistory] = useState(opened);
   const [problem, setProblem] = useState("");
   const saved = savedResets(a);
   return (

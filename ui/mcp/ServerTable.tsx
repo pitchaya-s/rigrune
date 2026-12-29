@@ -150,7 +150,7 @@ export function ServerTable({
     <div role="table" aria-label="MCP servers">
       <div role="row" ref={header} style={grid} className={gridHeader}>
         {column("name", "Server", 0)}
-        {column("readers", "Readers", 1)}
+        {column("readers", "Harnesses", 1)}
         {column("mode", "Mode")}
         {wide && column("clients", "Clients")}
         {wide && column("memory", "Memory")}

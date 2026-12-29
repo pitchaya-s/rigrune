@@ -4,7 +4,7 @@ import { cn, eyebrow } from "./ui";
 
 // The Resources table layout. Other lists reuse it so rows read the same.
 const row =
-  "grid min-h-12 cursor-pointer items-center gap-3 border-b border-hairline pr-4.75 pl-6.5 text-sm [transition:background-color_0.12s] max-[1150px]:gap-2 max-[1150px]:px-3";
+  "grid min-h-12 cursor-pointer items-center gap-3 border-b border-hairline pr-4.75 pl-6.5 text-sm [transition:background-color_0.12s] max-[1150px]:gap-2 max-[1150px]:px-4";
 
 export const gridHeader = cn(
   row,

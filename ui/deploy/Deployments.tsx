@@ -1,22 +1,21 @@
-import { LayoutGrid, RefreshCw, Search } from "lucide-react";
+import { LayoutGrid, RefreshCw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Prose } from "../components/Prose";
-import { alert, cn, empty, outline, primary } from "../components/ui";
-import { ViewToggle } from "../components/ViewToggle";
+import { alert, cn, empty, outline, primary, toolbar } from "../components/ui";
+import { Pane, PaneItem } from "../components/Pane";
+import { SearchBox } from "../components/SearchBox";
+import { PageHeader } from "../components/WorkspacePanels";
 import type { Machine } from "../lib/hosts";
 import type { Target } from "../lib/types";
 import type { Activity } from "../library/activity";
 import { useHarnesses, usePreferences } from "../settings/preferences";
 import { DeploymentGrid } from "./DeploymentGrid";
-import {
-  DeploymentLocations,
-  placeKey,
-  useDeploymentLocations,
-} from "./DeploymentLocations";
+import { placeKey, useDeploymentLocations } from "./DeploymentLocations";
 import { DeploymentReview } from "./DeploymentReview";
 import { readLooks } from "./looks";
 import { PlaceList, useListState } from "./PlaceList";
 import { foundOn, nameOf, Places } from "./Places";
+import { short } from "../app/navigation";
 import { changeCount } from "./PlannedChanges";
 import { Profiles } from "./Profiles";
 import { StagedChanges } from "./StagedChanges";
@@ -53,6 +52,14 @@ type Props = {
   setBusy: (v: boolean) => void;
   changed: (s: Station) => void;
   setReceipt: (text: string) => void;
+  /** Whether this is what the page shows. The sidebar shows the places also
+   * beside the other pages of Deploy. */
+  active: boolean;
+  /** Comes back here from one of those. */
+  enter: () => void;
+  /** Those pages, listed below the places. */
+  below: ReactNode;
+  messages: ReactNode;
 };
 
 /** What is deployed where: one place at a time as a list, or side by side in
@@ -76,6 +83,10 @@ export function Deployments({
   setBusy,
   changed,
   setReceipt,
+  active,
+  enter,
+  below,
+  messages,
 }: Props) {
   const layout = useHarnesses(stations[0].data.harnesses);
   const { visible, enabled } = layout;
@@ -102,40 +113,97 @@ export function Deployments({
       setLast(placeKey(staged[0].station.machine, staged[0].target.project));
     void preview(staged);
   }, [staged, stations]);
+  const places = [...locations.places, ...stations.flatMap(foundOn)];
+  const place = places.find((p) => p.key === last) ?? places[0];
+  const grid = view === "grid";
+  function leave() {
+    setPlans(undefined);
+    if (plans?.some((p) => !stations.includes(p.station))) setDraft({});
+  }
+  /** Opens a place, or all of them side by side. */
+  function visit(key?: string) {
+    leave();
+    setQuery("");
+    setView(key ? "list" : "grid");
+    if (key) setLast(key);
+    enter();
+  }
+  const pane = (
+    <Pane title="Deploy">
+      <PaneItem
+        icon={<LayoutGrid />}
+        label="Everywhere"
+        title="Every place side by side"
+        current={active && grid}
+        onClick={() => visit()}
+      />
+      <Places
+        stations={stations}
+        all={all}
+        locations={locations}
+        open={active && !grid ? place.key : undefined}
+        show={visit}
+        staged={rows}
+        enabled={enabled}
+        connect={connect}
+        addProject={addProject}
+      />
+      {below}
+    </Pane>
+  );
+  const header = (bar?: ReactNode, buttons?: ReactNode) => (
+    <>
+      {pane}
+      <PageHeader
+        scrolls
+        title={grid ? "Everywhere" : nameOf(place)}
+        beside={
+          !grid &&
+          place.project && (
+            <code
+              className="min-w-0 truncate text-xs text-muted"
+              title={place.project}
+            >
+              {short(place.project, place.station.data.home)}
+            </code>
+          )
+        }
+        below={
+          <>
+            {bar && <div className={toolbar}>{bar}</div>}
+            {messages}
+          </>
+        }
+      >
+        {buttons}
+      </PageHeader>
+    </>
+  );
   if (plans)
     return (
-      <DeploymentReview
-        plans={plans}
-        changed={changed}
-        setBusy={setBusy}
-        applied={(reviews) => {
-          const n = reviews.reduce((sum, r) => sum + changeCount(r), 0);
-          setPlans(undefined);
-          setDraft({});
-          setReceipt(
-            `Applied ${n === 1 ? "1 change" : n + " changes"}${reviews.length > 1 ? ` on ${reviews.length} machines` : ""}. You can undo this in History.`,
-          );
-        }}
-        back={() => {
-          setPlans(undefined);
-          if (plans.some((p) => !stations.includes(p.station))) setDraft({});
-        }}
-      />
+      <>
+        {header()}
+        <DeploymentReview
+          plans={plans}
+          changed={changed}
+          setBusy={setBusy}
+          applied={(reviews) => {
+            const n = reviews.reduce((sum, r) => sum + changeCount(r), 0);
+            setPlans(undefined);
+            setDraft({});
+            setReceipt(
+              `Applied ${n === 1 ? "1 change" : n + " changes"}${reviews.length > 1 ? ` on ${reviews.length} machines` : ""}. You can undo this in History.`,
+            );
+          }}
+          back={leave}
+        />
+      </>
     );
 
   if (stations.every((s) => !s.data.catalog.groups.length))
     return (
       <>
-        {all.length > stations.length && (
-          <DeploymentLocations
-            stations={stations}
-            all={all}
-            enabled={enabled}
-            connect={connect}
-            addProject={addProject}
-            locations={locations}
-          />
-        )}
+        {header()}
         <div className={cn(empty, "max-w-[430px]")}>
           <LayoutGrid />
           <h2>Nothing to deploy yet</h2>
@@ -180,30 +248,8 @@ export function Deployments({
   const updates = stations
     .flatMap((s) => waiting(s.data, enabled).map((a) => refresh(s, a)))
     .filter((r) => !draft[rowKey(r.station.machine, r.target)]);
-  const places = [...locations.places, ...stations.flatMap(foundOn)];
-  const place = places.find((p) => p.key === last) ?? places[0];
-  /** The search field and what is beside it, the same in both views. */
-  const toolbar = (label: string, beside?: ReactNode) => (
-    <div className="flex items-start gap-2.5">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-2">
-        <label
-          className={cn(
-            "relative m-0 block flex-[1_1_130px] font-normal",
-            view === "grid" ? "max-w-65" : "max-w-150",
-          )}
-        >
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.75 -translate-y-1/2 text-muted" />
-          <input
-            type="search"
-            className="w-full max-w-none pl-8"
-            aria-label={label}
-            placeholder={label}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        {beside}
-      </div>
+  const buttons = (
+    <>
       {updates.length > 0 && (
         <button
           className={outline}
@@ -216,33 +262,36 @@ export function Deployments({
           Review {updates.length} {updates.length === 1 ? "update" : "updates"}
         </button>
       )}
-      <Profiles
-        station={stations[0]}
-        named={all.length > 1}
-        switchTo={(profile, rows) => {
-          const shown = rows.filter((r) => enabled(r.target.harness));
-          const hidden = new Set(
-            rows.filter((r) => !shown.includes(r)).map((r) => r.target.harness),
-          );
-          review(shown, true);
-          if (hidden.size)
-            setReceipt(
-              `${new Intl.ListFormat("en").format(hidden)} ${hidden.size === 1 ? "is" : "are"} hidden, so ${profile.name} changes nothing there.`,
+      {/* A profile is about Home, so a project has none. */}
+      {(grid || place.key === places[0].key) && (
+        <Profiles
+          station={stations[0]}
+          named={all.length > 1}
+          switchTo={(profile, rows) => {
+            const shown = rows.filter((r) => enabled(r.target.harness));
+            const hidden = new Set(
+              rows
+                .filter((r) => !shown.includes(r))
+                .map((r) => r.target.harness),
             );
-        }}
-        changed={changed}
-        setBusy={setBusy}
-      />
-      <ViewToggle view={view} onChange={setView} className="w-max flex-none" />
-    </div>
+            review(shown, true);
+            if (hidden.size)
+              setReceipt(
+                `${new Intl.ListFormat("en").format(hidden)} ${hidden.size === 1 ? "is" : "are"} hidden, so ${profile.name} changes nothing there.`,
+              );
+          }}
+          changed={changed}
+          setBusy={setBusy}
+        />
+      )}
+    </>
   );
   return (
     <>
-      {view === "grid" ? (
+      {grid ? (
         <DeploymentGrid
           stations={stations}
           activity={activity}
-          all={all}
           initial={initial}
           locations={locations}
           layout={layout}
@@ -250,50 +299,53 @@ export function Deployments({
           draft={draft}
           setDraft={setDraft}
           query={query}
-          toolbar={(beside) => toolbar("Filter collections", beside)}
+          header={(filters) =>
+            header(
+              <>
+                <SearchBox
+                  label="Search collections"
+                  value={query}
+                  onChange={setQuery}
+                />
+                {filters}
+              </>,
+              buttons,
+            )
+          }
           manageHarnesses={manageHarnesses}
-          addProject={addProject}
-          connect={connect}
           open={open}
-          list={() => setView("list")}
+          visit={visit}
           onlyActive={onlyActive}
           setOnlyActive={setOnlyActive}
         />
       ) : (
         <>
-          {toolbar(`Search your library to add to ${nameOf(place)}`)}
-          <div className="@container mt-5">
-            <div className="grid grid-cols-[210px_minmax(0,1fr)] items-start gap-7 @max-[900px]:grid-cols-[180px_minmax(0,1fr)] @max-[900px]:gap-5 @max-[760px]:grid-cols-1">
-              <Places
-                stations={stations}
-                all={all}
-                locations={locations}
-                open={place}
-                show={setLast}
-                staged={rows}
-                enabled={enabled}
-                connect={connect}
-                addProject={addProject}
-              />
-              <PlaceList
-                key={place.key}
-                place={place}
-                state={state}
-                looks={looks}
-                draft={draft}
-                setDraft={setDraft}
-                visible={visible}
-                query={query}
-                sort={sort}
-                activity={activity}
-                initial={initial}
-                show={setLast}
-                find={find}
-                open={open}
-                openCollection={openCollection}
-              />
-            </div>
-          </div>
+          {header(
+            <SearchBox
+              label={`Search your library to add to ${nameOf(place)}`}
+              className="max-w-110"
+              value={query}
+              onChange={setQuery}
+            />,
+            buttons,
+          )}
+          <PlaceList
+            key={place.key}
+            place={place}
+            state={state}
+            looks={looks}
+            draft={draft}
+            setDraft={setDraft}
+            visible={visible}
+            query={query}
+            sort={sort}
+            activity={activity}
+            initial={initial}
+            show={visit}
+            find={find}
+            open={open}
+            openCollection={openCollection}
+          />
         </>
       )}
       {error && (

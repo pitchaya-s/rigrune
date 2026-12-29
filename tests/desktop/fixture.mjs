@@ -112,7 +112,7 @@ export async function desktop(t, { machine = "lab" } = {}) {
   await page.addInitScript((alias) => {
     localStorage.setItem(
       "machines",
-      JSON.stringify([{ alias, identity: "a".repeat(64) }]),
+      JSON.stringify(alias ? [{ alias, identity: "a".repeat(64) }] : []),
     );
     window.__TAURI_INTERNALS__ = {
       invoke: (_, params) => window.execute(params),
@@ -136,18 +136,30 @@ export async function desktop(t, { machine = "lab" } = {}) {
   });
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
+  /** Opens an area in the strip, then a place in its sidebar. */
+  const go = async (area, place) => {
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("button", { name: area, exact: true })
+      .click();
+    if (!place) return;
+    const name = place.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await page
+      .getByRole("navigation", { name: area, exact: true })
+      .getByRole("button", { name: new RegExp(`^${name}( .*)?$`) })
+      .first()
+      .click();
+  };
   /** Opens the deployment grid with every collection in it. */
   const grid = async () => {
-    await click("Deploy & sync");
-    await click("Deploy");
-    await click("Grid");
+    await go("Deploy", "Everywhere");
     await click("Display");
     await page
       .getByRole("menuitemcheckbox", { name: "Only deployed collections" })
       .click();
     await page.keyboard.press("Escape");
   };
-  return { left, right, page, click, grid, setups };
+  return { left, right, page, click, go, grid, setups };
 }
 
 export async function chooseOption(page, label, option) {

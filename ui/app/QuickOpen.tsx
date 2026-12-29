@@ -1,11 +1,15 @@
 import { displayName, kindName } from "../lib/kinds";
 import {
+  ArrowLeftRight,
   BookMarked,
   ChartNoAxesCombined,
+  Columns3,
   Compass,
   FolderPlus,
   Folders,
+  GitBranch,
   History,
+  Layers,
   LayoutGrid,
   List,
   Monitor,
@@ -16,6 +20,10 @@ import {
   Search,
   Server,
   Settings,
+  ShieldBan,
+  SlidersHorizontal,
+  Users,
+  Wallet,
 } from "lucide-react";
 import {
   useId,
@@ -30,6 +38,8 @@ import { CollectionFolder } from "../components/CollectionFolder";
 import { MemberIcon } from "../components/resources/ResourceIcon";
 import { bareInput, cn } from "../components/ui";
 import { local, type Machine } from "../lib/hosts";
+import type { Mode } from "../deploy/Workspace";
+import type { UsagePlace } from "../usage/Usage";
 import { all, type Page } from "./navigation";
 import { place } from "../library/place";
 import type { LibraryWorkspace } from "./useLibraryWorkspace";
@@ -83,12 +93,16 @@ function rank(entry: Entry, query: string) {
 export function QuickOpen({
   model,
   navigation,
+  openMode,
+  openUsage,
   known,
   connect,
   close,
 }: {
   model: LibraryWorkspace;
   navigation: ReturnType<typeof useNavigation>;
+  openMode: (mode: Mode) => void;
+  openUsage: (place: UsagePlace) => void;
   known: Machine[];
   connect: (machine: Machine) => void;
   close: () => void;
@@ -117,6 +131,12 @@ export function QuickOpen({
       words,
       run: () => navigation.changePage(to),
     });
+    const at = (
+      label: string,
+      run: () => void,
+      icon: ReactNode,
+      words = "",
+    ) => ({ key: "page:" + label, type: "Page", label, icon, words, run });
     return [
       {
         key: "page:library",
@@ -135,17 +155,56 @@ export function QuickOpen({
         "resume history chats conversations search",
       ),
       page("Memory", "memory", <NotebookPen />, "notes claude remember"),
-      page(
-        "Usage & accounts",
-        "usage",
-        <ChartNoAxesCombined />,
-        "tokens context budgets cost sign in",
+      page("Deploy", "deploy", <LayoutGrid />, "projects places update"),
+      at(
+        "Compare machines",
+        () => openMode("Compare"),
+        <ArrowLeftRight />,
+        "deploy copy differences",
       ),
-      page(
-        "Deploy & sync",
-        "deploy",
-        <LayoutGrid />,
-        "machines compare update",
+      at(
+        "Config",
+        () => openMode("Config"),
+        <SlidersHorizontal />,
+        "deploy model harness settings",
+      ),
+      at(
+        "Permissions",
+        () => openMode("Permissions"),
+        <ShieldBan />,
+        "deploy commands deny allow",
+      ),
+      at(
+        "Machines",
+        () => openMode("Machines"),
+        <Monitor />,
+        "deploy ssh computers",
+      ),
+      at(
+        "Git sync",
+        () => openMode("Git"),
+        <GitBranch />,
+        "deploy repository pull push",
+      ),
+      at(
+        "Usage",
+        () => openUsage("Overview"),
+        <ChartNoAxesCombined />,
+        "tokens cost overview",
+      ),
+      at("Context", () => openUsage("Context"), <Layers />, "usage tokens"),
+      at("Budgets", () => openUsage("Budgets"), <Wallet />, "usage cost rates"),
+      at(
+        "Accounts",
+        () => openUsage("Accounts"),
+        <Users />,
+        "usage sign in limits quota resets",
+      ),
+      at(
+        "Harnesses",
+        () => openUsage("Harnesses"),
+        <Columns3 />,
+        "usage versions sign in update",
       ),
       {
         key: "page:settings",

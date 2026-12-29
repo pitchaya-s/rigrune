@@ -83,9 +83,9 @@ export function UsageSummary({
       </p>
     );
   return (
-    <>
+    <div className="@container">
       {/* One readout strip rather than a row of stat cards. */}
-      <dl className="mb-4 grid grid-cols-4 rounded-lg border border-line max-[950px]:grid-cols-2">
+      <dl className="mb-4 grid grid-cols-4 rounded-lg border border-line @max-[660px]:grid-cols-2">
         {[
           [
             "Total tokens",
@@ -126,7 +126,7 @@ export function UsageSummary({
         ].map(([label, value, unit, hint]) => (
           <div
             key={label}
-            className="min-w-0 border-line px-4 py-3 not-first:border-l max-[950px]:nth-3:border-l-0 max-[950px]:nth-[n+3]:border-t"
+            className="min-w-0 border-line px-4 py-3 not-first:border-l @max-[660px]:nth-3:border-l-0 @max-[660px]:nth-[n+3]:border-t"
           >
             <dt className="sr-only">{label}</dt>
             <dd
@@ -157,7 +157,7 @@ export function UsageSummary({
           "mb-4 grid gap-4",
           // One harness would only repeat the total.
           byTool.length > 1 &&
-            "grid-cols-[minmax(0,1.65fr)_minmax(230px,1fr)] max-[970px]:grid-cols-1",
+            "grid-cols-[minmax(0,1.65fr)_minmax(230px,1fr)] @max-[680px]:grid-cols-1",
         )}
       >
         <section className={panel}>
@@ -331,6 +331,6 @@ export function UsageSummary({
           </table>
         </div>
       </section>
-    </>
+    </div>
   );
 }

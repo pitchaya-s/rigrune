@@ -1,18 +1,20 @@
 import { ArrowDownWideNarrow, Check, RefreshCw, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toggleChoice } from "../library/organization";
+import { Count } from "../components/Count";
 import { FilterMenu } from "../components/FilterMenu";
+import { searchBox } from "../components/SearchBox";
 import { ViewToggle } from "../components/ViewToggle";
-import { TypeFilter } from "../components/TypeFilter";
+import { PageHeader } from "../components/WorkspacePanels";
 import {
   alert,
   bareInput,
   change,
   chip,
   cn,
-  inputBox,
-  line,
+  headerButton,
   placeholder,
+  toolbar,
 } from "../components/ui";
 import { type Machine } from "../lib/hosts";
 import { sorts, usePreferences } from "../settings/preferences";
@@ -34,15 +36,17 @@ import {
   type Source,
 } from "./sources";
 import { useFeeds } from "./useRecommendations";
-import { kindLabels, kindOrder } from "../lib/kinds.ts";
 
-// Discover searches these types, in the order every type filter uses.
-const searchable = [
-  ...kindOrder.filter((k): k is EntryKind =>
-    ["Skill", "MCP", "Agent", "Command", "Hook"].includes(k),
-  ),
-  "Plugin" as const,
-];
+/** What Discover searches for, in the order every type filter uses. */
+export const searchable: Record<EntryKind, string> = {
+  Skill: "Skills",
+  MCP: "MCP servers",
+  Agent: "Agents",
+  Command: "Commands",
+  Hook: "Hooks",
+  Plugin: "Plugins",
+};
+const kindsInOrder = Object.keys(searchable) as EntryKind[];
 /** Names a few sources, or says how many there are. */
 const listed = (sources: Source[]) =>
   sources.length > 3
@@ -51,9 +55,9 @@ const listed = (sources: Source[]) =>
 type NextPage = { source: Source; page: number };
 const searchDelayMs = 500;
 
-// Toggle buttons beside the type filter, sized like the filter menus.
-const pill =
-  "h-8.75 rounded-lg border border-line bg-surface px-2.5 py-0 text-xs font-normal text-ink hover:border-[color-mix(in_srgb,var(--line),var(--muted)_35%)] hover:bg-transparent hover:text-ink aria-pressed:border-purple aria-pressed:bg-pale aria-pressed:text-purple";
+// Reads like the filters beside it, and stays filled while it is on.
+const quiet =
+  "h-8.5 gap-1.5 rounded-md border-0 bg-transparent px-2.25 text-sm font-medium whitespace-nowrap text-ink hover:bg-bg aria-pressed:bg-selected";
 const topicChip = cn(
   chip,
   "min-h-0 aria-pressed:bg-pale aria-pressed:text-purple",
@@ -77,14 +81,21 @@ export function Marketplace({
   setUp,
   installTarget,
   asked,
+  kind,
+  showAll,
+  messages,
 }: Omit<CardActions, "choose"> & {
   machine: Machine;
+  /** Shows only this type, chosen in the sidebar. */
+  kind?: EntryKind;
+  /** Goes back to every type. */
+  showAll: () => void;
+  /** What happened to the last thing that was installed. */
+  messages: ReactNode;
   /** A search that another page asked for. */
   asked?: { query: string };
   choose: (entry: Entry, matches: Entry[]) => void;
 }) {
-  // No selection shows every kind.
-  const [kinds, setKinds] = useState<EntryKind[]>([]);
   const [refresh, setRefresh] = useState(0);
   const [topic, setTopic] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -152,7 +163,7 @@ export function Marketplace({
   }
   useEffect(() => {
     // Settings can change while a search is still running on a remote host.
-    setKinds([]);
+    showAll();
     setTopic([]);
     reset();
     return () => window.clearTimeout(timer.current);
@@ -160,7 +171,7 @@ export function Marketplace({
   useEffect(() => {
     if (!asked) return;
     setQuery(asked.query);
-    setKinds([]);
+    showAll();
     reset();
     void search(false, asked.query);
   }, [asked]);
@@ -241,7 +252,7 @@ export function Marketplace({
         .every((term) => text.includes(term));
     });
   const matching = entries.filter(
-    (entry) => !kinds.length || kinds.includes(entryKind(entry)),
+    (entry) => !kind || kind === entryKind(entry),
   );
   const visible = matching.filter(
     (entry) => !hideOwned || !owned(inventory, entry),
@@ -251,10 +262,10 @@ export function Marketplace({
     const n = visible.filter((e) => entryKind(e) === k).length;
     return `${n} ${word}${n === 1 ? "" : "s"}`;
   };
-  const shown = searchable.filter(
-    (k) => listing(k).length && (!kinds.length || kinds.includes(k)),
+  const shown = kindsInOrder.filter(
+    (k) => listing(k).length && (!kind || kind === k),
   );
-  // One kind needs no count beside the heading. Name its sources instead.
+  // One kind needs no count of its own. Name its sources instead.
   const counts =
     shown.length === 1
       ? "From " + listed(listing(shown[0]))
@@ -264,93 +275,109 @@ export function Marketplace({
           .join(", ");
 
   const further = more.filter(
-    ({ source }) =>
-      !kinds.length || sourceKinds[source].some((k) => kinds.includes(k)),
+    ({ source }) => !kind || sourceKinds[source].includes(kind),
   );
+  const what = kind ? searchable[kind] : "skills, servers, agents and more";
+  const about = results ? counts : online ? sourceHint : "";
 
   return (
     <div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!composing.current) void search();
-        }}
-        className={inputBox}
+      <PageHeader
+        scrolls
+        title={kind ? searchable[kind] : results ? "Search results" : "For you"}
+        beside={
+          (results || visible.length > 0) && (
+            <Count total={visible.length} noun="result" />
+          )
+        }
+        below={
+          <>
+            <div className={toolbar}>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!composing.current) void search();
+                }}
+                className={cn(searchBox, "max-w-110")}
+              >
+                {loading ? (
+                  <RefreshCw
+                    className="animate-spin"
+                    role="status"
+                    aria-label="Searching online"
+                  />
+                ) : (
+                  <Search />
+                )}
+                <input
+                  className={cn(bareInput, "min-w-0 flex-1 py-1 text-ellipsis")}
+                  type="search"
+                  value={query}
+                  disabled={!online}
+                  aria-label="Search marketplace online"
+                  enterKeyHint="search"
+                  placeholder={
+                    online
+                      ? `Search online for ${kind === "MCP" ? what : what.toLowerCase()}`
+                      : "Online search is off"
+                  }
+                  maxLength={96}
+                  onCompositionStart={() => {
+                    composing.current = true;
+                    window.clearTimeout(timer.current);
+                  }}
+                  onCompositionEnd={(e) => {
+                    composing.current = false;
+                    scheduleSearch(e.currentTarget);
+                  }}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    reset();
+                    scheduleSearch(e.currentTarget);
+                  }}
+                />
+                {online && !loading && !results && query.trim().length >= 2 && (
+                  <kbd>Enter</kbd>
+                )}
+              </form>
+              <button
+                className={quiet}
+                aria-pressed={hideOwned}
+                disabled={loading}
+                title="Hide entries whose name matches a resource in your library"
+                onClick={() => setHideOwned(!hideOwned)}
+              >
+                {hideOwned && <Check className="size-3.5" />}
+                Hide in library
+              </button>
+              <div className="ml-auto flex items-center gap-1">
+                <FilterMenu
+                  icon={ArrowDownWideNarrow}
+                  label="Sort by"
+                  value={sort}
+                  disabled={loading}
+                  options={sorts}
+                  onChange={setSort}
+                />
+                <ViewToggle view={view} onChange={setView} />
+              </div>
+            </div>
+            {messages}
+          </>
+        }
       >
-        {loading ? (
-          <RefreshCw
-            className="animate-spin"
-            role="status"
-            aria-label="Searching online"
-          />
-        ) : (
-          <Search />
-        )}
-        <input
-          className={cn(bareInput, "min-w-0 flex-1 text-ellipsis")}
-          type="search"
-          value={query}
-          disabled={!online}
-          aria-label="Search marketplace online"
-          enterKeyHint="search"
-          placeholder={
-            online
-              ? "Search online for skills, MCP servers, agents, commands, hooks and plugins…"
-              : "Online search is off"
-          }
-          maxLength={96}
-          onCompositionStart={() => {
-            composing.current = true;
-            window.clearTimeout(timer.current);
-          }}
-          onCompositionEnd={(e) => {
-            composing.current = false;
-            scheduleSearch(e.currentTarget);
-          }}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            reset();
-            scheduleSearch(e.currentTarget);
-          }}
-        />
-        {online && !loading && !results && query.trim().length >= 2 && (
-          <kbd>Enter</kbd>
-        )}
-      </form>
-      <div className="mt-3 mb-5 flex flex-wrap items-center gap-3">
-        <TypeFilter
-          className="basis-[220px]"
-          disabled={loading}
-          options={searchable.map((value) => ({
-            value,
-            label: value === "Plugin" ? "Plugins" : kindLabels[value],
-            disabled: !listing(value).length,
-          }))}
-          selected={kinds}
-          onChange={(next) => setKinds(next as EntryKind[])}
-        />
-        <div className="order-2 ml-auto flex items-center gap-2">
+        {!results && online && (
           <button
-            className={cn(pill, "gap-1.5 whitespace-nowrap [&_svg]:size-3.5")}
-            aria-pressed={hideOwned}
-            disabled={loading}
-            title="Hide entries whose name matches a resource in your library"
-            onClick={() => setHideOwned(!hideOwned)}
+            aria-label="Refresh recommendations"
+            title="Refresh recommendations"
+            disabled={pending}
+            onClick={() => setRefresh((n) => n + 1)}
+            className={headerButton}
           >
-            {hideOwned && <Check />}
-            Hide in library
+            <RefreshCw className={cn(pending && "animate-spin")} />
           </button>
-          <FilterMenu
-            icon={ArrowDownWideNarrow}
-            label="Sort by"
-            value={sort}
-            disabled={loading}
-            options={sorts}
-            onChange={setSort}
-          />
-          <ViewToggle view={view} onChange={setView} />
-        </div>
-      </div>
+        )}
+      </PageHeader>
       {notice && (
         <p className={cn(alert, "whitespace-pre-line")} role="alert">
           {notice}
@@ -361,52 +388,39 @@ export function Marketplace({
           Couldn’t load recommendations from {failed}.
         </p>
       )}
-      <div className={cn(line, "mb-2 min-h-8.5 flex-wrap")}>
-        <h2 className="text-md">
-          {results ? "Search results" : "Recommended for you"}
-          {(results || visible.length > 0) && <em>{visible.length}</em>}
-        </h2>
-        {!results && filters.length > 1 ? (
-          <div
-            role="group"
-            aria-label="Based on your library"
-            className="flex flex-wrap items-center gap-1.25"
-          >
-            <small className="mr-0.5">Based on</small>
-            {filters.map((t) => (
-              <button
-                key={t}
-                className={topicChip}
-                aria-pressed={selectedTopics.includes(t)}
-                disabled={loading}
-                onClick={() => setTopic(toggleChoice(selectedTopics, t))}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <small
-            title={
-              "Enabled sources: " +
-              sources.map((key) => sourceNames[key]).join(", ")
-            }
-          >
-            {results ? counts : online ? sourceHint : ""}
-          </small>
-        )}
-        {!results && online && (
-          <button
-            aria-label="Refresh recommendations"
-            title="Refresh recommendations"
-            disabled={pending}
-            onClick={() => setRefresh((n) => n + 1)}
-            className="ml-auto text-muted"
-          >
-            <RefreshCw className={cn("size-4", pending && "animate-spin")} />
-          </button>
-        )}
-      </div>
+      {!results && filters.length > 1 ? (
+        <div
+          role="group"
+          aria-label="Based on your library"
+          className="mb-3 flex flex-wrap items-center gap-1.25"
+        >
+          <small className="mr-0.5">Based on</small>
+          {filters.map((t) => (
+            <button
+              key={t}
+              className={topicChip}
+              aria-pressed={selectedTopics.includes(t)}
+              disabled={loading}
+              onClick={() => setTopic(toggleChoice(selectedTopics, t))}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      ) : (
+        about && (
+          <p className="mt-0 mb-3">
+            <small
+              title={
+                "Enabled sources: " +
+                sources.map((key) => sourceNames[key]).join(", ")
+              }
+            >
+              {about}
+            </small>
+          </p>
+        )
+      )}
       {!visible.length && (
         <p className={cn(change, placeholder)} role="status">
           {!online

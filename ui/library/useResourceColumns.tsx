@@ -5,9 +5,11 @@ import { useTableColumns } from "../components/useTableColumns";
 const usedWidth = 76;
 const usedFits = 600;
 const typeWidth = 80;
-const typeFits = 700;
+const typeFits = 620;
+const bothFit = 700;
 
 export function useResourceColumns(maxReaders: number, showUse: boolean) {
+  const typeFrom = showUse ? bothFit : typeFits;
   const {
     width: tableWidth,
     widths: [resource, readers],
@@ -19,7 +21,7 @@ export function useResourceColumns(maxReaders: number, showUse: boolean) {
     (width, gap) => {
       // Exclude the checkbox, star and the four grid gaps.
       const used = showUse && width >= usedFits ? usedWidth + gap : 0;
-      const type = width >= typeFits ? typeWidth + gap : 0;
+      const type = width >= typeFrom ? typeWidth + gap : 0;
       const space = width - 18 - 28 - 4 * gap - used - type;
       return {
         space,
@@ -35,7 +37,7 @@ export function useResourceColumns(maxReaders: number, showUse: boolean) {
     },
   );
   const usedShown = showUse && tableWidth >= usedFits;
-  const typeShown = tableWidth >= typeFits;
+  const typeShown = tableWidth >= typeFrom;
   return {
     ...columns,
     usedShown,

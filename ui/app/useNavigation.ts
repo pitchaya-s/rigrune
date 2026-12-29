@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isRescan } from "../lib/shortcuts";
-import type { Page } from "./navigation";
+import { areaOf, type Area, type Page } from "./navigation";
 
 type SettingsPage = "appearance" | "sources" | "harnesses" | "projects";
 
@@ -18,12 +18,16 @@ export function useNavigation({
 }) {
   const [page, setPage] = useState<Page>("library");
   const [visited, setVisited] = useState<Set<Page>>(new Set());
+  // The page that each area showed last.
+  const [latest, setLatest] = useState<Partial<Record<Area, Page>>>({});
   function changePage(next: Page) {
     setVisited((prev) => new Set(prev).add(next));
+    setLatest((prev) => ({ ...prev, [areaOf(next)]: next }));
     setProblem("");
     setSettings(undefined);
     setPage(next);
   }
+  const openArea = (area: Area) => changePage(latest[area] ?? area);
   const [settings, setSettings] = useState<SettingsPage>();
   const [finding, setFinding] = useState(false);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -94,6 +98,7 @@ export function useNavigation({
   return {
     page,
     changePage,
+    openArea,
     visited,
     setVisited,
     settings,

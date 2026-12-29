@@ -1,15 +1,18 @@
 import {
+  ChevronDown,
   Folder,
   FolderX,
   House,
   Monitor,
+  Plug,
   Plus,
   Server,
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
 import { short } from "../app/navigation";
-import { cn, eyebrow } from "../components/ui";
+import { PaneHeading, PaneItem } from "../components/Pane";
+import { cn, headerButton } from "../components/ui";
 import { leafOf } from "../lib/collections";
 import { inSentence, type Machine } from "../lib/hosts";
 import {
@@ -19,7 +22,7 @@ import {
   type Place,
 } from "./DeploymentLocations";
 import { hostKey, label, type Row, type Station } from "./stations";
-import { connect as connectButton, tone as toneClass } from "./styles";
+import { tone as toneClass } from "./styles";
 
 export const nameOf = ({ project }: Place) =>
   project ? leafOf(project) : "Home";
@@ -35,7 +38,7 @@ export const foundOn = (station: Station): Place[] =>
 /** How many found projects show before the others. */
 const few = 6;
 
-/** Home and the projects of each machine, one of them open. */
+/** Home and the projects of each machine, in the sidebar. */
 export function Places({
   stations,
   all,
@@ -50,7 +53,8 @@ export function Places({
   stations: Station[];
   all: Machine[];
   locations: Locations;
-  open: Place;
+  /** The key of the place that the page is about, if it is about one. */
+  open?: string;
   show: (key: string) => void;
   staged: Row[];
   enabled: (harness: string) => boolean;
@@ -80,123 +84,112 @@ export function Places({
         o.station === p.station && o.key !== p.key && nameOf(o) === nameOf(p),
     );
     return (
-      <button
+      <PaneItem
         key={p.key}
-        className={cn(
-          "min-h-8.5 w-full justify-start gap-2.25 @max-[760px]:w-auto rounded-lg px-2.5 py-1 text-left font-medium",
-          p.key === open.key && "bg-pale text-purple hover:bg-pale",
-        )}
-        aria-current={p.key === open.key}
+        icon={<Icon className={cn(missing(p) && "text-warn!")} />}
+        label={twin && p.project ? short(p.project, data.home) : nameOf(p)}
         title={
           missing(p)
             ? p.project + " is no longer there"
             : (p.project ?? "Loads in every project")
         }
-        onClick={() => show(p.key)}
-      >
-        <Icon
-          className={cn(
-            "size-4 flex-none text-muted",
-            missing(p) && "text-warn",
-            p.key === open.key && "text-purple",
-          )}
-        />
-        <span className="min-w-0 flex-1 truncate">
-          {twin && p.project ? short(p.project, data.home) : nameOf(p)}
-        </span>
-        {changes > 0 ? (
-          <small className="flex-none text-xs font-normal text-purple">
-            {changes} staged
-          </small>
-        ) : (
-          deployed > 0 && (
-            <small
-              className="flex-none text-xs font-normal text-muted tabular-nums"
-              title={
-                deployed === 1
-                  ? "1 collection deployed"
-                  : deployed + " collections deployed"
-              }
-            >
-              {deployed}
-            </small>
+        count={
+          changes > 0 ? (
+            <span className="text-purple">{changes} staged</span>
+          ) : (
+            deployed > 0 && (
+              <span
+                title={
+                  deployed === 1
+                    ? "1 collection deployed"
+                    : deployed + " collections deployed"
+                }
+              >
+                {deployed}
+              </span>
+            )
           )
-        )}
-      </button>
+        }
+        current={p.key === open}
+        onClick={() => show(p.key)}
+      />
     );
   }
   const others = all.filter((m) => !connected.has(hostKey(m)));
+  const several = stations.length > 1 || others.length > 0;
   return (
-    <nav
-      aria-label="Places"
-      className="sticky top-19 max-h-[calc(100vh-110px)] min-w-0 space-y-4 overflow-y-auto pb-2 @max-[760px]:static @max-[760px]:max-h-none @max-[760px]:space-y-2"
-    >
-      {stations.map((station) => {
+    <>
+      {stations.map((station, i) => {
         const found = foundOn(station);
         const { machine } = station;
         // The open one stays in sight.
         const shown = found.filter(
-          (p, i) => every || i < few || p.key === open.key,
+          (p, i) => every || i < few || p.key === open,
         );
         return (
-          <div
+          <section
             key={hostKey(machine)}
-            className="space-y-0.5 @max-[760px]:flex @max-[760px]:flex-wrap @max-[760px]:items-center @max-[760px]:gap-1 @max-[760px]:space-y-0"
+            aria-label={several ? label(machine) : "Places"}
           >
-            {(stations.length > 1 || others.length > 0) && (
-              <h3
-                className={cn(
-                  "mt-0 mb-1.5 flex items-center gap-1.75 px-2.5 text-sm font-medium tracking-normal text-ink normal-case [&_svg]:size-3.75 [&_svg]:text-(--tone)",
-                  toneClass(tone(machine)),
-                )}
-              >
-                {machine.alias ? <Server /> : <Monitor />}
-                {label(machine)}
-              </h3>
-            )}
-            {places
-              .filter((p) => p.station === station)
-              .map((p) => (
-                <div key={p.key}>{row(p)}</div>
-              ))}
+            <PaneHeading
+              action={
+                // Settings lists the projects of the current machine.
+                i === 0 && (
+                  <button
+                    className={headerButton}
+                    title="Add project"
+                    aria-label="Add project"
+                    onClick={addProject}
+                  >
+                    <Plus />
+                  </button>
+                )
+              }
+            >
+              {several ? (
+                <span
+                  className={cn(
+                    "flex items-center gap-1.75 [&_svg]:size-3.5 [&_svg]:text-(--tone)",
+                    toneClass(tone(machine)),
+                  )}
+                >
+                  {machine.alias ? <Server /> : <Monitor />}
+                  <span className="truncate">{label(machine)}</span>
+                </span>
+              ) : (
+                "Places"
+              )}
+            </PaneHeading>
+            {places.filter((p) => p.station === station).map(row)}
             {found.length > 0 && (
               <>
-                <h4 className={cn(eyebrow, "mt-3.5 mb-1 px-2.5")}>
-                  Found on {inSentence(machine.alias)}
-                </h4>
+                <PaneHeading>Found on {inSentence(machine.alias)}</PaneHeading>
                 {shown.map(row)}
                 {shown.length < found.length && (
-                  <button
-                    className="min-h-8 w-full justify-start px-2.5 text-xs text-muted"
+                  <PaneItem
+                    icon={<ChevronDown />}
+                    label={`Show ${found.length - shown.length} more`}
+                    current={false}
+                    className="text-muted"
                     onClick={() => setEvery(true)}
-                  >
-                    Show {found.length - shown.length} more
-                  </button>
+                  />
                 )}
               </>
             )}
-          </div>
+          </section>
         );
       })}
-      <div className="flex flex-col items-start gap-1.5">
-        {others.map((m) => (
-          <button
-            key={hostKey(m)}
-            className={connectButton}
-            onClick={() => connect(m)}
-          >
-            <Plus />
-            Connect {label(m)}
-          </button>
-        ))}
-        <button
-          className="min-h-8 px-2.5 text-sm text-muted"
-          onClick={addProject}
-        >
-          <Plus />
-          Add project
-        </button>
-      </div>
-    </nav>
+      {others.map((m) => (
+        <PaneItem
+          key={hostKey(m)}
+          icon={<Plug />}
+          label={"Connect " + label(m)}
+          title={"Show what is deployed on " + label(m)}
+          current={false}
+          className="text-muted first:mt-2"
+          onClick={() => connect(m)}
+        />
+      ))}
+    </>
   );
 }

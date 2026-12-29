@@ -9,8 +9,7 @@ import {
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { ScrollTable } from "../components/ScrollTable";
 import { ShowMore, step } from "../components/ShowMore";
-import { change, cn, outline, placeholder } from "../components/ui";
-import { type Machine } from "../lib/hosts";
+import { change, cn, placeholder } from "../components/ui";
 import { type Target } from "../lib/types";
 import type { Activity } from "../library/activity";
 import {
@@ -20,17 +19,17 @@ import {
   usePreferences,
 } from "../settings/preferences";
 import { GridLegend } from "./Cell";
-import { DeploymentLocations, type Locations } from "./DeploymentLocations";
+import { PlaceFilter, type Locations } from "./DeploymentLocations";
 import { DeploymentMenu, useGridMenu } from "./DeploymentMenu";
 import { buildDeploymentRows } from "./deploymentRows";
 import type { Looks } from "./looks";
+import { nameOf } from "./Places";
 import { type Row, type Station } from "./stations";
 import { firstHeadCell, headCell, matrix } from "./styles";
 
 type Props = {
   stations: Station[];
   activity?: Activity;
-  all: Machine[];
   /** The collection someone came here with. */
   initial: string;
   locations: Locations;
@@ -41,14 +40,12 @@ type Props = {
     change: (prev: Record<string, Row>) => Record<string, Row>,
   ) => void;
   query: string;
-  /** Draws the toolbar with something of the grid's own in it. */
-  toolbar: (beside: ReactNode) => ReactNode;
+  /** Draws the header with the grid's own filters in it. */
+  header: (filters: ReactNode) => ReactNode;
   manageHarnesses: () => void;
-  addProject: () => void;
-  connect: (m: Machine) => void;
   open: (station: Station, target: Target) => void;
-  /** Goes to the list, where collections are added. */
-  list: () => void;
+  /** Opens a place, where collections are added. */
+  visit: (place: string) => void;
   onlyActive: boolean;
   setOnlyActive: (only: boolean) => void;
 };
@@ -56,7 +53,6 @@ type Props = {
 export function DeploymentGrid({
   stations,
   activity,
-  all,
   initial,
   locations,
   layout,
@@ -64,12 +60,10 @@ export function DeploymentGrid({
   draft,
   setDraft,
   query,
-  toolbar,
+  header,
   manageHarnesses,
-  addProject,
-  connect,
   open,
-  list,
+  visit,
   onlyActive,
   setOnlyActive,
 }: Props) {
@@ -199,39 +193,38 @@ export function DeploymentGrid({
     visibleGroups.length < groups.length || columns.length < harnesses.length;
   return (
     <>
-      <DeploymentLocations
-        stations={stations}
-        all={all}
-        enabled={enabled}
-        connect={connect}
-        addProject={addProject}
-        locations={locations}
-      />
-      {toolbar(
-        <button
-          className={cn(outline, narrowed && "border-purple text-purple")}
-          aria-haspopup="menu"
-          aria-expanded={menu?.kind === "display"}
-          title="Choose which rows and harnesses the grid shows"
-          onClick={(e) => openFrom(e, "display")}
-        >
-          <SlidersHorizontal />
-          Display
-        </button>,
+      {header(
+        <>
+          <PlaceFilter locations={locations} />
+          <button
+            className={cn(
+              "h-8.5 gap-1.75 rounded-md px-2.25 text-sm font-medium [&_svg]:size-3.75 [&_svg]:text-muted",
+              narrowed && "bg-selected hover:bg-selected",
+            )}
+            aria-haspopup="menu"
+            aria-expanded={menu?.kind === "display"}
+            title="Choose which rows and harnesses the grid shows"
+            onClick={(e) => openFrom(e, "display")}
+          >
+            <SlidersHorizontal />
+            Display
+          </button>
+        </>,
       )}
       {bare ? (
-        <p className={cn(change, placeholder, "mt-4")}>
+        <p className={cn(change, placeholder)}>
           Nothing is deployed here.{" "}
           <button
             className="inline min-h-0 rounded-sm p-0 text-purple hover:bg-transparent hover:underline"
-            onClick={list}
+            onClick={() => visit(shown[0].key)}
           >
-            Add collections in the list
+            Add collections to {nameOf(shown[0])}
           </button>
           {", or show all of them with Display."}
         </p>
       ) : (
         <ScrollTable
+          className="mt-0"
           bodyRef={scroller}
           onHeadContextMenu={contextMenu}
           head={
@@ -255,7 +248,7 @@ export function DeploymentGrid({
                     key={h.name}
                     className={cn(
                       headCell,
-                      "w-21 min-w-21 px-1 py-2 text-center font-normal",
+                      "w-18.5 min-w-18.5 px-0 py-2 text-center font-normal",
                     )}
                     data-harness={h.name}
                     title={

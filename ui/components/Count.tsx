@@ -1,28 +1,21 @@
-/** The size of the list on a page, and how much of it a filter leaves. */
+/** The size of the list on a page, beside the name in its header. */
 export function Count({
   total,
   shown = total,
   noun,
-  named,
 }: {
   total: number;
+  /** How much of the list a filter leaves. */
   shown?: number;
   noun: string;
-  /** Show the noun, where no title beside the count says it. */
-  named?: boolean;
 }) {
-  // Keep room for the longer text, so typing in a search box beside the count
-  // doesn't move the box.
-  const name = " " + noun + (total === 1 ? "" : "s");
-  const room = `${total} of ${total}`.length + (named ? name.length : 0);
   return (
     <span
       aria-live="polite"
-      style={{ minWidth: room + "ch" }}
-      className="shrink-0 text-sm text-muted tabular-nums"
+      className="shrink-0 text-sm text-muted tabular-nums @max-[380px]/head:hidden"
     >
       {shown === total ? total : `${shown} of ${total}`}
-      <span className={named ? undefined : "sr-only"}>{name}</span>
+      <span className="sr-only">{" " + noun + (total === 1 ? "" : "s")}</span>
     </span>
   );
 }

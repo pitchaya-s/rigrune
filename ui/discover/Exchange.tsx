@@ -1,15 +1,22 @@
-import { WorkspaceBar } from "../components/WorkspacePanels";
+import { Pane, PaneHeading, PaneItem } from "../components/Pane";
+import { PageHeader } from "../components/WorkspacePanels";
 import { SelectField } from "../components/FilterMenu";
 import { CollectionField } from "../components/CollectionChoice";
 import { DialogActions } from "../components/Dialog";
 import { CollectionReview, type Hidden, type Secret } from "./CollectionReview";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  Blocks,
+  Bot,
   Compass,
+  FileJson,
   FolderCode,
   FolderGit2,
-  FileJson,
+  Puzzle,
   RefreshCw,
+  Server,
+  SquareTerminal,
+  Webhook,
 } from "lucide-react";
 import { ProjectFiles } from "./ProjectFiles";
 import { ProjectReview, type Installed } from "./ProjectReview";
@@ -18,13 +25,15 @@ import { SkillReview, type Selection } from "./SkillReview";
 import { latest, Updates, type Import, type Update } from "./Updates";
 import { deployments as projectRows, waiting } from "../deploy/updates";
 import type { Row } from "../deploy/stations";
-import { useHarnesses } from "../settings/preferences";
-import { Marketplace } from "./Marketplace";
+import { useHarnesses, usePreferences } from "../settings/preferences";
+import { Marketplace, searchable } from "./Marketplace";
+import { allSources, sourceKinds } from "./sources";
 import {
   pathsNoun,
   repositoryEntries,
   serverName,
   type Entry,
+  type EntryKind,
   type Kinds,
 } from "./catalog";
 import {
@@ -35,11 +44,11 @@ import {
   type Machine,
 } from "../lib/hosts";
 import type { Snapshot } from "../lib/types";
-import { alert, change, cn, line, primary, tab } from "../components/ui";
+import { alert, change, cn, line, primary } from "../components/ui";
 
-// Each source shows a narrow panel below the tabs.
-const panel = "max-w-[850px] [&>h2+p]:mx-0 [&>h2+p]:mt-1 [&>h2+p]:mb-3";
-const status = "sticky top-2 z-10 shadow-xs";
+// Each source shows a narrow panel below the header.
+const panel = "max-w-[850px] [&>p:first-child]:mt-0";
+const status = "sticky top-2 z-10 mb-3 shadow-xs";
 const panelButton = "flex-none whitespace-nowrap";
 
 type Pack = {
@@ -81,14 +90,26 @@ function parse(text: string): Pack {
     "This isn't a complete RigRune export. Copy all of the text and paste it again.",
   );
 }
-const sources = {
-  Browse: Compass,
-  GitHub: FolderGit2,
-  "Import JSON": FileJson,
-  "Project setup": FolderCode,
-  Updates: RefreshCw,
+/** Where to look online, all at once or for one type. */
+const kindIcons: Record<EntryKind, typeof Compass> = {
+  Skill: Blocks,
+  MCP: Server,
+  Agent: Bot,
+  Command: SquareTerminal,
+  Hook: Webhook,
+  Plugin: Puzzle,
 };
-type Source = keyof typeof sources;
+const forYou = "For you";
+/** Every other place in the sidebar, with the name of its page. */
+const sources = {
+  GitHub: ["GitHub repository", FolderGit2],
+  "Import JSON": ["Import JSON", FileJson],
+  "Project setup": ["Project setup", FolderCode],
+  Updates: ["Updates", RefreshCw],
+} as const;
+type Source = typeof forYou | EntryKind | keyof typeof sources;
+const isPage = (source: Source): source is keyof typeof sources =>
+  source in sources;
 export function Exchange({
   machine,
   known,
@@ -104,7 +125,7 @@ export function Exchange({
   deploy,
   setUp,
 }: Input) {
-  const [source, setSource] = useState<Source>("Browse");
+  const [source, setSource] = useState<Source>(forYou);
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState(collection);
   const [repo, setRepo] = useState("");
@@ -130,12 +151,16 @@ export function Exchange({
   const [sent, setSent] = useState("");
   useEffect(() => {
     if (!search) return;
-    setSource("Browse");
+    setSource(forYou);
     setSelection(undefined);
     setTree(undefined);
     setReview("");
   }, [search]);
   const { enabled } = useHarnesses(snapshot.harnesses);
+  const { searchSources } = usePreferences();
+  const listed = allSources
+    .filter((key) => searchSources[key][0])
+    .flatMap((key) => sourceKinds[key]);
   const behind =
     sent.startsWith("Updated ") && target === machine.alias && deployments
       ? waiting(snapshot, enabled).length
@@ -356,44 +381,41 @@ export function Exchange({
         );
       }
     });
-  return (
-    <fieldset
-      ref={panelRef}
-      disabled={busy}
-      className={cn(
-        "min-w-0 border-0 p-0",
-        !sharing && "mx-auto my-0 max-w-[1500px]",
-      )}
-    >
-      {!sharing && (
-        <WorkspaceBar title="Discover">
-          {(Object.keys(sources) as Source[]).map((t) => {
-            const Icon = sources[t];
-            return (
-              <button
-                key={t}
-                className={tab}
-                aria-pressed={t === source}
-                onClick={() => {
-                  // The current tab leads back out of a review.
-                  setSelection(undefined);
-                  setTree(undefined);
-                  setProject("");
-                  setReview("");
-                  setMessage("");
-                  if (source === t) return;
-                  setSource(t);
-                  setQuery("");
-                  setSent("");
-                }}
-              >
-                <Icon />
-                {t}
-              </button>
-            );
-          })}
-        </WorkspaceBar>
-      )}
+  const go = (next: Source) => {
+    // The current place leads back out of a review.
+    setSelection(undefined);
+    setTree(undefined);
+    setProject("");
+    setReview("");
+    setMessage("");
+    if (source === next) return;
+    setSource(next);
+    setSent("");
+    if (isPage(source) || isPage(next)) setQuery("");
+    scroll.current = 0;
+    panelRef.current?.closest("main")?.scrollTo(0, 0);
+  };
+  const item = (
+    id: Source,
+    label: string,
+    Icon: typeof Compass,
+    disabled = false,
+  ) => (
+    <PaneItem
+      key={id}
+      icon={<Icon />}
+      label={label}
+      current={source === id}
+      disabled={busy || disabled}
+      title={disabled ? "No search source in Settings lists these" : undefined}
+      onClick={() => go(id)}
+    />
+  );
+  const place = (id: keyof typeof sources) =>
+    item(id, id, sources[id][1] as typeof Compass);
+  const browsing = !selection && !tree && !review && !isPage(source);
+  const messages = (
+    <>
       {busy && (
         <p
           role="status"
@@ -426,11 +448,56 @@ export function Exchange({
           <button onClick={() => setSent("")}>Dismiss</button>
         </p>
       )}
+    </>
+  );
+  return (
+    <fieldset ref={panelRef} disabled={busy} className="min-w-0 border-0 p-0">
+      {sharing ? (
+        messages
+      ) : (
+        <>
+          <Pane title="Discover">
+            {item(forYou, forYou, Compass)}
+            {(Object.keys(searchable) as EntryKind[]).map((kind) =>
+              item(
+                kind,
+                searchable[kind],
+                kindIcons[kind],
+                !listed.includes(kind),
+              ),
+            )}
+            <PaneHeading>Add from</PaneHeading>
+            {place("GitHub")}
+            {place("Import JSON")}
+            {place("Project setup")}
+            <PaneHeading>In your library</PaneHeading>
+            {place("Updates")}
+          </Pane>
+          {!browsing && (
+            <PageHeader
+              scrolls
+              title={
+                isPage(source)
+                  ? sources[source][0]
+                  : source === forYou
+                    ? forYou
+                    : searchable[source]
+              }
+              below={messages}
+            />
+          )}
+        </>
+      )}
       {!sharing && (
-        <div hidden={!!selection || !!tree || !!review || source !== "Browse"}>
+        <div hidden={!browsing}>
           <Marketplace
             machine={machine}
             asked={search}
+            kind={isPage(source) || source === forYou ? undefined : source}
+            showAll={() => {
+              if (!isPage(source)) setSource(forYou);
+            }}
+            messages={browsing && messages}
             {...actions}
             inventory={snapshot.inventory}
             catalog={snapshot.catalog}
@@ -603,7 +670,6 @@ export function Exchange({
             </>
           ) : source === "GitHub" ? (
             <>
-              <h2 className="mt-4.5">Browse a GitHub repository</h2>
               <p>
                 Enter a public repository to select skills, agents and commands
                 from a specific commit.

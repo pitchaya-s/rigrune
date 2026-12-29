@@ -25,6 +25,7 @@
   --text-base: 14px;
   --text-md: 15px;
   --text-lg: 18px;
+  --text-xl: 20px;
   --radius-*: initial;
   /* Controls are tight; only containers and dialogs round further. */
   --radius-xs: 3px;
@@ -35,6 +36,9 @@
   --radius-2xl: 8px;
   --radius-3xl: 10px;
   --font-mono: "Red Hat Mono Variable", ui-monospace, monospace;
+  /* Names of pages and of what a panel is about. */
+  --font-display:
+    "Red Hat Display Variable", "Red Hat Text Variable", sans-serif;
   --animate-menu-in: menu-in 0.09s ease-out;
   /* Full motion. Entrances start quickly and settle gently. */
   --animate-menu-grow: menu-grow 0.15s cubic-bezier(0.16, 1, 0.3, 1);
@@ -77,6 +81,12 @@
   }
 }
 
+/* The header of a page gets its rule once the page scrolls under it. */
+@keyframes header-rule {
+  to {
+    border-bottom-color: var(--line);
+  }
+}
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -119,6 +129,7 @@
   --color-accent-hover: var(--accent-hover);
   --color-focus: var(--focus);
   --color-checked: var(--checked);
+  --color-selected: var(--selected);
   --color-warn: var(--warn);
   --color-warn-bg: var(--warn-bg);
   --color-danger: var(--danger);
@@ -147,6 +158,8 @@
     /* Greys are tinted toward the accent's hue (OKLCH), so each accent
        gets matching backgrounds, lines and text. */
     --hue: 179;
+    /* How strongly the strip of areas is coloured. */
+    --tint: 0.052;
     --line: oklch(0.913 0.0055 var(--hue));
     --muted: oklch(0.48 0.0122 var(--hue));
     --purple: #17675a;
@@ -160,6 +173,8 @@
     --accent-hover: #145449;
     --focus: #2f9c87;
     --checked: #eff6f3;
+    /* What is open in the sidebar, and filters that are on. */
+    --selected: color-mix(in oklab, var(--accent) 14%, var(--surface));
     --warn: #874703;
     --warn-bg: #fbefd8;
     --danger: #b3261e;
@@ -203,6 +218,7 @@
     --mint: #1c3a25;
     --green: #8ed4a0;
     --checked: #1f2a27;
+    --selected: color-mix(in oklab, var(--accent) 34%, var(--surface));
     --warn: #f2c27c;
     --warn-bg: #3b2d17;
     --danger: #ff8b80;
@@ -222,46 +238,38 @@
   }
 }
 
-/* Shared by the workspace and full-window settings navigation. */
+/* The strip of areas, and the sidebar of the open one. */
 @layer base {
-  .sidebar {
-    background: oklch(0.947 0.005 var(--hue));
-    color: oklch(0.367 0.0111 var(--hue));
-    border-right: 1px solid var(--line);
-    --bg: oklch(0.918 0.007 var(--hue));
-    --line: oklch(0.893 0.0069 var(--hue));
-    --rail-accent: var(--purple);
-    --rail-selected: color-mix(in srgb, var(--accent) 11%, white);
-    --rail-machine: var(--surface);
-    --rail-machine-border: oklch(0.883 0.0076 var(--hue));
-    --rail-footer: var(--muted);
+  /* The strip carries the accent color: deep in the light theme, and only a
+     shade of it in the dark theme, where a strong color would glare. */
+  .rail {
+    --rail: oklch(0.33 var(--tint) var(--hue));
+    --rail-open: oklch(0.44 calc(var(--tint) * 1.25) var(--hue));
+    --rail-ink: oklch(0.88 calc(var(--tint) * 0.5) var(--hue));
+    background: var(--rail);
+    color: var(--rail-ink);
+    --focus: #fff;
+  }
+  [data-theme="dark"] .rail {
+    --rail: oklch(0.262 calc(var(--tint) * 0.68) var(--hue));
+    --rail-open: oklch(0.37 var(--tint) var(--hue));
+    --rail-ink: oklch(0.8 calc(var(--tint) * 0.35) var(--hue));
   }
 
+  .sidebar {
+    background: oklch(0.976 0.003 var(--hue));
+    color: oklch(0.36 0.011 var(--hue));
+    border-right: 1px solid var(--line);
+    --bg: oklch(0.948 0.005 var(--hue));
+  }
   [data-theme="dark"] .sidebar {
-    --rail: oklch(0.209 0.0064 var(--hue));
-    background: var(--rail);
+    background: oklch(0.2 0.006 var(--hue));
     color: oklch(0.851 0.0096 var(--hue));
-    border-right-color: oklch(0.277 0.0105 var(--hue));
+    border-right-color: oklch(0.29 0.0105 var(--hue));
     --bg: oklch(0.258 0.0094 var(--hue));
     --line: oklch(0.305 0.0116 var(--hue));
     --muted: oklch(0.715 0.0137 var(--hue));
     --ink: oklch(0.965 0.0034 var(--hue));
-    --warn: #f2c27c;
-    --rail-accent: var(--purple);
-    --rail-selected: color-mix(in srgb, var(--accent) 30%, var(--rail));
-    --rail-machine: oklch(0.245 0.0095 var(--hue));
-    --rail-machine-border: oklch(0.32 0.0121 var(--hue));
-    --rail-footer: oklch(0.789 0.0124 var(--hue));
-  }
-  /* A brighter teal focus ring reads better on the dark rail. Other accents
-     keep their own. */
-  [data-theme="dark"]:not(
-      [data-accent="Violet"],
-      [data-accent="Blue"],
-      [data-accent="Rose"]
-    )
-    .sidebar {
-    --focus: #5cc9b2;
   }
 }
 
@@ -519,6 +527,18 @@
   }
 }
 
+/* Browsers without scroll timelines leave the rule out. */
+.page-header {
+  border-bottom: 1px solid transparent;
+}
+@supports (animation-timeline: scroll()) {
+  .page-header {
+    animation: header-rule linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: 0 8px;
+  }
+}
+
 /* The code editor fills its frame. CodeMirror injects its own unlayered
    styles, so these stay unlayered too. */
 .cm-editor {
@@ -535,18 +555,21 @@
   /* Teal (verdigris) is the base palette above. The others override it. */
   :root[data-accent="Violet"] {
     --hue: 288;
+    --tint: 0.1;
     --accent: #6745cf;
     --accent-hover: #5739b8;
     --focus: #8a6cf5;
   }
   :root[data-accent="Blue"] {
     --hue: 263;
+    --tint: 0.088;
     --accent: #285ccc;
     --accent-hover: #2049a4;
     --focus: #528cff;
   }
   :root[data-accent="Rose"] {
     --hue: 3;
+    --tint: 0.082;
     --accent: #bc3465;
     --accent-hover: #98234f;
     --focus: #e36190;

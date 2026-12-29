@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
+import { listPage } from "../components/ui";
 import { useDeleteResources } from "../library/useDeleteResources";
 import { McpServers } from "../mcp/McpServers";
 import type { LibraryWorkspace } from "./useLibraryWorkspace";
@@ -14,10 +15,7 @@ export function McpPage({
 }) {
   const { notice, dialog, remove } = useDeleteResources(model);
   return (
-    <main
-      data-page="mcp"
-      className="col-[2/-1] row-[1/-1] flex min-w-0 flex-col overflow-hidden"
-    >
+    <main data-page="mcp" className={listPage}>
       {dialog}
       <McpServers
         {...props}

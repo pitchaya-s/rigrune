@@ -320,7 +320,6 @@ const sourceNotes: Record<Source, string> = {
 export function WorkspaceSettings() {
   const [draft, setDraft] = useState<string>();
   const {
-    deployView,
     discoverView,
     sort: [sort, setSort],
     hideOwned,
@@ -381,19 +380,12 @@ export function WorkspaceSettings() {
           setting={searchSources[source]}
         />
       ))}
-      <h3>Deploy &amp; sync</h3>
+      <h3>Deploy</h3>
       <Row
-        title="Deployment layout"
-        description="Add collections to one place in the list, or compare places in the grid."
+        title="Group rows"
+        description="In Everywhere, when it shows several places."
       >
-        <ViewToggle
-          label="Deployment layout"
-          view={deployView[0]}
-          onChange={deployView[1]}
-        />
-      </Row>
-      <Row title="Group grid rows" description="For multiple destinations.">
-        <div className={seg} role="group" aria-label="Group grid rows">
+        <div className={seg} role="group" aria-label="Group rows">
           {(["collection", "location"] as const).map((g) => (
             <button
               className={segButton}
@@ -406,7 +398,7 @@ export function WorkspaceSettings() {
           ))}
         </div>
       </Row>
-      <h3>Usage &amp; accounts</h3>
+      <h3>Usage</h3>
       <Switch
         title="Saved account switching"
         description="Keep extra Codex, Claude Code and Antigravity sign-ins and choose which one new sessions use. Saved sign-ins go to your keyring when it is unlocked, or a private file on machines without one."

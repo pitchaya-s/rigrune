@@ -1,8 +1,8 @@
 import { displayName, kindName } from "../lib/kinds";
-import { Monitor } from "lucide-react";
-import { useState } from "react";
+import { Folder, House } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { short } from "../app/navigation";
-import { SelectField } from "../components/FilterMenu";
+import { Filter } from "../components/FilterMenu";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import {
   gridHeader,
@@ -12,7 +12,15 @@ import {
 } from "../components/ResourceGrid";
 import { ResourceIcon } from "../components/resources/ResourceIcon";
 import { resolveIcon } from "../components/resources/icons";
-import { alert, change, cn, outline, placeholder } from "../components/ui";
+import { PageHeader } from "../components/WorkspacePanels";
+import {
+  alert,
+  change,
+  cn,
+  outline,
+  placeholder,
+  toolbar,
+} from "../components/ui";
 import {
   ago,
   loadedAt,
@@ -49,22 +57,56 @@ export function Context({
   const [project, setProject] = useState("");
   const [chosen, choose] = useState("");
   const { sort, heading } = useTableSort<SortKey>();
+  const place = catalog.projects.includes(project) ? project : "";
+  const header = (button?: ReactNode) => (
+    <PageHeader
+      scrolls
+      title="Context"
+      below={
+        catalog.projects.length > 0 && (
+          <div className={cn(toolbar, "-ml-2.25")}>
+            <Filter
+              name="Every project"
+              label="Session folder"
+              value={place}
+              options={[
+                { value: "", label: "Every project", icon: <House /> },
+                ...catalog.projects.map((value) => ({
+                  value,
+                  label: short(value, home),
+                  icon: <Folder />,
+                })),
+              ]}
+              onChange={setProject}
+            />
+          </div>
+        )
+      }
+    >
+      {button}
+    </PageHeader>
+  );
   if (problem)
     return (
-      <div role="alert" className={cn(alert, "flex items-center gap-3")}>
-        <span className="mr-auto">Couldn’t read session logs. {problem}</span>
-        <button className={outline} onClick={reload}>
-          Retry
-        </button>
-      </div>
+      <>
+        {header()}
+        <div role="alert" className={cn(alert, "flex items-center gap-3")}>
+          <span className="mr-auto">Couldn’t read session logs. {problem}</span>
+          <button className={outline} onClick={reload}>
+            Retry
+          </button>
+        </div>
+      </>
     );
   if (!data)
     return (
-      <p role="status" className={change}>
-        Reading session logs…
-      </p>
+      <>
+        {header()}
+        <p role="status" className={change}>
+          Reading session logs…
+        </p>
+      </>
     );
-  const place = catalog.projects.includes(project) ? project : "";
   const rows = harnesses
     .map(({ name }) => {
       const loaded = loadedAt(snapshot, data, name, place);
@@ -112,44 +154,32 @@ export function Context({
   ];
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-        {catalog.projects.length > 0 && (
-          <SelectField
-            label="Session folder"
-            className="w-52"
-            value={place}
-            options={[
-              { value: "", label: "Home", icon: <Monitor aria-hidden /> },
-              ...catalog.projects.map((value) => ({
-                value,
-                label: short(value, home),
-              })),
-            ]}
-            onChange={setProject}
-          />
-        )}
-        <p className="m-0 mr-auto max-w-[62ch] text-sm text-muted">
-          Estimated tokens your files and plugins add to every session
-          {place ? " in this project" : ""}, before the first message.
-        </p>
-        {(unused > 0 || idle) && (
+      {header(
+        (unused > 0 || idle) && (
           <button className={outline} onClick={showUnused}>
             {unused > 0 ? `Review ${unused} unused` : "Clean up skills"}
           </button>
-        )}
-      </div>
+        ),
+      )}
+      <p className="mt-0 mb-4 max-w-[80ch] text-sm text-muted">
+        Estimated tokens your files and plugins add to every session
+        {place ? " in this project" : ""}, before the first message.
+      </p>
       {!current ? (
         <p className={placeholder}>
           Nothing in this library loads at the start of a session here.
         </p>
       ) : (
         <>
-          <ul aria-label="Harnesses" className="m-0 -mx-2 mb-6 list-none p-0">
+          <ul
+            aria-label="Harnesses"
+            className="@container m-0 -mx-2 mb-6 list-none p-0"
+          >
             {rows.map((r) => (
               <li key={r.name}>
                 <button
                   aria-pressed={r.name === current.name}
-                  className="grid w-full grid-cols-[150px_minmax(60px,1fr)_72px_minmax(0,1.6fr)] items-center gap-4 rounded-md px-2 py-1.75 text-left hover:bg-bg aria-pressed:bg-pale max-[1000px]:grid-cols-[140px_minmax(60px,1fr)_60px]"
+                  className="grid w-full grid-cols-[150px_minmax(60px,1fr)_72px_minmax(0,1.6fr)] items-center gap-4 rounded-md px-2 py-1.75 text-left hover:bg-bg aria-pressed:bg-pale @max-[700px]:grid-cols-[140px_minmax(60px,1fr)_60px]"
                   onClick={() => choose(r.name)}
                 >
                   <span className="flex min-w-0 items-center gap-2 font-medium">
@@ -165,7 +195,7 @@ export function Context({
                   <span className="text-right font-medium tabular-nums">
                     {tokenCount(r.total)}
                   </span>
-                  <span className="truncate text-xs text-muted max-[1000px]:hidden">
+                  <span className="truncate text-xs text-muted @max-[700px]:hidden">
                     {parts
                       .map((part) =>
                         part(r.loaded.map((l) => ({ ...l, name: "" }))),

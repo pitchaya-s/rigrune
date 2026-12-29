@@ -1,13 +1,5 @@
 import { forgetMachine } from "../deploy/stations";
-import {
-  Check,
-  ChevronDown,
-  Monitor,
-  Plus,
-  Server,
-  Settings2,
-  X,
-} from "lucide-react";
+import { Check, Monitor, Plus, Server, Settings2, X } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -18,6 +10,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { type Machine, local } from "../lib/hosts";
+import { layoutRect, uiScale } from "../lib/uiScale";
+import { RailButton } from "./Rail";
 import { alert, cn, menuHeading, menuPanel, menuRule } from "../components/ui";
 
 // Rows in the panel: a machine to switch to, or an action.
@@ -53,21 +47,23 @@ export function MachineMenu({
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ left: number; top: number; width: number }>();
+  const [at, setAt] = useState<{ left: number; bottom: number }>();
   const [failed, setFailed] = useState(false);
   const shownError = useRef(false);
   const open = !!at;
   const host = machine.alias || "This computer";
   function show() {
-    const r = trigger.current!.getBoundingClientRect();
-    setAt({ left: r.left, top: r.bottom + 6, width: r.width });
+    // Beside the strip, growing upwards from the button.
+    const r = layoutRect(trigger.current!);
+    const bottom = window.innerHeight / uiScale() - r.bottom;
+    setAt({ left: r.right + 10, bottom });
     setFailed(false);
   }
   function hide(restore = true) {
     setAt(undefined);
     if (shownError.current) dismiss();
     shownError.current = false;
-    // The sidebar is inert while connecting, so wait for it to be enabled.
+    // The strip is inert while connecting, so wait for it to be enabled.
     // Skip it if the user has already moved on to another control.
     if (restore)
       requestAnimationFrame(() => {
@@ -133,30 +129,18 @@ export function MachineMenu({
   }
   return (
     <>
-      <button
+      <RailButton
         ref={trigger}
-        className="h-8 justify-start gap-1.5 rounded-md border border-(--rail-machine-border) bg-(--rail-machine) px-2 py-0 text-xs text-ink hover:border-(--rail-accent) hover:bg-bg aria-expanded:border-(--rail-accent) aria-expanded:bg-bg [&_svg]:size-3.75"
+        icon={machine.alias ? <Server /> : <Monitor />}
+        label={host}
+        wrap={!machine.alias}
         aria-label={"Machine: " + host}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        title={host}
         disabled={busy && !open}
         onClick={() => (open ? hide() : show())}
-      >
-        {machine.alias ? (
-          <Server />
-        ) : (
-          <Monitor className="@max-[222px]:hidden" />
-        )}
-        <span className="truncate">{host}</span>
-        <ChevronDown
-          className={cn(
-            "ml-auto [transition:rotate_0.15s]",
-            open && "rotate-180",
-          )}
-        />
-      </button>
+      />
       {at &&
         createPortal(
           <div
@@ -164,12 +148,8 @@ export function MachineMenu({
             id={id}
             role="dialog"
             aria-label="Machines"
-            className={menuPanel}
-            style={{
-              left: at.left,
-              top: at.top,
-              minWidth: Math.max(at.width, 264),
-            }}
+            className={cn(menuPanel, "min-w-66 origin-bottom-left")}
+            style={at}
             onKeyDown={keys}
           >
             <div className={menuHeading}>Machines</div>

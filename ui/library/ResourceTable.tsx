@@ -56,7 +56,7 @@ type SortKey = "name" | "type" | "readers" | "collections" | "used";
 const columns: { key: SortKey; label: string; resize?: 0 | 1 }[] = [
   { key: "name", label: "Resource", resize: 0 },
   { key: "type", label: "Type" },
-  { key: "readers", label: "Readers", resize: 1 },
+  { key: "readers", label: "Harnesses", resize: 1 },
   { key: "collections", label: "Collections" },
   { key: "used", label: "Last used" },
 ];
@@ -256,7 +256,7 @@ export function ResourceTable({
     <>
       {selected.length > 0 && (
         <div className="@container bg-pale">
-          <div className="flex min-h-10.25 flex-wrap items-center gap-x-0.5 py-0.75 pr-4 pl-6.5 text-xs text-purple max-[1150px]:pl-3.5 @max-[600px]:[&_button]:px-1.5 @max-[600px]:[&_button:not([aria-label])_svg]:hidden [&_button]:hover:bg-[color-mix(in_srgb,var(--surface)_60%,transparent)]">
+          <div className="flex min-h-10.25 flex-wrap items-center gap-x-0.5 py-0.75 pr-4 pl-6.5 text-xs text-purple max-[1150px]:pl-4 @max-[600px]:[&_button]:px-1.5 @max-[600px]:[&_button:not([aria-label])_svg]:hidden [&_button]:hover:bg-[color-mix(in_srgb,var(--surface)_60%,transparent)]">
             <b className="mr-auto">{selected.length} selected</b>
             <button
               disabled={
@@ -425,7 +425,7 @@ export function ResourceTable({
                 <FittedLogos names={readers} width={readerWidth} />
               </div>
               <CollectionChips
-                groups={l.groups}
+                groups={l.groups.filter((g) => view !== "group:" + g)}
                 width={collectionWidth}
                 open={(group) => {
                   navigate("group:" + group);

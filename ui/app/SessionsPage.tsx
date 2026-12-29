@@ -1,65 +1,71 @@
 import { MessagesSquare, NotebookPen } from "lucide-react";
-import { useState, type ComponentProps } from "react";
-import { cn, tab } from "../components/ui";
-import { WorkspaceBar } from "../components/WorkspacePanels";
+import {
+  useContext,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+import { PaneItem, PaneSlot } from "../components/Pane";
+import { cn, listPage } from "../components/ui";
 import { Memory } from "../memory/Memory";
 import { Sessions } from "../sessions/Sessions";
 
-const tabs = [
-  { page: "sessions", label: "Sessions", icon: <MessagesSquare /> },
-  { page: "memory", label: "Memory", icon: <NotebookPen /> },
-] as const;
-type Tab = (typeof tabs)[number]["page"];
+const pages = ["sessions", "memory"] as const;
+type Page = (typeof pages)[number];
 
 /** What was said in each harness, and what Claude Code noted down from it. */
 export function SessionsPage({
   page,
   changePage,
   ...props
-}: ComponentProps<typeof Memory> & {
-  page: Tab;
-  changePage: (page: Tab) => void;
+}: Omit<ComponentProps<typeof Memory>, "places"> & {
+  page: Page;
+  changePage: (page: Page) => void;
 }) {
-  // A search stays while someone looks at the other tab.
-  const [seen, see] = useState<Tab[]>([page]);
+  // A search stays while someone looks at the other one.
+  const [seen, see] = useState<Page[]>([page]);
   if (!seen.includes(page)) see([...seen, page]);
+  const slot = useContext(PaneSlot);
+  /** The top of the sidebar, which the open one completes with its projects. */
+  const places = (project: string, reset: () => void): ReactNode => (
+    <>
+      <PaneItem
+        icon={<MessagesSquare />}
+        label="All sessions"
+        current={page === "sessions" && !project}
+        onClick={() => (page === "sessions" ? reset() : changePage("sessions"))}
+      />
+      <PaneItem
+        icon={<NotebookPen />}
+        label="Memory"
+        current={page === "memory" && !project}
+        onClick={() => (page === "memory" ? reset() : changePage("memory"))}
+      />
+    </>
+  );
   return (
-    <main
-      data-page={page}
-      className="col-[2/-1] row-[1/-1] flex min-w-0 flex-col overflow-hidden"
-    >
-      <WorkspaceBar
-        title="Sessions &amp; memory"
-        className="mx-0 mb-0 px-6.5 max-[1150px]:px-3.5 max-[1100px]:mx-0 max-[1100px]:px-3.5"
-      >
-        {tabs.map(({ page: name, label, icon }) => (
-          <button
-            key={name}
-            className={tab}
-            aria-pressed={name === page}
-            onClick={() => changePage(name)}
-          >
-            {icon}
-            {label}
-          </button>
-        ))}
-      </WorkspaceBar>
-      {tabs
-        .filter(({ page: name }) => seen.includes(name))
-        .map(({ page: name }) => (
-          <div
-            key={name}
-            className={cn(
-              "min-h-0 flex-1 flex-col",
-              name === page ? "flex" : "hidden",
-            )}
-          >
-            {name === "sessions" ? (
-              <Sessions machine={props.machine} snapshot={props.snapshot} />
-            ) : (
-              <Memory {...props} />
-            )}
-          </div>
+    <main data-page={page} className={listPage}>
+      {pages
+        .filter((name) => seen.includes(name))
+        .map((name) => (
+          <PaneSlot key={name} value={name === page ? slot : null}>
+            <div
+              className={cn(
+                "min-h-0 flex-1 flex-col",
+                name === page ? "flex" : "hidden",
+              )}
+            >
+              {name === "sessions" ? (
+                <Sessions
+                  machine={props.machine}
+                  snapshot={props.snapshot}
+                  places={places}
+                />
+              ) : (
+                <Memory {...props} places={places} />
+              )}
+            </div>
+          </PaneSlot>
         ))}
     </main>
   );

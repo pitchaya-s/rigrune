@@ -234,7 +234,7 @@ test("Discover installs from a result without opening review or activating a har
     ),
     ["install"],
   );
-  await page.getByRole("heading", { name: /Recommended for you/ }).waitFor();
+  await page.getByRole("heading", { name: "For you" }).waitFor();
   const snapshot = left.execute({ action: "scan" });
   assert.equal(snapshot.imports[0].group, "");
   assert.ok(!snapshot.catalog.groups.includes("Imported"));
@@ -313,7 +313,7 @@ test("Workspace source switches control online requests and persist until reset"
   await page.getByLabel("Search marketplace").fill("frontend");
   await settings();
   await source("MCP Registry").click();
-  await click("Back");
+  await page.keyboard.press("Escape");
   await page.getByLabel("Search marketplace").press("Enter");
   await page.getByRole("button", { name: "Review frontend-one" }).waitFor();
   const first = [
@@ -331,14 +331,14 @@ test("Workspace source switches control online requests and persist until reset"
 
   await settings();
   for (const name of sources) await source(name).click();
-  await click("Back");
+  await page.keyboard.press("Escape");
   await page.getByLabel("Search marketplace").press("Enter");
   await page.getByText("From MCP Registry").waitFor();
   assert.deepEqual(await requests(), [...first, true]);
 
   await settings();
   await source("MCP Registry").click();
-  await click("Back");
+  await page.keyboard.press("Escape");
   assert.equal(
     await page.getByRole("button", { name: "Search online" }).count(),
     0,
@@ -363,7 +363,7 @@ test("recommendations refresh only enabled sources and skip installed names", as
   await click("Settings");
   await click("Workspace");
   await page.getByRole("switch", { name: "MCP Registry", exact: true }).click();
-  await click("Back");
+  await page.keyboard.press("Escape");
   assert.equal(
     await page.getByRole("button", { name: "Review context7" }).count(),
     0,
@@ -422,7 +422,7 @@ test("skill review limits both sections and expands only this repository", async
     name: "Related skills per section",
   });
   await count.fill("3");
-  await click("Back");
+  await page.keyboard.press("Escape");
   await click("List");
   assert.equal(await siblings.count(), 3);
   assert.equal(await similar.count(), 3);
@@ -523,7 +523,7 @@ test("an individual directory can search alone and a failed source leaves other 
   await click("Workspace");
   for (const name of sources.filter((name) => name !== "AgentSkills.in"))
     await toggle(name);
-  await click("Back");
+  await page.keyboard.press("Escape");
   await page.getByLabel("Search marketplace").fill("frontend");
   await page.getByLabel("Search marketplace").press("Enter");
   await page.getByRole("button", { name: "Review new-panel" }).waitFor();
@@ -538,7 +538,7 @@ test("an individual directory can search alone and a failed source leaves other 
   await click("Settings");
   await click("Workspace");
   await toggle("SkillsMP");
-  await click("Back");
+  await page.keyboard.press("Escape");
   await page.evaluate(() => {
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = (command, params) =>
@@ -575,23 +575,13 @@ test("agents and commands are found, reviewed and installed as single files", as
   await page.getByLabel("Search marketplace").fill("frontend");
   await page.getByLabel("Search marketplace").press("Enter");
   await page.getByRole("button", { name: "Review ui-reviewer" }).waitFor();
-  const types = page.getByRole("group", { name: "Filter by type" });
-  const pressed = async () =>
-    (await types.getByRole("button", { pressed: true }).allInnerTexts()).map(
-      (text) => text.trim(),
-    );
   await click("Agents");
   const cards = page.getByRole("article");
   assert.equal(await cards.count(), 1);
   await cards.getByText("Agent", { exact: true }).waitFor();
-  // Types combine: agents and commands together, then commands alone.
   await click("Commands");
-  assert.equal(await cards.count(), 2);
-  assert.deepEqual(await pressed(), ["Agents", "Commands"]);
-  await click("Agents");
   await page.getByRole("button", { name: "Review Ship UI" }).waitFor();
   assert.equal(await cards.count(), 1);
-  assert.deepEqual(await pressed(), ["Commands"]);
 
   await click("Review Ship UI");
   await page.getByText("Instructions for commands/ship-ui.md").waitFor();
@@ -605,8 +595,6 @@ test("agents and commands are found, reviewed and installed as single files", as
   await page.getByRole("button", { name: "Review ui-reviewer" }).waitFor();
   await click("Back to results");
 
-  await click("Commands");
-  assert.deepEqual(await pressed(), ["All types"]);
   await click("Agents");
   await click("Review ui-reviewer");
   await page.getByText("Instructions for agents/ui-reviewer.md").waitFor();

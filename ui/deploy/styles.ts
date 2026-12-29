@@ -1,6 +1,6 @@
 import { cn, outline } from "../components/ui";
 
-// Class lists shared by the Deploy & sync views.
+// Class lists shared by the Deploy pages.
 
 // Each connected machine gets a colour, exposed as --tone.
 const tones = [

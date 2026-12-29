@@ -69,7 +69,7 @@ export function ScrollTable({
   return (
     <div className={cn("mt-3.5 rounded-xl border border-line", className)}>
       <div
-        className="sticky top-0 z-4 overflow-hidden rounded-t-[9px]"
+        className="sticky top-[var(--head,0px)] z-4 overflow-hidden rounded-t-[9px]"
         ref={copy}
         aria-hidden="true"
       >

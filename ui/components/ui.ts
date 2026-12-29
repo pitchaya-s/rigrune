@@ -53,19 +53,30 @@ export const pageScope = cn(
 );
 export const dialogScope = cn(fields, "[:where(&)_h3]:mt-5");
 
-// Match the frame, sidebar and page gutters across workspaces and Settings.
-export const workspaceColumns =
-  "grid-cols-[222px_minmax(0,1fr)] max-[1150px]:grid-cols-[195px_minmax(0,1fr)]";
-export const sidebar =
-  "sidebar flex flex-col px-3 pb-3 max-[1150px]:px-2 max-[1150px]:pb-2.5";
+// The sidebar, its rows, and the pages beside it share their gutters.
+export const sidebar = "sidebar flex h-full flex-col";
 export const sidebarItem =
-  "my-px w-full justify-start gap-2.5 px-2.5 py-1.75 short:py-1.25";
+  "my-px w-full justify-start gap-2.5 px-3 py-1.5 font-normal hover:text-ink aria-[current]:bg-selected aria-[current]:font-medium aria-[current]:text-ink aria-[current]:[&_svg]:text-purple short:py-1 [&_svg]:size-4";
+export const gutter = "px-6.5 max-[1150px]:px-4";
 export const workspacePage = cn(
   pageScope,
-  "min-w-0 overflow-auto px-7 pt-0 pb-10 [scrollbar-gutter:stable] max-[1100px]:px-4.5",
-  // Carries the header's rule across the space kept for a scrollbar.
-  "bg-[linear-gradient(var(--line),var(--line))] bg-[length:100%_1px] bg-[position:0_59px] bg-repeat-x",
+  gutter,
+  "min-w-0 scroll-pt-(--head) overflow-auto pt-0 pb-10 [scrollbar-gutter:stable]",
 );
+/** A page that keeps its header and search in place above its own list. */
+export const listPage =
+  "col-[2/-1] row-[1/-1] flex min-w-0 flex-col overflow-hidden";
+
+// The header of a page: its name on the left, what you can do on the right.
+export const pageHeader =
+  "@container/head flex h-15 shrink-0 items-center gap-2";
+/** The text of a header button, which only keeps its icon where space is short. */
+export const headerText = "@max-[500px]/head:hidden";
+export const headerButton = "shrink-0 text-muted hover:text-ink";
+export const title = "font-display font-semibold tracking-normal";
+/** Below the header: a search field, then filters. */
+export const toolbar =
+  "flex shrink-0 flex-wrap items-center gap-x-1 gap-y-2 pb-3";
 
 // A status chip, coloured by what happened.
 const stateTones: Record<string, string> = {
@@ -123,16 +134,5 @@ export const memberSummary =
 export const adopt =
   "my-3 block text-sm leading-normal font-normal text-muted [&_input]:mr-1.75 [&_input]:align-middle";
 
-// Page tabs: a heading on the left, underlined tab buttons on the right.
-export const tabs =
-  "mb-6 flex min-h-15 flex-wrap items-center gap-5 border-b border-line max-[1100px]:gap-2.5";
-/** The same bar at the top of a page. It stays there while the page scrolls. */
-export const pageBar = cn(
-  tabs,
-  "sticky top-0 z-10 -mx-7 mb-4 bg-surface px-7 max-[1100px]:-mx-4.5 max-[1100px]:px-4.5",
-);
-export const tab =
-  "-mb-px self-stretch rounded-none border-b-2 border-transparent px-0.75 py-3 font-medium text-muted hover:border-b-line hover:bg-transparent hover:text-ink aria-pressed:border-purple aria-pressed:text-purple [&_svg]:w-4";
-
 // "Back" links above a sub-view.
-export const goBack = "-mt-2 mr-0 mb-2 -ml-2 text-muted hover:text-ink";
+export const goBack = "mt-0 mr-0 mb-2 -ml-2 text-muted hover:text-ink";

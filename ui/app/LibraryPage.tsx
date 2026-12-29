@@ -1,19 +1,21 @@
 import { displayName } from "../lib/kinds";
 import { Count } from "../components/Count";
 import {
-  NavigationButton,
   DetailsButton,
+  PageHeader,
   ResizablePanel,
 } from "../components/WorkspacePanels";
-import { AlertTriangle, Plus, RefreshCw, Search, X } from "lucide-react";
+import { AlertTriangle, Plus, RefreshCw, X } from "lucide-react";
 import React from "react";
 import {
   alert,
-  bareInput,
   cn,
-  inputBox,
+  headerButton,
+  headerText,
   line,
+  listPage,
   outline,
+  primary,
 } from "../components/ui";
 import { CollectionNameInput } from "../library/CollectionNameInput";
 import { CollectionFolder } from "../components/CollectionFolder";
@@ -24,16 +26,16 @@ import { DetailPane } from "../library/DetailPane";
 import { Inspector } from "../library/Inspector";
 import {
   CollectionActions,
-  LibraryAction,
+  DeployCollection,
   LibraryToolbar,
 } from "../library/LibraryToolbar";
 import { UndoNotice } from "../library/UndoNotice";
 import { useDeleteResources } from "../library/useDeleteResources";
 import { ResourceTable } from "../library/ResourceTable";
-import { rescanKey, shortcut } from "../lib/shortcuts";
+import { folderOf, leafOf } from "../lib/collections";
+import { rescanKey } from "../lib/shortcuts";
 import type { LibraryWorkspace } from "./useLibraryWorkspace";
 
-const headerButton = "text-muted hover:text-ink aria-pressed:text-ink";
 const sortedButton =
   "hover:bg-[color-mix(in_srgb,var(--surface)_55%,transparent)]";
 export function LibraryPage({
@@ -64,15 +66,7 @@ export function LibraryPage({
     visible,
     library: { machine, request, setProblem, busy, setBusy, setSnapshot, load },
     index: { active, labels, copies, similar },
-    filters: {
-      view,
-      query,
-      setQuery,
-      kinds,
-      locations,
-      readers,
-      displayedLocations,
-    },
+    filters: { view, query, kinds, locations, readers, displayedLocations },
     selection: { item, focus, setFocus, selected, setSelected },
     dialogs: { open },
     actions: { update, navigate },
@@ -92,85 +86,78 @@ export function LibraryPage({
   );
   const title = group || (view.startsWith("saved:") ? view.slice(6) : view);
   const items = snapshot.inventory.items;
-  const pageError = "mx-6.5 mt-0 mb-3";
+  const pageError = "mx-6.5 mt-0 mb-3 max-[1150px]:mx-4";
+  const folder = group && folderOf(group);
   return (
     <>
-      <header
-        inert={!!editor.item && busy}
+      <main
         data-page="library"
-        className="@container col-start-2 row-start-1 min-w-0 border-b border-line px-6.5 max-[1150px]:px-3.5"
+        inert={!!editor.item && busy}
+        className={cn(listPage, "col-start-2 col-end-3")}
       >
-        <div className="flex h-full items-center gap-2.25 @max-[880px]:gap-1.5 @max-[680px]:gap-1 [&>button]:shrink-0">
-          <div className="flex min-w-0 items-center gap-[inherit]">
-            <NavigationButton />
-            <div className="flex min-w-0 items-center gap-2 pr-1">
-              {group && (
-                <button
-                  className="shrink-0 p-1"
-                  title="Change collection icon"
-                  aria-label="Change collection icon"
-                  onClick={() => open("collectionIcon")}
-                >
-                  <CollectionFolder
-                    name={group}
-                    catalog={snapshot.catalog}
-                    className="size-5.5"
-                  />
-                </button>
-              )}
-              {renaming && group ? (
-                <CollectionNameInput
-                  className="w-[min(18ch,17cqw)] font-semibold"
-                  path={group}
-                  rename={model.actions.moveCollection}
-                  close={() => setRenaming(false)}
+        <PageHeader
+          icon={
+            group && (
+              <button
+                className="-ml-1 shrink-0 p-1"
+                title="Change collection icon"
+                aria-label="Change collection icon"
+                onClick={() => open("collectionIcon")}
+              >
+                <CollectionFolder
+                  name={group}
+                  catalog={snapshot.catalog}
+                  className="size-5.5"
                 />
-              ) : (
-                <h1
-                  title={title}
-                  className="max-w-[min(26ch,21cqw)] truncate text-base font-semibold tracking-normal @max-[440px]:max-w-[30cqw]"
-                >
-                  {group ? (
+              </button>
+            )
+          }
+          title={
+            renaming && group ? (
+              <CollectionNameInput
+                className="w-[min(30ch,30cqw)] text-base font-semibold"
+                path={group}
+                rename={model.actions.moveCollection}
+                close={() => setRenaming(false)}
+              />
+            ) : group ? (
+              <>
+                {folder && (
+                  <>
                     <button
-                      className="block w-full cursor-text truncate rounded-sm p-0 text-base font-semibold hover:underline"
-                      onClick={() => setRenaming(true)}
+                      className="max-w-[24ch] min-w-0 shrink truncate rounded-sm p-0 text-xl font-medium text-muted hover:bg-transparent hover:text-ink"
+                      title={"Open " + folder}
+                      onClick={() => navigate("group:" + folder)}
                     >
-                      {title}
+                      {folder}
                     </button>
-                  ) : (
-                    title
-                  )}
-                </h1>
-              )}
+                    <span className="mx-1.5 font-normal text-muted">/</span>
+                  </>
+                )}
+                <button
+                  className="block min-w-0 shrink-[0.2] cursor-text truncate rounded-sm p-0 text-xl font-semibold hover:bg-transparent hover:underline hover:decoration-line"
+                  title="Rename"
+                  aria-label={group}
+                  onClick={() => setRenaming(true)}
+                >
+                  {leafOf(group)}
+                </button>
+              </>
+            ) : (
+              title
+            )
+          }
+          beside={
+            <>
               <Count
                 total={subset.length}
                 shown={visible.length}
                 noun="resource"
               />
-            </div>
-            {group && <CollectionActions model={model} />}
-          </div>
-          <label
-            className={cn(
-              inputBox,
-              "mr-auto w-[clamp(150px,calc(50cqw-175px),360px)] min-w-0 shrink-0 @max-[720px]:shrink @max-[440px]:w-auto @max-[440px]:flex-1 @max-[440px]:basis-20",
-            )}
-          >
-            <Search className="@max-[610px]:hidden" />
-            <input
-              className={cn(bareInput, "min-w-0 flex-1 text-ellipsis")}
-              aria-label="Search resources, tags, paths"
-              type="search"
-              placeholder="Search resources…"
-              title={`Search resources, tags, paths (${shortcut("F")})`}
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setSelected([]);
-              }}
-            />
-            <kbd className="@max-[1030px]:hidden">{shortcut("F")}</kbd>
-          </label>
+              {group && <CollectionActions model={model} />}
+            </>
+          }
+        >
           <button
             className={headerButton}
             title={`Rescan (${rescanKey})`}
@@ -180,25 +167,20 @@ export function LibraryPage({
           >
             <RefreshCw className={busy && !editor.item ? "animate-spin" : ""} />
           </button>
-          {!inspector && !editor.item && (
-            <DetailsButton onClick={() => setInspector(true)} />
-          )}
-          <LibraryAction model={model} />
+          {group && <DeployCollection model={model} />}
           <button
-            className={cn(outline, "@max-[560px]:px-2")}
+            className={primary}
             title="New skill, agent, command or MCP server"
             aria-label="New resource"
             onClick={() => open("create")}
           >
             <Plus />
-            <span className="@max-[560px]:hidden">New</span>
+            <span className={headerText}>New</span>
           </button>
-        </div>
-      </header>
-      <main
-        inert={!!editor.item && busy}
-        className="col-start-2 row-start-2 flex min-w-0 flex-col motion-full:animate-page-in"
-      >
+          {!inspector && !editor.item && (
+            <DetailsButton onClick={() => setInspector(true)} />
+          )}
+        </PageHeader>
         <LibraryToolbar model={model} />
         {error}
         {lastSort && lastSort.version === snapshot.version && (
@@ -206,7 +188,7 @@ export function LibraryPage({
             role="status"
             className={cn(
               line,
-              "bg-mint py-0.75 pr-4.75 pl-6.5 text-sm text-green",
+              "bg-mint py-0.75 pr-4.75 pl-6.5 text-sm text-green max-[1150px]:pl-4",
             )}
           >
             <span className="mr-auto">
@@ -255,9 +237,7 @@ export function LibraryPage({
           </button>
         )}
         {view === "Unused" && activity && (subset.length || skills.length) ? (
-          <div
-            className={cn(line, "mx-6.5 mt-0 mb-3 gap-6 max-[1150px]:mx-3.5")}
-          >
+          <div className={cn(line, "mx-6.5 mt-0 mb-3 gap-6 max-[1150px]:mx-4")}>
             <p className="m-0 text-sm text-muted">
               {subset.length
                 ? `These load in every session and have no recorded use in the last ${activity.days} days. Select one to see which harnesses don’t use it.`

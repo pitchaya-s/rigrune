@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { desktop } from "./fixture.mjs";
 
 test("MCP sharing reviews managed entries and keeps sensitive definitions dedicated", async (t) => {
-  const { left, page, click } = await desktop(t);
+  const { left, page, click, go } = await desktop(t);
   const file = join(left.home, ".claude.json");
   const original = JSON.stringify({
     mcpServers: {
@@ -32,10 +32,7 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
   };
   left.execute({ ...enable, review: left.execute(enable).review });
   await page.reload();
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "MCP servers" })
-    .click();
+  await go("Library", "MCP servers");
   const row = (name) => page.getByRole("row").filter({ hasText: name });
   const pane = page.getByRole("complementary", { name: "MCP server details" });
   // Remote servers already run once, so there's nothing to share.
@@ -67,10 +64,7 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
   await click("React");
   await pane.locator('[data-resource-icon="react"]').waitFor();
   await page.reload();
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "MCP servers" })
-    .click();
+  await go("Library", "MCP servers");
   await row("private").click();
   await pane.locator('[data-resource-icon="react"]').waitFor();
   await click("Edit config");
@@ -117,7 +111,7 @@ test("MCP sharing reviews managed entries and keeps sensitive definitions dedica
 });
 
 test("MCP dashboard reports live shared clients and confirms a restart", async (t) => {
-  const { left, page, click } = await desktop(t);
+  const { left, page, click, go } = await desktop(t);
   const file = join(left.home, ".claude.json");
   const script = join(left.home, "server.mjs");
   writeFileSync(
@@ -185,10 +179,7 @@ test("MCP dashboard reports live shared clients and confirms a restart", async (
     );
   }
   await page.reload();
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "MCP servers" })
-    .click();
+  await go("Library", "MCP servers");
   await page.getByText(/1 shared process, 2 clients/).waitFor();
   await page.getByRole("row").filter({ hasText: "Running" }).click();
   const pane = page.getByRole("complementary", { name: "MCP server details" });
@@ -207,7 +198,7 @@ test("MCP dashboard reports live shared clients and confirms a restart", async (
 });
 
 test("Consolidate equivalent native servers, inspect their tools and separate again", async (t) => {
-  const { left, page, click } = await desktop(t);
+  const { left, page, click, go } = await desktop(t);
   const script = join(left.home, "server.mjs");
   const marker = join(left.home, "started");
   writeFileSync(
@@ -235,10 +226,7 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
     );
   }
   await page.reload();
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "MCP servers" })
-    .click();
+  await go("Library", "MCP servers");
   const pane = page.getByRole("complementary", { name: "MCP server details" });
   const row = page.getByRole("row").filter({ hasText: "docs" });
   await page.getByRole("button", { name: /with matches/ }).click();
@@ -346,7 +334,7 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
 });
 
 test("deploying a server that doesn't start warns first", async (t) => {
-  const { left, page, click, grid } = await desktop(t);
+  const { left, page, click, grid, go } = await desktop(t);
   const file = join(left.home, ".claude.json");
   writeFileSync(file, '{"mcpServers":{"docs":{"command":"no-such-docs"}}}');
   const { catalog, version } = left.execute({ action: "scan" });
@@ -368,7 +356,7 @@ test("deploying a server that doesn't start warns first", async (t) => {
 });
 
 test("server paths open the editor alongside the list and full screen preserves drafts", async (t) => {
-  const { left, page, click } = await desktop(t);
+  const { left, page, click, go } = await desktop(t);
   const file = join(left.home, ".cursor/mcp.json");
   mkdirSync(dirname(file), { recursive: true });
   const config = {
@@ -377,10 +365,7 @@ test("server paths open the editor alongside the list and full screen preserves 
   writeFileSync(file, JSON.stringify(config, null, 2));
   await page.setViewportSize({ width: 980, height: 650 });
   await page.reload();
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "MCP servers" })
-    .click();
+  await go("Library", "MCP servers");
   const pane = page.getByRole("complementary", { name: "MCP server details" });
   await click("search");
   await pane.getByRole("heading", { name: "search" }).waitFor();

@@ -147,7 +147,6 @@ function useDevicePreferences() {
       hideOwned,
       relatedCount,
       ...Object.values(searchSources),
-      deployView,
       grouping,
       accountSwitching,
     ],

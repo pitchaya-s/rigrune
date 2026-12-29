@@ -1,7 +1,7 @@
-import { WorkspaceBar } from "../components/WorkspacePanels";
+import { PageHeader } from "../components/WorkspacePanels";
+import { PaneHeading, PaneItem } from "../components/Pane";
 import { useEffect, useState } from "react";
 import {
-  LayoutGrid,
   ArrowLeftRight,
   GitBranch,
   Monitor,
@@ -26,24 +26,18 @@ import type { Suggested } from "./git";
 import { Permissions } from "./Permissions";
 import { Deployments, type Start } from "./Deployments";
 import { hostKey, readStation, type Row, type Station } from "./stations";
-import {
-  alert,
-  change,
-  cn,
-  goBack,
-  primary,
-  tab as tabButton,
-} from "../components/ui";
+import { nameOf } from "./Places";
+import { alert, change, cn, goBack, primary } from "../components/ui";
 
-const tabs = {
-  Deploy: LayoutGrid,
-  Compare: ArrowLeftRight,
-  Git: GitBranch,
-  Config: SlidersHorizontal,
-  Permissions: ShieldBan,
-  Machines: Monitor,
-};
-export type Mode = keyof typeof tabs;
+/** The pages beside the places, with their names. */
+const pages = {
+  Config: ["Config", SlidersHorizontal],
+  Permissions: ["Permissions", ShieldBan],
+  Machines: ["Machines", Monitor],
+  Compare: ["Compare machines", ArrowLeftRight],
+  Git: ["Git sync", GitBranch],
+} as const;
+export type Mode = "Deploy" | keyof typeof pages;
 type Props = {
   manageHarnesses: () => void;
   addProject: () => void;
@@ -153,71 +147,70 @@ export function Workspace({
       setBusy(false);
     }
   }
-  return (
-    <fieldset
-      className="mx-auto my-0 max-w-[1580px] min-w-0 border-0 p-0 wrap-anywhere"
-      disabled={busy}
-    >
-      <WorkspaceBar title="Deploy &amp; sync">
-        {(Object.keys(tabs) as Mode[]).map((tab) => {
-          const Icon = tabs[tab];
-          return (
-            <button
-              key={tab}
-              className={tabButton}
-              aria-pressed={mode === tab}
-              onClick={() => {
-                if (tab === mode && !detail) return;
-                setRemote(undefined);
-                setMode(tab);
-                setAdding(false);
-                setConnecting(false);
-                setError("");
-                setReceipt("");
-              }}
-            >
-              <Icon />
-              {tab}
-            </button>
-          );
-        })}
-        {mode === "Git" && listed && (
-          <button
-            className={cn(primary, "ml-auto")}
-            aria-haspopup="dialog"
-            onClick={() => setConnecting(true)}
-          >
-            <Plus /> Connect repository
-          </button>
-        )}
-        {mode === "Permissions" && listed && (
-          <button
-            className={cn(primary, "ml-auto")}
-            aria-haspopup="dialog"
-            onClick={() => setAdding(true)}
-          >
-            <Plus /> Add rule
-          </button>
-        )}
-        {mode === "Machines" && (
-          <button
-            className={cn(primary, "ml-auto")}
-            aria-haspopup="dialog"
-            onClick={() => setAdding(true)}
-          >
-            <Plus /> Add machine
-          </button>
-        )}
-      </WorkspaceBar>
+  function enter(next: Mode) {
+    setRemote(undefined);
+    setMode(next);
+    setAdding(false);
+    setConnecting(false);
+    setError("");
+    setReceipt("");
+  }
+  const page = (id: keyof typeof pages) => {
+    const [name, Icon] = pages[id];
+    return (
+      <PaneItem
+        icon={<Icon />}
+        label={name}
+        current={mode === id}
+        onClick={() => {
+          if (mode !== id) enter(id);
+        }}
+      />
+    );
+  };
+  const messages = (
+    <>
       {error && (
-        <p role="alert" className={alert}>
+        <p role="alert" className={cn(alert, "mt-0 mb-3")}>
           {error}
         </p>
       )}
       {receipt && (
-        <p role="status" className={change}>
+        <p role="status" className={cn(change, "mt-0 mb-3")}>
           {receipt}
         </p>
+      )}
+    </>
+  );
+  const add = (label: string, open: () => void) => (
+    <button className={primary} aria-haspopup="dialog" onClick={open}>
+      <Plus /> {label}
+    </button>
+  );
+  return (
+    <fieldset className="min-w-0 border-0 p-0 wrap-anywhere" disabled={busy}>
+      {mode !== "Deploy" ? (
+        <PageHeader scrolls title={pages[mode][0]} below={messages}>
+          {mode === "Git" &&
+            listed &&
+            add("Connect repository", () => setConnecting(true))}
+          {mode === "Permissions" &&
+            listed &&
+            add("Add rule", () => setAdding(true))}
+          {mode === "Machines" && add("Add machine", () => setAdding(true))}
+        </PageHeader>
+      ) : (
+        detail && (
+          <PageHeader
+            scrolls
+            title={nameOf({
+              station: detail.station,
+              project: detail.target.project,
+              key: "",
+            })}
+            below={messages}
+          />
+        )
       )}
       {adding && mode !== "Permissions" && (
         <AddMachineDialog
@@ -305,6 +298,20 @@ export function Workspace({
           setBusy={setBusy}
           changed={store}
           setReceipt={setReceipt}
+          active={mode === "Deploy"}
+          enter={() => enter("Deploy")}
+          messages={mode === "Deploy" && !detail && messages}
+          below={
+            <>
+              <PaneHeading>Harnesses</PaneHeading>
+              {page("Config")}
+              {page("Permissions")}
+              <PaneHeading>Other computers</PaneHeading>
+              {page("Machines")}
+              {page("Compare")}
+              {page("Git")}
+            </>
+          }
         />
       </div>
       {mode === "Compare" && (

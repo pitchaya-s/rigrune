@@ -40,6 +40,45 @@ export function SelectField({
   );
 }
 
+/** A filter beside the search field of a page. It says what it filters until
+ * something is chosen. With `selected` it takes several choices. */
+export function Filter({
+  name,
+  label,
+  value = "",
+  selected,
+  options,
+  caption,
+  ...props
+}: Omit<Props, "icon" | "value"> & {
+  /** What it filters by, in one word. */
+  name: string;
+  value?: string;
+  selected?: string[];
+  caption?: ReactNode;
+  captionIcon?: boolean;
+  className?: string;
+}) {
+  const chosen = selected ? selected.filter(Boolean) : value ? [value] : [];
+  const one = options.find((o) => o.value === chosen[0])?.label;
+  return (
+    <FilterMenu
+      {...props}
+      label={label}
+      value={value}
+      selected={selected && (chosen.length ? chosen : [""])}
+      options={options}
+      caption={
+        !chosen.length
+          ? name
+          : (caption ??
+            (chosen.length === 1 ? one : `${name}: ${chosen.length}`))
+      }
+      on={chosen.length > 0}
+    />
+  );
+}
+
 // Keep focus on the control so Tab follows the normal form or toolbar order.
 // With `selected`, the menu toggles several values and stays open. Each
 // choice reports its value through onChange, and `caption` labels the button.
@@ -55,8 +94,12 @@ export function FilterMenu({
   selected,
   caption,
   captionIcon,
+  on,
 }: Props & {
+  // A control in a form. Without it, plain text in a toolbar.
   field?: boolean;
+  // Filled, because it filters something.
+  on?: boolean;
   className?: string;
   selected?: string[];
   caption?: ReactNode;
@@ -196,7 +239,7 @@ export function FilterMenu({
       <button
         ref={trigger}
         type="button"
-        data-selected={multiple ? selected.length > 0 : !!value}
+        data-selected={!!on}
         role="combobox"
         aria-label={label}
         aria-haspopup="listbox"
@@ -214,20 +257,20 @@ export function FilterMenu({
           setCursor(open ? undefined : active);
         }}
         className={cn(
-          "h-8.75 max-w-[165px] gap-1.75 rounded-lg border border-line bg-surface px-2.5 py-0 text-xs whitespace-nowrap text-ink hover:border-purple aria-expanded:border-purple disabled:cursor-default [&_svg]:w-3.75 [&_svg]:text-muted [&_svg:last-child]:w-3.5",
-          // Without an icon the menu sits inside a segmented control.
-          !field &&
-            !Icon &&
-            "h-7.25 max-w-[122px] shrink-0 border-0 bg-transparent px-2 text-muted aria-expanded:bg-surface aria-expanded:text-ink data-[selected=true]:bg-surface data-[selected=true]:text-ink",
-          field &&
-            "h-9 w-full max-w-full justify-start gap-2 text-sm font-normal hover:bg-surface",
+          "py-0 text-sm whitespace-nowrap text-ink disabled:cursor-default [&_svg]:w-3.75 [&_svg]:text-muted [&_svg:last-child]:w-3.5",
+          field
+            ? "h-9 w-full max-w-full justify-start gap-2 rounded-lg border border-line bg-surface px-2.5 font-normal hover:border-purple hover:bg-surface aria-expanded:border-purple"
+            : "h-8.5 max-w-52 gap-1.75 rounded-md border-0 bg-transparent px-2.25 font-medium hover:bg-bg aria-expanded:bg-bg",
+          on && "bg-selected hover:bg-selected aria-expanded:bg-selected",
           className,
         )}
       >
-        {(!multiple && options[active]?.icon) ||
+        {(!multiple && (field || on) && options[active]?.icon) ||
           (Icon && !(multiple && captionIcon) && <Icon />)}
         <span className={field ? "min-w-0 flex-1 text-left" : undefined}>
-          {multiple ? caption : (options[active]?.label ?? "No options")}
+          {multiple
+            ? caption
+            : (caption ?? options[active]?.label ?? "No options")}
         </span>
         <ChevronDown />
       </button>

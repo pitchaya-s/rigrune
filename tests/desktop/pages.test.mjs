@@ -5,19 +5,16 @@ import { join } from "node:path";
 import { desktop } from "./fixture.mjs";
 
 test("marketplace and deployment keep their work across main pages", async (t) => {
-  const { page, click } = await desktop(t);
-  const sidebar = page.locator("aside");
-  await sidebar
-    .getByRole("heading", { name: "Library", exact: true })
+  const { page, click, go } = await desktop(t);
+  await page
+    .locator("aside")
+    .getByRole("heading", { name: "Library" })
     .waitFor();
-  assert.equal(
-    await sidebar
-      .getByRole("button", { name: "Library", exact: true, expanded: true })
-      .count(),
-    1,
-  );
-  await click("Discover");
-  await page.getByRole("heading", { name: "Discover" }).waitFor();
+  await go("Discover");
+  await page
+    .locator("aside")
+    .getByRole("heading", { name: "Discover" })
+    .waitFor();
   assert.equal(await page.locator("dialog").count(), 0);
   const market = page.getByLabel("Search marketplace");
   await market.fill("context7");
@@ -30,7 +27,7 @@ test("marketplace and deployment keep their work across main pages", async (t) =
     JSON.parse(await json.inputValue()).servers.context7.type,
     "http",
   );
-  await click("Deploy & sync");
+  await go("Deploy");
   const chosen = page.getByRole("group", { name: "Deploy to" });
   const choose = (name) =>
     chosen.getByRole("button", { name, exact: true }).click();
@@ -47,9 +44,10 @@ test("marketplace and deployment keep their work across main pages", async (t) =
   assert.match(await json.inputValue(), /context7/);
   await click("Back");
   assert.equal(await market.inputValue(), "context7");
-  await click("Deploy & sync");
+  await go("Deploy");
   await click("Back to selection");
   await click("Review · This computer · Home · Codex · Deploy");
+  await go("Library");
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
   await click("Deploy Review");
   await page.getByRole("button", { name: "Review deployment" }).waitFor();
@@ -69,7 +67,7 @@ test("marketplace and deployment keep their work across main pages", async (t) =
   await page.getByText("Nothing is deployed here.").waitFor();
 });
 
-test("library scope and reader filters combine several choices without native popups", async (t) => {
+test("library scope and harness filters combine several choices without native popups", async (t) => {
   const { page } = await desktop(t);
   const rows = page.locator("main [draggable=true]");
   const scope = page.getByRole("combobox", { name: "Filter by scope" });
@@ -81,7 +79,7 @@ test("library scope and reader filters combine several choices without native po
   assert.equal(await scope.innerText(), "Home");
   const home = await rows.count();
   await option("Sources").click();
-  assert.equal(await scope.innerText(), "2 scopes");
+  assert.equal(await scope.innerText(), "Scope: 2");
   assert.equal(await rows.count(), home);
   await option("Home").click();
   assert.equal(await scope.innerText(), "Sources");
@@ -91,19 +89,19 @@ test("library scope and reader filters combine several choices without native po
   await scope.click();
   await option("All scopes").click();
   await page.keyboard.press("Escape");
-  assert.equal(await scope.innerText(), "All scopes");
-  const reader = page.getByRole("combobox", { name: "Filter by reader" });
+  assert.equal(await scope.innerText(), "Scope");
+  const reader = page.getByRole("combobox", { name: "Filter by harness" });
   await reader.click();
   await option("Kiro").click();
   assert.equal(await rows.count(), 1);
   assert.equal(await reader.innerText(), "Kiro");
-  await option("All readers").click();
+  await option("All harnesses").click();
   await page.keyboard.press("Escape");
-  assert.equal(await reader.innerText(), "All readers");
+  assert.equal(await reader.innerText(), "Harness");
 });
 
-test("the type filter combines types and moves the ones that don't fit into More", async (t) => {
-  const { page, left, click } = await desktop(t);
+test("the type filter combines types and fits narrow windows", async (t) => {
+  const { page, left, click, go } = await desktop(t);
   const claude = join(left.home, ".claude");
   for (const dir of ["agents", "commands"])
     mkdirSync(join(claude, dir), { recursive: true });
@@ -118,58 +116,32 @@ test("the type filter combines types and moves the ones that don't fit into More
   const rows = page.locator("main [draggable=true]");
   await rows.filter({ hasText: "reviewer" }).waitFor();
   const total = await rows.count();
-  const types = page.getByRole("group", { name: "Filter by type" });
-  const pressed = async () =>
-    (await types.getByRole("button", { pressed: true }).allInnerTexts()).map(
-      (text) => text.trim(),
-    );
-  const more = page.getByRole("combobox", { name: "More types" });
-  assert.equal(await more.count(), 0);
-
-  await click("Agents");
+  const types = page.getByRole("combobox", { name: "Filter by type" });
+  const type = (name) => page.getByRole("option", { name, exact: true });
+  await types.click();
+  await type("Agents").click();
   assert.equal(await rows.count(), 1);
-  await click("Commands");
+  assert.equal(await types.innerText(), "Agents");
+  // The menu stays open so several types can be chosen in turn.
+  await type("Commands").click();
   assert.equal(await rows.count(), 2);
-  assert.deepEqual(await pressed(), ["Agents", "Commands"]);
-  await click("All types");
-  assert.deepEqual(await pressed(), ["All types"]);
+  assert.equal(await types.innerText(), "Type: 2");
+  await type("All types").click();
+  assert.equal(await types.innerText(), "Type");
   assert.equal(await rows.count(), total);
-  // Choosing every type is the same as choosing none.
-  for (const name of ["Skills", "Agents", "Commands", "Instructions"])
-    await click(name);
-  assert.deepEqual(await pressed(), ["All types"]);
+  await page.keyboard.press("Escape");
 
   await page.setViewportSize({ width: 700, height: 720 });
-  await more.waitFor();
-  const visible = await types.getByRole("button").allInnerTexts();
-  assert(visible.length < 5, visible.join(", "));
   assert.equal(
     await page.evaluate(
       () => document.documentElement.scrollWidth - innerWidth,
     ),
     0,
   );
-  await more.click();
-  const hidden = page.getByRole("listbox", { name: "More types" });
-  const option = hidden.getByRole("option").last();
-  const name = (await option.innerText()).trim();
-  await option.click();
-  // The menu stays open so several hidden types can be chosen in turn.
-  assert.equal(await option.getAttribute("aria-selected"), "true");
-  await page.keyboard.press("Escape");
-  assert.equal(await hidden.count(), 0);
-  assert.match(await more.innerText(), /More\s*1/);
-  assert.equal(await rows.count(), 1);
-
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await page.getByRole("combobox", { name: "More types" }).waitFor({
-    state: "detached",
-  });
-  assert.deepEqual(await pressed(), [name]);
 });
 
 test("the window itself never scrolls; only the panes inside it do", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   // Short enough that the library list overflows its pane.
   await page.setViewportSize({ width: 1100, height: 180 });
   const overflow = () =>
@@ -179,8 +151,8 @@ test("the window itself never scrolls; only the panes inside it do", async (t) =
         document.scrollingElement.clientHeight,
     );
   assert.equal(await overflow(), 0);
-  await click("Deploy & sync");
-  await page.getByRole("heading", { name: "Deploy & sync" }).waitFor();
+  await go("Deploy");
+  await page.getByRole("heading", { level: 1, name: "Home" }).waitFor();
   assert.equal(await overflow(), 0);
 });
 
@@ -217,9 +189,9 @@ test("theme changes in Settings follow the system or remember an override", asyn
 });
 
 test("library dividers resize rows, persist across reloads and reset", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   const resource = page.getByRole("separator", { name: "Resize Resource" });
-  const readers = page.getByRole("separator", { name: "Resize Readers" });
+  const readers = page.getByRole("separator", { name: "Resize Harnesses" });
   const sizes = () =>
     page
       .locator("main [draggable=true]")
@@ -279,7 +251,7 @@ test("reader icons and collection labels fill the space as the divider moves", a
   await row.waitFor();
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await chips.getByRole("button").count(), 3);
-  const divider = page.getByRole("separator", { name: "Resize Readers" });
+  const divider = page.getByRole("separator", { name: "Resize Harnesses" });
   const box = await divider.boundingBox();
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2;
@@ -303,8 +275,8 @@ test("reader icons and collection labels fill the space as the divider moves", a
 });
 
 test("resource details and file editor span the workspace beside the toolbar", async (t) => {
-  const { page, click } = await desktop(t);
-  const bar = page.locator('header[data-page="library"]');
+  const { page, click, go } = await desktop(t);
+  const bar = page.locator('main[data-page="library"]');
   await page.setViewportSize({ width: 980, height: 700 });
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
   for (const name of ["details", "file editor"]) {
@@ -323,7 +295,7 @@ test("resource details and file editor span the workspace beside the toolbar", a
         const bounds = el.getBoundingClientRect();
         return (
           bounds.right === x &&
-          [...el.querySelectorAll("button,input")].every((control) => {
+          [...el.querySelectorAll("header button,input")].every((control) => {
             const box = control.getBoundingClientRect();
             return (
               box.top >= bounds.top &&
@@ -338,18 +310,18 @@ test("resource details and file editor span the workspace beside the toolbar", a
 });
 
 test("workspace panels resize, collapse and remember their widths", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   const divider = (name) =>
     page.getByRole("separator", { name: "Resize " + name, exact: true });
   const width = (name) =>
     divider(name).evaluate((el) => el.parentElement.offsetWidth);
-  const before = await width("navigation");
-  const box = await divider("navigation").boundingBox();
+  const before = await width("sidebar");
+  const box = await divider("sidebar").boundingBox();
   await page.mouse.move(box.x + 4, box.y + 70);
   await page.mouse.down();
   await page.mouse.move(box.x + 44, box.y + 70, { steps: 4 });
   await page.mouse.up();
-  assert.equal(await width("navigation"), before + 40);
+  assert.equal(await width("sidebar"), before + 40);
   const details = await width("details");
   await divider("details").press("ArrowLeft");
   assert.equal(await width("details"), details + 16);
@@ -357,22 +329,20 @@ test("workspace panels resize, collapse and remember their widths", async (t) =>
   await divider("details").waitFor({ state: "hidden" });
   await page.locator("header").getByTitle("Show details").click();
   await click("Discover");
-  await page.locator("aside").getByTitle("Hide navigation").click();
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .waitFor({ state: "hidden" });
-  await click("Show navigation");
-  assert.equal(await width("navigation"), before + 40);
+  await page.locator("aside").getByTitle("Hide sidebar").click();
+  await divider("sidebar").waitFor({ state: "hidden" });
+  await click("Show sidebar");
+  assert.equal(await width("sidebar"), before + 40);
   await page.reload();
   assert.equal(await width("details"), details + 16);
-  await divider("navigation").dblclick();
-  assert.equal(await width("navigation"), before);
+  await divider("sidebar").dblclick();
+  assert.equal(await width("sidebar"), before);
   await divider("details").press("Home");
   assert.equal(await width("details"), details);
 });
 
 test("a collection row stages visible harnesses and keeps deployed ones", async (t) => {
-  const { page, click, left, grid } = await desktop(t);
+  const { page, click, go, left, grid } = await desktop(t);
   const request = {
     action: "switch",
     target: { group: "Review", harness: "Grok", project: null },
@@ -414,7 +384,7 @@ test("a collection row stages visible harnesses and keeps deployed ones", async 
 });
 
 test("Grok stays selectable when Claude Code is staged with isolation on", async (t) => {
-  const { page, click, grid } = await desktop(t);
+  const { page, click, go, grid } = await desktop(t);
   await grid();
   const cell = (harness) =>
     page.getByRole("button", {
@@ -430,7 +400,7 @@ test("Grok stays selectable when Claude Code is staged with isolation on", async
 });
 
 test("a harness reading Claude Code's skill folder shows the collection as provided", async (t) => {
-  const { page, click, left, grid } = await desktop(t);
+  const { page, click, go, left, grid } = await desktop(t);
   const target = { group: "Review", harness: "Claude Code", project: null };
   const preview = left.execute({ action: "switch", target, enable: true });
   left.execute({
@@ -464,7 +434,7 @@ test("a harness reading Claude Code's skill folder shows the collection as provi
   const grok = "Grok · Deployment isolation";
   await panel.getByRole("switch", { name: grok }).click();
   await panel.getByRole("switch", { name: grok, checked: false }).waitFor();
-  await click("Back");
+  await page.keyboard.press("Escape");
   await page
     .getByRole("img", {
       name: "Review · This computer · Home · Grok · Provided by Claude Code",
@@ -481,7 +451,7 @@ test("a harness reading Claude Code's skill folder shows the collection as provi
 });
 
 test("Readers follow deployed skill rules and respond to a switch change", async (t) => {
-  const { page, left, click } = await desktop(t);
+  const { page, left, click, go } = await desktop(t);
   const skill = join(left.home, ".claude/skills/reviewer");
   for (const path of [
     skill,
@@ -526,7 +496,7 @@ test("Readers follow deployed skill rules and respond to a switch change", async
       checked: false,
     })
     .waitFor();
-  await click("Back");
+  await page.keyboard.press("Escape");
   const title = await row.getByTitle(/OpenCode/).getAttribute("title");
   assert.deepEqual(title.split(", ").sort(), [
     "Claude Code",

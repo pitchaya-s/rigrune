@@ -1,68 +1,49 @@
 import { when } from "../lib/when";
-import { LayoutGrid } from "lucide-react";
-import { FilterMenu } from "../components/FilterMenu";
+import { Filter } from "../components/FilterMenu";
 import { HarnessLogo, HarnessLogos } from "../components/harnesses/HarnessLogo";
 import { cn, line } from "../components/ui";
+import { toggle } from "../lib/types";
 import { duration, limitName, type Account } from "./data";
 
 export function HarnessFilter({
-  label,
   harnesses,
   value,
   onChange,
 }: {
-  label: string;
   harnesses: string[];
   value: string[];
   onChange: (names: string[]) => void;
 }) {
-  const all = value.length === 0;
   // Keep the list order, and any choice the list no longer offers.
   const chosen = [
     ...harnesses.filter((name) => value.includes(name)),
     ...value.filter((name) => !harnesses.includes(name)),
   ];
-  function toggle(name: string) {
-    if (!name) onChange([]);
-    else if (value.includes(name))
-      onChange(value.filter((item) => item !== name));
-    else onChange([...value, name]);
-  }
   return (
-    <FilterMenu
-      field
-      label={label}
-      className="w-44"
-      value=""
-      selected={all ? [""] : value}
+    <Filter
+      name="Harness"
+      label="Filter by harness"
+      selected={chosen}
+      captionIcon
       caption={
-        all ? (
-          <span className="flex items-center gap-2">
-            <LayoutGrid className="text-muted" />
-            All harnesses
-          </span>
-        ) : chosen.length === 1 ? (
-          <span className="flex items-center gap-2">
+        chosen.length === 1 ? (
+          <span className="flex items-center gap-1.75">
             <HarnessLogo name={chosen[0]} />
-            <span className="truncate">{chosen[0]}</span>
+            {chosen[0]}
           </span>
         ) : (
           <HarnessLogos names={chosen} max={6} />
         )
       }
-      onChange={toggle}
       options={[
-        {
-          value: "",
-          label: "All harnesses",
-          icon: <LayoutGrid className="size-4 text-muted" />,
-        },
+        { value: "", label: "All harnesses" },
         ...harnesses.map((name) => ({
           value: name,
           label: name,
-          icon: <HarnessLogo name={name} className="flex-none! text-ink" />,
+          icon: <HarnessLogo name={name} />,
         })),
       ]}
+      onChange={(name) => onChange(name ? toggle(chosen, name) : [])}
     />
   );
 }

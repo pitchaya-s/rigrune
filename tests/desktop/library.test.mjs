@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { chooseOption, desktop } from "./fixture.mjs";
 
 test("collection merge, divergence and recovery after a lost deployment reply", async (t) => {
-  const { page, left, right, click, grid } = await desktop(t);
+  const { page, left, right, click, go, grid } = await desktop(t);
   await page.locator("aside button").filter({ hasText: "Review" }).click();
   await page.getByRole("button", { name: "Collection actions" }).click();
   await page.getByRole("menuitem", { name: "Share…" }).click();
@@ -26,8 +26,7 @@ test("collection merge, divergence and recovery after a lost deployment reply", 
   await click("Close");
   assert.equal(right.execute({ action: "scan" }).inventory.items.length, 1);
 
-  await click("Deploy & sync");
-  await click("Compare");
+  await go("Deploy", "Compare machines");
   await click("Compare now");
   await page.getByText("Everything RigRune can compare").waitFor();
   left.edit("local");
@@ -35,8 +34,11 @@ test("collection merge, divergence and recovery after a lost deployment reply", 
   await click("Compare again");
   await page.getByText("Changed on both", { exact: true }).waitFor();
   await grid();
+  await page.getByRole("combobox", { name: "Places in view" }).click();
+  for (const machine of ["this computer", "lab"])
+    await page.getByRole("option", { name: "project on " + machine }).click();
+  await page.keyboard.press("Escape");
   for (const machine of ["This computer", "lab"]) {
-    await click(machine + " · ~/project");
     for (const harness of ["Codex", "Claude Code"])
       await click(["Review", machine, "~/project", harness, "Off"].join(" · "));
   }
@@ -44,7 +46,7 @@ test("collection merge, divergence and recovery after a lost deployment reply", 
   await click("Apply to 2 machines");
   await page.getByText("Applied", { exact: true }).waitFor();
   await page.getByText(/Unconfirmed.*Dropped response/).waitFor();
-  await click("Machines");
+  await go("Deploy", "Machines");
   await page.getByRole("button", { name: /Check outcome/ }).click();
   await page.getByText(/lab: Applied/).waitFor();
   assert.equal(
@@ -59,15 +61,19 @@ test("collection merge, divergence and recovery after a lost deployment reply", 
 });
 
 test("library and deployment controls pass automated accessibility checks", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   const check = async () => {
     const issues = await page.evaluate(async () => {
       // Let colour changes and entrances settle before auditing. Spinners
-      // never finish, so skip them.
+      // and the rule below a header, which follows scrolling, never finish.
       await Promise.all(
         document
           .getAnimations()
-          .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+          .filter(
+            (a) =>
+              a.timeline === document.timeline &&
+              a.effect?.getComputedTiming().endTime !== Infinity,
+          )
           .map((a) => a.finished.catch(() => {})),
       );
       const result = await window.axe.run(document, {
@@ -78,12 +84,12 @@ test("library and deployment controls pass automated accessibility checks", asyn
     assert.deepEqual(issues, []);
   };
   await check();
-  await click("Discover");
+  await go("Discover");
   await check();
-  await page.getByRole("button", { name: /^All resources/ }).click();
+  await go("Library");
   await page.emulateMedia({ colorScheme: "dark" });
   await check();
-  await click("Deploy & sync");
+  await go("Deploy", "Home");
   await click("Codex");
   await click("Review · This computer · Home · Codex · Off");
   await page
@@ -91,13 +97,13 @@ test("library and deployment controls pass automated accessibility checks", asyn
     .getByRole("button", { name: "Review", exact: true })
     .click();
   await check();
-  await click("Grid");
+  await go("Deploy", "Everywhere");
   await check();
-  await click("Machines");
+  await go("Deploy", "Machines");
   await check();
-  await click("Usage & accounts");
+  await go("Usage");
   await check();
-  await click("Accounts");
+  await go("Usage", "All accounts");
   await check();
   await page.emulateMedia({ colorScheme: "light" });
   await check();
@@ -109,7 +115,7 @@ test("library and deployment controls pass automated accessibility checks", asyn
 });
 
 test("resource icons persist across reloads, appear in deployment and reset to automatic", async (t) => {
-  const { page, click, grid } = await desktop(t);
+  const { page, click, go, grid } = await desktop(t);
   const row = page.locator("main [draggable=true]").first();
   await row.click();
   await click("Change resource icon");
@@ -129,7 +135,7 @@ test("resource icons persist across reloads, appear in deployment and reset to a
     .locator('details label [data-resource-icon="react"]')
     .first()
     .waitFor();
-  await page.locator("aside").getByTitle("Review", { exact: true }).click();
+  await go("Library");
   await row.click();
   await click("Change resource icon");
   await click("Automatic");
@@ -139,7 +145,7 @@ test("resource icons persist across reloads, appear in deployment and reset to a
 });
 
 test("the icon picker pages and filters local library artwork", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   const row = page.locator("main [draggable=true]").first();
   await row.click();
   await click("Change resource icon");
@@ -166,7 +172,7 @@ test("the icon picker pages and filters local library artwork", async (t) => {
 });
 
 test("collection folder colors persist, follow nested renames, and reset independently", async (t) => {
-  const { page, click, left, grid } = await desktop(t);
+  const { page, click, go, left, grid } = await desktop(t);
   const sidebar = (name) =>
     page.locator("aside").getByTitle(name, { exact: true });
   const dialog = page.locator("dialog");
@@ -201,6 +207,7 @@ test("collection folder colors persist, follow nested renames, and reset indepen
     .locator('tr[data-group="Work"] th svg[fill="#33557733"]')
     .first()
     .waitFor();
+  await go("Library");
   await sidebar("Work").click();
   await click("Change collection icon");
   await click("Use automatic folder color");
@@ -215,105 +222,89 @@ test("collection folder colors persist, follow nested renames, and reset indepen
 });
 
 test("Inbox keeps search, count and actions together at the minimum window width", async (t) => {
-  const { page, left, click } = await desktop(t);
+  const { page, left, click, go } = await desktop(t);
   const { catalog, version } = left.execute({ action: "scan" });
   catalog.labels = {};
   left.execute({ action: "save", catalog, version });
   await page.setViewportSize({ width: 980, height: 700 });
   await page.reload();
   await page.getByRole("button", { name: /^Inbox/ }).click();
-  const bar = page.locator('header[data-page="library"]');
-  const count = bar.getByText("1 resource", { exact: true });
-  await count.waitFor();
-  const nameBox = await bar
-    .getByRole("heading", { name: "Inbox" })
-    .boundingBox();
-  const pill = await count.boundingBox();
-  assert.ok(nameBox.x + nameBox.width <= pill.x);
-  assert.ok(
-    pill.x + pill.width <= (await bar.getByRole("searchbox").boundingBox()).x,
-  );
-  const search = bar.getByRole("searchbox");
-  const center = async (el) => {
-    const { y, height } = await el.boundingBox();
-    return y + height / 2;
-  };
-  const rescan = bar.getByRole("button", { name: "Rescan" });
-  const nextAction = () =>
-    rescan.evaluate((el) => el.nextElementSibling?.getAttribute("aria-label"));
-  // Saving a filter is offered once something is filtered.
-  assert.equal(await nextAction(), "New resource");
+  const main = page.locator('main[data-page="library"]');
+  const bar = main.locator("header").first();
+  const box = (el) => el.boundingBox();
+  await bar.getByText("1 resource", { exact: true }).waitFor();
+  const name = await box(bar.getByRole("heading", { name: "Inbox" }));
+  const count = await box(bar.getByText("1 resource", { exact: true }));
+  assert.ok(name.x + name.width <= count.x);
+  const search = main.getByRole("searchbox");
+  const { width, y } = await box(search);
+  const rescan = await box(bar.getByRole("button", { name: "Rescan" }));
+  assert.ok(count.x + count.width <= rescan.x);
+  // Saving a filter is offered once something is filtered, beside the filters.
+  const save = main.getByRole("button", { name: "Save filter" });
+  assert.equal(await save.count(), 0);
   await search.fill("a");
-  assert.equal(await nextAction(), "Save filter");
-  const action = bar.getByText("Save filter", { exact: true });
-  assert.ok(Math.abs((await center(action)) - (await center(search))) < 2);
-  assert.ok(await bar.evaluate((el) => el.scrollWidth === el.clientWidth));
+  await save.waitFor();
+  assert.ok((await box(save)).y < y + 40);
+  assert.ok(await main.evaluate((el) => el.scrollWidth === el.clientWidth));
   await search.fill("");
-  const initialWidth = (await search.boundingBox()).width;
-  assert.equal(await bar.getByRole("button", { name: /Suggest/ }).count(), 0);
+  assert.equal(await main.getByRole("button", { name: /Suggest/ }).count(), 0);
   await page.getByRole("button", { name: "New collection" }).first().click();
   await page.getByRole("button", { name: /^Suggest collections/ }).click();
   await page.getByRole("dialog", { name: "Suggested collections" }).waitFor();
   await page.keyboard.press("Escape");
   await search.fill("unmatched");
   await page.getByText("0 of 1 resource").waitFor();
-  assert.equal((await search.boundingBox()).width, initialWidth);
+  assert.equal((await box(search)).width, width);
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
-  const actions = bar.getByRole("button", { name: "Collection actions" });
-  const box = await actions.boundingBox();
-  const icon = await bar
-    .getByRole("button", { name: "Change collection icon" })
-    .boundingBox();
-  const title = await bar
-    .getByRole("heading", { name: "Review" })
-    .boundingBox();
+  const icon = await box(
+    bar.getByRole("button", { name: "Change collection icon" }),
+  );
+  const title = await box(bar.getByRole("heading", { name: "Review" }));
   assert.ok(icon.x + icon.width <= title.x);
-  const collectionSearch = await search.boundingBox();
-  assert.ok(box.x + box.width <= collectionSearch.x);
-  assert.equal(collectionSearch.width, initialWidth);
-  assert.equal(await nextAction(), "Deploy Review");
-  await page
-    .locator("aside")
-    .getByTitle("All resources", { exact: true })
-    .click();
-  assert.equal((await search.boundingBox()).width, initialWidth);
+  const actions = bar.getByRole("button", { name: "Collection actions" });
+  const deploy = bar.getByRole("button", { name: "Deploy Review" });
+  assert.ok((await box(actions)).x < (await box(deploy)).x);
+  assert.equal((await box(search)).width, width);
 });
 
 test("sidebar sections collapse independently and remember their state", async (t) => {
   const { page, left } = await desktop(t);
-  const sidebar = page
-    .locator("aside")
-    .filter({ has: page.getByRole("navigation", { name: "Main navigation" }) });
-  const library = sidebar.getByRole("button", { name: "Library", exact: true });
-  const collections = sidebar.getByRole("button", {
-    name: "Collections",
-    exact: true,
-  });
-  const resources = sidebar.getByTitle("All resources");
+  const { catalog, version } = left.execute({ action: "scan" });
+  catalog.groups.push("Kept");
+  catalog.pinned = ["Kept"];
+  left.execute({ action: "save", catalog, version });
+  await page.reload();
+  const sidebar = page.locator("aside");
+  const section = (name) => sidebar.getByRole("button", { name, exact: true });
+  const kept = sidebar.getByTitle("Kept", { exact: true });
   const review = sidebar.getByTitle("Review", { exact: true });
-  await library.click();
-  assert.ok(await resources.isHidden());
+  await section("Pinned").click();
+  assert.ok(await kept.isHidden());
   assert.ok(await review.isVisible());
-  await collections.click();
+  await section("Collections").click();
   assert.ok(await review.isHidden());
   assert.ok(await sidebar.getByTitle("New collection").isVisible());
-  await library.press("Enter");
-  assert.ok(await resources.isVisible());
+  await section("Pinned").press("Enter");
+  assert.ok(await kept.isVisible());
   await page.waitForFunction(
     () => localStorage.getItem("sidebar:closed-sections") === '["Collections"]',
   );
   await page.reload();
-  await resources.waitFor();
-  assert.equal(await collections.getAttribute("aria-expanded"), "false");
+  await kept.waitFor();
+  assert.equal(
+    await section("Collections").getAttribute("aria-expanded"),
+    "false",
+  );
   assert.deepEqual(
     left.execute({ action: "preferences" })["sidebar:closed-sections"],
     ["Collections"],
   );
-  await collections.click();
+  await section("Collections").click();
   await review.waitFor();
 });
 
-test("long collection names stay on one line in navigation and before search", async (t) => {
+test("long collection names stay on one line in the sidebar and the header", async (t) => {
   const { page, left } = await desktop(t);
   const name = "Shared workspace tools and documentation for web development";
   const { catalog, version } = left.execute({ action: "scan" });
@@ -336,16 +327,18 @@ test("long collection names stay on one line in navigation and before search", a
     );
   }
   const heading = await title.boundingBox();
-  const search = await page.getByRole("searchbox").boundingBox();
+  const actions = await page
+    .getByRole("button", { name: "Collection actions" })
+    .boundingBox();
   assert.ok(
-    heading.x + heading.width < search.x &&
-      heading.y >= search.y &&
-      heading.y < search.y + search.height,
+    heading.x + heading.width <= actions.x &&
+      heading.y >= actions.y &&
+      heading.y < actions.y + actions.height,
   );
 });
 
 test("collection icons appear across views and can be reset without losing color", async (t) => {
-  const { page, click, left, grid } = await desktop(t);
+  const { page, click, go, left, grid } = await desktop(t);
   const sidebar = (name) =>
     page.locator("aside").getByTitle(name, { exact: true });
   const icons = () =>
@@ -389,6 +382,7 @@ test("collection icons appear across views and can be reset without losing color
     .locator(react)
     .first()
     .waitFor();
+  await go("Library");
   await sidebar("Team").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Change collection icon…" }).click();
   await click("Automatic");
@@ -422,7 +416,7 @@ test("dragging a collection moves its subtree and preserves the active child and
   assert.deepEqual(scan().groups.sort(), catalog.groups.sort());
   await row("Review").dragTo(row("Work"));
   await row("Work/Review/Notes").waitFor();
-  assert.equal(await heading.innerText(), "Work/Review/Notes");
+  assert.equal(await heading.textContent(), "Work/Review/Notes");
   const moved = scan();
   assert.deepEqual(moved.folder_icons, { "Work/Review/Notes": "react" });
   assert.deepEqual(moved.folder_colors, { "Work/Review": "#335577" });
@@ -434,13 +428,13 @@ test("dragging a collection moves its subtree and preserves the active child and
   await input.fill("Canceled");
   await input.press("Escape");
   await row("Work/Review/Notes").waitFor();
-  await heading.click();
+  await heading.getByTitle("Rename").click();
   await page.getByLabel("Rename collection").fill("Ideas");
   await page.getByLabel("Rename collection").press("Enter");
   await row("Work/Review/Ideas").waitFor();
   await row("Work/Review").dragTo(nav.locator("h3").last());
   await row("Review/Ideas").waitFor();
-  assert.equal(await heading.innerText(), "Review/Ideas");
+  assert.equal(await heading.textContent(), "Review/Ideas");
   assert.deepEqual(scan().recipes.Other.includes, ["Review/Ideas"]);
 });
 
@@ -466,7 +460,7 @@ test("collection drops reject name collisions and resource drops still add membe
 });
 
 test("resource deletion remembers confirmation only on delete and supports undo", async (t) => {
-  const { page, left, click } = await desktop(t);
+  const { page, left, click, go } = await desktop(t);
   const row = page.locator("main [draggable=true]").first();
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete resource" }).click();
@@ -504,7 +498,7 @@ test("resource deletion remembers confirmation only on delete and supports undo"
   });
   assert.equal(await confirmation.getAttribute("aria-checked"), "false");
   await confirmation.click();
-  await click("Back");
+  await go("Library");
   await row.locator("input[type=checkbox]").check();
   await click("Delete");
   await dialog.waitFor();
@@ -512,7 +506,7 @@ test("resource deletion remembers confirmation only on delete and supports undo"
 });
 
 test("blocked deletions show the reason without repeated error prefixes", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   const reason =
     "Remove deployments using config.toml or its file before deleting it.";
   await page.evaluate((reason) => {
@@ -532,7 +526,7 @@ test("blocked deletions show the reason without repeated error prefixes", async 
 });
 
 test("deployment details group harness logos by collection and destination", async (t) => {
-  const { page, left, click } = await desktop(t);
+  const { page, left, click, go } = await desktop(t);
   const harnesses = ["Codex", "Gemini CLI", "OpenCode", "Claude Code"];
   for (const { harness, project } of [
     ...harnesses.map((harness) => ({ harness, project: null })),

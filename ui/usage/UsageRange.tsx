@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { DateRangePicker } from "../components/DateRangePicker";
-import { SelectField } from "../components/FilterMenu";
+import { FilterMenu } from "../components/FilterMenu";
 import { days, ranges, rangeLength } from "./data";
 
 const dayMs = 86400000;
@@ -44,14 +44,15 @@ export function useUsageRange(now: number) {
     <div
       role="group"
       aria-label="Usage period"
-      className="flex flex-wrap items-center gap-2"
+      className="flex flex-wrap items-center gap-1"
     >
-      <SelectField
+      <FilterMenu
         label="Date range"
-        className="w-36"
         value={range}
         onChange={select}
-        options={range === "Custom" ? [...ranges, "Custom"] : ranges}
+        options={(range === "Custom" ? [...ranges, "Custom"] : ranges).map(
+          (value) => ({ value, label: value }),
+        )}
       />
       <DateRangePicker
         label="Usage dates"

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { desktop, chooseOption } from "./fixture.mjs";
 
 test("native switches verify the default account and stay in harness details", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   await page.evaluate(() => {
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.actions = [];
@@ -46,8 +46,7 @@ test("native switches verify the default account and stay in harness details", a
       return invoke(cmd, params);
     };
   });
-  await click("Usage & accounts");
-  await click("Accounts");
+  await go("Usage", "All accounts");
   const dialog = page.getByRole("dialog");
   const accounts = page.getByRole("list", { name: "Accounts" });
   await click("Add account");
@@ -67,7 +66,7 @@ test("native switches verify the default account and stay in harness details", a
       .count(),
     0,
   );
-  await page.getByRole("switch", { name: "Show harness details" }).click();
+  await go("Usage", "Harnesses");
   const details = page.getByRole("list", { name: "Harness details" });
   const row = (name) =>
     details
@@ -149,7 +148,7 @@ test("native switches verify the default account and stay in harness details", a
 });
 
 test("save a sign-in and switch it back without a terminal or another login", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   await page.evaluate(() => {
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.actions = [];
@@ -181,8 +180,7 @@ test("save a sign-in and switch it back without a terminal or another login", as
       return invoke(cmd, params);
     };
   });
-  await click("Usage & accounts");
-  await click("Accounts");
+  await go("Usage", "All accounts");
   const modal = page.getByRole("dialog");
   await click("Add account");
   await modal.getByRole("button", { name: "Codex" }).click();
@@ -195,7 +193,7 @@ test("save a sign-in and switch it back without a terminal or another login", as
     await list.getByRole("button", { name: "Switch to" }).count(),
     0,
   );
-  await page.getByRole("switch", { name: "Show harness details" }).click();
+  await go("Usage", "Harnesses");
   await click("Switch to");
   await click("Cancel");
   assert.equal(await page.evaluate(() => window.actions.length), 1);
@@ -220,7 +218,7 @@ test("save a sign-in and switch it back without a terminal or another login", as
 });
 
 test("Kilo Gateway identity stays separate from provider logins", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   await page.evaluate(() => {
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (cmd, params) => {
@@ -247,8 +245,7 @@ test("Kilo Gateway identity stays separate from provider logins", async (t) => {
       return invoke(cmd, params);
     };
   });
-  await click("Usage & accounts");
-  await click("Accounts");
+  await go("Usage", "All accounts");
   const list = page.getByRole("list", { name: "Accounts" });
   await list.getByText("gateway@example.test").waitFor();
   await list
@@ -257,7 +254,7 @@ test("Kilo Gateway identity stays separate from provider logins", async (t) => {
     .getByRole("img", { name: "Kilo Code" })
     .waitFor();
   assert.equal(await list.getByText(/plugin@example/).count(), 0);
-  await page.getByRole("switch", { name: "Show harness details" }).click();
+  await go("Usage", "Harnesses");
   const details = page.getByRole("list", { name: "Harness details" });
   await details.getByText("Gateway signed in").waitFor();
   await details.getByText(/Saved plugin@example.test/).waitFor();
@@ -269,7 +266,7 @@ test("Kilo Gateway identity stays separate from provider logins", async (t) => {
 });
 
 test("a saved reset is used once, after a warning, and shows up afterwards", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   await page.evaluate(() => {
     const invoke = window.__TAURI_INTERNALS__.invoke;
     const now = Date.now() / 1000;
@@ -328,7 +325,7 @@ test("a saved reset is used once, after a warning, and shows up afterwards", asy
       return invoke(cmd, params);
     };
   });
-  await click("Usage & accounts");
+  await go("Usage");
   await page.getByText(/Codex has 2 saved resets, the first expires/).waitFor();
   await click("Show accounts");
   await page.getByText(/Runs out in about 2\dm/).waitFor();

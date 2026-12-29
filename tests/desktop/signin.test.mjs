@@ -11,7 +11,7 @@ function harness(home, tool, script) {
 }
 
 test("Claude sign-in sends the pasted code only to the selected machine", async (t) => {
-  const { left, right, page, click } = await desktop(t);
+  const { left, right, page, click, go } = await desktop(t);
   harness(
     right.home,
     "claude",
@@ -28,8 +28,7 @@ test("Claude sign-in sends the pasted code only to the selected machine", async 
  echo done > "$HOME/approved"
  `,
   );
-  await click("Usage & accounts");
-  await click("Accounts");
+  await go("Usage", "All accounts");
   await chooseOption(page, "Machine scope", "lab");
   await click("Add account");
   const dialog = page.getByRole("dialog");
@@ -53,7 +52,7 @@ test("Claude sign-in sends the pasted code only to the selected machine", async 
 });
 
 test("device login shows a code, and cancellation stops the CLI", async (t) => {
-  const { left, page, click } = await desktop(t);
+  const { left, page, click, go } = await desktop(t);
   harness(
     left.home,
     "codex",
@@ -65,8 +64,7 @@ test("device login shows a code, and cancellation stops the CLI", async (t) => {
  exit 1
  `,
   );
-  await click("Usage & accounts");
-  await click("Accounts");
+  await go("Usage", "All accounts");
   await click("Add account");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Codex" }).click();

@@ -1,20 +1,27 @@
-import { NotebookPen, RefreshCw, Search, Undo2, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Folder, NotebookPen, RefreshCw, Search, Undo2, X } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Count } from "../components/Count";
 import { Dialog, DialogActions } from "../components/Dialog";
-import { SelectField } from "../components/FilterMenu";
+import { Filter } from "../components/FilterMenu";
+import { Pane, PaneHeading, PaneItem } from "../components/Pane";
 import { Prose } from "../components/Prose";
+import { SearchBox } from "../components/SearchBox";
 import {
   alert,
-  bareInput,
   cn,
   dangerous,
   empty,
-  inputBox,
+  gutter,
+  headerButton,
   line,
   outline,
+  toolbar,
 } from "../components/ui";
-import { DetailsButton, ResizablePanel } from "../components/WorkspacePanels";
+import {
+  DetailsButton,
+  PageHeader,
+  ResizablePanel,
+} from "../components/WorkspacePanels";
 import { DetailPane } from "../library/DetailPane";
 import { call, checkSnapshot, type Machine } from "../lib/hosts";
 import type { Plan, Snapshot } from "../lib/types";
@@ -42,9 +49,12 @@ export function Memory({
   busy,
   setBusy,
   restore,
+  places,
 }: {
   machine: Machine;
   snapshot: Snapshot;
+  /** What the sidebar shows above the projects. */
+  places: (project: string, reset: () => void) => ReactNode;
   changed: (snapshot: Snapshot) => void;
   busy: boolean;
   setBusy: (busy: boolean) => void;
@@ -141,98 +151,77 @@ export function Memory({
   const long = folders.filter(
     (folder) => folder.index?.read && (!project || folder.path === project),
   );
-  const strip =
-    "border-b border-line px-6.5 py-1.5 text-sm max-[1150px]:px-3.5";
+  const strip = "border-b border-line px-6.5 py-1.5 text-sm max-[1150px]:px-4";
   return (
     <div className="@container/workspace relative flex min-h-0 flex-1">
       <div inert={busy} className="@container flex min-w-0 flex-1 flex-col">
-        <div
-          className={cn(
-            line,
-            "flex-wrap justify-start gap-2.5 px-6.5 py-3 max-[1150px]:px-3.5",
-          )}
-        >
-          {rows.length > 0 && (
-            <>
-              <div
-                className={cn(
-                  inputBox,
-                  "w-72 max-w-full min-w-32 @max-[900px]:w-48 @max-[680px]:flex-1",
-                )}
-              >
-                <Search />
-                <input
-                  type="search"
-                  aria-label="Search notes"
-                  className={cn(bareInput, "min-w-0 flex-1")}
-                  value={query}
-                  placeholder="Search notes"
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </div>
+        <Pane title="Sessions">
+          {places(project, () => setProject(""))}
+          {folders.length > 0 && <PaneHeading>Projects</PaneHeading>}
+          {folders.map(({ path, name, notes }) => (
+            <PaneItem
+              key={path}
+              icon={<Folder />}
+              label={name}
+              title={path}
+              count={notes.length}
+              current={project === path}
+              onClick={() => setProject(path)}
+            />
+          ))}
+        </Pane>
+        <PageHeader
+          title={folders.find(({ path }) => path === project)?.name ?? "Memory"}
+          beside={
+            rows.length > 0 && (
               <Count
-                total={rows.length}
+                total={
+                  rows.filter((r) => !project || r.folder.path === project)
+                    .length
+                }
                 shown={shown.length}
                 noun="note"
-                named
               />
-              {/* A row of their own once space is short. */}
-              <div className="contents @max-[680px]:order-last @max-[680px]:flex @max-[680px]:basis-full @max-[680px]:gap-2.5">
-                {folders.length > 1 && (
-                  <SelectField
-                    className="w-auto max-w-45"
-                    label="Project"
-                    value={project}
-                    options={[
-                      { value: "", label: "All projects" },
-                      ...folders.map(({ path, name }) => ({
-                        value: path,
-                        label: name,
-                      })),
-                    ]}
-                    onChange={setProject}
-                  />
-                )}
-                {kinds.length > 1 && (
-                  <SelectField
-                    className="w-auto max-w-40"
-                    label="Type"
-                    value={type}
-                    options={[
-                      { value: "", label: "All types" },
-                      ...kinds.map((value) => ({
-                        value,
-                        label: typeName(value),
-                      })),
-                    ]}
-                    onChange={setType}
-                  />
-                )}
-              </div>
-            </>
+            )
+          }
+        >
+          <button
+            className={headerButton}
+            title="Refresh"
+            aria-label="Refresh"
+            onClick={reload}
+          >
+            <RefreshCw />
+          </button>
+          {(!opened || collapsed) && (
+            <DetailsButton
+              disabled={!opened && !shown.length}
+              onClick={() => open(opened?.file ?? shown[0].note.file)}
+            />
           )}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            <button
-              className="text-muted hover:text-ink"
-              title="Refresh"
-              aria-label="Refresh"
-              onClick={reload}
-            >
-              <RefreshCw />
-            </button>
-            {(!opened || collapsed) && (
-              <DetailsButton
-                disabled={!opened && !shown.length}
-                onClick={() => open(opened?.file ?? shown[0].note.file)}
+        </PageHeader>
+        {rows.length > 0 && (
+          <div className={cn(toolbar, gutter)}>
+            <SearchBox label="Search notes" value={query} onChange={setQuery} />
+            {kinds.length > 1 && (
+              <Filter
+                name="Type"
+                label="Filter by type"
+                value={type}
+                options={[
+                  { value: "", label: "All types" },
+                  ...kinds.map((value) => ({ value, label: typeName(value) })),
+                ]}
+                onChange={setType}
               />
             )}
           </div>
-        </div>
+        )}
         {[error, ...(found?.problems ?? [])].filter(Boolean).map((text) => (
           <p
             key={text}
             role="alert"
-            className={cn(alert, "mx-6.5 mt-0 mb-3 max-[1150px]:mx-3.5")}
+            className={cn(alert, "mx-6.5 mt-0 mb-3 max-[1150px]:mx-4")}
           >
             <Prose>{text.replaceAll(snapshot.home + "/", "~/")}</Prose>
           </p>
@@ -314,7 +303,7 @@ export function Memory({
       {opened && !collapsed && (
         <ResizablePanel
           name="note"
-          className="w-[clamp(385px,43%,560px)] max-w-[55%] @max-[755px]/workspace:absolute @max-[755px]/workspace:inset-y-0 @max-[755px]/workspace:right-0 @max-[755px]/workspace:z-10 @max-[755px]/workspace:w-[440px] @max-[755px]/workspace:max-w-full @max-[755px]/workspace:shadow-xl"
+          className="w-[clamp(340px,43%,560px)] max-w-[55%] @max-[690px]/workspace:absolute @max-[690px]/workspace:inset-y-0 @max-[690px]/workspace:right-0 @max-[690px]/workspace:z-10 @max-[690px]/workspace:w-[440px] @max-[690px]/workspace:max-w-full @max-[690px]/workspace:shadow-xl"
         >
           <DetailPane
             key={opened.file}

@@ -1,20 +1,22 @@
 import { Count } from "../components/Count";
+import { SearchBox } from "../components/SearchBox";
 import {
-  NavigationButton,
   DetailsButton,
+  PageHeader,
   ResizablePanel,
 } from "../components/WorkspacePanels";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Plus, RefreshCw, Search, Server } from "lucide-react";
 import {
   alert,
-  bareInput,
   cn,
   empty,
-  inputBox,
-  line,
+  gutter,
+  headerButton,
+  headerText,
   outline,
   primary,
+  toolbar,
 } from "../components/ui";
 import { short } from "../app/navigation";
 import { call } from "../lib/hosts";
@@ -123,76 +125,62 @@ export function McpServers(
         inert={props.busy}
         className="@container flex min-w-0 flex-1 flex-col"
       >
-        <div
-          className={cn(
-            line,
-            "flex-wrap justify-start gap-2.5 px-6.5 py-3 max-[1150px]:px-3.5",
-          )}
+        <PageHeader
+          title="MCP servers"
+          beside={
+            rows && (
+              <Count
+                total={rows.length}
+                shown={visible?.length}
+                noun="server"
+              />
+            )
+          }
         >
-          <NavigationButton />
-          <h1 className="text-base font-semibold tracking-normal">
-            MCP servers
-          </h1>
-          {rows && (
-            <Count total={rows.length} shown={visible?.length} noun="server" />
-          )}
-          <div
-            className={cn(
-              inputBox,
-              "w-72 max-w-full min-w-32 @max-[820px]:w-52 @max-[680px]:flex-1",
-            )}
+          <button
+            className={headerButton}
+            title="Refresh"
+            aria-label="Refresh"
+            onClick={reload}
           >
-            <Search />
-            <input
-              type="search"
-              aria-label="Search MCP servers"
-              className={cn(bareInput, "min-w-0 flex-1")}
-              value={filter}
-              placeholder="Search by name or path"
-              onChange={(e) => setFilter(e.target.value)}
+            <RefreshCw />
+          </button>
+          <button
+            className={primary}
+            title="Add an MCP server"
+            aria-label="New MCP server"
+            onClick={props.add}
+          >
+            <Plus />
+            <span className={headerText}>New</span>
+          </button>
+          {(!selected || collapsed) && (
+            <DetailsButton
+              disabled={!selected && !visible?.length}
+              onClick={() => {
+                if (!selected && visible?.length)
+                  select({ id: visible[0].id, panel: "Details" });
+                collapse(false);
+              }}
             />
-          </div>
+          )}
+        </PageHeader>
+        <div className={cn(toolbar, gutter)}>
+          <SearchBox
+            label="Search MCP servers"
+            placeholder="Search by name or path"
+            value={filter}
+            onChange={setFilter}
+          />
           {(matching > 0 || matchesOnly) && (
             <button
-              className={cn(
-                outline,
-                "aria-pressed:border-purple aria-pressed:bg-pale aria-pressed:text-purple",
-              )}
+              className="min-h-8.5 rounded-md px-2.25 py-0 aria-pressed:bg-selected"
               aria-pressed={matchesOnly}
               onClick={() => setMatchesOnly(!matchesOnly)}
             >
               {matching} with matches
             </button>
           )}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            <button
-              className="text-muted hover:text-ink"
-              title="Refresh"
-              aria-label="Refresh"
-              onClick={reload}
-            >
-              <RefreshCw />
-            </button>
-            {(!selected || collapsed) && (
-              <DetailsButton
-                disabled={!selected && !visible?.length}
-                onClick={() => {
-                  if (!selected && visible?.length)
-                    select({ id: visible[0].id, panel: "Details" });
-                  collapse(false);
-                }}
-              />
-            )}
-            <button
-              className={cn(outline, "ml-1 @max-[560px]:px-2")}
-              title="Add an MCP server"
-              aria-label="New MCP server"
-              onClick={props.add}
-            >
-              <Plus />
-              <span className="@max-[560px]:hidden">New</span>
-            </button>
-          </div>
         </div>
         {props.notice}
         {(error || statusError) && (
@@ -250,7 +238,7 @@ export function McpServers(
           )}
         </div>
         {rows?.some((row) => row.mode !== "dedicated") && (
-          <p className="m-0 border-t border-line px-6.5 py-2.5 text-xs tabular-nums max-[1150px]:px-3.5">
+          <p className="m-0 border-t border-line px-6.5 py-2.5 text-xs tabular-nums max-[1150px]:px-4">
             {running.length} shared{" "}
             {running.length === 1 ? "process" : "processes"}, {clients}{" "}
             {clients === 1 ? "client" : "clients"}
@@ -261,7 +249,7 @@ export function McpServers(
       {selected && selection && !collapsed && (
         <ResizablePanel
           name="mcp"
-          className="w-[clamp(385px,43%,560px)] max-w-[55%] @max-[755px]/workspace:absolute @max-[755px]/workspace:inset-y-0 @max-[755px]/workspace:right-0 @max-[755px]/workspace:z-10 @max-[755px]/workspace:w-[440px] @max-[755px]/workspace:max-w-full @max-[755px]/workspace:shadow-xl"
+          className="w-[clamp(340px,43%,560px)] max-w-[55%] @max-[690px]/workspace:absolute @max-[690px]/workspace:inset-y-0 @max-[690px]/workspace:right-0 @max-[690px]/workspace:z-10 @max-[690px]/workspace:w-[440px] @max-[690px]/workspace:max-w-full @max-[690px]/workspace:shadow-xl"
         >
           <Inspector
             {...props}

@@ -1,10 +1,12 @@
-import { FolderX, Monitor, Plus, Server } from "lucide-react";
+import { Folder, FolderX, House } from "lucide-react";
 import { short } from "../app/navigation";
-import { cn, seg, segButton } from "../components/ui";
-import { type Machine } from "../lib/hosts";
+import { FilterMenu } from "../components/FilterMenu";
+import { cn } from "../components/ui";
+import { leafOf } from "../lib/collections";
+import { inSentence, type Machine } from "../lib/hosts";
 import { isStrings, useStored } from "../lib/stored";
 import { hostKey, label, type Row, type Station } from "./stations";
-import { connect as connectButton, tone as toneClass } from "./styles";
+import { tone as toneClass } from "./styles";
 
 // A place is one machine's Home or one of its projects.
 export type Place = { station: Station; project: string | null; key: string };
@@ -16,20 +18,6 @@ export const where = (p: Place) =>
   p.project ? short(p.project, p.station.data.home) : "Home";
 export const describe = (p: Place) =>
   label(p.station.machine) + " · " + where(p);
-function MachineChip({ machine, tone }: { machine: Machine; tone: number }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex flex-none items-center gap-1.5 px-2 text-xs font-semibold whitespace-nowrap text-ink [&_svg]:size-3.5 [&_svg]:text-(--tone)",
-        toneClass(tone),
-      )}
-    >
-      {machine.alias ? <Server /> : <Monitor />}
-      {label(machine)}
-    </span>
-  );
-}
-
 export function useDeploymentLocations(stations: Station[], all: Machine[]) {
   const [chosen, setChosen] = useStored("deploy:where", [], isStrings);
   const tone = (m: Machine) =>
@@ -64,93 +52,56 @@ export function useDeploymentLocations(stations: Station[], all: Machine[]) {
   }
 
   const connected = new Set(stations.map((s) => hostKey(s.machine)));
-  return { tone, places, shown, inView, multi, show, reveal, connected };
+  return {
+    tone,
+    places,
+    shown,
+    inView,
+    /** Whether someone chose them. */
+    picked: picked.length > 0,
+    multi,
+    show,
+    reveal,
+    connected,
+  };
 }
 export type Locations = ReturnType<typeof useDeploymentLocations>;
-export function DeploymentLocations({
-  stations,
-  all,
-  locations,
-  enabled,
-  connect,
-  addProject,
-}: {
-  stations: Station[];
-  all: Machine[];
-  locations: Locations;
-  enabled: (name: string) => boolean;
-  connect: (machine: Machine) => void;
-  addProject: () => void;
-}) {
-  const { tone, places, shown, inView, show, connected } = locations;
+/** Which places the grid shows side by side. */
+export function PlaceFilter({ locations }: { locations: Locations }) {
+  const { tone, places, shown, inView, picked, show, connected } = locations;
+  if (places.length < 2) return null;
+  const name = ({ project, station }: Place) =>
+    (project ? leafOf(project) : "Home") +
+    (connected.size > 1 ? " on " + inSentence(station.machine.alias) : "");
   return (
-    <div
-      className="mb-3.5 flex flex-wrap items-center gap-x-3 gap-y-2.5"
-      role="group"
-      aria-label="Locations in view"
-    >
-      <b className="text-sm">Where</b>
-      {stations.map((s) => (
-        <div
-          key={hostKey(s.machine)}
-          className={cn(seg, "flex-wrap", toneClass(tone(s.machine)))}
-        >
-          <MachineChip machine={s.machine} tone={tone(s.machine)} />
-          {places
-            .filter((p) => p.station === s)
-            .map((p) => {
-              const visible = inView.has(p.key);
-              const n = s.data.assignments.filter(
-                (a) =>
-                  enabled(a.target.harness) && a.target.project === p.project,
-              ).length;
-              return (
-                <button
-                  key={p.key}
-                  className={cn(
-                    segButton,
-                    "gap-1.5 px-2.5 disabled:opacity-100 [&_small]:text-2xs [&_small]:text-muted [&_small]:tabular-nums",
-                  )}
-                  aria-pressed={visible}
-                  aria-label={describe(p)}
-                  disabled={visible && shown.length === 1}
-                  title={
-                    missing(p)
-                      ? p.project + " is no longer there"
-                      : visible && shown.length === 1
-                        ? "At least one location stays in view"
-                        : (visible ? "Hide " : "Show ") +
-                          (p.project ?? "Home") +
-                          " · " +
-                          n +
-                          " deployed"
-                  }
-                  onClick={() => show([p.key], !visible)}
-                >
-                  {missing(p) && <FolderX className="size-3.5 text-warn" />}
-                  {p.project ? p.project.split("/").at(-1) : "Home"}
-                  {n > 0 && <small>{n}</small>}
-                </button>
-              );
-            })}
-        </div>
-      ))}
-      {all
-        .filter((m) => !connected.has(hostKey(m)))
-        .map((m) => (
-          <button
-            key={hostKey(m)}
-            className={connectButton}
-            onClick={() => connect(m)}
-          >
-            <Plus />
-            Connect {label(m)}
-          </button>
-        ))}
-      <button className="min-h-8 px-2 text-sm text-muted" onClick={addProject}>
-        <Plus />
-        Add project
-      </button>
-    </div>
+    <FilterMenu
+      label="Places in view"
+      value=""
+      selected={[...inView]}
+      on={picked}
+      caption={
+        !picked
+          ? "Place"
+          : shown.length === 1
+            ? name(shown[0])
+            : `Place: ${shown.length}`
+      }
+      options={places.map((p) => {
+        const Icon = missing(p) ? FolderX : p.project ? Folder : House;
+        return {
+          value: p.key,
+          label: name(p),
+          icon: (
+            <Icon
+              className={cn(
+                "size-4 text-(--tone)",
+                toneClass(tone(p.station.machine)),
+              )}
+            />
+          ),
+        };
+      })}
+      onChange={(key) => show([key], !inView.has(key))}
+    />
   );
 }

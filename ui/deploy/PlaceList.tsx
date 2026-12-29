@@ -6,7 +6,6 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { short } from "../app/navigation";
 import {
   anchorOf,
   ContextMenu,
@@ -409,16 +408,8 @@ export function PlaceList({
     ({ group }) => !columns.some((h) => look(place, group, h).staged),
   );
   return (
-    <div className="min-w-0" onClick={press}>
-      <div className="flex flex-wrap items-baseline gap-x-2.5">
-        <h2 className="m-0 text-lg">{name}</h2>
-        {project && (
-          <code className="text-xs text-muted">
-            {short(project, data.home)}
-          </code>
-        )}
-      </div>
-      <p className="mt-0.5 mb-3 text-sm text-muted">
+    <div className="@container max-w-[1180px] min-w-0" onClick={press}>
+      <p className="mt-0 mb-3 text-sm text-muted">
         {!project
           ? "What you deploy here loads in every project."
           : gone

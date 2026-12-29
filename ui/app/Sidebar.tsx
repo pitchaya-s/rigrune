@@ -1,47 +1,34 @@
 import { CollectionNameInput } from "../library/CollectionNameInput";
-import { NavigationButton } from "../components/WorkspacePanels";
+import { Pane, PaneHeading, PaneItem } from "../components/Pane";
+import { SearchBox } from "../components/SearchBox";
 import { CollectionFolder } from "../components/CollectionFolder";
 import { isStrings, useStored } from "../lib/stored";
-import { waiting } from "../deploy/updates";
-import {
-  useClosedFolders,
-  useHarnesses,
-  usePreferences,
-} from "../settings/preferences";
+import { useClosedFolders, usePreferences } from "../settings/preferences";
 import { dragLabel } from "../components/dragLabel";
-import { RuneMark } from "../components/RuneMark";
 import {
   BookMarked,
   CircleDashed,
   Copy,
   EqualApproximately,
-  History,
   Server,
-  Compass,
-  ChartNoAxesCombined,
   Star,
   List,
   Inbox,
   Plus,
-  Search,
   FolderPlus,
   Folders,
   FoldVertical,
   UnfoldVertical,
   ArrowDown,
   ArrowUp,
-  LayoutGrid,
-  MessagesSquare,
   ChevronRight,
-  AlertTriangle,
   Link2,
-  Settings,
 } from "lucide-react";
 import { type Open, type Navigate, type Page, all } from "./navigation";
-import { notices } from "./scanNotices";
 import {
   collectionSorts,
   depthOf,
+  folderOf,
   folders,
   foldersOf,
   inOpenFolder,
@@ -50,9 +37,8 @@ import {
   pinOf,
   siblings,
 } from "../lib/collections";
-import { shortcut } from "../lib/shortcuts";
 import { type Snapshot, type Resource, toggle } from "../lib/types";
-import { cn, line, sidebar, sidebarItem as railItem } from "../components/ui";
+import { cn, headerButton, sidebarItem } from "../components/ui";
 
 import {
   useEffect,
@@ -70,55 +56,33 @@ import {
   type MenuItem,
 } from "../components/ContextMenu";
 
-const views = [
-  all,
-  "Inbox",
-  "Favorites",
-  "Deployed",
-  "Unused",
-  "Duplicates",
-  "Similar names",
-];
-const optional = ["Deployed", "Unused", "Duplicates", "Similar names"];
-const icons = [
-  List,
+const mcp = "MCP servers";
+const views = {
+  [all]: List,
   Inbox,
-  Star,
-  Link2,
-  CircleDashed,
-  Copy,
-  EqualApproximately,
-];
+  Favorites: Star,
+  Deployed: Link2,
+  [mcp]: Server,
+  Unused: CircleDashed,
+  Duplicates: Copy,
+  "Similar names": EqualApproximately,
+};
+const optional = ["Deployed", "Unused", "Duplicates", "Similar names"];
 
-const item = "my-px w-full justify-start gap-2.5 px-2.5";
-const navItem = cn(
-  item,
-  "py-2 text-sm leading-4.5 font-medium aria-[current]:text-ink aria-[current]:[&_svg]:text-(--rail-accent)",
-  "aria-[current]:bg-(--rail-selected)",
-);
-const chosen =
-  "bg-(--rail-selected) text-ink hover:bg-(--rail-selected) [&_small]:text-(--rail-accent) [&_svg]:text-(--rail-accent)";
-const count = "ml-auto shrink-0 tabular-nums";
-const footerItem = cn(
-  item,
-  "relative w-auto flex-1 justify-center gap-1.75 px-1 py-1.75 text-xs text-(--rail-footer) hover:text-ink",
-);
 const collectionType = "application/x-rigrune-collection";
 const dropHighlight = {
-  into: "bg-(--rail-selected) shadow-[inset_0_0_0_1px_var(--rail-accent)]",
-  before: "shadow-[0_-2px_0_var(--rail-accent)]",
-  after: "shadow-[0_2px_0_var(--rail-accent)]",
+  into: "bg-selected shadow-[inset_0_0_0_1px_var(--purple)]",
+  before: "shadow-[0_-2px_0_var(--purple)]",
+  after: "shadow-[0_2px_0_var(--purple)]",
 };
 // No collection can be called this.
 const pinnedHeading = "/pinned";
 type Drop = { on: string; how: keyof typeof dropHighlight };
 
+/** The sidebar of the library: its views, then every collection. */
 export function Sidebar({
   snapshot,
-  machineMenu,
   collectionMenu,
-  busy,
-  find,
   open,
   navigate,
   view,
@@ -132,10 +96,7 @@ export function Sidebar({
   orderCollections,
 }: {
   snapshot: Snapshot;
-  machineMenu: ReactNode;
   collectionMenu: (group: string) => MenuItem[];
-  busy: boolean;
-  find: () => void;
   open: Open;
   navigate: Navigate;
   view: string;
@@ -152,9 +113,9 @@ export function Sidebar({
     counts: [counts],
     collectionSort: [sort, setSort],
   } = usePreferences();
-  const activeView = page === "library" ? view : undefined;
-  const { enabled } = useHarnesses(snapshot.harnesses);
-  const updates = waiting(snapshot, enabled).length;
+  const activeView =
+    page === "library" ? view : page === "mcp" ? mcp : undefined;
+  const [query, setQuery] = useState("");
   const [closedSections, setClosedSections] = useStored<string[]>(
     "sidebar:closed-sections",
     [],
@@ -171,7 +132,6 @@ export function Sidebar({
     catalog: c,
     inventory: { items },
   } = snapshot;
-  const warnings = notices(snapshot.inventory.warnings, snapshot.home);
   // Open the folder of a collection that was opened from somewhere else.
   const opened = activeView?.startsWith("group:") ? activeView.slice(6) : "";
   useEffect(() => {
@@ -246,30 +206,28 @@ export function Sidebar({
         ]
       : []),
   ];
-  function sectionHeading(name: "Library" | "Pinned" | "Collections") {
+  function sectionHeading(name: "Pinned" | "Collections") {
     const expanded = !closedSections.includes(name);
     return (
-      <h3 className="m-0 min-w-0 flex-1">
-        <button
-          className="w-full justify-start gap-1.5 px-2.5 py-1 text-xs font-semibold hover:text-ink"
-          aria-expanded={expanded}
-          onClick={() => setClosedSections(toggle(closedSections, name))}
-        >
-          <ChevronRight
-            className={cn(
-              "size-3.5! shrink-0 motion-safe:transition-transform",
-              expanded && "rotate-90",
-            )}
-          />
-          <span>
-            {name === "Collections" && isPinned(dragging)
-              ? "Unpin"
-              : name === "Collections" && dragging.includes("/")
-                ? "Move to top level"
-                : name}
-          </span>
-        </button>
-      </h3>
+      <button
+        className="-ml-2 min-h-0 w-full justify-start gap-1 rounded-sm py-0.5 pr-1 pl-0.5 text-xs font-medium text-muted hover:bg-transparent hover:text-ink"
+        aria-expanded={expanded}
+        onClick={() => setClosedSections(toggle(closedSections, name))}
+      >
+        <ChevronRight
+          className={cn(
+            "size-3! shrink-0 motion-safe:transition-transform",
+            expanded && "rotate-90",
+          )}
+        />
+        <span>
+          {name === "Collections" && isPinned(dragging)
+            ? "Unpin"
+            : name === "Collections" && dragging.includes("/")
+              ? "Move to top level"
+              : name}
+        </span>
+      </button>
     );
   }
   // The empty path is the top level, available on the Collections heading.
@@ -350,27 +308,33 @@ export function Sidebar({
       if (dragging) pinCollection(dragging, true);
     },
   };
-  function collectionRow(g: string) {
+  /** A row in the tree, or in the flat list of what a search found. */
+  function collectionRow(g: string, found?: boolean) {
+    const folder = found && folderOf(g);
     return (
       <div
         key={g}
         ref={opened === g ? openedRow : undefined}
         className={cn(
-          "my-px flex items-center rounded-md hover:bg-bg",
-          activeView === "group:" + g && chosen,
+          "my-px flex items-center rounded-md pl-1 hover:bg-bg",
+          activeView === "group:" + g && "bg-selected hover:bg-selected",
           dragging === g && "opacity-50",
           target?.on === g && dropHighlight[target.how],
         )}
-        style={{ paddingLeft: Math.min(50, depthOf(c, g) * 16) }}
+        style={
+          found
+            ? undefined
+            : { paddingLeft: 4 + Math.min(50, depthOf(c, g) * 16) }
+        }
         onContextMenu={(e) => {
           e.preventDefault();
           setMenu({ ...anchorOf(e), group: g });
         }}
         {...dropTarget(g)}
       >
-        {openables.has(g) ? (
+        {found ? null : openables.has(g) ? (
           <button
-            className="m-0 -ml-2 w-4.5 flex-none justify-center self-stretch p-0 text-muted hover:bg-transparent hover:text-ink"
+            className="m-0 w-4.5 flex-none justify-center self-stretch p-0 text-muted hover:bg-transparent hover:text-ink"
             aria-label={"Expand or collapse " + g}
             aria-expanded={!collapsed.includes(g)}
             onClick={() => setCollapsed(toggle(collapsed, g))}
@@ -383,7 +347,7 @@ export function Sidebar({
             />
           </button>
         ) : (
-          <span className="w-2.5 flex-none" />
+          <span className="w-4.5 flex-none" />
         )}
         {renaming === g ? (
           <CollectionNameInput
@@ -412,195 +376,169 @@ export function Sidebar({
                 setRenaming(g);
               }
             }}
-            className="m-0 flex-1 justify-start gap-2.5 py-1.75 pr-2.5 pl-0 hover:bg-transparent short:py-1.25"
+            className={cn(
+              "m-0 flex-1 justify-start gap-2.5 py-1.5 pr-3 pl-0.5 font-normal hover:bg-transparent hover:text-ink aria-[current]:font-medium aria-[current]:text-ink short:py-1",
+              found && "pl-2",
+            )}
             title={g}
             aria-current={activeView === "group:" + g ? "page" : undefined}
             onClick={() => navigate("group:" + g)}
           >
             <CollectionFolder name={g} catalog={c} />
-            <span>{leafOf(g)}</span>
-            {counts && <small className={count}>{sizes.get(g) ?? 0}</small>}
+            <span className="min-w-0 flex-1">
+              {leafOf(g)}
+              {folder && <small className="ml-1.5">{folder}</small>}
+            </span>
+            {counts && (
+              <small className="shrink-0 tabular-nums">
+                {sizes.get(g) ?? 0}
+              </small>
+            )}
           </button>
         )}
       </div>
     );
   }
   const shown = (g: string) => inOpenFolder(c, g, collapsed);
-  // Scan notices need the room that the names take in a narrow sidebar.
-  const footerLabel = warnings.length ? "@max-[200px]:sr-only" : "";
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const starts = (g: string) => leafOf(g).toLowerCase().startsWith(words[0]);
+  const found = words.length
+    ? c.groups
+        .filter((g) => words.every((word) => g.toLowerCase().includes(word)))
+        .sort((a, b) => Number(starts(b)) - Number(starts(a)))
+    : [];
+  const newCollection = () => {
+    if (closedSections.includes("Collections"))
+      setClosedSections(toggle(closedSections, "Collections"));
+    open("new");
+  };
   return (
-    <aside inert={busy} className={cn(sidebar, "@container h-full")}>
-      <div className="grid h-15 shrink-0 grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-1 @max-[186px]:grid-cols-[minmax(0,1fr)_auto]">
-        <RuneMark className="size-6 justify-self-center @max-[186px]:hidden text-(--rail-accent)" />
-        {machineMenu}
-        <NavigationButton inside />
-      </div>
-      <nav
-        className="border-b border-line pb-2.5 short:pb-1.5"
-        aria-label="Main navigation"
+    <>
+      <Pane
+        title="Library"
+        action={
+          <button
+            className={headerButton}
+            title="New collection"
+            aria-label="New collection"
+            onClick={newCollection}
+          >
+            <Plus />
+          </button>
+        }
+        above={
+          c.groups.length > 8 && (
+            <form
+              className="shrink-0 px-3 pb-2.5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (found[0]) navigate("group:" + found[0]);
+              }}
+            >
+              <SearchBox
+                className="mr-0 max-w-none"
+                label="Find a collection"
+                value={query}
+                onChange={setQuery}
+              />
+            </form>
+          )
+        }
       >
-        <button className={navItem} onClick={find}>
-          <Search />
-          <span>Go to…</span>
-          <kbd className="ml-auto border-0 bg-transparent p-0 font-normal text-muted">
-            {shortcut("K")}
-          </kbd>
-        </button>
-        <button
-          className={navItem}
-          aria-current={page === "discover" ? "page" : undefined}
-          onClick={() => changePage("discover")}
-        >
-          <Compass />
-          <span>Discover</span>
-        </button>
-        <button
-          className={navItem}
-          aria-current={page === "mcp" ? "page" : undefined}
-          onClick={() => changePage("mcp")}
-        >
-          <Server /> <span>MCP servers</span>
-        </button>
-        <button
-          className={navItem}
-          aria-current={
-            page === "sessions" || page === "memory" ? "page" : undefined
-          }
-          onClick={() => page !== "memory" && changePage("sessions")}
-        >
-          <MessagesSquare /> <span>Sessions &amp; memory</span>
-        </button>
-        <button
-          className={navItem}
-          aria-current={page === "usage" ? "page" : undefined}
-          onClick={() => changePage("usage")}
-        >
-          <ChartNoAxesCombined /> <span>Usage &amp; accounts</span>
-        </button>
-        <button
-          className={navItem}
-          aria-current={page === "deploy" ? "page" : undefined}
-          onClick={() => changePage("deploy")}
-        >
-          <LayoutGrid />
-          <span>Deploy &amp; sync</span>
-          {updates > 0 && (
-            <small
-              className={cn(count, "text-warn")}
-              title={
-                updates === 1
-                  ? "1 deployment has an update"
-                  : updates + " deployments have updates"
-              }
-            >
-              {updates}
-              <span className="sr-only">
-                {updates === 1 ? " update" : " updates"}
-              </span>
-            </small>
-          )}
-        </button>
-      </nav>
-      <div className="-ml-2 min-h-0 flex-1 overflow-auto pl-2 [scrollbar-width:thin]">
-        <div className="mt-3 mb-0.5">{sectionHeading("Library")}</div>
-        <div hidden={closedSections.includes("Library")}>
-          {views.map((name, i) => {
-            const Icon = icons[i];
-            const size = items.filter((r) => inView(r, name)).length;
-            // Views that only fill up in some libraries stay out of the way.
-            if (!size && optional.includes(name) && activeView !== name)
-              return null;
-            return (
-              <button
-                key={name}
-                title={name}
-                aria-current={activeView === name ? "page" : undefined}
-                className={cn(railItem, activeView === name && chosen)}
-                onClick={() => navigate(name)}
-              >
-                <Icon />
-                <span>{name}</span>
-                {counts && <small className={count}>{size}</small>}
-              </button>
-            );
-          })}
-          {Object.keys(c.filters).map((name) => (
-            <button
-              aria-current={activeView === "saved:" + name ? "page" : undefined}
-              className={cn(railItem, activeView === "saved:" + name && chosen)}
-              key={name}
-              title={name}
-              onClick={() => navigate("saved:" + name)}
-            >
-              <BookMarked />
-              <span>{name}</span>
-              {counts && (
-                <small className={count}>
-                  {items.filter((r) => inView(r, "saved:" + name)).length}
-                </small>
-              )}
-            </button>
-          ))}
-        </div>
-        {pinned.length > 0 && (
+        {words.length > 0 ? (
+          found.length ? (
+            found.slice(0, 200).map((g) => collectionRow(g, true))
+          ) : (
+            <p className="mx-3 my-1">No collection has that name.</p>
+          )
+        ) : (
           <>
+            {Object.entries(views).map(([name, Icon]) => {
+              const size = items.filter((r) =>
+                name === mcp ? r.kind === "MCP" : inView(r, name),
+              ).length;
+              // Views that only fill up in some libraries stay out of the way.
+              if (!size && optional.includes(name) && activeView !== name)
+                return null;
+              return (
+                <PaneItem
+                  key={name}
+                  icon={<Icon />}
+                  label={name}
+                  count={counts ? size : undefined}
+                  current={activeView === name}
+                  onClick={() =>
+                    name === mcp ? changePage("mcp") : navigate(name)
+                  }
+                />
+              );
+            })}
+            {Object.keys(c.filters).map((name) => (
+              <PaneItem
+                key={name}
+                icon={<BookMarked />}
+                label={name}
+                title={name}
+                count={
+                  counts
+                    ? items.filter((r) => inView(r, "saved:" + name)).length
+                    : undefined
+                }
+                current={activeView === "saved:" + name}
+                onClick={() => navigate("saved:" + name)}
+              />
+            ))}
+            {pinned.length > 0 && (
+              <>
+                <div
+                  className={cn(
+                    "rounded-md",
+                    target?.on === pinnedHeading && dropHighlight.into,
+                  )}
+                  {...pinTarget}
+                >
+                  <PaneHeading>{sectionHeading("Pinned")}</PaneHeading>
+                </div>
+                <div hidden={closedSections.includes("Pinned")}>
+                  {pinned.filter(shown).map((g) => collectionRow(g))}
+                </div>
+              </>
+            )}
             <div
               className={cn(
-                "mt-3 mb-0.5 rounded-md short:mt-1.5",
-                target?.on === pinnedHeading && dropHighlight.into,
+                "rounded-md",
+                target?.on === "" && dropHighlight.into,
               )}
-              {...pinTarget}
+              {...dropTarget("")}
             >
-              {sectionHeading("Pinned")}
+              <PaneHeading
+                action={
+                  c.groups.length > 0 && (
+                    <MenuButton
+                      label="Sort and folders"
+                      menu="Sort and folders"
+                      items={options}
+                      end
+                      className="m-0 min-h-0 px-1.5 py-1 text-muted hover:bg-bg hover:text-ink"
+                    />
+                  )
+                }
+              >
+                {sectionHeading("Collections")}
+              </PaneHeading>
             </div>
-            <div hidden={closedSections.includes("Pinned")}>
-              {pinned.filter(shown).map(collectionRow)}
+            <div hidden={closedSections.includes("Collections")}>
+              {c.groups.length === 0 && (
+                <button className={sidebarItem} onClick={newCollection}>
+                  <FolderPlus />
+                  <span>New collection</span>
+                </button>
+              )}
+              {loose.filter(shown).map((g) => collectionRow(g))}
             </div>
           </>
         )}
-        <div
-          className={cn(
-            line,
-            "mt-3 rounded-md short:mt-1.5",
-            target?.on === "" && dropHighlight.into,
-          )}
-          {...dropTarget("")}
-        >
-          {sectionHeading("Collections")}
-          {c.groups.length > 0 && (
-            <MenuButton
-              label="Sort and folders"
-              menu="Sort and folders"
-              items={options}
-              end
-              className="m-0 px-1.25 py-1.75 hover:bg-bg short:py-1.25"
-            />
-          )}
-          {c.groups.length > 0 && (
-            <button
-              className="m-0 shrink-0 px-1.25 py-1.75 hover:bg-bg hover:text-ink short:py-1.25"
-              title="New collection"
-              aria-label="New collection"
-              onClick={() => {
-                if (closedSections.includes("Collections"))
-                  setClosedSections(toggle(closedSections, "Collections"));
-                open("new");
-              }}
-            >
-              <Plus />
-            </button>
-          )}
-        </div>
-        <div hidden={closedSections.includes("Collections")}>
-          {c.groups.length === 0 && (
-            <button className={railItem} onClick={() => open("new")}>
-              <FolderPlus />
-              <span>New collection</span>
-            </button>
-          )}
-          {loose.filter(shown).map(collectionRow)}
-        </div>
-      </div>
+      </Pane>
       {menu && (
         <ContextMenu
           label={"Collection " + menu.group}
@@ -609,48 +547,6 @@ export function Sidebar({
           onClose={() => setMenu(undefined)}
         />
       )}
-      <footer className="flex gap-0.5 border-t border-line pt-1.5">
-        <button
-          className={footerItem}
-          title={`Settings (${shortcut(",")})`}
-          aria-label="Settings"
-          onClick={() => open("settings")}
-        >
-          <Settings className="size-4" />
-          <span className={footerLabel}>Settings</span>
-        </button>
-        <button
-          title={
-            snapshot.history?.pending
-              ? "History · interrupted operation"
-              : "History"
-          }
-          className={cn(footerItem, snapshot.history?.pending && "text-warn")}
-          onClick={() => open("history")}
-        >
-          <History className="size-4" />
-          <span className={footerLabel}>History</span>
-          {snapshot.history?.pending && (
-            <AlertTriangle
-              className="size-4 w-3.25"
-              aria-label="Interrupted operation"
-            />
-          )}
-        </button>
-        {warnings.length > 0 && (
-          <button
-            title="Scan notices"
-            className={cn(footerItem, "text-warn")}
-            onClick={() => open("issues")}
-          >
-            <AlertTriangle className="size-4" />
-            <span className="sr-only">Scan notices</span>
-            <small className={cn(count, "ml-0 text-2xs")}>
-              {warnings.length}
-            </small>
-          </button>
-        )}
-      </footer>
-    </aside>
+    </>
   );
 }

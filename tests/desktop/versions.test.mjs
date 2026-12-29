@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { desktop, chooseOption } from "./fixture.mjs";
 
 test("versions and confirmed native upgrades follow the selected machine", async (t) => {
-  const { left, right, page, click } = await desktop(t);
+  const { left, right, page, click, go } = await desktop(t);
   const dir = join(right.home, ".local/bin");
   mkdirSync(dir, { recursive: true });
   writeFileSync(
@@ -20,10 +20,9 @@ test("versions and confirmed native upgrades follow the selected machine", async
  `,
     { mode: 0o700 },
   );
-  await click("Usage & accounts");
-  await click("Accounts");
+  await go("Usage", "All accounts");
   await chooseOption(page, "Machine scope", "lab");
-  await page.getByRole("switch", { name: "Show harness details" }).click();
+  await go("Usage", "Harnesses");
   await page.getByText("v1.9.0", { exact: true }).waitFor();
   assert.equal(await page.getByText("Upgrade to 2.0.0").count(), 0);
   await click("Check for updates");

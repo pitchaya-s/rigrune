@@ -43,7 +43,7 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
             .collect::<BTreeSet<_>>();
         ensure!(
             users.is_empty(),
-            "{} is deployed. Remove {} from Deploy & sync before deleting it.",
+            "{} is deployed. Remove {} in Deploy before deleting it.",
             item.name,
             users.into_iter().collect::<Vec<_>>().join(", ")
         );
@@ -106,7 +106,7 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
                 path.display()
             );
             anyhow::bail!(
-                "{} contains deployed entries. Remove {} from Deploy & sync before deleting the file.",
+                "{} contains deployed entries. Remove {} in Deploy before deleting the file.",
                 path.display(),
                 groups.join(", ")
             );

@@ -1,4 +1,5 @@
 import type { Entry } from "../discover/catalog";
+import { PaneSlot } from "../components/Pane";
 import { Prose } from "../components/Prose";
 import {
   NavigationPanel,
@@ -8,7 +9,7 @@ import {
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RuneMark } from "../components/RuneMark";
-import { alert, cn, outline, workspacePage } from "../components/ui";
+import { alert, cn, outline, sidebar, workspacePage } from "../components/ui";
 import { Workspace, type Mode } from "../deploy/Workspace";
 import type { Row } from "../deploy/stations";
 import { Exchange } from "../discover/Exchange";
@@ -18,13 +19,14 @@ import { useHarnesses, usePreferences } from "../settings/preferences";
 import { Settings } from "../settings/Settings";
 import { McpPage } from "./McpPage";
 import { SessionsPage } from "./SessionsPage";
-import { Usage } from "../usage/Usage";
+import { Usage, type UsagePlace } from "../usage/Usage";
 import { AddMachineDialog } from "./AddMachineDialog";
 import { LibraryDialogs } from "./LibraryDialogs";
 import { LibraryPage } from "./LibraryPage";
 import { MachineMenu } from "./MachinePicker";
-import { all } from "./navigation";
+import { all, areaOf } from "./navigation";
 import { QuickOpen } from "./QuickOpen";
+import { Rail } from "./Rail";
 import { Sidebar } from "./Sidebar";
 import { useActivity } from "../library/activity";
 import { useLibrary } from "./useLibrary";
@@ -39,6 +41,8 @@ const pageClass = cn(
 export function App() {
   const library = useLibrary();
   const [hidden, setHidden] = useState(false);
+  // Where the open page puts its part of the sidebar.
+  const [pane, setPane] = useState<HTMLElement | null>(null);
   const {
     machine,
     known,
@@ -59,16 +63,17 @@ export function App() {
   const {
     page,
     changePage,
+    openArea,
     visited,
     setVisited,
     settings,
     showSettings,
-    closeSettings,
     finding,
     setFinding,
   } = navigation;
   const [addingMachine, setAddingMachine] = useState(false);
   const [mode, setMode] = useState<Mode>("Deploy");
+  const [usage, setUsage] = useState<UsagePlace>("Overview");
   // Deployments chosen elsewhere, to review on the Deploy tab.
   const [staged, setStaged] = useState<Row[]>();
   // What to search Discover for, asked on another page.
@@ -191,198 +196,242 @@ export function App() {
     );
   // A message at the top of a page rather than inside a dialog.
   const pageError = "mx-6.5 mt-0 mb-3";
+  const area = settings ? "settings" : areaOf(page);
+  /** The sidebar belongs to the page that is open. */
+  const slot = (open: boolean) => (open && !settings ? pane : null);
   const workspace = (
     <NavigationPanel.Provider
       value={{ hidden, toggle: () => setHidden(!hidden) }}
     >
-      <div
-        className={cn(
-          "@container/frame grid h-full grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(60px,auto)_minmax(0,1fr)] overflow-hidden",
-          settings && "hidden",
-        )}
-      >
-        {!hidden && (
-          <ResizablePanel
-            name="navigation"
-            className="row-[1/3] w-[222px] max-w-[max(188px,26cqw)] max-[1150px]:w-[195px]"
-          >
-            <Sidebar
-              snapshot={snapshot}
-              collectionMenu={collectionMenu}
-              machineMenu={
-                <MachineMenu
-                  {...machines}
-                  dismiss={() => setProblem("")}
-                  manage={manageMachines}
+      <div className="flex h-full overflow-hidden">
+        <Rail
+          snapshot={snapshot}
+          area={area}
+          go={(next) => {
+            if (next === area) setHidden(false);
+            else openArea(next);
+          }}
+          find={() => setFinding(true)}
+          open={open}
+          busy={busy}
+          machineMenu={
+            <MachineMenu
+              {...machines}
+              dismiss={() => setProblem("")}
+              manage={manageMachines}
+            />
+          }
+        />
+        <div className="@container/frame grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)]">
+          {!hidden && (
+            <ResizablePanel
+              name="navigation"
+              className="w-[236px] max-w-[max(188px,28cqw)] max-[1150px]:w-[204px]"
+            >
+              <aside ref={setPane} inert={busy} className={sidebar} />
+            </ResizablePanel>
+          )}
+          <div className={settings ? "hidden" : "contents"}>
+            <PaneSlot value={slot(area === "library")}>
+              {area === "library" && (
+                <Sidebar
+                  snapshot={snapshot}
+                  collectionMenu={collectionMenu}
+                  open={open}
+                  navigate={navigate}
+                  page={page}
+                  changePage={changePage}
+                  view={view}
+                  inView={inView}
+                  selected={selected}
+                  organize={organize}
+                  moveCollection={moveCollection}
+                  pinCollection={pinCollection}
+                  orderCollections={orderCollections}
                 />
-              }
-              busy={busy}
-              find={() => setFinding(true)}
-              open={open}
-              navigate={navigate}
-              page={page}
-              changePage={changePage}
-              view={view}
-              inView={inView}
-              selected={selected}
-              organize={organize}
-              moveCollection={moveCollection}
-              pinCollection={pinCollection}
-              orderCollections={orderCollections}
-            />
-          </ResizablePanel>
-        )}
-        {page === "library" && (
-          <LibraryPage
-            model={model}
-            activity={model.activity}
-            error={!modal && error(pageError)}
-            manageHarnesses={() => showSettings("harnesses")}
-            discover={() => changePage("discover")}
-            share={(id) => {
-              setServer(id);
-              changePage("mcp");
-            }}
-          />
-        )}
-        {page === "mcp" && (
-          <McpPage
-            model={model}
-            error={error(pageError)}
-            add={() => open("create")}
-            reveal={server}
-            discover={() => changePage("discover")}
-            deploy={(id) => {
-              setSelected([id]);
-              open("deploy");
-            }}
-            key={machine.alias}
-            machine={machine}
-            snapshot={source}
-            changed={setSnapshot}
-            busy={busy}
-            setBusy={setBusy}
-          />
-        )}
-        {(page === "sessions" || page === "memory") && (
-          <PageNotice value={error(pageError)}>
-            <SessionsPage
-              key={machine.alias}
-              page={page}
-              changePage={changePage}
-              machine={machine}
-              snapshot={source}
-              changed={setSnapshot}
-              busy={busy}
-              setBusy={setBusy}
-              restore={(id, after) =>
-                void load({ action: "restore", id }, after)
-              }
-            />
-          </PageNotice>
-        )}
-        <PageNotice value={!modal && error("mt-0 mb-3")}>
-          {page === "usage" && (
-            <main data-page="usage" className={pageClass}>
-              <Usage
+              )}
+            </PaneSlot>
+            {page === "library" && (
+              <LibraryPage
+                model={model}
+                activity={model.activity}
+                error={!modal && error(pageError)}
+                manageHarnesses={() => showSettings("harnesses")}
+                discover={() => changePage("discover")}
+                share={(id) => {
+                  setServer(id);
+                  changePage("mcp");
+                }}
+              />
+            )}
+            {page === "mcp" && (
+              <McpPage
+                model={model}
+                error={error(pageError)}
+                add={() => open("create")}
+                reveal={server}
+                discover={() => changePage("discover")}
+                deploy={(id) => {
+                  setSelected([id]);
+                  open("deploy");
+                }}
                 key={machine.alias}
                 machine={machine}
-                known={known}
-                harnesses={layout.visible.map((h) => h.name)}
-                snapshot={snapshot}
-                activity={{ ...activity, data: model.activity }}
-                show={model.actions.show}
-                showUnused={() => navigate("Unused")}
-              />
-            </main>
-          )}
-          {visited.has("discover") && (
-            <main
-              data-page="discover"
-              hidden={page !== "discover"}
-              className={pageClass}
-            >
-              <Exchange
-                machine={machine}
-                known={known}
                 snapshot={source}
-                ids={[]}
-                sharing={false}
-                search={search}
-                setWorking={setBusy}
-                deployments={() => showSwitch()}
-                deploy={(rows, { group, folder }) => {
-                  if (rows.length) setStaged(rows);
-                  const harness = layout.preferred;
-                  const open = { group, harness, project: folder };
-                  showSwitch(rows.length ? undefined : open, group);
-                }}
-                setUp={(entry) => {
-                  setSetup(entry);
-                  open("create");
-                }}
-                done={(data, g, stay) => {
-                  setSnapshot(checkSnapshot(data));
-                  if (stay) return;
-                  navigate(g ? "group:" + g : all);
-                  setVisited((prev) => {
-                    const next = new Set(prev);
-                    next.delete("discover");
-                    return next;
-                  });
-                }}
-              />
-            </main>
-          )}
-          {visited.has("deploy") && (
-            <main
-              data-page="deploy"
-              hidden={page !== "deploy"}
-              className={pageClass}
-            >
-              <Workspace
-                activity={activity.data}
-                manageHarnesses={() => showSettings("harnesses")}
-                addProject={() => showSettings("projects")}
-                start={{
-                  create: () => open("new"),
-                  suggest: model.inboxItems.length
-                    ? () => open("suggest")
-                    : undefined,
-                  find: source.inventory.items.length
-                    ? undefined
-                    : {
-                        add: () => showSettings("sources"),
-                        discover: () => changePage("discover"),
-                      },
-                }}
-                find={(query) => {
-                  setSearch({ query });
-                  changePage("discover");
-                }}
-                openCollection={(name) =>
-                  model.actions.navigate("group:" + name)
-                }
-                staged={staged}
-                setStaged={setStaged}
-                mode={mode}
-                setMode={(next) => {
-                  setActivation(undefined);
-                  setMode(next);
-                }}
-                activation={activation}
-                selectAssignment={setActivation}
-                remember={remember}
-                current={{ machine, data: source }}
-                known={known}
-                initial={group}
+                changed={setSnapshot}
                 busy={busy}
+                setBusy={setBusy}
+              />
+            )}
+            {(page === "sessions" || page === "memory") && (
+              <PageNotice value={error(pageError)}>
+                <PaneSlot value={slot(true)}>
+                  <SessionsPage
+                    key={machine.alias}
+                    page={page}
+                    changePage={changePage}
+                    machine={machine}
+                    snapshot={source}
+                    changed={setSnapshot}
+                    busy={busy}
+                    setBusy={setBusy}
+                    restore={(id, after) =>
+                      void load({ action: "restore", id }, after)
+                    }
+                  />
+                </PaneSlot>
+              </PageNotice>
+            )}
+            <PageNotice value={!modal && error("mt-0 mb-3")}>
+              {page === "usage" && (
+                <PaneSlot value={slot(true)}>
+                  <main data-page="usage" className={pageClass}>
+                    <Usage
+                      key={machine.alias}
+                      place={usage}
+                      go={setUsage}
+                      machine={machine}
+                      known={known}
+                      harnesses={layout.visible.map((h) => h.name)}
+                      snapshot={snapshot}
+                      activity={{ ...activity, data: model.activity }}
+                      show={model.actions.show}
+                      showUnused={() => navigate("Unused")}
+                    />
+                  </main>
+                </PaneSlot>
+              )}
+              {visited.has("discover") && (
+                <PaneSlot value={slot(page === "discover")}>
+                  <main
+                    data-page="discover"
+                    hidden={page !== "discover"}
+                    className={pageClass}
+                  >
+                    <Exchange
+                      machine={machine}
+                      known={known}
+                      snapshot={source}
+                      ids={[]}
+                      sharing={false}
+                      search={search}
+                      setWorking={setBusy}
+                      deployments={() => showSwitch()}
+                      deploy={(rows, { group, folder }) => {
+                        if (rows.length) setStaged(rows);
+                        const harness = layout.preferred;
+                        const open = { group, harness, project: folder };
+                        showSwitch(rows.length ? undefined : open, group);
+                      }}
+                      setUp={(entry) => {
+                        setSetup(entry);
+                        open("create");
+                      }}
+                      done={(data, g, stay) => {
+                        setSnapshot(checkSnapshot(data));
+                        if (stay) return;
+                        navigate(g ? "group:" + g : all);
+                        setVisited((prev) => {
+                          const next = new Set(prev);
+                          next.delete("discover");
+                          return next;
+                        });
+                      }}
+                    />
+                  </main>
+                </PaneSlot>
+              )}
+              {visited.has("deploy") && (
+                <PaneSlot value={slot(page === "deploy")}>
+                  <main
+                    data-page="deploy"
+                    hidden={page !== "deploy"}
+                    className={pageClass}
+                  >
+                    <Workspace
+                      activity={activity.data}
+                      manageHarnesses={() => showSettings("harnesses")}
+                      addProject={() => showSettings("projects")}
+                      start={{
+                        create: () => open("new"),
+                        suggest: model.inboxItems.length
+                          ? () => open("suggest")
+                          : undefined,
+                        find: source.inventory.items.length
+                          ? undefined
+                          : {
+                              add: () => showSettings("sources"),
+                              discover: () => changePage("discover"),
+                            },
+                      }}
+                      find={(query) => {
+                        setSearch({ query });
+                        changePage("discover");
+                      }}
+                      openCollection={(name) =>
+                        model.actions.navigate("group:" + name)
+                      }
+                      staged={staged}
+                      setStaged={setStaged}
+                      mode={mode}
+                      setMode={(next) => {
+                        setActivation(undefined);
+                        setMode(next);
+                      }}
+                      activation={activation}
+                      selectAssignment={setActivation}
+                      remember={remember}
+                      current={{ machine, data: source }}
+                      known={known}
+                      initial={group}
+                      busy={busy}
+                      setBusy={setBusy}
+                      changed={setSnapshot}
+                    />
+                  </main>
+                </PaneSlot>
+              )}
+            </PageNotice>
+          </div>
+          {settings && (
+            <PaneSlot value={pane}>
+              <Settings
+                {...machines}
+                snapshot={source}
+                start={settings}
+                manage={manageMachines}
+                clearError={() => setProblem("")}
+                deploy={(rows) => {
+                  setStaged(rows);
+                  showSwitch();
+                }}
+                save={savePaths}
                 setBusy={setBusy}
                 changed={setSnapshot}
               />
-            </main>
+            </PaneSlot>
           )}
-        </PageNotice>
+        </div>
         {modal && (
           <LibraryDialogs
             model={model}
@@ -402,6 +451,15 @@ export function App() {
         <QuickOpen
           model={model}
           navigation={navigation}
+          openMode={(next) => {
+            setActivation(undefined);
+            setMode(next);
+            changePage("deploy");
+          }}
+          openUsage={(place) => {
+            setUsage(place);
+            changePage("usage");
+          }}
           known={known}
           connect={(next) => void connect(next)}
           close={() => setFinding(false)}
@@ -416,23 +474,6 @@ export function App() {
             openMachine(next, data);
             showLibrary();
           }}
-        />
-      )}
-      {settings && (
-        <Settings
-          {...machines}
-          snapshot={source}
-          start={settings}
-          close={closeSettings}
-          manage={manageMachines}
-          clearError={() => setProblem("")}
-          deploy={(rows) => {
-            setStaged(rows);
-            showSwitch();
-          }}
-          save={savePaths}
-          setBusy={setBusy}
-          changed={setSnapshot}
         />
       )}
     </>

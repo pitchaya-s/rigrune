@@ -18,7 +18,7 @@ const chooser = (page) => (group, name) =>
     .click();
 
 test("device preferences update the library and editor across reloads", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   const choose = chooser(page);
   await page.setViewportSize({ width: 980, height: 630 });
   const row = page.locator("main [draggable=true]").first();
@@ -86,12 +86,11 @@ test("device preferences update the library and editor across reloads", async (t
 });
 
 test("workspace preferences stay synchronized with open pages and legacy choices", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   await page.evaluate(() => localStorage.setItem("discover:sort", "publisher"));
   await page.reload();
   await click("Discover");
   await click("List");
-  await click("Deploy & sync");
   await click("Settings");
   await click("Workspace");
   const views = page
@@ -109,14 +108,11 @@ test("workspace preferences stay synchronized with open pages and legacy choices
     "Publisher A–Z",
   );
   await views.first().getByRole("button", { name: "Grid" }).click();
-  await views.last().getByRole("button", { name: "Grid" }).click();
   await chooseOption(page, "Sort results", "Name A–Z");
-  await click("Back");
+  await page.keyboard.press("Escape");
   const pressed = page
     .locator("main:visible")
     .getByRole("button", { pressed: true });
-  await pressed.filter({ hasText: "Grid" }).waitFor();
-  await click("Discover");
   await pressed.filter({ hasText: "Grid" }).waitFor();
   assert.equal(
     await page.evaluate(() => localStorage.getItem("discover:sort")),
@@ -125,7 +121,7 @@ test("workspace preferences stay synchronized with open pages and legacy choices
 });
 
 test("projects, resource folders and home mappings only change the selected machine", async (t) => {
-  const { page, click, left, right } = await desktop(t);
+  const { page, click, go, left, right } = await desktop(t);
   const catalog = (station) => station.execute({ action: "scan" }).catalog;
   const before = catalog(left);
   const extra = join(right.home, "extra");
@@ -165,20 +161,20 @@ test("projects, resource folders and home mappings only change the selected mach
 });
 
 test("removing the filtered project restores the all-scopes library", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   const scope = page.getByRole("combobox", { name: "Filter by scope" });
   await scope.click();
   await page.getByRole("option", { name: "~/project" }).click();
   await click("Settings");
   await click("Projects");
   await click("Remove ~/project");
-  await click("Back");
-  assert.equal(await scope.innerText(), "All scopes");
+  await page.keyboard.press("Escape");
+  assert.equal(await scope.innerText(), "Scope");
   await page.locator("main [draggable=true]").first().waitFor();
 });
 
 test("the workspace and settings sidebars follow the same theme", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   const sidebar = page.locator("aside:visible");
   const background = () =>
     sidebar.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -190,16 +186,16 @@ test("the workspace and settings sidebars follow the same theme", async (t) => {
   await click("Dark");
   const dark = await background();
   assert.notEqual(dark, light);
-  await click("Back");
+  await page.keyboard.press("Escape");
   assert.equal(await background(), dark);
   await click("Settings");
   await chooser(page)("Theme", "System");
-  await click("Back");
+  await page.keyboard.press("Escape");
   assert.equal(await background(), light);
 });
 
 test("motion levels keep spinners turning and System follows the desktop", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   const choose = chooser(page);
   const level = () =>
     page.evaluate(() => document.documentElement.dataset.motion);
@@ -225,7 +221,7 @@ test("motion levels keep spinners turning and System follows the desktop", async
   await choose("Motion", "Full");
   assert.equal(await level(), "full");
   const dialog = page.locator("dialog[open]");
-  await click("Back");
+  await page.keyboard.press("Escape");
   await click("New collection");
   assert.equal(
     await dialog.evaluate((d) => getComputedStyle(d).animationName),
@@ -234,7 +230,7 @@ test("motion levels keep spinners turning and System follows the desktop", async
   await page.keyboard.press("Escape");
   await click("Settings");
   await choose("Motion", "Off");
-  await click("Back");
+  await page.keyboard.press("Escape");
   assert.deepEqual(await motion(), { spin: "infinite", fade: "1e-05s" });
   await page.reload();
   await page.getByRole("button", { name: "Rescan" }).waitFor();
@@ -242,7 +238,7 @@ test("motion levels keep spinners turning and System follows the desktop", async
 });
 
 test("harness selection and order persist across Readers, filters and Deploy", async (t) => {
-  const { page, click, left, grid } = await desktop(t);
+  const { page, click, go, left, grid } = await desktop(t);
   const shared = join(left.home, ".agents/skills/shared");
   mkdirSync(shared, { recursive: true });
   writeFileSync(join(shared, "SKILL.md"), "example");
@@ -263,7 +259,7 @@ test("harness selection and order persist across Readers, filters and Deploy", a
   await toggle("Antigravity").click();
   await toggle("Grok").click();
   await click("Move Grok up");
-  await click("Back");
+  await page.keyboard.press("Escape");
   const columns = () =>
     page
       .locator("table:not(.table-fixed) thead th[data-harness]")
@@ -273,15 +269,15 @@ test("harness selection and order persist across Readers, filters and Deploy", a
     await page.getByRole("heading", { name: "Review changes" }).count(),
     0,
   );
-  await page.getByRole("button", { name: /^All resources/ }).click();
+  await go("Library", "All resources");
   await page.reload();
   await page
     .locator('main [draggable=true] [title="Antigravity, Grok, Kilo Code"]')
     .waitFor();
   assert.equal(await page.locator("main [draggable=true]").count(), 1);
-  await page.getByRole("combobox", { name: "Filter by reader" }).click();
+  await page.getByRole("combobox", { name: "Filter by harness" }).click();
   assert.deepEqual(await page.getByRole("option").allTextContents(), [
-    "All readers",
+    "All harnesses",
     "Antigravity",
     "Grok",
     "Kilo Code",
@@ -290,17 +286,17 @@ test("harness selection and order persist across Readers, filters and Deploy", a
   await click("Settings");
   await click("Harnesses");
   await toggle("Grok").click();
-  await click("Back");
+  await page.keyboard.press("Escape");
   assert.equal(
-    await page.getByRole("combobox", { name: "Filter by reader" }).innerText(),
-    "All readers",
+    await page.getByRole("combobox", { name: "Filter by harness" }).innerText(),
+    "Harness",
   );
   await grid();
   assert.deepEqual(await columns(), ["Antigravity", "Kilo Code"]);
   await click("Settings");
   await click("Harnesses");
   await click("Restore defaults");
-  await click("Back");
+  await page.keyboard.press("Escape");
   assert.deepEqual(await columns(), [
     "Codex",
     "Claude Code",
@@ -316,12 +312,12 @@ test("harness selection and order persist across Readers, filters and Deploy", a
 });
 
 test("hiding a harness leaves its deployments in place", async (t) => {
-  const { page, click, left } = await desktop(t);
+  const { page, click, go, left } = await desktop(t);
   await click("Settings");
   await click("Harnesses");
   await click("Show only Grok");
   await page.getByRole("switch", { name: "Kiro" }).click();
-  await click("Back");
+  await page.keyboard.press("Escape");
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
   await click("Deploy Review");
   const harness = page.getByRole("combobox", { name: "Harness" });
@@ -342,19 +338,19 @@ test("hiding a harness leaves its deployments in place", async (t) => {
   await click("Settings");
   await click("Harnesses");
   await click("Show only Kiro");
-  await click("Back");
+  await page.keyboard.press("Escape");
   await page.getByText("Nothing is deployed here.").waitFor();
   assert.equal(readlinkSync(link), source);
   assert.deepEqual(assignments(), before);
   await click("Settings");
   await click("Harnesses");
   await click("Show all");
-  await click("Back");
+  await page.keyboard.press("Escape");
   await click("Review · This computer · Home · Grok · On");
 });
 
 test("deployment method is machine-local and copies update only after review", async (t) => {
-  const { page, click, left, right, grid } = await desktop(t);
+  const { page, click, go, left, right, grid } = await desktop(t);
   await click("Settings");
   await click("Deployment");
   const method = (name) => page.getByRole("button", { name, exact: true });
@@ -365,7 +361,7 @@ test("deployment method is machine-local and copies update only after review", a
     right.execute({ action: "scan" }).catalog.copy_deployments,
     false,
   );
-  await click("Back");
+  await page.keyboard.press("Escape");
   await page.reload();
   await grid();
   const cell = "Review · This computer · Home · Claude Code · ";
@@ -397,14 +393,16 @@ test("deployment method is machine-local and copies update only after review", a
 });
 
 test("settings match workspace spacing and opens Add machine in a dialog", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   const sidebar = page.locator("aside:visible");
   const sidebarWidth = async () => (await sidebar.boundingBox()).width;
   const width = await sidebarWidth();
   const heading = page.locator("main:visible h1");
   // Compare layout height independently of the page transition transform.
   const barHeight = () =>
-    page.locator("header:visible").evaluate((header) => header.offsetHeight);
+    page
+      .locator("main:visible header")
+      .evaluate((header) => header.offsetHeight);
   const height = await barHeight();
   await click("Settings");
   assert.equal(await sidebarWidth(), width);
@@ -427,7 +425,7 @@ test("settings match workspace spacing and opens Add machine in a dialog", async
 });
 
 test("Add machine lives in Machines and the machine picker, not in Deploy or Compare", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   const dialog = page.getByRole("dialog", { name: "Add machine" });
   const add = page.locator("main:visible").getByRole("button", {
     name: "Add machine",
@@ -436,12 +434,11 @@ test("Add machine lives in Machines and the machine picker, not in Deploy or Com
   await click("Machine: This computer");
   await click("Add machine");
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  await click("Deploy & sync");
-  for (const tab of ["Deploy", "Compare"]) {
-    await click(tab);
+  for (const place of ["Home", "Compare machines"]) {
+    await go("Deploy", place);
     assert.equal(await add.count(), 0);
   }
-  await click("Machines");
+  await go("Deploy", "Machines");
   await add.click();
   await dialog.getByLabel("Address").fill("staging");
   await dialog.getByRole("button", { name: "Connect", exact: true }).click();
@@ -454,7 +451,7 @@ test("Add machine lives in Machines and the machine picker, not in Deploy or Com
 });
 
 test("Add machine confirms a new host key, installs RigRune and pairs with a code", async (t) => {
-  const { page, click, setups } = await desktop(t);
+  const { page, click, go, setups } = await desktop(t);
   await page.evaluate(() => {
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = (command, params) =>
@@ -517,14 +514,14 @@ test("Add machine confirms a new host key, installs RigRune and pairs with a cod
 });
 
 test("icon color defaults and independent resource overrides persist and reset", async (t) => {
-  const { page, click, grid } = await desktop(t);
+  const { page, click, go, grid } = await desktop(t);
   const row = page.locator("main [draggable=true]").first();
   const icon = row.locator("[data-resource-icon]");
   const color = async (expected) => {
     await row.locator('[data-icon-color="' + expected + '"]').waitFor();
   };
   const preview = page.locator(
-    '[data-page="settings"] main [data-resource-icon="skill"]',
+    'main[data-page="settings"] [data-resource-icon="skill"]',
   );
   const settings = async () => {
     await page.keyboard.press("Control+,");
@@ -537,7 +534,7 @@ test("icon color defaults and independent resource overrides persist and reset",
     .getByRole("button", { name: "Blue" })
     .click();
   assert.equal(await preview.getAttribute("data-icon-color"), "#2864bf");
-  await click("Back");
+  await page.keyboard.press("Escape");
   await color("#2864bf");
   await click("Discover");
   await page
@@ -551,7 +548,7 @@ test("icon color defaults and independent resource overrides persist and reset",
       .getAttribute("data-icon-color"),
     null,
   );
-  await page.locator("aside").getByTitle("Review", { exact: true }).click();
+  await go("Library");
   await page.reload();
   await color("#2864bf");
   await row.click();
@@ -591,7 +588,7 @@ test("icon color defaults and independent resource overrides persist and reset",
     .locator('details label [data-icon-color="#ac2266"]')
     .first()
     .waitFor();
-  await page.locator("aside").getByTitle("Review", { exact: true }).click();
+  await go("Library");
   await row.click();
   await click("Change resource icon");
   await click("Use resource type color");
@@ -601,6 +598,6 @@ test("icon color defaults and independent resource overrides persist and reset",
   await settings();
   await click("Restore defaults");
   assert.equal(await preview.getAttribute("data-icon-color"), null);
-  await click("Back");
+  await page.keyboard.press("Escape");
   assert.equal(await icon.getAttribute("data-icon-color"), null);
 });

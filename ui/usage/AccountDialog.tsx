@@ -203,7 +203,7 @@ export function AccountDialog({
                 {saveFirst
                   ? browser
                     ? "If you cancel before signing in, RigRune will try to restore the current account."
-                    : "If you cancel sign-in, switch back under Show harness details."
+                    : "If you cancel sign-in, switch back under Harnesses."
                   : "RigRune will save the outgoing sign-in and verify the selected account."}
               </p>
               {saveFirst && <SwitchingDetails tool={tool} />}

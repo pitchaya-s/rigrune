@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { desktop, chooseOption } from "./fixture.mjs";
 
 test("usage separates account actions, machine scope, token categories and pricing", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, go } = await desktop(t);
   await page.evaluate(() => {
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.actions = [];
@@ -77,24 +77,18 @@ test("usage separates account actions, machine scope, token categories and prici
       return invoke(cmd, params);
     };
   });
-  await click("Usage & accounts");
+  await go("Usage");
   await page.getByText("1.1M", { exact: true }).first().waitFor();
-  assert.equal(
-    await page.getByRole("button", { name: "Overview", exact: true }).count(),
-    0,
-  );
-  await page
-    .getByRole("button", { name: "Usage", exact: true, pressed: true })
-    .waitFor();
+  await page.getByRole("heading", { level: 1, name: "Overview" }).waitFor();
   for (const name of ["Token usage", "Token breakdown"])
     await page.getByRole("heading", { name, exact: true }).waitFor();
 
-  await chooseOption(page, "Harness filter", "Cursor");
+  await chooseOption(page, "Filter by harness", "Cursor");
   await page.getByText(/No synced Cursor usage found/).waitFor();
   const option = (name) => page.getByRole("option", { name, exact: true });
   await option("Codex").click();
   await page.getByRole("cell", { name: "Codex" }).waitFor();
-  const filter = page.getByRole("combobox", { name: "Harness filter" });
+  const filter = page.getByRole("combobox", { name: "Filter by harness" });
   // Several harnesses show as logos, with their names for screen readers.
   const caption = await filter.innerText();
   assert.match(caption, /Codex/);
@@ -105,7 +99,7 @@ test("usage separates account actions, machine scope, token categories and prici
   await page.getByText(/No synced Cursor usage found/).waitFor();
   await option("All harnesses").click();
   await filter.press("Escape");
-  assert.equal(await filter.innerText(), "All harnesses");
+  assert.equal(await filter.innerText(), "Harness");
   await page.getByRole("cell", { name: "Codex" }).waitFor();
   await click("Budgets");
   await page.getByLabel("Budget in USD").fill("1");
@@ -113,12 +107,12 @@ test("usage separates account actions, machine scope, token categories and prici
   await page.getByLabel("example cached").fill("0.5");
   await page.getByLabel("example output").fill("3");
   await page.getByText("$2.00 / $1.00").waitFor();
-  await click("Usage");
+  await click("Overview");
   await chooseOption(page, "Group by", "Project");
   await page.getByRole("cell", { name: "studio" }).waitFor();
   await chooseOption(page, "Machine scope", "All machines");
   await page.getByRole("cell", { name: "2,200,000" }).waitFor();
-  await click("Accounts");
+  await click("All accounts");
   await page.getByText("85% used").first().waitFor();
   await page
     .getByRole("heading", { name: "OpenAI Plus", exact: true })
@@ -202,17 +196,16 @@ test("usage separates account actions, machine scope, token categories and prici
   await search.fill("nonexistent");
   await page.getByText("No accounts match these filters.").waitFor();
   await click("Clear filters");
-  await chooseOption(page, "Account harness", "OpenCode");
+  await chooseOption(page, "Filter by harness", "OpenCode");
   await option("Codex").click();
   await page.keyboard.press("Escape");
   assert.equal(await accounts.getByRole("listitem").count(), 1);
   await click("Clear filters");
-  await chooseOption(page, "Account status", "With quota");
+  await chooseOption(page, "Filter by status", "With quota");
   await chooseOption(page, "Sort accounts", "Highest usage");
   await accounts.getByRole("listitem").first().getByText("85% used").waitFor();
   await click("Clear filters");
-  const details = page.getByRole("switch", { name: "Show harness details" });
-  await details.click();
+  await click("Harnesses");
   assert.equal(await search.count(), 0);
   const boxes = page.getByRole("list", { name: "Harness details" });
   const gemini = boxes
@@ -233,7 +226,7 @@ test("usage separates account actions, machine scope, token categories and prici
   );
   await boxes.getByText("Personal", { exact: true }).first().waitFor();
   assert.equal(await boxes.getByText("Personal", { exact: true }).count(), 2);
-  await details.click();
+  await click("All accounts");
   await account.getByText("Personal", { exact: true }).waitFor();
   assert.equal(
     await accounts.getByText("This computer", { exact: true }).count(),
@@ -243,7 +236,7 @@ test("usage separates account actions, machine scope, token categories and prici
   await account.getByRole("textbox").fill("");
   await account.getByRole("button", { name: "Save" }).click();
   await account.getByText("sample@example.test", { exact: true }).waitFor();
-  await details.click();
+  await click("Harnesses");
   await chooseOption(page, "Switch machine", "lab");
   const signIns = page.getByRole("list", { name: "Harness details" });
   await signIns.waitFor();
@@ -289,13 +282,13 @@ test("usage separates account actions, machine scope, token categories and prici
   await page
     .getByRole("switch", { name: "GitHub Copilot", exact: true })
     .click();
-  await click("Back");
+  await page.keyboard.press("Escape");
   await page.getByText("OpenAI", { exact: true }).first().waitFor();
   assert.equal(
     await page.getByRole("heading", { name: /Codex|GitHub Copilot/ }).count(),
     0,
   );
-  await click("Usage");
+  await click("Overview");
   await page.getByText(/No recorded usage/).waitFor();
   assert.equal(await page.getByText(/quota window is used/).count(), 0);
   const checks = await page.evaluate(() => window.checks.slice(-4));
@@ -307,7 +300,7 @@ test("usage separates account actions, machine scope, token categories and prici
 });
 
 test("long usage windows include old logs and preserve daily breakdowns", async (t) => {
-  const { left, page, click } = await desktop(t);
+  const { left, page, click, go } = await desktop(t);
   const dir = join(left.home, ".codex/sessions");
   mkdirSync(dir, { recursive: true });
   const now = Date.now();
@@ -329,7 +322,7 @@ test("long usage windows include old logs and preserve daily breakdowns", async 
     const modified = new Date(day(ago));
     utimesSync(file, modified, modified);
   }
-  await click("Usage & accounts");
+  await go("Usage");
   await page.getByText("Token usage").waitFor();
   assert.equal(
     await page.getByRole("combobox", { name: "Machine scope" }).innerText(),

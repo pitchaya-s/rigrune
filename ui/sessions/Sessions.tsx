@@ -1,18 +1,25 @@
-import { MessagesSquare, RefreshCw, Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Folder, MessagesSquare, RefreshCw, Search } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Count } from "../components/Count";
-import { SelectField } from "../components/FilterMenu";
+import { Filter } from "../components/FilterMenu";
+import { Pane, PaneHeading, PaneItem } from "../components/Pane";
+import { HarnessLogo } from "../components/harnesses/HarnessLogo";
+import { SearchBox } from "../components/SearchBox";
 import {
   alert,
-  bareInput,
   cn,
   empty,
-  inputBox,
-  line,
+  gutter,
+  headerButton,
   outline,
   primary,
+  toolbar,
 } from "../components/ui";
-import { DetailsButton, ResizablePanel } from "../components/WorkspacePanels";
+import {
+  DetailsButton,
+  PageHeader,
+  ResizablePanel,
+} from "../components/WorkspacePanels";
 import { settled } from "../lib/devicePreferences";
 import { call, inSentence, type Machine } from "../lib/hosts";
 import type { Snapshot } from "../lib/types";
@@ -34,9 +41,12 @@ const FIRST = 100;
 export function Sessions({
   machine,
   snapshot,
+  places,
 }: {
   machine: Machine;
   snapshot: Snapshot;
+  /** What the sidebar shows above the projects. */
+  places: (project: string, reset: () => void) => ReactNode;
 }) {
   const { visible } = useHarnesses(snapshot.harnesses);
   const {
@@ -105,125 +115,133 @@ export function Sessions({
     setProject("");
   };
   const filtered = !!(asked || harness || project);
-  const projects = found?.projects ?? [];
+  const listed = found?.projects ?? [];
+  const projects = listed.some((p) => p.path === project)
+    ? listed
+    : [
+        ...(project
+          ? [{ path: project, name: folderOf(project), count: 0 }]
+          : []),
+        ...listed,
+      ];
   const twice = (name: string) =>
     projects.filter((p) => p.name === name).length > 1;
-  const chosen = projects.some((p) => p.path === project);
+  const pane = (
+    <Pane title="Sessions">
+      {places(project, () => setProject(""))}
+      {projects.length > 0 && <PaneHeading>Projects</PaneHeading>}
+      {projects.map(({ path, name, count }) => (
+        <PaneItem
+          key={path}
+          icon={<Folder />}
+          label={twice(name) ? path.replace(snapshot.home + "/", "~/") : name}
+          title={path}
+          count={count}
+          current={project === path}
+          onClick={() => {
+            setProject(path);
+            setLimit(FIRST);
+          }}
+        />
+      ))}
+    </Pane>
+  );
+  const title = project ? folderOf(project) : "All sessions";
 
   if (found?.off)
     return (
-      <div className={cn(empty, "max-w-[430px]")}>
-        <MessagesSquare />
-        <h2>Session search is off on {inSentence(machine.alias)}</h2>
-        <p>
-          Turn it on to search, read and resume the sessions of all your
-          harnesses. RigRune keeps a copy of the messages on{" "}
-          {machine.alias ? "that" : "this"} computer for it, without secrets.
-        </p>
-        {machine.alias ? (
+      <>
+        {pane}
+        <PageHeader title={title} />
+        <div className={cn(empty, "max-w-[430px]")}>
+          <MessagesSquare />
+          <h2>Session search is off on {inSentence(machine.alias)}</h2>
           <p>
-            Run <code>rigrune settings set sessions:search on</code> there.
+            Turn it on to search, read and resume the sessions of all your
+            harnesses. RigRune keeps a copy of the messages on{" "}
+            {machine.alias ? "that" : "this"} computer for it, without secrets.
           </p>
-        ) : (
-          <button
-            className={primary}
-            onClick={() => {
-              setSearching(true);
-              void settled().then(reload);
-            }}
-          >
-            Turn on
-          </button>
-        )}
-      </div>
+          {machine.alias ? (
+            <p>
+              Run <code>rigrune settings set sessions:search on</code> there.
+            </p>
+          ) : (
+            <button
+              className={primary}
+              onClick={() => {
+                setSearching(true);
+                void settled().then(reload);
+              }}
+            >
+              Turn on
+            </button>
+          )}
+        </div>
+      </>
     );
   return (
     <div className="@container/workspace relative flex min-h-0 flex-1">
       <div className="@container flex min-w-0 flex-1 flex-col">
-        <div
-          className={cn(
-            line,
-            "flex-wrap justify-start gap-2.5 px-6.5 py-3 max-[1150px]:px-3.5",
-          )}
+        {pane}
+        <PageHeader
+          title={title}
+          beside={
+            !!found?.all && (
+              <Count
+                total={project ? found.total : found.all}
+                shown={found.total}
+                noun="session"
+              />
+            )
+          }
         >
-          <div
-            className={cn(
-              inputBox,
-              "w-72 max-w-full min-w-32 @max-[900px]:w-48 @max-[680px]:flex-1",
-            )}
+          <button
+            className={headerButton}
+            title="Refresh"
+            aria-label="Refresh"
+            onClick={reload}
           >
-            <Search />
-            <input
-              type="search"
-              aria-label="Search sessions"
-              className={cn(bareInput, "min-w-0 flex-1")}
+            <RefreshCw />
+          </button>
+          {(!opened || collapsed) && (
+            <DetailsButton
+              disabled={!opened && !sessions.length}
+              onClick={() => open(opened ?? sessions[0])}
+            />
+          )}
+        </PageHeader>
+        {!!found?.all && (
+          <div className={cn(toolbar, gutter)}>
+            <SearchBox
+              label="Search sessions"
               value={query}
-              placeholder="Search sessions"
-              onChange={(e) => {
-                setQuery(e.target.value);
+              onChange={(value) => {
+                setQuery(value);
                 setLimit(FIRST);
               }}
             />
-          </div>
-          {!!found?.all && (
-            <Count total={found.all} shown={found.total} noun="session" named />
-          )}
-          {/* A row of their own once space is short. */}
-          <div className="contents @max-[680px]:order-last @max-[680px]:flex @max-[680px]:basis-full @max-[680px]:gap-2.5">
             {visible.length > 1 && (
-              <SelectField
-                className="w-auto max-w-45"
-                label="Harness"
+              <Filter
+                name="Harness"
+                label="Filter by harness"
                 value={harness}
                 options={[
                   { value: "", label: "All harnesses" },
-                  ...visible.map(({ name }) => ({ value: name, label: name })),
+                  ...visible.map(({ name }) => ({
+                    value: name,
+                    label: name,
+                    icon: <HarnessLogo name={name} />,
+                  })),
                 ]}
                 onChange={setHarness}
               />
             )}
-            {(projects.length > 1 || project) && (
-              <SelectField
-                className="w-auto max-w-45"
-                label="Project"
-                value={project}
-                options={[
-                  { value: "", label: "All projects" },
-                  ...(project && !chosen
-                    ? [{ value: project, label: folderOf(project) }]
-                    : []),
-                  ...projects.map(({ path, name }) => ({
-                    value: path,
-                    label: twice(name)
-                      ? path.replace(snapshot.home + "/", "~/")
-                      : name,
-                  })),
-                ]}
-                onChange={setProject}
-              />
-            )}
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            <button
-              className="text-muted hover:text-ink"
-              title="Refresh"
-              aria-label="Refresh"
-              onClick={reload}
-            >
-              <RefreshCw />
-            </button>
-            {(!opened || collapsed) && (
-              <DetailsButton
-                disabled={!opened && !sessions.length}
-                onClick={() => open(opened ?? sessions[0])}
-              />
-            )}
-          </div>
-        </div>
+        )}
         {error && (
           <p
             role="alert"
-            className={cn(alert, "mx-6.5 mt-0 mb-3 max-[1150px]:mx-3.5")}
+            className={cn(alert, "mx-6.5 mt-0 mb-3 max-[1150px]:mx-4")}
           >
             {error}
           </p>
@@ -231,7 +249,7 @@ export function Sessions({
         {!!found?.left && (
           <p
             role="status"
-            className="m-0 border-b border-line px-6.5 py-1.5 text-sm text-muted max-[1150px]:px-3.5"
+            className="m-0 border-b border-line px-6.5 py-1.5 text-sm text-muted max-[1150px]:px-4"
           >
             Reading older sessions, {found.left.toLocaleString()} left…
           </p>
@@ -282,7 +300,7 @@ export function Sessions({
       {opened && !collapsed && (
         <ResizablePanel
           name="session"
-          className="w-[clamp(385px,46%,680px)] max-w-[60%] @max-[755px]/workspace:absolute @max-[755px]/workspace:inset-y-0 @max-[755px]/workspace:right-0 @max-[755px]/workspace:z-10 @max-[755px]/workspace:w-[440px] @max-[755px]/workspace:max-w-full @max-[755px]/workspace:shadow-xl"
+          className="w-[clamp(340px,46%,680px)] max-w-[60%] @max-[690px]/workspace:absolute @max-[690px]/workspace:inset-y-0 @max-[690px]/workspace:right-0 @max-[690px]/workspace:z-10 @max-[690px]/workspace:w-[440px] @max-[690px]/workspace:max-w-full @max-[690px]/workspace:shadow-xl"
         >
           <Transcript
             key={keyOf(opened)}

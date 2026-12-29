@@ -1,13 +1,14 @@
-import { cn, danger, line, outline } from "../components/ui";
-import { FilterMenu } from "../components/FilterMenu";
-import { TypeFilter } from "../components/TypeFilter";
 import {
-  BookMarked,
-  Folder,
-  LayoutGrid,
-  ListFilter,
-  Trash2,
-} from "lucide-react";
+  cn,
+  danger,
+  gutter,
+  headerText,
+  outline,
+  toolbar,
+} from "../components/ui";
+import { Filter } from "../components/FilterMenu";
+import { SearchBox } from "../components/SearchBox";
+import { BookMarked, LayoutGrid, Trash2 } from "lucide-react";
 import { MenuButton } from "../components/ContextMenu";
 import { short, all } from "../app/navigation";
 import type { LibraryWorkspace } from "../app/useLibraryWorkspace";
@@ -38,64 +39,67 @@ export function CollectionActions({ model }: Props) {
   );
 }
 
-export function LibraryAction({ model }: Props) {
+/** Deploys the open collection, or shows where it already is. */
+export function DeployCollection({ model }: Props) {
   const {
     snapshot,
     group,
-    filters,
-    dialogs: { open },
-    actions: { save, navigate, groupAssignments, showSwitch },
+    actions: { groupAssignments, showSwitch },
   } = model;
-  const { view } = filters;
   const { preferred } = useHarnesses(snapshot.harnesses);
-  if (group) {
-    const active = groupAssignments.length > 0;
-    const label = active ? "Deployed" : "Deploy";
-    return (
-      <button
-        className={cn(
-          outline,
-          "@max-[720px]:px-2",
-          active &&
-            "border-green/25 bg-mint text-green hover:border-green/50 hover:bg-mint",
-        )}
-        title={
-          active
-            ? groupAssignments
-                .map(
-                  ({ target }) =>
-                    target.harness +
-                    " · " +
-                    (target.project
-                      ? short(target.project, snapshot.home)
-                      : "Home"),
-                )
-                .join("\n")
-            : "Choose where to deploy this collection"
-        }
-        aria-label={active ? label : "Deploy " + group}
-        onClick={() =>
-          showSwitch(
-            groupAssignments[0]?.target ?? {
-              group,
-              harness: preferred,
-              project: null,
-            },
-          )
-        }
-      >
-        <LayoutGrid />
-        <span className="@max-[490px]:hidden">{label}</span>
-      </button>
-    );
-  }
-  const { query, kinds, locations, readers } = filters;
+  const active = groupAssignments.length > 0;
+  const label = active ? "Deployed" : "Deploy";
+  return (
+    <button
+      className={cn(
+        outline,
+        active &&
+          "border-green/25 bg-mint text-green hover:border-green/50 hover:bg-mint",
+      )}
+      title={
+        active
+          ? groupAssignments
+              .map(
+                ({ target }) =>
+                  target.harness +
+                  " · " +
+                  (target.project
+                    ? short(target.project, snapshot.home)
+                    : "Home"),
+              )
+              .join("\n")
+          : "Choose where to deploy this collection"
+      }
+      aria-label={active ? label : "Deploy " + group}
+      onClick={() =>
+        showSwitch(
+          groupAssignments[0]?.target ?? {
+            group,
+            harness: preferred,
+            project: null,
+          },
+        )
+      }
+    >
+      <LayoutGrid />
+      <span className={headerText}>{label}</span>
+    </button>
+  );
+}
+
+/** Keeps the filters as a view in the sidebar, or deletes that view. */
+function SavedFilter({ model }: Props) {
+  const {
+    filters: { view, query, kinds, locations, readers },
+    dialogs: { open },
+    actions: { save, navigate },
+  } = model;
   if (view.startsWith("saved:"))
     return (
       <button
         title="Delete saved filter"
         aria-label="Delete saved filter"
-        className={cn(outline, danger, "@max-[720px]:px-2")}
+        className={cn(danger, "ml-auto text-muted")}
         onClick={() =>
           save(
             (d) => {
@@ -106,7 +110,7 @@ export function LibraryAction({ model }: Props) {
         }
       >
         <Trash2 />
-        <span className="@max-[720px]:hidden">Delete filter</span>
+        Delete filter
       </button>
     );
   // There is nothing to save until something narrows the list.
@@ -116,11 +120,11 @@ export function LibraryAction({ model }: Props) {
     <button
       title="Save filter"
       aria-label="Save filter"
-      className={cn(outline, "@max-[720px]:px-2")}
+      className="ml-auto text-muted hover:text-ink"
       onClick={() => open("filter")}
     >
       <BookMarked />
-      <span className="@max-[500px]:hidden">Save filter</span>
+      Save filter
     </button>
   );
 }
@@ -130,6 +134,8 @@ export function LibraryToolbar({ model }: Props) {
     snapshot,
     filters: {
       view,
+      query,
+      setQuery,
       kinds,
       setKinds,
       setLocations,
@@ -152,95 +158,87 @@ export function LibraryToolbar({ model }: Props) {
     { value: "Paused", label: "Paused" },
     ...c.projects.map((value) => ({ value, label: short(value, home) })),
   ];
-  // The captions say enough once space is short.
-  const compact = "@max-[460px]:[&>svg:first-child]:hidden";
-  const scopeLabel = (value: string) =>
-    scopes.find((s) => s.value === value)?.label ?? short(value, home);
+  const known = [
+    ...scopes,
+    // A saved filter can name a project that isn't registered anymore.
+    ...displayedLocations
+      .filter((value) => !scopes.some((s) => s.value === value))
+      .map((value) => ({ value, label: short(value, home) })),
+  ];
   return (
-    <div className="@container">
-      <div
-        className={cn(
-          line,
-          "flex-wrap gap-2.5 px-6.5 py-3 max-[1150px]:px-3.5",
-        )}
-      >
-        <TypeFilter
-          options={kindOptions(items, kinds)}
-          selected={kinds}
-          onChange={(next) => {
-            setKinds(next);
-            setSelected([]);
-          }}
-        />
-        <div className="flex max-w-[330px] min-w-0 gap-2">
-          <FilterMenu
-            icon={Folder}
-            className={compact}
-            label="Filter by scope"
-            value=""
-            selected={displayedLocations.length ? displayedLocations : [""]}
-            caption={
-              <span title={displayedLocations.map(scopeLabel).join(", ")}>
-                {displayedLocations.length === 0
-                  ? "All scopes"
-                  : displayedLocations.length === 1
-                    ? scopeLabel(displayedLocations[0])
-                    : displayedLocations.length + " scopes"}
-              </span>
-            }
-            disabled={
-              !!(
-                view.startsWith("saved:") && c.filters[view.slice(6)]?.location
-              )
-            }
-            options={[{ value: "", label: "All scopes" }, ...scopes]}
-            onChange={(value) => {
-              setLocations(toggleChoice(displayedLocations, value));
-              setSelected([]);
-            }}
-          />
-          <FilterMenu
-            icon={ListFilter}
-            className={compact}
-            label="Filter by reader"
-            value=""
-            selected={readers.length ? readers : [""]}
-            captionIcon={readers.length > 0}
-            caption={
-              readers.length === 0 ? (
-                "All readers"
-              ) : readers.length === 1 ? (
-                <span className="flex items-center gap-1.75">
-                  <HarnessLogo name={readers[0]} />
-                  {readers[0]}
-                </span>
-              ) : (
-                <HarnessLogos names={[...readers].sort(compare)} />
-              )
-            }
-            options={[
-              { value: "", label: "All readers" },
-              ...[
-                ...new Set([
-                  ...items.flatMap((r) => readersAt(r, displayedLocations)),
-                  // Keep choices visible after a scope change, so they can be cleared.
-                  ...readers,
-                ]),
-              ]
-                .sort(compare)
-                .map((value) => ({
-                  value,
-                  label: value,
-                  icon: <HarnessLogo name={value} />,
-                })),
-            ]}
-            onChange={(value) => {
-              setReaders(toggleChoice(readers, value));
-              setSelected([]);
-            }}
-          />
-        </div>
-      </div>
+    <div className={cn(toolbar, gutter)}>
+      <SearchBox
+        label="Search resources, tags, paths"
+        placeholder="Search resources"
+        value={query}
+        onChange={(value) => {
+          setQuery(value);
+          setSelected([]);
+        }}
+      />
+      <Filter
+        name="Type"
+        label="Filter by type"
+        selected={kinds}
+        options={[
+          { value: "", label: "All types" },
+          ...kindOptions(items, kinds),
+        ]}
+        onChange={(value) => {
+          setKinds(toggleChoice(kinds, value));
+          setSelected([]);
+        }}
+      />
+      <Filter
+        name="Harness"
+        label="Filter by harness"
+        selected={readers}
+        captionIcon
+        caption={
+          readers.length === 1 ? (
+            <span className="flex items-center gap-1.75">
+              <HarnessLogo name={readers[0]} />
+              {readers[0]}
+            </span>
+          ) : (
+            <HarnessLogos names={[...readers].sort(compare)} />
+          )
+        }
+        options={[
+          { value: "", label: "All harnesses" },
+          ...[
+            ...new Set([
+              ...items.flatMap((r) => readersAt(r, displayedLocations)),
+              // Keep choices visible after a scope change, so they can be cleared.
+              ...readers,
+            ]),
+          ]
+            .sort(compare)
+            .map((value) => ({
+              value,
+              label: value,
+              icon: <HarnessLogo name={value} />,
+            })),
+        ]}
+        onChange={(value) => {
+          setReaders(toggleChoice(readers, value));
+          setSelected([]);
+        }}
+      />
+      <Filter
+        name="Scope"
+        label="Filter by scope"
+        selected={displayedLocations}
+        disabled={
+          !!(view.startsWith("saved:") && c.filters[view.slice(6)]?.location)
+        }
+        options={[{ value: "", label: "All scopes" }, ...known]}
+        onChange={(value) => {
+          setLocations(toggleChoice(displayedLocations, value));
+          setSelected([]);
+        }}
+      />
+      <SavedFilter model={model} />
     </div>
   );
 }
