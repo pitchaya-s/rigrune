@@ -56,6 +56,7 @@ import { cn, line, sidebar, sidebarItem as railItem } from "../components/ui";
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type DragEvent,
   type ReactNode,
@@ -177,6 +178,11 @@ export function Sidebar({
     if (collapsed.some((g) => above.includes(g)))
       setCollapsed(collapsed.filter((g) => !above.includes(g)));
   }, [opened]);
+  const openedRow = useRef<HTMLDivElement>(null);
+  const listed = inOpenFolder(snapshot.catalog, opened, collapsed);
+  useEffect(() => {
+    if (listed) openedRow.current?.scrollIntoView({ block: "nearest" });
+  }, [opened, listed]);
   const isPinned = (g: string) => !!c.pinned?.includes(g);
   const pinned = c.groups.filter((g) => pinOf(c, g));
   const loose = c.groups.filter((g) => !pinOf(c, g));
@@ -347,6 +353,7 @@ export function Sidebar({
     return (
       <div
         key={g}
+        ref={opened === g ? openedRow : undefined}
         className={cn(
           "my-px flex items-center rounded-md hover:bg-bg",
           activeView === "group:" + g && chosen,

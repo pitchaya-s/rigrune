@@ -4,9 +4,11 @@ import { useLayoutEffect, useRef, useState } from "react";
 export function CollectionChips({
   groups,
   width,
+  open,
 }: {
   groups: string[];
   width: number;
+  open: (group: string) => void;
 }) {
   const row = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(1);
@@ -51,9 +53,20 @@ export function CollectionChips({
         </div>
       )}
       {groups.slice(0, shown).map((group) => (
-        <span key={group} className={chip + " truncate"}>
+        <button
+          key={group}
+          className={
+            chip +
+            " block truncate font-normal hover:bg-[color-mix(in_srgb,var(--bg),var(--muted)_14%)] hover:text-ink"
+          }
+          title={"Open " + group}
+          onClick={(e) => {
+            e.stopPropagation();
+            open(group);
+          }}
+        >
           {group.split("/").at(-1)}
-        </span>
+        </button>
       ))}
       {groups.length > shown && (
         <small className="shrink-0">+{groups.length - shown}</small>

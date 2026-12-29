@@ -422,7 +422,14 @@ export function ResourceTable({
               <div className="relative min-w-0 overflow-hidden">
                 <FittedLogos names={readers} width={readerWidth} />
               </div>
-              <CollectionChips groups={l.groups} width={collectionWidth} />
+              <CollectionChips
+                groups={l.groups}
+                width={collectionWidth}
+                open={(group) => {
+                  navigate("group:" + group);
+                  setFocus(r.id);
+                }}
+              />
               {usedShown && <LastUsed id={r.id} activity={activity!} />}
               <button
                 className={cn(

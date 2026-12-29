@@ -279,7 +279,7 @@ test("reader icons and collection labels fill the space as the divider moves", a
   const chips = row.locator(":scope > div").last();
   await row.waitFor();
   await page.evaluate(() => document.fonts.ready);
-  assert.equal(await chips.locator(":scope > span").count(), 3);
+  assert.equal(await chips.getByRole("button").count(), 3);
   const divider = page.getByRole("separator", { name: "Resize Readers" });
   const box = await divider.boundingBox();
   const x = box.x + box.width / 2,
@@ -292,11 +292,15 @@ test("reader icons and collection labels fill the space as the divider moves", a
   await page.mouse.move(x + 120, y, { steps: 5 });
   await icons.locator("small").waitFor({ state: "hidden" });
   await chips.locator("small").waitFor();
-  assert.ok((await chips.locator(":scope > span").count()) < 3);
+  assert.ok((await chips.getByRole("button").count()) < 3);
   await page.mouse.move(x - 60, y, { steps: 5 });
   await page.mouse.up();
   await icons.locator("small").waitFor();
   await chips.locator("small").waitFor({ state: "hidden" });
+  // A label opens its collection with the same resource chosen.
+  await chips.getByRole("button", { name: "Testing" }).click();
+  await page.getByRole("heading", { level: 1, name: "Testing" }).waitFor();
+  await page.getByRole("heading", { level: 2, name: "shared" }).waitFor();
 });
 
 test("resource details and file editor span the workspace beside the toolbar", async (t) => {

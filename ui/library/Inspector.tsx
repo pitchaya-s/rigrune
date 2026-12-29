@@ -81,6 +81,10 @@ export function Inspector({
       {...props}
     />
   );
+  const openCollection = (group: string) => {
+    navigate("group:" + group);
+    if (item) setFocus(item.id);
+  };
   const groups = item ? labels(item.id).groups : [];
   const tags = item ? labels(item.id).tags : [];
   const deployments = item ? active(item.id) : [];
@@ -178,7 +182,11 @@ export function Inspector({
           {deployments.length > 0 && (
             <>
               <h3>Deployed through</h3>
-              <DeployedThrough assignments={deployments} snapshot={snapshot} />
+              <DeployedThrough
+                assignments={deployments}
+                snapshot={snapshot}
+                open={openCollection}
+              />
             </>
           )}
           {(
@@ -226,7 +234,7 @@ export function Inspector({
                 key={g}
                 className={cn(chip, "max-w-full")}
                 title={memberships[g]?.[item.id]?.join(", ")}
-                onClick={() => navigate("group:" + g)}
+                onClick={() => openCollection(g)}
               >
                 <CollectionFolder name={g} catalog={c} />
                 <span>{g}</span>
@@ -370,9 +378,11 @@ function Readers({ names }: { names: string[] }) {
 function DeployedThrough({
   assignments,
   snapshot,
+  open,
 }: {
   assignments: Assignment[];
   snapshot: Snapshot;
+  open: (group: string) => void;
 }) {
   const rows = new Map<
     string,
@@ -395,12 +405,14 @@ function DeployedThrough({
       {[...rows].map(([key, { group, project, harnesses }]) => (
         <li key={key} className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <div className="flex min-w-0 items-center gap-1.5 text-sm text-ink">
+            <button
+              className="gap-1.5 p-0 text-sm font-normal text-ink hover:bg-transparent hover:text-purple"
+              title={"Open " + group}
+              onClick={() => open(group)}
+            >
               <CollectionFolder name={group} catalog={snapshot.catalog} />
-              <span className="truncate" title={group}>
-                {group}
-              </span>
-            </div>
+              <span>{group}</span>
+            </button>
             <span
               className="min-w-0 text-xs wrap-anywhere text-muted"
               title={project ?? undefined}
