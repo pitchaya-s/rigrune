@@ -159,7 +159,7 @@ enum Command {
         after_help = "Examples:\n  rigrune profile save Frontend\n  rigrune profile Writing\n  rigrune profile\nA profile is what is deployed in Home: which collections, in which harnesses. Switching removes and deploys what differs, after one review, and rigrune undo takes it back. Projects keep what they have. Sessions that are open may need a restart."
     )]
     Profile(profile::Command),
-    /// Pick resources that suit a project, or set it up from its apm.yml
+    /// Deploy the collections that suit a project, or set it up from its apm.yml
     #[command(
         subcommand,
         after_help = "Examples:\n  rigrune project suggest\n  rigrune project suggest ~/work/shop --skip Docker\n  rigrune project install\n  rigrune project save Frontend ~/work/shop\nSuggestions come from your library, by what the project uses. apm.yml is the project file of Microsoft's Agent Package Manager (APM). It lists the skills, agents, commands and MCP servers that a project uses. Commit it, and others get the same ones with either program."

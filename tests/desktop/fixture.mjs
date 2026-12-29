@@ -136,7 +136,18 @@ export async function desktop(t, { machine = "lab" } = {}) {
   });
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
-  return { left, right, page, click, setups };
+  /** Opens the deployment grid with every collection in it. */
+  const grid = async () => {
+    await click("Deploy & sync");
+    await click("Deploy");
+    await click("Grid");
+    await click("Display");
+    await page
+      .getByRole("menuitemcheckbox", { name: "Only deployed collections" })
+      .click();
+    await page.keyboard.press("Escape");
+  };
+  return { left, right, page, click, grid, setups };
 }
 
 export async function chooseOption(page, label, option) {

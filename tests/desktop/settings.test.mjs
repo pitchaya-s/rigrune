@@ -109,13 +109,13 @@ test("workspace preferences stay synchronized with open pages and legacy choices
     "Publisher A–Z",
   );
   await views.first().getByRole("button", { name: "Grid" }).click();
-  await views.last().getByRole("button", { name: "List" }).click();
+  await views.last().getByRole("button", { name: "Grid" }).click();
   await chooseOption(page, "Sort results", "Name A–Z");
   await click("Back");
   const pressed = page
     .locator("main:visible")
     .getByRole("button", { pressed: true });
-  await pressed.filter({ hasText: "List" }).waitFor();
+  await pressed.filter({ hasText: "Grid" }).waitFor();
   await click("Discover");
   await pressed.filter({ hasText: "Grid" }).waitFor();
   assert.equal(
@@ -242,7 +242,7 @@ test("motion levels keep spinners turning and System follows the desktop", async
 });
 
 test("harness selection and order persist across Readers, filters and Deploy", async (t) => {
-  const { page, click, left } = await desktop(t);
+  const { page, click, left, grid } = await desktop(t);
   const shared = join(left.home, ".agents/skills/shared");
   mkdirSync(shared, { recursive: true });
   writeFileSync(join(shared, "SKILL.md"), "example");
@@ -251,7 +251,7 @@ test("harness selection and order persist across Readers, filters and Deploy", a
     .locator("main [draggable=true]")
     .filter({ hasText: "shared" })
     .waitFor();
-  await click("Deploy & sync");
+  await grid();
   await click("Review · This computer · Home · Codex · Off");
   await click("Review 1 destination");
   await page.getByRole("heading", { name: "Review changes" }).waitFor();
@@ -295,7 +295,7 @@ test("harness selection and order persist across Readers, filters and Deploy", a
     await page.getByRole("combobox", { name: "Filter by reader" }).innerText(),
     "All readers",
   );
-  await click("Deploy & sync");
+  await grid();
   assert.deepEqual(await columns(), ["Antigravity", "Kilo Code"]);
   await click("Settings");
   await click("Harnesses");
@@ -339,7 +339,6 @@ test("hiding a harness leaves its deployments in place", async (t) => {
   const assignments = () => left.execute({ action: "scan" }).assignments;
   const before = assignments();
   assert.equal(before[0].target.harness, "Grok");
-  await click("List");
   await click("Settings");
   await click("Harnesses");
   await click("Show only Kiro");
@@ -351,11 +350,11 @@ test("hiding a harness leaves its deployments in place", async (t) => {
   await click("Harnesses");
   await click("Show all");
   await click("Back");
-  await page.getByRole("button", { name: /Review for Grok/ }).waitFor();
+  await click("Review · This computer · Home · Grok · On");
 });
 
 test("deployment method is machine-local and copies update only after review", async (t) => {
-  const { page, click, left, right } = await desktop(t);
+  const { page, click, left, right, grid } = await desktop(t);
   await click("Settings");
   await click("Deployment");
   const method = (name) => page.getByRole("button", { name, exact: true });
@@ -368,7 +367,7 @@ test("deployment method is machine-local and copies update only after review", a
   );
   await click("Back");
   await page.reload();
-  await click("Deploy & sync");
+  await grid();
   const cell = "Review · This computer · Home · Claude Code · ";
   await click(cell + "Off");
   await click("Review 1 destination");
@@ -518,7 +517,7 @@ test("Add machine confirms a new host key, installs RigRune and pairs with a cod
 });
 
 test("icon color defaults and independent resource overrides persist and reset", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, grid } = await desktop(t);
   const row = page.locator("main [draggable=true]").first();
   const icon = row.locator("[data-resource-icon]");
   const color = async (expected) => {
@@ -581,7 +580,7 @@ test("icon color defaults and independent resource overrides persist and reset",
     .waitFor();
   await page.reload();
   await color("#ac2266");
-  await click("Deploy & sync");
+  await grid();
   await click("Review · This computer · Home · Codex · Off");
   await click("Options");
   await page

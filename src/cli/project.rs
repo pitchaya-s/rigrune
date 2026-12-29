@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 #[derive(Subcommand)]
 pub(super) enum Command {
-    /// Pick what suits a project from your library, and deploy it there
+    /// Find the collections that suit a project, and deploy them there
     Suggest(suggest::Suggest),
     /// Install what a project's apm.yml asks for, and deploy it there
     Install {

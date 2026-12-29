@@ -4,13 +4,7 @@ import { SelectField } from "../components/FilterMenu";
 import { MemberIcon } from "../components/resources/ResourceIcon";
 import { useHarnesses } from "../settings/preferences";
 import { useState } from "react";
-import { CheckCircle2, ChevronRight, RefreshCw } from "lucide-react";
-import {
-  toggle,
-  type Assignment,
-  type Snapshot,
-  type Target,
-} from "../lib/types";
+import { toggle, type Target } from "../lib/types";
 import { short } from "../app/navigation";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import {
@@ -21,7 +15,6 @@ import {
   member,
   memberSummary,
   members as memberList,
-  option,
   outline,
   primary,
 } from "../components/ui";
@@ -37,46 +30,7 @@ import {
   type Review,
 } from "./reviews";
 import { label, type Station } from "./stations";
-import { membership, pending as pendingFor, pendingText } from "./updates";
-
-export function AssignmentRow({
-  assignment,
-  memberships,
-  open,
-  className,
-}: {
-  assignment: Assignment;
-  memberships: Snapshot["memberships"];
-  open: (target: Target) => void;
-  className?: string;
-}) {
-  const { target, expires } = assignment;
-  const { current } = membership(memberships, target.group, assignment);
-  const pending = pendingFor(memberships, assignment);
-  return (
-    <button className={cn(option, className)} onClick={() => open(target)}>
-      {pending ? (
-        <RefreshCw className="text-purple" />
-      ) : (
-        <CheckCircle2 className="text-green" />
-      )}
-      <div>
-        <span className="inline-flex min-w-0 items-center gap-1.75">
-          <HarnessLogo name={target.harness} />
-          <span>
-            <b>{target.group}</b> for {target.harness}
-          </span>
-        </span>
-        <small className="mt-1 block">
-          {current.size} {current.size === 1 ? "resource" : "resources"}
-          {expires ? ". Expires " + when(expires) : ""}
-        </small>
-        {pending && <small className="mt-1 block text-purple">{pending}</small>}
-      </div>
-      <ChevronRight className="ml-auto text-muted" />
-    </button>
-  );
-}
+import { membership, pendingText } from "./updates";
 
 // The Harness and Scope pickers sit side by side.
 const destination = cn(field, "m-0 min-w-0");
@@ -88,7 +42,8 @@ type Props = {
   initial: Target;
   busy: boolean;
   setBusy: (busy: boolean) => void;
-  apply: (payload: object, done: string) => void;
+  /** Sends a reviewed change of the collection in Home or a project. */
+  apply: (payload: object, project: string | null, done: string) => void;
 };
 type Kind = "deploy" | "update" | "remove";
 export function Activation({ station, initial, busy, setBusy, apply }: Props) {
@@ -180,6 +135,7 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
   const commit = (review: Review & { kind: Kind }) =>
     apply(
       { ...review.payload, review: review.plan.review },
+      project,
       receipt(review.kind),
     );
   const name = (id: string) => nameOf(resources, id);

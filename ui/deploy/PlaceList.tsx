@@ -1,0 +1,660 @@
+import { RefreshCw } from "lucide-react";
+import {
+  useDeferredValue,
+  useMemo,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import { short } from "../app/navigation";
+import {
+  anchorOf,
+  ContextMenu,
+  type MenuAnchor,
+  type MenuItem,
+} from "../components/ContextMenu";
+import { HarnessLogo } from "../components/harnesses/HarnessLogo";
+import { change, cn, option, outline, placeholder } from "../components/ui";
+import {
+  folderOf,
+  sortCollections,
+  type CollectionSort,
+} from "../lib/collections";
+import { toggle, type Target } from "../lib/types";
+import { tokenCount, type Activity } from "../library/activity";
+import { stages } from "./Cell";
+import {
+  CollectionRow,
+  ShelfContext,
+  socketsWidth,
+  type Shelf,
+} from "./CollectionRow";
+import { missing, placeKey, type Place } from "./DeploymentLocations";
+import { findCollections } from "./find";
+import { itemsOf, type Looks } from "./looks";
+import { nameOf } from "./Places";
+import { rowKey, type Row, type Station } from "./stations";
+import { evidence, useSuggestions, useWeights } from "./suggestions";
+import { membership, refresh, removal } from "./updates";
+
+const list = new Intl.ListFormat("en");
+/** How many results of a search show at first. */
+const first = 40;
+
+/** What someone chose for places and didn't deploy yet. The page keeps it
+ * while a review takes the place of the list. */
+export function useListState() {
+  const [harnesses, setHarnesses] = useState<Record<string, string[]>>({});
+  const [left, setLeft] = useState<Record<string, string[]>>({});
+  const [opened, setOpened] = useState<string[]>([]);
+  return { harnesses, setHarnesses, left, setLeft, opened, setOpened };
+}
+
+/** Everything about one place: what it has, what suits it, and the library to
+ * add more from. */
+export function PlaceList({
+  place,
+  state,
+  looks: { look },
+  draft,
+  setDraft,
+  visible,
+  query,
+  sort,
+  activity,
+  initial,
+  show,
+  find,
+  open,
+  openCollection,
+}: {
+  place: Place;
+  state: ReturnType<typeof useListState>;
+  looks: Looks;
+  draft: Record<string, Row>;
+  setDraft: (
+    change: (prev: Record<string, Row>) => Record<string, Row>,
+  ) => void;
+  /** The harnesses that people didn't hide. */
+  visible: { name: string }[];
+  query: string;
+  sort: CollectionSort;
+  activity?: Activity;
+  initial: string;
+  /** Opens another place. */
+  show: (key: string) => void;
+  /** Searches Discover for something the library doesn't have. */
+  find: (query: string) => void;
+  open: (station: Station, target: Target) => void;
+  openCollection: (group: string) => void;
+}) {
+  const { station, project } = place;
+  const { machine, data } = station;
+  const { catalog, memberships } = data;
+  const { harnesses, setHarnesses, left, setLeft, opened, setOpened } = state;
+  const gone = missing(place);
+  const { found, reading, error } = useSuggestions(place, gone);
+  const [menu, setMenu] = useState<MenuAnchor & { group: string }>();
+  const [limit, setLimit] = useState(first);
+  const items = itemsOf(data);
+  const name = nameOf(place);
+  const home: Place = {
+    station,
+    project: null,
+    key: placeKey(machine, null),
+  };
+
+  const names = visible.map((h) => h.name);
+  const assigned = data.assignments.filter((a) =>
+    names.includes(a.target.harness),
+  );
+  const here = assigned.filter((a) => a.target.project === project);
+  const staged = Object.values(draft).filter(
+    (r) =>
+      r.target.project === project &&
+      placeKey(r.station.machine, project) === place.key,
+  );
+  const used = (rows: { target: Target }[]) =>
+    names.filter((h) => rows.some((r) => r.target.harness === h));
+  // What people use here, then anywhere, then what is set up on the machine.
+  const usual = [
+    used(here),
+    names.filter((h) => found?.harnesses.includes(h)),
+    used(assigned),
+    names.filter((h) => data.guide?.ready.includes(h)),
+    names,
+  ].find((some) => some.length)!;
+  const chosen = harnesses[place.key] ?? usual;
+  const columns = names.filter(
+    (h) => chosen.includes(h) || used([...here, ...staged]).includes(h),
+  );
+
+  const { shelf, inside } = useMemo(() => {
+    const shelf = sortCollections({ catalog, memberships }, sort, activity);
+    const inside = new Map<string, string[]>();
+    for (const group of shelf) {
+      const folder = folderOf(group);
+      inside.set(folder, [...(inside.get(folder) ?? []), group]);
+    }
+    return { shelf, inside };
+  }, [catalog, memberships, sort, activity]);
+  const words = useDeferredValue(query.trim());
+  const hits = useMemo(
+    () => findCollections(shelf, memberships, items, words),
+    [shelf, memberships, items, words],
+  );
+
+  const groupsOf = (rows: { target: Target }[]) =>
+    new Set(rows.map((r) => r.target.group));
+  const deployed = groupsOf(here);
+  const fits = (found?.collections ?? []).filter(
+    ({ group }) =>
+      !deployed.has(group) &&
+      memberships[group] &&
+      !(
+        columns.length &&
+        columns.every((h) =>
+          ["Provided", "There"].includes(look(place, group, h).mark),
+        )
+      ),
+  );
+  const suits = new Set(fits.map((fit) => fit.group));
+  // A suggestion stays where it is when someone adds it.
+  const mine = shelf.filter(
+    (g) => deployed.has(g) || (groupsOf(staged).has(g) && !suits.has(g)),
+  );
+  const fromHome = project ? groupsOf(assigned.filter(atHome)) : new Set("");
+  function atHome({ target }: { target: Target }) {
+    return target.project === null && columns.includes(target.harness);
+  }
+
+  // What shows above isn't repeated, unless it is a folder to look into.
+  const top = [
+    ...(catalog.pinned ?? []).filter((g) => memberships[g]),
+    ...(inside.get("") ?? []).filter((g) => !catalog.pinned?.includes(g)),
+  ].filter((g) => inside.has(g) || !(mine.includes(g) || suits.has(g)));
+  const results = hits.slice(0, limit);
+  const rows = words ? results.map((hit) => hit.group) : top;
+  const folders = opened.map((id) => id.slice(id.indexOf(":") + 1));
+  const tokens = useWeights(station, [
+    ...new Set([
+      ...mine,
+      ...suits,
+      ...fromHome,
+      ...rows,
+      ...folders.flatMap((g) => inside.get(g) ?? []),
+    ]),
+  ]);
+  const holds = (at: Place, group: string, harness: string) => {
+    const { active, staged, exclude } = look(at, group, harness);
+    if (staged === "disable" || (!active && !staged)) return [];
+    const { members, excluded } = membership(memberships, group, active);
+    const without = new Set(exclude ?? excluded);
+    return members.filter((id) => !without.has(id));
+  };
+  const totals = columns
+    .map((harness) => {
+      const ids = new Set([
+        ...mine.flatMap((g) => holds(place, g, harness)),
+        ...[...suits].flatMap((g) => holds(place, g, harness)),
+        ...[...fromHome].flatMap((g) => holds(home, g, harness)),
+      ]);
+      let sum = 0;
+      for (const id of ids) sum += tokens[id]?.[harness] ?? 0;
+      return { harness, sum };
+    })
+    .filter(({ sum }) => sum > 0);
+
+  type Rows = Record<string, Row>;
+  /** Stages a collection for harnesses that don't have it. */
+  const put = (next: Rows, group: string, to: string[], exclude?: string[]) => {
+    for (const harness of to) {
+      const found = look(place, group, harness);
+      const row = stages(place, found);
+      if (row && (found.mark === "Off" || found.mark === "Partial"))
+        next[found.key] = { ...row, exclude };
+    }
+    return next;
+  };
+  /** Changes what "Deploy to" says. The collections that aren't here yet
+   * follow, and what is deployed stays as it is. */
+  function choose(harness: string) {
+    const off = chosen.includes(harness);
+    setHarnesses({ ...harnesses, [place.key]: toggle(chosen, harness) });
+    setDraft((prev) => {
+      const next = { ...prev };
+      for (const { target, action, exclude } of staged) {
+        if (action !== "enable" || deployed.has(target.group)) continue;
+        if (!off) put(next, target.group, [harness], exclude);
+        else if (target.harness === harness)
+          delete next[rowKey(machine, target)];
+      }
+      return next;
+    });
+  }
+  const leftOut = (group: string, only?: string[] | null) =>
+    left[place.key + group] ??
+    (only
+      ? Object.keys(memberships[group]).filter((id) => !only.includes(id))
+      : undefined);
+  const context: Shelf = {
+    place,
+    columns,
+    items,
+    inside,
+    tokens,
+    initial,
+    look: (group, harness) => look(place, group, harness),
+    left: (group) => left[place.key + group],
+    leave: (group, ids) => setLeft({ ...left, [place.key + group]: ids }),
+    ready: chosen.length > 0,
+    add: (group, exclude) =>
+      setDraft((prev) => put({ ...prev }, group, chosen, exclude)),
+    change: (group, ids, include) =>
+      setDraft((prev) => {
+        const next = { ...prev };
+        for (const harness of columns) {
+          const { key, active, staged, exclude } = look(place, group, harness);
+          if (!active && !staged) continue;
+          const { members, excluded } = membership(memberships, group, active);
+          const without = new Set(
+            staged === "disable" ? members : (exclude ?? excluded),
+          );
+          for (const id of ids) include ? without.delete(id) : without.add(id);
+          const rest = members.filter((id) => without.has(id));
+          const same =
+            rest.length ===
+              members.filter((id) => excluded.includes(id)).length &&
+            rest.every((id) => excluded.includes(id));
+          if (rest.length === members.length)
+            active
+              ? (next[key] = removal(station, active.target))
+              : delete next[key];
+          else if (!active) next[key] = { ...next[key], exclude: rest };
+          else if (same) delete next[key];
+          else next[key] = { ...refresh(station, active), exclude: rest };
+        }
+        return next;
+      }),
+    opened: (id) => opened.includes(id),
+    toggle: (id) => setOpened(toggle(opened, id)),
+    menu(e, group) {
+      e.preventDefault();
+      e.stopPropagation();
+      const box = e.currentTarget.getBoundingClientRect();
+      setMenu(
+        e.type === "contextmenu"
+          ? { ...anchorOf(e), group }
+          : { x: box.right, y: box.bottom + 4, end: true, group },
+      );
+    },
+  };
+  // A socket does what the same cell of the grid does.
+  function press(e: MouseEvent) {
+    const button = (e.target as Element).closest<HTMLElement>(
+      "button[data-key]",
+    );
+    const group =
+      button?.closest<HTMLElement>("[data-group]")?.dataset.group ?? "";
+    const harness = button?.parentElement?.dataset.harness;
+    if (!button || !harness) return;
+    const found = look(place, group, harness);
+    const row = stages(place, found);
+    setDraft((prev) => {
+      const next = { ...prev };
+      if (next[found.key]) delete next[found.key];
+      else if (row) next[found.key] = row;
+      return next;
+    });
+  }
+  function menuItems(group: string): MenuItem[] {
+    const live = columns.filter((h) => {
+      const { active, staged } = look(place, group, h);
+      return active ? staged !== "disable" : staged;
+    });
+    return [
+      {
+        label: "Open in library",
+        onSelect: () => openCollection(group),
+      },
+      {
+        label: `Remove from ${name}`,
+        disabled: !live.length,
+        onSelect: () =>
+          setDraft((prev) => {
+            const next = { ...prev };
+            for (const h of live) {
+              const { key, target, active } = look(place, group, h);
+              if (active) next[key] = removal(station, target);
+              else delete next[key];
+            }
+            return next;
+          }),
+      },
+      "separator",
+      { heading: "Options and time limit" },
+      ...columns.map((harness): MenuItem => ({
+        label: harness,
+        icon: <HarnessLogo name={harness} />,
+        onSelect: () => open(station, { group, project, harness }),
+      })),
+    ];
+  }
+
+  // Rows have sockets once a collection is somewhere, and a button until then.
+  const wired = (group: string): boolean =>
+    columns.some(
+      (h) => !["Off", "Partial"].includes(look(place, group, h).mark),
+    ) ||
+    (opened.includes("library:" + group) &&
+      (inside.get(group) ?? []).some(wired));
+  function section(
+    title: string,
+    groups: string[],
+    rows: ReactNode,
+    action?: ReactNode,
+  ) {
+    const all = title === "Your library" ? [] : groups;
+    return (
+      <section aria-label={title} className="mt-6">
+        <div className="flex min-h-8 items-center gap-2 border-b border-line pr-10.5 pb-1">
+          <h3 className="m-0 text-sm font-semibold tracking-normal text-ink normal-case">
+            {title}
+          </h3>
+          <span className="flex flex-1 items-center gap-1 [&_button]:min-h-6.5 [&_button]:px-2 [&_button]:text-xs [&_button]:text-muted [&_button]:hover:text-ink">
+            {action}
+          </span>
+          <span
+            className="flex flex-none justify-end"
+            style={{ width: socketsWidth(columns) }}
+          >
+            {(groups.some(wired) ? columns : []).map((harness) => {
+              const open = all.filter((g) =>
+                ["Off", "Partial"].includes(look(place, g, harness).mark),
+              );
+              return open.length > 0 && all.length > 1 ? (
+                <button
+                  key={harness}
+                  className="h-6 min-h-6 w-8.5 justify-center p-0"
+                  title={`Deploy all of these to ${harness}`}
+                  aria-label={`Deploy all of these to ${harness}`}
+                  onClick={() =>
+                    setDraft((prev) => {
+                      const next = { ...prev };
+                      for (const g of open) put(next, g, [harness], leftOut(g));
+                      return next;
+                    })
+                  }
+                >
+                  <HarnessLogo name={harness} className="size-4" />
+                </button>
+              ) : (
+                <span
+                  key={harness}
+                  className="grid h-6 w-8.5 place-items-center"
+                  title={harness}
+                >
+                  <HarnessLogo name={harness} className="size-4" />
+                </span>
+              );
+            })}
+          </span>
+        </div>
+        {rows}
+      </section>
+    );
+  }
+
+  const adding = fits.filter(
+    ({ group }) => !columns.some((h) => look(place, group, h).staged),
+  );
+  return (
+    <div className="min-w-0" onClick={press}>
+      <div className="flex flex-wrap items-baseline gap-x-2.5">
+        <h2 className="m-0 text-lg">{name}</h2>
+        {project && (
+          <code className="text-xs text-muted">
+            {short(project, data.home)}
+          </code>
+        )}
+      </div>
+      <p className="mt-0.5 mb-3 text-sm text-muted">
+        {!project
+          ? "What you deploy here loads in every project."
+          : gone
+            ? "This folder is no longer there. Put it back, or remove what was deployed to it."
+            : found?.technologies.length
+              ? "Uses " + list.format(found.technologies)
+              : reading
+                ? "Reading what this project uses…"
+                : error
+                  ? "No suggestions. " + error.replace(/^Error: /, "")
+                  : "RigRune found no package files or code here that it knows."}
+      </p>
+      {!gone && (
+        <div
+          role="group"
+          aria-label="Deploy to"
+          className="flex flex-wrap items-center gap-1.25"
+        >
+          <span className="mr-1.5 text-sm font-medium">Deploy to</span>
+          {names.map((harness) => {
+            const on = chosen.includes(harness);
+            return (
+              <button
+                key={harness}
+                className={cn(
+                  outline,
+                  "min-h-7.5 gap-1.5 px-2 text-xs aria-pressed:border-purple aria-pressed:bg-pale",
+                )}
+                aria-pressed={on}
+                aria-label={harness}
+                title={on ? undefined : `Also deploy to ${harness}`}
+                onClick={() => choose(harness)}
+              >
+                <HarnessLogo name={harness} className="size-4" />
+                {on && harness}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <p className="mt-2 mb-0 min-h-5 text-sm text-muted">
+        {!chosen.length && !gone
+          ? "Choose at least one harness."
+          : totals.length > 0 &&
+            !gone &&
+            `The collections here take about ${list.format(
+              totals.map(
+                ({ harness, sum }) => `${tokenCount(sum)} tokens in ${harness}`,
+              ),
+            )} at the start of a session.`}
+      </p>
+      <ShelfContext value={context}>
+        {words && !gone ? (
+          <>
+            {hits.length > 0 &&
+              section(
+                "In your library",
+                rows,
+                results.map(({ group, ids, described }) => (
+                  <CollectionRow
+                    key={group}
+                    group={group}
+                    section="search"
+                    browse={!ids}
+                    hits={ids}
+                    why={
+                      ids &&
+                      (described ? "Mentioned in " : "Has ") +
+                        some(ids.map((id) => items.get(id)?.name))
+                    }
+                  />
+                )),
+              )}
+            {results.length < hits.length && (
+              <button
+                className={option}
+                onClick={() => setLimit(limit + first)}
+              >
+                Show more of {hits.length}
+              </button>
+            )}
+            {!hits.length && (
+              <div className="mt-6 flex flex-wrap items-center gap-2.5 text-sm text-muted">
+                Nothing in your library is about “{words}”.
+                <button
+                  className={cn(outline, "min-h-7.5 px-2.5 text-xs")}
+                  onClick={() => find(words)}
+                >
+                  Search Discover
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {initial &&
+              !gone &&
+              memberships[initial] &&
+              !mine.includes(initial) &&
+              !suits.has(initial) &&
+              section(
+                "Chosen in your library",
+                [initial],
+                <CollectionRow group={initial} section="initial" />,
+              )}
+            {mine.length > 0 &&
+              section(
+                project ? "In this project" : "In Home",
+                mine,
+                mine.map((g) => (
+                  <CollectionRow key={g} group={g} section="mine" />
+                )),
+                here.length > 1 && (
+                  <button
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        ...Object.fromEntries(
+                          here.map((a) => [
+                            look(place, a.target.group, a.target.harness).key,
+                            removal(station, a.target),
+                          ]),
+                        ),
+                      }))
+                    }
+                  >
+                    Remove all
+                  </button>
+                ),
+              )}
+            {!here.length && !staged.length && (
+              <p className={cn(change, placeholder, "mt-3 mb-0 py-0 text-sm")}>
+                Nothing is deployed here.
+              </p>
+            )}
+            {fromHome.size > 0 && (
+              <p className="mt-3 mb-0 text-sm text-muted">
+                {list.format([
+                  ...[...fromHome].slice(0, 4),
+                  ...(fromHome.size > 4 ? [`${fromHome.size - 4} more`] : []),
+                ])}{" "}
+                also {fromHome.size === 1 ? "loads" : "load"} here from{" "}
+                <button
+                  className="inline min-h-0 rounded-sm p-0 font-medium text-purple hover:bg-transparent hover:underline"
+                  onClick={() => show(home.key)}
+                >
+                  Home
+                </button>
+                .
+              </p>
+            )}
+            {fits.length > 0 &&
+              section(
+                "Suggested for this project",
+                [...suits],
+                fits.map(({ group, reasons, only }) => (
+                  <CollectionRow
+                    key={group}
+                    group={group}
+                    section="suggested"
+                    only={only ?? undefined}
+                    why={reasons.slice(0, 3).map(evidence).join(", ")}
+                  />
+                )),
+                adding.length > 1 && (
+                  <button
+                    disabled={!chosen.length}
+                    onClick={() =>
+                      setDraft((prev) => {
+                        const next = { ...prev };
+                        for (const { group, only } of adding)
+                          put(next, group, chosen, leftOut(group, only));
+                        return next;
+                      })
+                    }
+                  >
+                    Add all
+                  </button>
+                ),
+              )}
+            {reading && !found && (
+              <p
+                role="status"
+                className="mt-6 mb-0 flex items-center gap-2 text-sm text-muted"
+              >
+                <RefreshCw className="size-3.5 animate-spin" />
+                Looking for collections that suit it…
+              </p>
+            )}
+            {!gone && (found?.missing ?? []).length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-muted">
+                <span className="mr-1">
+                  Not in your library. Find in Discover:
+                </span>
+                {found!.missing.map((reason) => (
+                  <button
+                    key={reason.name}
+                    className={cn(outline, "min-h-7 px-2.25 text-xs")}
+                    title={evidence(reason)}
+                    onClick={() => find(reason.name)}
+                  >
+                    {reason.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!gone &&
+              top.length > 0 &&
+              section(
+                "Your library",
+                top,
+                top.map((g) => (
+                  <CollectionRow key={g} group={g} section="library" browse />
+                )),
+              )}
+          </>
+        )}
+      </ShelfContext>
+      {menu && (
+        <ContextMenu
+          label={"Actions for " + menu.group}
+          at={menu}
+          items={menuItems(menu.group)}
+          onClose={() => setMenu(undefined)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The first few names, and how many more there are. */
+function some(names: (string | undefined)[]) {
+  const known = names.filter((name) => name !== undefined);
+  const more = known.length - 3;
+  return list.format([
+    ...known.slice(0, more === 1 ? 4 : 3),
+    ...(more > 1 ? [`${more} more`] : []),
+  ]);
+}

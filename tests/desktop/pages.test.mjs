@@ -31,10 +31,16 @@ test("marketplace and deployment keep their work across main pages", async (t) =
     "http",
   );
   await click("Deploy & sync");
-  const cell = page.getByRole("button", {
-    name: "Review · This computer · Home · Codex · Off",
-  });
-  await cell.click();
+  const chosen = page.getByRole("group", { name: "Deploy to" });
+  const choose = (name) =>
+    chosen.getByRole("button", { name, exact: true }).click();
+  await choose("Kiro");
+  await choose("Codex");
+  await click("Add Review");
+  // What isn't deployed yet follows the harnesses.
+  await choose("Claude Code");
+  await page.getByRole("button", { name: "Review 2 destinations" }).waitFor();
+  await choose("Claude Code");
   await click("Review 1 destination");
   await page.getByRole("heading", { name: "Review changes" }).waitFor();
   await click("Discover");
@@ -43,10 +49,7 @@ test("marketplace and deployment keep their work across main pages", async (t) =
   assert.equal(await market.inputValue(), "context7");
   await click("Deploy & sync");
   await click("Back to selection");
-  assert.equal(
-    await page.locator("main table button[aria-pressed=true]").count(),
-    1,
-  );
+  await click("Review · This computer · Home · Codex · Deploy");
   await page.locator("aside").getByTitle("Review", { exact: true }).click();
   await click("Deploy Review");
   await page.getByRole("button", { name: "Review deployment" }).waitFor();
@@ -59,15 +62,11 @@ test("marketplace and deployment keep their work across main pages", async (t) =
       name: "Review · This computer · Home · Claude Code · On",
     })
     .waitFor();
-  await click("List");
-  await page
-    .getByRole("button", { name: /\d+ resources?$/ })
-    .first()
-    .click();
+  await click("More for Review");
+  await page.getByRole("menuitem", { name: "Claude Code" }).click();
   await click("Review removal");
   await click("Remove from Claude Code");
   await page.getByText("Nothing is deployed here.").waitFor();
-  await click("Grid");
 });
 
 test("library scope and reader filters combine several choices without native popups", async (t) => {
@@ -373,7 +372,7 @@ test("workspace panels resize, collapse and remember their widths", async (t) =>
 });
 
 test("a collection row stages visible harnesses and keeps deployed ones", async (t) => {
-  const { page, click, left } = await desktop(t);
+  const { page, click, left, grid } = await desktop(t);
   const request = {
     action: "switch",
     target: { group: "Review", harness: "Grok", project: null },
@@ -381,7 +380,7 @@ test("a collection row stages visible harnesses and keeps deployed ones", async 
   };
   left.execute({ ...request, review: left.execute(request).review });
   await click("Rescan");
-  await click("Deploy & sync");
+  await grid();
   const row = page.locator('tr[data-group="Review"]');
   const heading = row.locator("th button");
   const active = row.locator('td[data-harness="Grok"] button');
@@ -415,8 +414,8 @@ test("a collection row stages visible harnesses and keeps deployed ones", async 
 });
 
 test("Grok stays selectable when Claude Code is staged with isolation on", async (t) => {
-  const { page, click } = await desktop(t);
-  await click("Deploy & sync");
+  const { page, click, grid } = await desktop(t);
+  await grid();
   const cell = (harness) =>
     page.getByRole("button", {
       name: `Review · This computer · Home · ${harness} · Off`,
@@ -431,7 +430,7 @@ test("Grok stays selectable when Claude Code is staged with isolation on", async
 });
 
 test("a harness reading Claude Code's skill folder shows the collection as provided", async (t) => {
-  const { page, click, left } = await desktop(t);
+  const { page, click, left, grid } = await desktop(t);
   const target = { group: "Review", harness: "Claude Code", project: null };
   const preview = left.execute({ action: "switch", target, enable: true });
   left.execute({
@@ -441,7 +440,7 @@ test("a harness reading Claude Code's skill folder shows the collection as provi
     review: preview.review,
   });
   await click("Rescan");
-  await click("Deploy & sync");
+  await grid();
   // Deployment isolation starts on, so OpenCode doesn't load Claude Code's skill and
   // its cell stays available. Codex reads only its own folder.
   const cell = (harness, state) =>

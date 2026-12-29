@@ -130,7 +130,8 @@ impl Library {
                     std::time::SystemTime::now(),
                 );
             }
-            Request::Suggest { folders, online } => return self.suggest(folders, online),
+            Request::Suggest { folders } => return self.suggest(folders),
+            Request::Weigh { groups } => return self.weigh(&groups),
             Request::Commands { harnesses } => {
                 let catalog = LockedLibrary::open(&self.root)?.state.catalog;
                 return activity::commands::report(
@@ -410,7 +411,6 @@ impl Session<'_> {
         state.catalog = catalog;
         state.catalog.prune();
         state.profiles.prune(&state.catalog);
-        suggest::prune(&mut state.suited, &state.catalog);
         let groups = &state.catalog.groups;
         state
             .setups
@@ -450,6 +450,7 @@ impl Session<'_> {
             | Request::Usage { .. }
             | Request::Activity { .. }
             | Request::Suggest { .. }
+            | Request::Weigh { .. }
             | Request::Commands { .. }
             | Request::Sessions(_)
             | Request::Trial(_)
@@ -632,9 +633,8 @@ impl Session<'_> {
             Request::Batch {
                 version,
                 rows,
-                projects,
                 review,
-            } => return self.batch(version, &rows, &projects, review),
+            } => return self.batch(version, &rows, review),
             Request::Refresh {
                 target,
                 adopt,

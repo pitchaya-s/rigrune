@@ -90,13 +90,13 @@ Keep your collections in a [private Git repository](docs/sync.md) and get them o
 
 ### Project setup
 
-RigRune reads what a project uses, such as Next.js, Stripe or Docker, and [picks what suits it](docs/projects.md) from your library. You review the picks, and only that project gets them.
+RigRune reads what a project uses, such as Next.js, Stripe or Docker, and [suggests the collections](docs/projects.md) in your library that are about it. Add them whole or leave skills out, and only that project gets them.
 
 A repository can also list what it needs in an `apm.yml`, the project file of Microsoft's Agent Package Manager. Whoever clones it gets the same skills, agents, commands and MCP servers in one step, at the same commits. RigRune writes the file from a collection too.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-suggest-dark.png">
-  <img src="docs/assets/readme-suggest-light.png" alt="Suggestions for a project: what it uses, the file that says so, and a skill from the library for each">
+  <img src="docs/assets/readme-suggest-light.png" alt="A project with one collection deployed, and suggested collections with the file that says why. One of them is staged for Codex and Claude Code">
 </picture>
 
 ### Shared MCP servers

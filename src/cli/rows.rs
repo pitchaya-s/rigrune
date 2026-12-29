@@ -8,7 +8,6 @@ use super::{
 use crate::{
     Request, Target,
     deploy::{Action, Existing, batch::Selection},
-    library::suggest::Choice,
 };
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
@@ -29,14 +28,14 @@ pub(super) struct Answers {
 }
 
 /// `together` sends even one row as a batch, which is how the library notices
-/// a switch to another profile. It holds what projects get in the same step.
+/// a switch to another profile, and which adds new projects.
 pub(super) fn review(
     c: &Client,
     scan: &Value,
     mut rows: Vec<Selection>,
     answers: &Answers,
     minutes: Option<u32>,
-    together: Option<Vec<Choice>>,
+    together: bool,
     consent: Consent,
 ) -> Result<()> {
     let names = Names::new(c, scan);
@@ -70,11 +69,10 @@ pub(super) fn review(
     };
     let version = scan["version"].as_u64().context("Missing version")?;
     let request = |rows: &[Selection], review: Option<String>| -> Result<Request> {
-        let (None, [row]) = (&together, rows) else {
+        let (false, [row]) = (together, rows) else {
             return Ok(Request::Batch {
                 version,
                 rows: serde_json::from_value(serde_json::to_value(rows)?)?,
-                projects: together.clone().unwrap_or_default(),
                 review,
             });
         };
@@ -137,9 +135,6 @@ pub(super) fn review(
         return c.print(&c.call(request(&rows, Some(review))?)?);
     }
 
-    // What the projects get comes before the changes to files.
-    let library = together.as_ref().filter(|projects| !projects.is_empty());
-    let library = library.map(|_| (String::new(), "Your library".into()));
     let places = rows.iter().map(|row| {
         let Target {
             group,
@@ -159,7 +154,7 @@ pub(super) fn review(
         let place = names.place(path.as_deref());
         (line, format!("{verb} {group} {to} {harness} in {place}"))
     });
-    let sections = library.into_iter().chain(places).collect::<Vec<_>>();
+    let sections = places.collect::<Vec<_>>();
     review::finish(c, consent.yes, &plan, &sections, names.home, |review| {
         if !answers.no_test {
             test(c, &plan["servers"], consent.yes)?;

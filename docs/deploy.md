@@ -25,22 +25,34 @@ A new worktree has only what's committed, so a deployment you didn't commit isn'
 - Turn on **Copy into projects**, deploy to the project and commit the result. Every new worktree has it.
 - Keep it out of Git. Claude Code uses the skills, agents and commands of the main checkout when the worktree has none of its own. For anything else, list the ignored files in [`.worktreeinclude`](https://code.claude.com/docs/en/worktrees), which Claude Code and the Codex app copy into the worktrees they create. Codex skips links, so use copies.
 
-## Review a project deployment
+## Deploy to Home or a project
 
-1. Open **Deploy & sync → Deploy** and choose **Add project**. RigRune suggests folders where you have used Claude Code or Codex, or you can type a path.
-2. Select the machine and project beside **Where**.
-3. Select a cell for one harness, or select the row label to deploy to all visible harnesses at that location. Select the label again to clear the row's staged changes. Existing deployments stay as they are.
-4. Choose **Review**. Check paths, possible readers and anything left out on each machine, and [choose a version](#choose-between-versions) where a different one is already there.
-5. Choose **Apply changes**. RigRune [tests new MCP servers](#test-before-deploying) first. The grid comes back with the result, and **History** can undo it. A failure on one machine leaves successful changes on the others in place, and the review stays open to show it.
+1. Open **Deploy & sync → Deploy** and choose **Home** or a project on the left. Folders where you used Claude Code or Codex are listed under **Found on this computer**. For another one, choose **Add project**.
+2. Check **Deploy to**. It starts with the harnesses that you use there.
+3. Choose **Add** beside a collection. What [suits the project](projects.md#get-suggestions-from-your-library) comes first, then the rest of your library. To find something in a large library, search for a technology, a collection or a skill.
+4. To leave something out, select the collection to open it and clear its checkbox. When a search finds one skill in a collection, **Add only that one** leaves the others out.
+5. Choose **Review**. Check paths, possible readers and anything left out on each machine, and [choose a version](#choose-between-versions) where a different one is already there.
+6. Choose **Apply changes**. RigRune [tests new MCP servers](#test-before-deploying) first. The list comes back with the result, and **History** can undo it. A failure on one machine leaves successful changes on the others in place, and the review stays open to show it.
 
-![Deployment grid with Review demo staged for Codex at Home](assets/deploy-light.png#only-light){ .preview loading=lazy }
-![Deployment grid with Review demo staged for Codex at Home](assets/deploy-dark.png#only-dark){ .preview loading=lazy }
+![A project with Next.js deployed, Prisma staged and suggested collections, one of them open](assets/deploy-light.png#only-light){ .preview loading=lazy }
+![A project with Next.js deployed, Prisma staged and suggested collections, one of them open](assets/deploy-dark.png#only-dark){ .preview loading=lazy }
 
-**Suggest for projects** picks what suits each project from your library. See [Get suggestions](projects.md#get-suggestions-from-your-library).
+Each circle beside a collection is one harness. Select it to change only that harness. A dashed circle is a staged change, and **Clear all** discards those. **…** opens the other actions, such as a time limit.
 
-The dashed cell is a staged change. **Clear all** discards the selection before review. To target a repository instead of Home, select its project destination first. **Display** groups the rows by collection or location, shows only what is deployed, and picks which harnesses and collections appear.
+The page says about how many tokens the collections take at the start of a session, because each harness lists the skills it has there.
+
+### Compare places in the grid
+
+**Grid** shows what is deployed in several places side by side. It starts with every place that has a deployment. Choose others beside **Where**.
+
+![The deployment grid, with four collections against the harnesses in Home and two projects](assets/grid-light.png#only-light){ .preview loading=lazy }
+![The deployment grid, with four collections against the harnesses in Home and two projects](assets/grid-dark.png#only-dark){ .preview loading=lazy }
+
+Select a cell to deploy or remove a collection for one harness, or a row's name to deploy it to every harness in view. Existing deployments stay as they are. **Display** groups the rows by collection or location, picks which harnesses and collections appear, and also shows the collections that aren't deployed.
 
 With several locations in view, select a collection to show or hide its locations. While they are hidden, its row says where it is: **1 of 3** means that it works in one of the three locations in view, and pointing at it lists them. With more than 10 collections, they start hidden. **Display → Expand all collections** opens them all.
+
+### Deploy from the command line
 
 For example, preview giving Claude Code the **Frontend** collection in the **shop** project for an hour.
 
@@ -60,6 +72,7 @@ A destination often holds a copy already. RigRune compares it with the one you'r
 | A different version | The review shows what would change. Choose **Keep existing** or **Replace**. |
 | A different version that another deployment uses as its source | You can only keep it. |
 | Another member of the same collection | It stays, and the review lists the other version as **Left out**. |
+| A different one with the same name, from another collection | It stays, and the review lists the new one as **Left out**. |
 
 When a collection holds two different versions that would go to the same place, the review asks which one to use. Everything you don't have to choose about deploys as usual.
 
@@ -71,13 +84,13 @@ From the command line, `rigrune deploy` asks about each one and can show what di
 rigrune deploy Frontend claude --replace review --keep all
 ```
 
-**Already there** in the grid means the harness already reads the whole collection from where it is, so there is nothing to deploy.
+A check mark without a circle means **Already there**: the harness already reads the whole collection from where it is, so there is nothing to deploy.
 
-`--adopt`, or **Also manage what is already here** under **Options**, is for resources that only exist at the destination. It moves skill folders into RigRune's library and leaves a live link in their place, and MCP servers can then be turned off with the collection. Selecting an **Already there** cell turns this option on.
+`--adopt`, or **Also manage what is already here** under **Options**, is for resources that only exist at the destination. It moves skill folders into RigRune's library and leaves a live link in their place, and MCP servers can then be turned off with the collection. Selecting that check mark turns this option on.
 
 ## Remove a deployment
 
-Select its cell in the grid, then choose **Review** and **Apply changes**. To clear a whole project or Home, switch to **List** and choose **Remove all** beside its name. From the command line, repeat the command that deployed it with `--disable`.
+Select its circle, then choose **Review** and **Apply changes**. To clear a whole project or Home, choose **Remove all** beside **In this project** or **In Home**. From the command line, repeat the command that deployed it with `--disable`.
 
 Removing a deployment leaves the harness as it was before:
 
@@ -294,9 +307,9 @@ Most harnesses run a project's hooks only once you trust the folder. Codex also 
 
 ## Update a deployment
 
-Links show an edited skill at once. Everything else needs an update: a collection that gained or lost resources, a copy or [translation](#share-agents-and-commands-between-harnesses) of a file you edited, a hook or MCP server that changed, and anything you [updated from GitHub](discover.md#update-what-you-installed). Those deployments show **Update available** in the grid, and **Deploy & sync** in the sidebar counts them.
+Links show an edited skill at once. Everything else needs an update: a collection that gained or lost resources, a copy or [translation](#share-agents-and-commands-between-harnesses) of a file you edited, a hook or MCP server that changed, and anything you [updated from GitHub](discover.md#update-what-you-installed). Those deployments show **Update available**, and **Deploy & sync** in the sidebar counts them.
 
-Choose **Review updates** above the grid to go through all of them in one review, or select a single cell.
+Choose **Review updates** at the top to go through all of them in one review, or select a single circle.
 
 From the command line, `rigrune deployments` shows where an update is waiting. Update everything in one review, or one deployment.
 
@@ -310,7 +323,7 @@ Use `--exclude NAME` to leave a resource out. It stays out on later updates unle
 
 ## When deployed files change
 
-A harness, another tool or a person can edit or delete what you deployed. The grid then shows **Update available**, and **Scan notices** names the file. Select the cell to update it.
+A harness, another tool or a person can edit or delete what you deployed. The Deploy page then shows **Update available**, and **Scan notices** names the file. Select the circle to update it.
 
 | What happened | When you update | When you remove the deployment |
 | --- | --- | --- |
@@ -320,7 +333,7 @@ A harness, another tool or a person can edit or delete what you deployed. The gr
 
 Keeping an edited version ends its deployment there. It's listed in your library again, and later updates leave it out. A replaced one moves to **History**.
 
-If you delete or move a project's folder, the grid marks the project and stops offering updates for it. Select its deployments to remove them, then remove the project under **Settings → Projects**. After a move, add the new folder and select the same cells there. Copies that match are [replaced for you](#choose-between-versions), and links that already lead to your library can be managed again.
+If you delete or move a project's folder, the Deploy page marks the project and stops offering updates for it. Select its deployments to remove them, then remove the project under **Settings → Projects**. After a move, add the new folder and deploy the same collections there. Copies that match are [replaced for you](#choose-between-versions), and links that already lead to your library can be managed again.
 
 Renaming or moving a collection doesn't touch its files. Its deployments and restore points follow the new name.
 

@@ -162,9 +162,13 @@ function Destination({ section, home }: { section: Section; home: string }) {
           </span>
         </li>
       )}
-      {changes.map((line, i) => (
+      {bundled(changes).map((lines, i) => (
         <li key={i} className="px-3 py-1.5">
-          <PlannedLine line={line} home={home} />
+          {lines.length === 1 ? (
+            <PlannedLine line={lines[0]} home={home} />
+          ) : (
+            <Bundle lines={lines} home={home} />
+          )}
         </li>
       ))}
       {notes.length > 0 && (
@@ -186,6 +190,59 @@ function Destination({ section, home }: { section: Section; home: string }) {
         </li>
       )}
     </>
+  );
+}
+
+/** Where a line puts something: the folder, and the name in it. */
+function destinationOf({ kind, text }: Line) {
+  const [first, second = ""] = text.split(" → ");
+  const path =
+    kind === "Live link"
+      ? first
+      : kind === "Copy"
+        ? second
+        : kind === "Remove"
+          ? text.split(". A backup")[0]
+          : "";
+  const at = path.lastIndexOf("/");
+  return at > 0 && { folder: path.slice(0, at), name: path.slice(at + 1) };
+}
+/** A few lines read well one by one. More of them in one folder go together. */
+const few = 5;
+function bundled(changes: Line[]) {
+  const all = new Map<string, Line[]>();
+  changes.forEach((line, i) => {
+    const to = destinationOf(line);
+    const key = to ? line.kind + "\n" + to.folder : String(i);
+    all.set(key, [...(all.get(key) ?? []), line]);
+  });
+  return [...all.values()].flatMap((lines) =>
+    lines.length > few ? [lines] : lines.map((line) => [line]),
+  );
+}
+
+function Bundle({ lines, home }: { lines: Line[]; home: string }) {
+  const all = lines.map((line) => destinationOf(line));
+  const folder = all[0] ? all[0].folder : "";
+  return (
+    <details>
+      <summary className="flex items-start gap-3 p-0 before:order-1 before:mt-1.5">
+        <span className="grid min-w-0 flex-1 grid-cols-[min(28%,9rem)_minmax(0,1fr)] gap-x-3">
+          <span className="font-medium">{lines[0].kind}</span>
+          <span className="text-muted">
+            {lines.length} in {compact(folder, home)}
+            <span className="line-clamp-2 text-xs">
+              {all.map((to) => to && to.name).join(", ")}
+            </span>
+          </span>
+        </span>
+      </summary>
+      <div className="mt-1.5 grid gap-1.5 border-t border-hairline pt-1.5 text-xs">
+        {lines.map((line, i) => (
+          <PlannedLine key={i} line={line} home={home} />
+        ))}
+      </div>
+    </details>
   );
 }
 

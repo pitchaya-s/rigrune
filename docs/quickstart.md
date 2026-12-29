@@ -44,7 +44,7 @@ echo "$demo"
 
 === "Desktop"
 
-    Open **Deploy & sync**. In the **Review demo** row, select the **Codex** cell at **Home**, then choose **Review 1 destination**. Selecting the row label stages every visible harness. Stop before confirming to leave the target unchanged.
+    Open **Deploy & sync** and choose **Home**. Beside **Deploy to**, turn on **Codex** only. Choose **Add** beside **Review demo**, then **Review 1 destination**. Stop before confirming to leave the target unchanged.
 
 === "CLI"
 
@@ -70,7 +70,7 @@ rigrune deploy "Review demo" codex
 rigrune deployments
 ```
 
-To remove the deployment, select its cell in **Deploy & sync**, choose **Review 1 destination**, then **Apply changes**. From the command line, add `--remove`.
+To remove the deployment, select its check mark in **Deploy & sync**, choose **Review 1 destination**, then **Apply changes**. From the command line, add `--remove`.
 
 ```bash
 rigrune deploy "Review demo" codex --remove

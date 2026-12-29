@@ -360,6 +360,9 @@ export function App() {
                   setSearch({ query });
                   changePage("discover");
                 }}
+                openCollection={(name) =>
+                  model.actions.navigate("group:" + name)
+                }
                 staged={staged}
                 setStaged={setStaged}
                 mode={mode}

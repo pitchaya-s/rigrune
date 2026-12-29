@@ -85,7 +85,7 @@ function useDevicePreferences() {
   const searchSessions = useFlag("sessions:search", true);
   const fontSize = useStored("editor:fontSize", 14, oneOf(fontSizes));
   const discoverView = useView("discover:view", "list");
-  const deployView = useView("deploy:view");
+  const deployView = useView("deploy:view", "list");
   const hiddenHarnesses = useStored("deploy:hidden-harnesses", [], isStrings);
   const hiddenCollections = useStored(
     "deploy:hidden-collections",

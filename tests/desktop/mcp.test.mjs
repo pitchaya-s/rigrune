@@ -346,7 +346,7 @@ test("Consolidate equivalent native servers, inspect their tools and separate ag
 });
 
 test("deploying a server that doesn't start warns first", async (t) => {
-  const { left, page, click } = await desktop(t);
+  const { left, page, click, grid } = await desktop(t);
   const file = join(left.home, ".claude.json");
   writeFileSync(file, '{"mcpServers":{"docs":{"command":"no-such-docs"}}}');
   const { catalog, version } = left.execute({ action: "scan" });
@@ -354,7 +354,7 @@ test("deploying a server that doesn't start warns first", async (t) => {
   catalog.labels[`mcp:${file}#docs`] = labels;
   left.execute({ action: "save", catalog, version });
   await page.reload();
-  await click("Deploy & sync");
+  await grid();
   await click("Review · This computer · Home · Codex · Off");
   await click("Review 1 destination");
   await click("Apply changes");

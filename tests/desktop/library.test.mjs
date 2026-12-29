@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { chooseOption, desktop } from "./fixture.mjs";
 
 test("collection merge, divergence and recovery after a lost deployment reply", async (t) => {
-  const { page, left, right, click } = await desktop(t);
+  const { page, left, right, click, grid } = await desktop(t);
   await page.locator("aside button").filter({ hasText: "Review" }).click();
   await page.getByRole("button", { name: "Collection actions" }).click();
   await page.getByRole("menuitem", { name: "Share…" }).click();
@@ -34,7 +34,7 @@ test("collection merge, divergence and recovery after a lost deployment reply", 
   right.edit("remote");
   await click("Compare again");
   await page.getByText("Changed on both", { exact: true }).waitFor();
-  await click("Deploy");
+  await grid();
   for (const machine of ["This computer", "lab"]) {
     await click(machine + " · ~/project");
     for (const harness of ["Codex", "Claude Code"])
@@ -84,6 +84,14 @@ test("library and deployment controls pass automated accessibility checks", asyn
   await page.emulateMedia({ colorScheme: "dark" });
   await check();
   await click("Deploy & sync");
+  await click("Codex");
+  await click("Review · This computer · Home · Codex · Off");
+  await page
+    .locator("main")
+    .getByRole("button", { name: "Review", exact: true })
+    .click();
+  await check();
+  await click("Grid");
   await check();
   await click("Machines");
   await check();
@@ -101,7 +109,7 @@ test("library and deployment controls pass automated accessibility checks", asyn
 });
 
 test("resource icons persist across reloads, appear in deployment and reset to automatic", async (t) => {
-  const { page, click } = await desktop(t);
+  const { page, click, grid } = await desktop(t);
   const row = page.locator("main [draggable=true]").first();
   await row.click();
   await click("Change resource icon");
@@ -110,7 +118,7 @@ test("resource icons persist across reloads, appear in deployment and reset to a
   await row.locator('[data-resource-icon="react"]').waitFor();
   await page.reload();
   await row.locator('[data-resource-icon="react"]').waitFor();
-  await click("Deploy & sync");
+  await grid();
   await click("Review · This computer · Home · Codex · Off");
   await click("Options");
   await page
@@ -158,7 +166,7 @@ test("the icon picker pages and filters local library artwork", async (t) => {
 });
 
 test("collection folder colors persist, follow nested renames, and reset independently", async (t) => {
-  const { page, click, left } = await desktop(t);
+  const { page, click, left, grid } = await desktop(t);
   const sidebar = (name) =>
     page.locator("aside").getByTitle(name, { exact: true });
   const dialog = page.locator("dialog");
@@ -188,7 +196,7 @@ test("collection folder colors persist, follow nested renames, and reset indepen
   await page.getByLabel("Rename collection").press("Enter");
   await sidebar("Work/Notes").waitFor();
   assert.deepEqual(colors(), { Work: "#335577", "Work/Notes": "#b43579" });
-  await click("Deploy & sync");
+  await grid();
   await page
     .locator('tr[data-group="Work"] th svg[fill="#33557733"]')
     .first()
@@ -337,7 +345,7 @@ test("long collection names stay on one line in navigation and before search", a
 });
 
 test("collection icons appear across views and can be reset without losing color", async (t) => {
-  const { page, click, left } = await desktop(t);
+  const { page, click, left, grid } = await desktop(t);
   const sidebar = (name) =>
     page.locator("aside").getByTitle(name, { exact: true });
   const icons = () =>
@@ -375,7 +383,7 @@ test("collection icons appear across views and can be reset without losing color
     Team: "react",
     "Team/Notes": "lucide:telescope",
   });
-  await click("Deploy & sync");
+  await grid();
   await page
     .locator('tr[data-group="Team"] th')
     .locator(react)

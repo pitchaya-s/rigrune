@@ -7,6 +7,7 @@ use super::{
 use crate::Request;
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 /// How a reviewed change goes ahead.
 #[derive(clap::Args, Default)]
@@ -144,7 +145,7 @@ fn show(plan: &Value, sections: &[(String, String)], home: &str) -> Result<()> {
         lines.sort_by_key(|(kind, _)| (routine(kind), !attention(kind)));
         let width = lines.iter().map(|(kind, _)| kind.chars().count());
         let width = width.filter(|n| *n <= 24).max().unwrap_or(0);
-        for (kind, detail) in lines {
+        for (kind, detail) in bundled(lines) {
             let mark = if attention(&kind) { '!' } else { ' ' };
             match kind.is_empty() {
                 true => write_line(format!("  {detail}"))?,
@@ -153,6 +154,43 @@ fn show(plan: &Value, sections: &[(String, String)], home: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Many links or copies in one folder read better as a list of names.
+fn bundled(lines: Vec<(String, String)>) -> Vec<(String, String)> {
+    const FEW: usize = 5;
+    let place = |(kind, detail): &(String, String)| {
+        let mut ends = detail.split(" → ");
+        let path = match kind.as_str() {
+            "Live link" => ends.next()?,
+            "Copy" => ends.nth(1)?,
+            "Remove" => detail.split(". A backup").next()?,
+            _ => return None,
+        };
+        let (folder, name) = path.rsplit_once('/')?;
+        Some(((kind.clone(), folder.to_owned()), name.to_owned()))
+    };
+    let mut names = BTreeMap::<_, Vec<String>>::new();
+    for (key, name) in lines.iter().filter_map(place) {
+        names.entry(key).or_default().push(name);
+    }
+    let each = lines.into_iter().filter_map(|line| {
+        let Some((key, _)) = place(&line) else {
+            return Some(line);
+        };
+        match names.get(&key) {
+            Some(all) if all.len() > FEW => {
+                let all = names.remove(&key)?;
+                let detail = format!("{} in {}: {}", all.len(), key.1, all.join(", "));
+                names.insert(key.clone(), vec![]);
+                Some((key.0, detail))
+            }
+            // Said with the first one.
+            Some(all) if all.is_empty() => None,
+            _ => Some(line),
+        }
+    });
+    each.collect()
 }
 
 /// One answer for a resource whose place is taken by a different version.

@@ -1,13 +1,16 @@
 use super::*;
 
-/// The library with a few guides, and a project that uses React.
+/// The library with a few guides, by collection.
 fn guides(f: &Fixture) -> Result<()> {
     for (name, about, group) in [
         ("react-best-practices", "React components", "Frontend/React"),
-        ("react-forms", "Forms in React", "Frontend/React"),
+        ("form-design", "Forms that people finish", "Frontend/React"),
+        ("react-motion", "Move things", "Frontend/React/Animation"),
         ("react-native-expert", "React Native apps", "Mobile"),
+        ("lightning", "React in Salesforce", "Salesforce/React"),
+        ("vitest", "Tests with Vitest", "Vitest and Jest"),
+        ("jest", "Tests with Jest", "Vitest and Jest"),
         ("vue", "Vue components", "Frontend/Vue"),
-        ("pinia", "Pinia stores for Vue", "Frontend/Vue"),
     ] {
         let folder = f.source.join(name);
         fs::create_dir(&folder)?;
@@ -20,113 +23,78 @@ fn guides(f: &Fixture) -> Result<()> {
             labels.groups.insert(group.into());
         })?;
     }
-    uses(f, &["react", "vite"])
+    Ok(())
 }
 
-fn uses(f: &Fixture, names: &[&str]) -> Result<()> {
-    let names = names.iter().map(|name| (*name, "1"));
-    let names = names.collect::<std::collections::BTreeMap<_, _>>();
-    let text = json!({ "dependencies": names }).to_string();
-    Ok(fs::write(f.project.join("package.json"), text)?)
-}
-
-fn suggest(f: &Fixture) -> Result<Value> {
-    let folders = Some(vec![f.project.clone()]);
-    let online = false;
-    let mut found = f.lib.execute(Request::Suggest { folders, online })?;
+fn suggest(f: &Fixture, folder: &Path) -> Result<Value> {
+    let folders = Some(vec![folder.to_owned()]);
+    let mut found = f.lib.execute(Request::Suggest { folders })?;
     Ok(found["projects"][0].take())
 }
 
-/// The names of what is picked.
-fn picks(found: &Value) -> Vec<String> {
-    let all = found["technologies"].as_array().unwrap().iter();
-    let items = all.filter_map(|one| {
-        let mut items = one["items"].as_array().unwrap().iter();
-        items.find(|item| item["id"] == one["pick"])
-    });
-    items
-        .map(|item| item["name"].as_str().unwrap().to_owned())
-        .collect()
-}
+#[test]
+fn a_project_gets_the_collections_for_what_it_uses() -> Result<()> {
+    let f = Fixture::new()?;
+    guides(&f)?;
+    // Not one of the projects yet.
+    let shop = f.project.with_file_name("shop");
+    fs::create_dir(&shop)?;
+    let uses = json!({ "dependencies": { "react": "1", "vite": "1", "vitest": "1" } });
+    fs::write(shop.join("package.json"), uses.to_string())?;
 
-/// Names go with the technology each is for.
-fn give(f: &Fixture, add: &[(&str, &str)], remove: &[&str]) -> Result<Value> {
+    let found = suggest(&f, &shop)?;
     let id = |name: &str| f.source.join(name).display().to_string();
-    let there = f.lib.execute(Request::Scan)?["assignments"] != json!([]);
+    let fits = found["collections"].as_array().unwrap().iter();
+    let fits = fits.map(|fit| (fit["group"].as_str().unwrap(), &fit["only"], &fit["of"]));
+    // All of React with what is in it, and one half of the other.
+    assert_eq!(
+        fits.collect::<Vec<_>>(),
+        [
+            ("Frontend/React", &Value::Null, &json!(3)),
+            ("Vitest and Jest", &json!([id("vitest")]), &json!(2)),
+        ]
+    );
+    assert_eq!(found["known"], false);
+    let missing = found["missing"].as_array().unwrap();
+    assert!(missing.iter().any(|one| one["name"] == "Vite"));
+    assert!(!missing.iter().any(|one| one["name"] == "React"));
+
+    // Deploying there adds the project.
     let change = |review: Value| -> Result<Value> {
         let version = f.lib.execute(Request::Scan)?["version"].take();
+        let target = |group: &str| json!({"group": group, "harness": "Codex", "project": shop});
         f.lib.execute(serde_json::from_value(json!({
             "action": "batch",
             "version": version,
-            "rows": [{
-                "target": {
-                    "group": "Projects/project", "harness": "Claude Code", "project": f.project,
+            "rows": [
+                { "target": target("Frontend/React"), "action": "enable" },
+                {
+                    "target": target("Vitest and Jest"),
+                    "action": "enable",
+                    "exclude": [id("jest")],
                 },
-                "action": if there { "refresh" } else { "enable" },
-            }],
-            "projects": [{
-                "folder": f.project,
-                "group": "Projects/project",
-                "add": add.iter().map(|(name, term)| (id(name), term)).collect::<std::collections::BTreeMap<_, _>>(),
-                "remove": remove.iter().map(|name| id(name)).collect::<Vec<_>>(),
-                "seen": ["react", "vue"],
-            }],
+            ],
             "review": review,
         }))?)
     };
     let plan = change(Value::Null)?;
     assert_eq!(plan["blocked"], json!([]), "{plan:#}");
-    change(plan["review"].clone())
-}
-
-#[test]
-fn a_project_gets_what_fits_it_and_only_new_things_later() -> Result<()> {
-    let f = Fixture::new()?;
-    guides(&f)?;
-    let found = suggest(&f)?;
-    assert_eq!(picks(&found), ["react-best-practices"]);
-    assert_eq!(found["group"], "Projects/project");
-    // The library has nothing for this one.
-    let all = found["technologies"].as_array().unwrap();
-    let vite = all.iter().find(|one| one["name"] == "Vite").unwrap();
-    assert_eq!(vite["items"], json!([]));
-
     let before = f.lib.execute(Request::Scan)?;
-    let link = |name: &str| f.project.join(".claude/skills").join(name);
-    let snap = give(&f, &[("react-best-practices", "react")], &[])?;
-    assert!(link("react-best-practices").exists());
-    assert!(!link("react-native-expert").exists());
-    let first = snap["history"]["restore"]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert_eq!(picks(&suggest(&f)?), Vec::<String>::new());
+    let has = |snap: &Value| {
+        let all = snap["catalog"]["projects"].as_array().unwrap();
+        all.iter().any(|path| *path == json!(shop))
+    };
+    assert!(!has(&before));
+    let snap = change(plan["review"].clone())?;
+    assert!(has(&snap));
+    let there = |name: &str| shop.join(".codex/skills").join(name).exists();
+    assert!(there("react-motion") && there("vitest") && !there("jest"));
 
-    // Undo leaves no trace, and everything is suggested again.
-    let after = f.lib.execute(Request::Restore { id: first })?;
-    assert_eq!(after["catalog"], before["catalog"]);
-    assert_eq!(after["assignments"], before["assignments"]);
-    assert_eq!(picks(&suggest(&f)?), ["react-best-practices"]);
-    give(&f, &[("react-best-practices", "react")], &[])?;
-
-    // The project moves to another framework.
-    uses(&f, &["vue", "pinia"])?;
-    let found = suggest(&f)?;
-    assert_eq!(found["members"][0]["gone"], "react");
-    // Someone decided about Vue above, but not about this.
-    assert_eq!(picks(&found), ["pinia"]);
-    give(&f, &[("pinia", "pinia")], &["react-best-practices"])?;
-    assert!(link("pinia").exists() && !link("react-best-practices").exists());
-
-    // The record follows a new name.
-    let version = f.lib.execute(Request::Scan)?["version"].as_u64().unwrap();
-    f.lib.execute(Request::Rename {
-        version,
-        from: "Projects".into(),
-        to: "Repositories".into(),
-    })?;
-    let found = suggest(&f)?;
-    assert_eq!(found["group"], "Repositories/project");
-    assert_eq!(found["reviewed"], true);
+    let found = suggest(&f, &shop)?;
+    let mut fits = found["collections"].as_array().unwrap().iter();
+    assert!(fits.all(|fit| fit["have"] == json!(["Codex"])));
+    let groups = ["Vitest and Jest".to_owned()].into();
+    let tokens = f.lib.execute(Request::Weigh { groups })?;
+    assert_eq!(tokens["tokens"].as_object().unwrap().len(), 2);
     Ok(())
 }

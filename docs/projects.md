@@ -1,42 +1,41 @@
 # Set up a project
 
-There are two ways to give a project what it needs. RigRune can [pick from your library](#get-suggestions-from-your-library) by what the project uses, or [install what the project's own file asks for](#install-what-a-project-asks-for).
+There are two ways to give a project what it needs. RigRune can [suggest collections from your library](#get-suggestions-from-your-library) by what the project uses, or [install what the project's own file asks for](#install-what-a-project-asks-for).
 
 ## Get suggestions from your library
 
-RigRune reads which frameworks, services and tools a project uses, and picks the skills and agents in your library that are about them. Each project gets a collection of its own, such as **Projects/storefront**, that is deployed only there.
+RigRune reads which frameworks, services and tools a project uses, and lists the collections in your library that are about them. You add the ones you want, whole or without the resources you clear.
 
-1. Open **Deploy & sync → Deploy** and choose **Suggest for projects**. The list has the projects you added, and other folders where you used Claude Code or Codex.
-2. Select a project. Each row is something the project uses, with the file that says so and what RigRune picked for it. To pick something else, choose **more** at the end of the row. To leave it out, clear the checkbox.
+1. Open **Deploy & sync → Deploy** and choose the project on the left. Folders where you used Claude Code or Codex are listed under **Found on this computer**.
+2. Look at **Suggested for this project**. Each collection says what in the project it is about, and in which file. Select it to see what is inside, and clear the checkbox of anything to leave out.
 3. Check **Deploy to**. It starts with the harnesses that you use in this project.
-4. Choose **Review**. To set up several projects at once, tick them in the list first.
-5. Choose **Apply changes**. **History** can undo it.
+4. Choose **Add**, or **Add all** beside the heading.
+5. Choose **Review**, then **Apply changes**. **History** can undo it.
 
 ```bash
 cd ~/code/storefront
 rigrune project suggest
-rigrune project suggest --more                          # what else fits
-rigrune project suggest --skip Docker --add stripe-cli
-rigrune project suggest --all                           # every project
+rigrune project suggest --skip Docker         # a collection or a technology
+rigrune project suggest --all                 # every project
 ```
 
-![The suggestions for a project, with what it uses, the file that says so and a skill for each](assets/suggest-light.png#only-light){ .preview loading=lazy }
-![The suggestions for a project, with what it uses, the file that says so and a skill for each](assets/suggest-dark.png#only-dark){ .preview loading=lazy }
+![The suggestions for a project, with the file that says why, and one collection open](assets/suggest-light.png#only-light){ .preview loading=lazy }
+![The suggestions for a project, with the file that says why, and one collection open](assets/suggest-dark.png#only-dark){ .preview loading=lazy }
 
 Suggestions only come from your library. For what your library has nothing about, the page has buttons that search [Discover](discover.md).
 
 ### How RigRune picks
 
 - It reads package files such as `package.json`, `pyproject.toml`, `Cargo.toml` and `go.mod`, along with Dockerfiles, Compose files, GitHub workflows and Terraform files. It also looks at the names of files and the languages of the code. It doesn't read source code or `.env` files.
-- It picks one resource for a technology, and at most 14 for a project. What the project is built on comes first. MCP servers are listed with the others, but you pick those yourself.
-- Your favorites and skills made by the technology's own team are ahead of others. When several skills could fit, it also counts how many people installed each one from [skills.sh](https://skills.sh). You can [turn that lookup off](privacy.md#hosts-rigrune-contacts).
+- It compares those technologies with the names of your collections and of what is in them. A collection named **React** comes whole. For one about several things, such as **PyTorch, JAX and TensorFlow**, it ticks only what is about the ones you use.
+- It can't tell which skills inside a collection help you most, so that choice is yours. Narrow collections get better suggestions than one called **Web**.
 - What already loads in the project, from Home or from its own files, isn't suggested again.
 
-The page says about how many tokens the picks take at the start of every session, because each harness lists the skills it has there.
+RigRune does this on your machine and sends nothing.
 
-### When the project changes
+The page says about how many tokens the collections take at the start of every session, because each harness lists the skills it has there.
 
-Come back whenever you like. RigRune only suggests something for what is new in the project. What you left out stays out, and what was for something the project no longer uses is marked for removal. The collection is like any other, so you can also add to it in the library.
+When the project starts to use something new, its collections appear in the list the next time you open it.
 
 ## Install what a project asks for
 

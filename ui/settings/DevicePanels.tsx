@@ -382,7 +382,10 @@ export function WorkspaceSettings() {
         />
       ))}
       <h3>Deploy &amp; sync</h3>
-      <Row title="Deployment layout">
+      <Row
+        title="Deployment layout"
+        description="Add collections to one place in the list, or compare places in the grid."
+      >
         <ViewToggle
           label="Deployment layout"
           view={deployView[0]}

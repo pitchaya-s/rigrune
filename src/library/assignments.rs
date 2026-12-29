@@ -3,7 +3,6 @@ use super::{Session, profiles, suggest};
 use crate::{
     Target,
     deploy::{self, Action, Choices, Options, batch, recovery},
-    inventory::Inventory,
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
@@ -75,17 +74,14 @@ impl Session<'_> {
         &mut self,
         version: u64,
         rows: &[batch::Selection],
-        projects: &[suggest::Choice],
         review: Option<String>,
     ) -> Result<Value> {
         ensure!(
             version == self.store.state.version,
             "Library changed. Review this machine again."
         );
+        self.register(rows.iter().map(|row| (&row.target, row.action)))?;
         let inv = self.scan();
-        if !projects.is_empty() {
-            return self.arrange(&inv, rows, projects, review);
-        }
         let state = &self.store.state;
         let plan = batch::plan(&self.library.home, state, &inv, rows, self.now)?;
         let title = if let Some(review) = &review
@@ -102,29 +98,21 @@ impl Session<'_> {
         self.review_or_apply(plan, review, title)
     }
 
-    /// Give projects their collections, and deploy those.
-    fn arrange(
-        &mut self,
-        inv: &Inventory,
-        rows: &[batch::Selection],
-        projects: &[suggest::Choice],
-        review: Option<String>,
-    ) -> Result<Value> {
-        let (home, state) = (&self.library.home, &mut self.store.state);
-        let title = suggest::title(state, projects);
-        let first = suggest::arrange(home, state, inv, projects)?;
-        let plan = if rows.is_empty() {
-            let next = state.assignments.clone();
-            let mut plan = deploy::Plan {
-                next,
-                ..Default::default()
-            };
-            crate::compat::sync(home, state, inv, &mut plan)?;
-            plan
-        } else {
-            batch::plan(home, state, inv, rows, self.now)?
-        };
-        self.review_or_apply(suggest::join(first, plan, projects)?, review, title)
+    /// A folder becomes one of the projects with its first deployment. Only
+    /// applying the plan keeps that.
+    fn register<'a>(&mut self, rows: impl Iterator<Item = (&'a Target, Action)>) -> Result<()> {
+        for (target, action) in rows {
+            let projects = &mut self.store.state.catalog.projects;
+            if let Some(folder) = &target.project
+                && action == Action::Enable
+                && !projects.contains(folder)
+            {
+                let real = suggest::place(&self.library.home, folder)?;
+                ensure!(real == *folder, "Use the project's real folder");
+                projects.insert(real);
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn expire(&mut self) -> Result<Value> {

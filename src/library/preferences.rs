@@ -52,6 +52,7 @@ fn valid(key: &str, v: &Value) -> bool {
                     .all(|&field| positive(&p[field]))
             })
         }),
+        "deploy:place" => v.is_string(),
         "harness:order"
         | "sidebar:closed-folders"
         | "deploy:hidden-harnesses"

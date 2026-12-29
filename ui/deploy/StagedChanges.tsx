@@ -13,6 +13,7 @@ import {
 import { short } from "../app/navigation";
 import { toggle, type Assignment } from "../lib/types";
 import { adoptable } from "./destinations";
+import { leafOf } from "../lib/collections";
 import { inSentence } from "../lib/hosts";
 import { rowKey, type Row } from "./stations";
 import { stagedBar } from "./styles";
@@ -22,7 +23,23 @@ export const staging = {
   disable: "Remove",
   refresh: "Update",
 };
+const list = new Intl.ListFormat("en");
 const towards = { enable: "to", disable: "from", refresh: "for" };
+/** What is staged, with the harnesses of a collection together. */
+function summary(rows: Row[], place: (row: Row) => string) {
+  const all = new Map<string, Row[]>();
+  for (const row of rows) {
+    const key = JSON.stringify([row.action, row.target.group, place(row)]);
+    all.set(key, [...(all.get(key) ?? []), row]);
+  }
+  return [...all.values()]
+    .map(
+      (same) =>
+        `${staging[same[0].action]} ${leafOf(same[0].target.group)} ${towards[same[0].action]} ${list.format(same.map((r) => r.target.harness))}${place(same[0])}`,
+    )
+    .join(", ");
+}
+
 export function StagedChanges({
   rows,
   index,
@@ -54,12 +71,7 @@ export function StagedChanges({
         </em>
       </h2>
       <span className="min-w-0 flex-[1_1_200px] overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted">
-        {rows
-          .map(
-            (r) =>
-              `${staging[r.action]} ${r.target.group} ${towards[r.action]} ${r.target.harness}${place(r)}`,
-          )
-          .join(", ")}
+        {summary(rows, place)}
       </span>
       <button aria-expanded={details} onClick={() => setDetails(!details)}>
         {details ? "Hide options" : "Options"}

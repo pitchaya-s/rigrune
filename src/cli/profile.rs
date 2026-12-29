@@ -204,5 +204,5 @@ fn switch(c: &Client, name: &str, answers: &Answers, consent: Consent) -> Result
         );
         eprintln!("What is deployed now isn't in a profile. {how}");
     }
-    rows::review(c, &scan, rows, answers, None, Some(vec![]), consent)
+    rows::review(c, &scan, rows, answers, None, true, consent)
 }

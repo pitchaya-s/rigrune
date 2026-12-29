@@ -1,37 +1,30 @@
 //! Find what in the library is about the technologies of a project.
 //!
-//! A collection called "React" says more than a description that mentions it,
-//! and "react-native-expert" isn't about React. A guide to a technology comes
-//! before one about a part of it, so a project gets a few that it needs and
-//! not everything that has to do with it.
+//! A collection called "React" suits a project that uses React, all of it.
+//! From "Vitest and Jest" or "Desktop apps" it's only what is about something
+//! in the project. "react-native-expert" isn't about React.
 use super::{
     reader::{self, Stack},
     words::{Vocabulary, common, general, named, soft, stand_in, term, words},
 };
 use crate::{
     Catalog,
+    catalog::Memberships,
     inventory::{Inventory, Resource},
 };
+use serde::Serialize;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     ops::Range,
 };
 
 /// The folder for the collections of projects. What is in one of them says
 /// nothing about what a resource is for.
 pub(crate) const FOLDER: &str = "Projects";
-/// Every skill adds its description to each session, so a project gets few.
-const MOST: usize = 14;
-/// How many to show for a technology.
-const SHOWN: usize = 9;
-/// What a match has to reach to be suggested.
+/// What a match has to reach when its collection has another name.
 const ENOUGH: f32 = 0.7;
-/// The same for one that isn't a guide to the whole technology.
-const SURE: f32 = 0.95;
-/// When the library has only this many about a technology, a lower mark will
-/// do. They are what someone collected for it.
-const FEW: usize = 2;
-const LITTLE: f32 = 0.15;
+/// A collection goes in whole when this much of it fits.
+const MOSTLY: f32 = 0.6;
 
 /// What the name of a collection says it's about.
 struct Label {
@@ -52,13 +45,9 @@ struct Fact<'a> {
     mentions: HashSet<String>,
     /// Its name without the words that only say it's a guide.
     own: String,
-    /// The repository it's from, and who made that.
-    repo: Option<String>,
+    /// Who made the repository it's from.
     owner: String,
-    /// What it calls itself, when its folder has another name.
-    declared: Option<&'a str>,
     groups: Vec<&'a str>,
-    favorite: bool,
     /// It stands in for a service in tests, which isn't a guide to it.
     copy: bool,
 }
@@ -82,39 +71,52 @@ enum Way {
     Topic,
 }
 
-pub(crate) struct Candidate<'a> {
-    pub item: &'a Resource,
-    /// The technology, by the name to show and the one to compare.
-    tech: String,
+struct Candidate<'a> {
+    id: &'a str,
+    /// The technology, by the name to compare.
     term: String,
-    what: String,
-    file: String,
-    /// The collection that says what it's for.
-    pub group: Option<&'a str>,
-    pub repo: Option<String>,
-    pub installs: u64,
-    declared: Option<&'a str>,
-    weight: f32,
-    /// A rule knows the technology, so its name isn't private.
-    listed: bool,
+    /// The collections it's in, the one that says what it's for first.
+    groups: Vec<&'a str>,
     way: Way,
     score: f32,
 }
 
-/// Installs by repository and skill, both in lowercase.
-pub(crate) type Popular = HashMap<(String, String), u64>;
-
-/// A technology of a project, with what the library has about it.
-pub(crate) struct Offer<'a> {
-    pub tech: String,
-    pub term: String,
-    /// The word that says so, and the file it's in.
+/// A technology that a project uses, with the word that says so and the file
+/// it's in.
+#[derive(Clone, Serialize, PartialEq, Debug)]
+pub(crate) struct Reason {
+    pub name: String,
     pub what: String,
     pub file: String,
-    /// The best ones first. Empty when the library has nothing.
-    pub items: Vec<Candidate<'a>>,
-    /// The one to suggest.
-    pub pick: Option<usize>,
+    #[serde(skip)]
+    weight: f32,
+}
+
+/// A collection that suits a project.
+#[derive(Debug)]
+pub(crate) struct Fit<'a> {
+    pub group: &'a str,
+    /// The ones that matter most come first.
+    pub reasons: Vec<Reason>,
+    /// What fits, when the rest is about something else.
+    pub only: Option<BTreeSet<&'a str>>,
+}
+
+#[derive(Default)]
+struct Match<'a> {
+    /// The technologies it's for.
+    names: Vec<String>,
+    /// Others that something in it is a guide to.
+    guides: Vec<String>,
+    only: Option<BTreeSet<&'a str>>,
+}
+
+/// What the library has for a project.
+pub(crate) struct Found<'a> {
+    /// The most important ones first.
+    pub fits: Vec<Fit<'a>>,
+    /// Technologies that nothing in the library is about.
+    pub missing: Vec<Reason>,
 }
 
 fn label(name: &str, vocabulary: &Vocabulary) -> Label {
@@ -135,6 +137,21 @@ fn label(name: &str, vocabulary: &Vocabulary) -> Label {
         parts,
         names: names.into_iter().map(|(name, _)| name).collect(),
         more,
+    }
+}
+
+impl Label {
+    /// The technologies that all of the collection is for, when the project
+    /// uses every one of them.
+    fn whole(&self, project: &Project) -> Vec<String> {
+        let all = |names: &[String]| names.iter().all(|name| project.has(name));
+        if all(&self.parts) {
+            self.parts.clone()
+        } else if !self.more && all(&self.names) {
+            self.names.clone()
+        } else {
+            vec![]
+        }
     }
 }
 
@@ -202,14 +219,11 @@ impl<'a> Shelf<'a> {
                 words,
                 names,
                 mentions: mentions.into_iter().map(|(name, _)| name).collect(),
-                repo: repo.map(str::to_lowercase),
                 owner: super::words::words(owner.unwrap_or_default()).concat(),
-                declared: inventory.declared_names.get(&item.id).map(String::as_str),
                 groups: groups
                     .map(String::as_str)
                     .filter(|group| labels.contains_key(group))
                     .collect(),
-                favorite: meta.is_some_and(|meta| meta.favorite),
                 copy: said.iter().take(4).any(|word| stand_in(word)),
             }
         };
@@ -221,16 +235,93 @@ impl<'a> Shelf<'a> {
         }
     }
 
-    /// Everything that has to do with what a project uses.
-    pub fn about(&self, stack: &Stack) -> Vec<Candidate<'a>> {
+    /// The collections that suit a project.
+    pub fn suit(&self, stack: &Stack, members: &Memberships) -> Found<'a> {
         let project = Project::new(stack);
-        let mut found = vec![];
-        for fact in &self.facts {
-            if let Some(candidate) = self.compare(fact, &project) {
-                found.push(candidate);
+        let mut fits = BTreeMap::<&'a str, Match<'a>>::new();
+        for (group, labels) in &self.labels {
+            let names = labels[0].whole(&project);
+            // "Salesforce/React" isn't for every project with React.
+            let away =
+                |name: &String| self.known.contains(name) && !project.has(name) && !common(name);
+            let mut above = labels[1..].iter().flat_map(|label| &label.names);
+            let full = members.get(*group).is_some_and(|all| !all.is_empty());
+            if !names.is_empty() && full && !above.any(away) {
+                fits.entry(group).or_default().names = names;
             }
         }
-        found
+        // A collection brings the ones in it along.
+        let inside = |group: &str, folder: &str| {
+            let rest = group.strip_prefix(folder);
+            rest.is_some_and(|rest| rest.starts_with('/'))
+        };
+        let all = fits.keys().copied().collect::<Vec<_>>();
+        fits.retain(|group, _| !all.iter().any(|folder| inside(group, folder)));
+
+        let whole = fits.values().flat_map(|fit| fit.names.clone());
+        let whole = whole.collect::<HashSet<_>>();
+        let mut about = whole.clone();
+        for fact in &self.facts {
+            let Some(found) = self.compare(fact, &project) else {
+                continue;
+            };
+            about.insert(found.term.clone());
+            let mut known = fits.iter_mut().filter(|(_, fit)| fit.only.is_none());
+            let known = known.find(|(folder, _)| {
+                let mut groups = found.groups.iter();
+                groups.any(|group| group == *folder || inside(group, folder))
+            });
+            if let Some((_, fit)) = known {
+                if found.way == Way::Guide {
+                    fit.guides.push(found.term);
+                }
+                continue;
+            }
+            let Some(group) = found.groups.first() else {
+                continue;
+            };
+            let named = self.labels[group][0].parts.contains(&found.term);
+            let guide = found.way != Way::Topic && found.score >= ENOUGH;
+            if (named || guide) && !whole.contains(&found.term) {
+                let fit = fits.entry(group).or_default();
+                fit.names.push(found.term);
+                fit.only.get_or_insert_default().insert(found.id);
+            }
+        }
+
+        let found = fits.into_iter().map(|(group, fit)| {
+            let mut reasons: Vec<Reason> = vec![];
+            for names in [&fit.names, &fit.guides] {
+                let all = names.iter().filter_map(|name| project.reason(name));
+                let mut all = all.collect::<Vec<_>>();
+                all.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+                for reason in all {
+                    let same = |r: &Reason| (&r.what, &r.file) == (&reason.what, &reason.file);
+                    if !reasons.iter().any(same) {
+                        reasons.push(reason);
+                    }
+                }
+            }
+            let all = members.get(group).map_or(0, BTreeMap::len) as f32;
+            Fit {
+                group,
+                reasons,
+                only: fit.only.filter(|only| (only.len() as f32) < all * MOSTLY),
+            }
+        });
+        let mut found = found.collect::<Vec<_>>();
+        let first = |fit: &Fit| fit.reasons.first().map_or(0., |reason| reason.weight);
+        found.sort_by(|a, b| {
+            let part = a.only.is_some().cmp(&b.only.is_some());
+            part.then(first(b).total_cmp(&first(a)))
+        });
+        let mut seen = HashSet::new();
+        let missing = stack.techs.iter().map(|tech| named(tech.name));
+        let missing = missing.filter(|term| !about.contains(term) && seen.insert(term.clone()));
+        Found {
+            missing: missing.filter_map(|term| project.reason(&term)).collect(),
+            fits: found,
+        }
     }
 
     fn compare(&self, fact: &Fact<'a>, project: &Project) -> Option<Candidate<'a>> {
@@ -361,10 +452,7 @@ impl<'a> Shelf<'a> {
         }
         let elsewhere = fact.mentions.iter().filter(|name| away(name)).count();
         score -= 0.02 * elsewhere.min(5) as f32;
-        if fact.favorite {
-            score += 0.3;
-        }
-        Some(self.candidate(fact, name, tech, group, way, score))
+        Some(fact.candidate(name, group, way, score))
     }
 
     /// Something with the name of a package that no rule knows.
@@ -387,32 +475,25 @@ impl<'a> Shelf<'a> {
         }
         let maker = fact.owner.contains(&fact.own) && fact.own.len() > 3;
         let score = 1.0 + if maker { 0.3 } else { 0.0 };
-        let term = fact.own.clone();
         let group = fact.groups.first().copied();
-        Some(self.candidate(fact, term, package, group, Way::Guide, score))
+        Some(fact.candidate(fact.own.clone(), group, Way::Guide, score))
     }
+}
 
+impl<'a> Fact<'a> {
     fn candidate(
         &self,
-        fact: &Fact<'a>,
         term: String,
-        tech: &Present,
         group: Option<&'a str>,
         way: Way,
         score: f32,
     ) -> Candidate<'a> {
+        let others = self.groups.iter().copied();
+        let others = others.filter(|other| Some(*other) != group);
         Candidate {
-            item: fact.item,
-            tech: tech.name.clone(),
+            id: &self.item.id,
             term,
-            what: tech.what.clone(),
-            file: tech.file.clone(),
-            group,
-            repo: fact.repo.clone(),
-            installs: 0,
-            declared: fact.declared,
-            weight: tech.weight,
-            listed: tech.id.is_some(),
+            groups: group.into_iter().chain(others).collect(),
             way,
             score,
         }
@@ -518,137 +599,14 @@ impl Project {
     fn has(&self, name: &str) -> bool {
         self.techs.contains_key(name) || self.packages.contains_key(name)
     }
-}
 
-/// Technologies that several guides cover, so installs can tell which one
-/// others prefer. Only names from the public rules, never a package's. The
-/// ones that matter most come first.
-pub(crate) fn contested(found: &[Candidate]) -> Vec<String> {
-    let mut guides = HashMap::<&str, (f32, usize)>::new();
-    let open = |c: &&Candidate| c.way == Way::Guide && c.item.kind == "Skill" && c.listed;
-    for one in found.iter().filter(open) {
-        guides.entry(&one.tech).or_insert((one.weight, 0)).1 += 1;
+    fn reason(&self, name: &str) -> Option<Reason> {
+        let found = self.techs.get(name).or(self.packages.get(name))?;
+        Some(Reason {
+            name: found.name.clone(),
+            what: found.what.clone(),
+            file: found.file.clone(),
+            weight: found.weight,
+        })
     }
-    let several = guides.into_iter().filter(|(_, (_, n))| *n > 1);
-    let mut several = several
-        .map(|(name, (weight, _))| (weight, name))
-        .collect::<Vec<_>>();
-    several.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(b.1)));
-    several
-        .into_iter()
-        .map(|(_, name)| name.to_owned())
-        .collect()
-}
-
-/// What there is to know about a resource or technology in one project.
-pub(crate) struct Here<'h> {
-    /// It's in the project's own collection.
-    pub own: &'h dyn Fn(&Resource) -> bool,
-    /// All of its harnesses read this one there already.
-    pub loads: &'h dyn Fn(&Resource) -> bool,
-    /// An agent doesn't open it on its own.
-    pub manual: &'h dyn Fn(&Resource) -> bool,
-    /// Someone decided about this technology before.
-    pub asked: &'h dyn Fn(&str) -> bool,
-}
-
-/// Suggest a few of what was found, and list the others. A guide that is
-/// there already covers its technology.
-pub(crate) fn choose<'a>(
-    stack: &Stack,
-    mut found: Vec<Candidate<'a>>,
-    popular: &Popular,
-    here: &Here,
-) -> Vec<Offer<'a>> {
-    for one in &mut found {
-        if (here.manual)(one.item) {
-            one.score -= 0.3;
-        }
-        let Some(repo) = &one.repo else { continue };
-        let names = [Some(&*one.item.name), one.declared];
-        let counts = names.into_iter().flatten();
-        let counts = counts.filter_map(|name| popular.get(&(repo.clone(), name.to_lowercase())));
-        one.installs = counts.copied().max().unwrap_or_default();
-        one.score += 0.12 * (1.0 + one.installs as f32 / 50.0).log10();
-    }
-    found.sort_by(|a, b| {
-        b.weight
-            .total_cmp(&a.weight)
-            .then_with(|| a.term.cmp(&b.term))
-            .then(b.score.total_cmp(&a.score))
-            .then_with(|| a.item.name.cmp(&b.item.name))
-            .then_with(|| a.item.id.cmp(&b.item.id))
-    });
-    let mut offers: Vec<(f32, Offer)> = vec![];
-    for one in found {
-        match offers.last_mut() {
-            Some((_, offer)) if offer.term == one.term => offer.items.push(one),
-            _ => offers.push((
-                one.weight,
-                Offer {
-                    tech: one.tech.clone(),
-                    term: one.term.clone(),
-                    what: one.what.clone(),
-                    file: one.file.clone(),
-                    items: vec![one],
-                    pick: None,
-                },
-            )),
-        }
-    }
-    // Two resources with one name can't be in the same folder.
-    let mut names = HashSet::new();
-    let mut left = MOST;
-    for (_, offer) in &mut offers {
-        let items = &mut offer.items;
-        let about = |c: &Candidate| c.way != Way::Topic || c.score >= SURE;
-        let there = |c: &Candidate| (here.own)(c.item) || (here.loads)(c.item);
-        let covered = items.iter().any(|c| about(c) && there(c));
-        if !covered && left > 0 && !(here.asked)(&offer.term) {
-            let free = |c: &Candidate| c.score >= ENOUGH && !names.contains(&c.item.name);
-            let find = |way, kind| {
-                let fits = |c: &Candidate| c.way == way && c.item.kind == kind && free(c);
-                items.iter().position(fits)
-            };
-            let best = find(Way::Guide, "Skill").or_else(|| find(Way::Guide, "Agent"));
-            let topic = || find(Way::Topic, "Skill").filter(|at| items[*at].score >= SURE);
-            // In a small library, the one skill about it is the one to have.
-            let only = || {
-                let fits = |c: &Candidate| {
-                    let kind = c.item.kind == "Skill" || c.item.kind == "Agent";
-                    kind && c.score >= LITTLE && !names.contains(&c.item.name)
-                };
-                items.iter().position(fits).filter(|_| items.len() <= FEW)
-            };
-            if let Some(best) = best.or_else(topic).or_else(only) {
-                names.insert(items[best].item.name.clone());
-                left -= 1;
-                let best = items.remove(best);
-                items.insert(0, best);
-                offer.pick = Some(0);
-            }
-        }
-        // Someone may want to take out what is there.
-        let mut kept = 0;
-        items.retain(|c| {
-            kept += 1;
-            kept <= SHOWN || (here.own)(c.item)
-        });
-    }
-    for tech in &stack.techs {
-        let term = named(tech.name);
-        if !offers.iter().any(|(_, offer)| offer.term == term) {
-            let offer = Offer {
-                tech: tech.name.into(),
-                term,
-                what: tech.what.clone(),
-                file: tech.file.clone(),
-                items: vec![],
-                pick: None,
-            };
-            offers.push((tech.weight, offer));
-        }
-    }
-    offers.sort_by(|(a, _), (b, _)| b.total_cmp(a));
-    offers.into_iter().map(|(_, offer)| offer).collect()
 }

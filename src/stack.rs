@@ -6,4 +6,4 @@ mod shelf;
 mod words;
 
 pub(crate) use reader::read;
-pub(crate) use shelf::{Candidate, FOLDER, Here, Popular, Shelf, choose, contested};
+pub(crate) use shelf::{Fit, Shelf};

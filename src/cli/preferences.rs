@@ -107,7 +107,7 @@ const PANELS: [(&str, &[Setting]); 5] = [
             setting("discover:mcpRegistry", ON, "Search the MCP Registry"),
             setting("discover:githubMcp", ON, "Search GitHub's MCP Registry"),
             setting("discover:docker", ON, "Search Docker's MCP catalog"),
-            setting("deploy:view", &["grid", "list"], "Deployment layout"),
+            setting("deploy:view", &["list", "grid"], "Deployment layout"),
             setting(
                 "deploy:group",
                 &["collection", "location"],

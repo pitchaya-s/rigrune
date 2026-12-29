@@ -87,9 +87,10 @@ pub(crate) enum Request {
         /// Every project that RigRune knows, when left out.
         #[serde(default)]
         folders: Option<Vec<PathBuf>>,
-        /// Whether skills.sh may say how often something is installed.
-        #[serde(default)]
-        online: bool,
+    },
+    /// About how many tokens everything in some collections takes.
+    Weigh {
+        groups: BTreeSet<String>,
     },
     Accounts {
         harnesses: Option<Vec<String>>,
@@ -140,10 +141,6 @@ pub(crate) enum Request {
     Batch {
         version: u64,
         rows: Vec<crate::deploy::batch::Selection>,
-        /// Projects that get a collection of their own first, or other
-        /// things in it.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        projects: Vec<super::suggest::Choice>,
         review: Option<String>,
     },
     Outcome {

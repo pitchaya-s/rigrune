@@ -7,7 +7,6 @@ RigRune has no account, no telemetry and no crash reporting. It reads and writes
 | When | Host | What is sent |
 | --- | --- | --- |
 | Searching in **Discover** | `skills.sh`, `skillsmp.com`, `www.agentskills.in`, `claudeskills.info` | Your search text |
-| [Suggesting resources for a project](projects.md#how-rigrune-picks) | `skills.sh` | The public names of technologies that your projects use, such as `react`. RigRune only asks when several skills in your library could fit. |
 | Searching MCP servers, or [setting up a project](projects.md) whose file names a listed one | `registry.modelcontextprotocol.io`, `api.mcp.github.com` | Your search text, or the server's name |
 | Searching the lists that RigRune downloads whole | `raw.githubusercontent.com` for Claude Code plugins, `awesome-copilot.github.com`, `www.aitmpl.com`, `desktop.docker.com` | A request for the list. RigRune searches it on your machine, so your search text stays there. |
 | Opening or installing a skill from GitHub, or setting up a project that uses one | `api.github.com`, `codeload.github.com`, `raw.githubusercontent.com` | The repository, path and revision. A GitHub token if one is available, see below. |
@@ -19,7 +18,7 @@ RigRune has no account, no telemetry and no crash reporting. It reads and writes
 
 Opening **Discover** also asks these sources about up to two broad topics from your library, such as `frontend` or `testing`, to recommend something. The names of your resources stay on your machine.
 
-For suggestions, RigRune reads your projects on your machine. It sends no names of projects, files or private packages, only technologies from its own public list. It keeps the answers for a week in `~/.local/share/rigrune/installs.json`. To never ask, turn off **skills.sh** as below, or add `--offline` to `rigrune project suggest`.
+[Suggestions for a project](projects.md#how-rigrune-picks) come from your library alone. RigRune reads the project on your machine and sends nothing.
 
 Others run these directories, not RigRune. Their results reflect their own ranking and moderation. Turn any of them off in **Settings → Workspace → Discover search sources**.
 

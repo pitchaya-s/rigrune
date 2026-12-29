@@ -14,16 +14,17 @@ import { AddMachineDialog } from "../app/AddMachineDialog";
 import { Activation } from "./Activation";
 import { call, checkSnapshot, local, type Machine } from "../lib/hosts";
 import type { Activity } from "../library/activity";
+import { useStored } from "../lib/stored";
 import type { Snapshot, Target } from "../lib/types";
 import { useHarnesses } from "../settings/preferences";
+import { placeKey } from "./DeploymentLocations";
 import { MachineStatus } from "./MachineStatus";
 import { Compare } from "./Compare";
 import { Config } from "./Config";
 import { GitSync } from "./GitSync";
 import type { Suggested } from "./git";
 import { Permissions } from "./Permissions";
-import { DeploymentGrid, type Start } from "./DeploymentGrid";
-import { Suggestions } from "./Suggestions";
+import { Deployments, type Start } from "./Deployments";
 import { hostKey, readStation, type Row, type Station } from "./stations";
 import {
   alert,
@@ -49,6 +50,8 @@ type Props = {
   start: Start;
   /** Searches Discover. */
   find: (query: string) => void;
+  /** Shows a collection in the library. */
+  openCollection: (group: string) => void;
   /** Deployments to review on the Deploy tab, chosen somewhere else. */
   staged?: Row[];
   setStaged: (rows?: Row[]) => void;
@@ -79,6 +82,7 @@ export function Workspace({
   addProject,
   start,
   find,
+  openCollection,
   staged,
   setStaged,
   busy,
@@ -90,8 +94,16 @@ export function Workspace({
   // Assignment details on another machine. The library opens details only
   // for the current machine, through `activation`.
   const [remote, setRemote] = useState<{ station: Station; target: Target }>();
+  // The place that the list shows. It is the one of the details after those.
+  const [last, setLast] = useStored(
+    "deploy:place",
+    "",
+    (v): v is string => typeof v === "string",
+  );
   useEffect(() => {
-    if (activation) setRemote(undefined);
+    if (!activation) return;
+    setRemote(undefined);
+    setLast(placeKey(current.machine, activation.project));
   }, [activation]);
   const detail =
     remote ?? (activation && { station: current, target: activation });
@@ -101,7 +113,6 @@ export function Workspace({
   const [listed, setListed] = useState(false);
   // What the last sync suggests, kept while its deployments are reviewed.
   const [suggested, setSuggested] = useState<Suggested[]>();
-  const [suggesting, setSuggesting] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState("");
   const [generation, setGeneration] = useState(0);
@@ -156,9 +167,8 @@ export function Workspace({
               className={tabButton}
               aria-pressed={mode === tab}
               onClick={() => {
-                if (tab === mode && !detail && !suggesting) return;
+                if (tab === mode && !detail) return;
                 setRemote(undefined);
-                setSuggesting(false);
                 setMode(tab);
                 setAdding(false);
                 setConnecting(false);
@@ -243,13 +253,14 @@ export function Workspace({
             initial={detail.target}
             busy={busy}
             setBusy={setBusy}
-            apply={(payload, done) =>
+            apply={(payload, project, done) =>
               run(async () => {
                 const { machine } = detail.station;
                 const data = checkSnapshot(
                   await call<Snapshot>(machine, payload),
                 );
                 store({ machine, data });
+                setLast(placeKey(machine, project));
                 setRemote(undefined);
                 selectAssignment();
                 setGeneration((n) => n + 1);
@@ -259,44 +270,20 @@ export function Workspace({
           />
         </>
       )}
-      {mode === "Deploy" && !detail && suggesting && (
-        <>
-          <button
-            className={goBack}
-            onClick={() => {
-              setSuggesting(false);
-              setReceipt("");
-            }}
-          >
-            <ArrowLeft />
-            Back to deployments
-          </button>
-          <Suggestions
-            key={hostKey(current.machine)}
-            station={current}
-            addProject={addProject}
-            find={find}
-            setBusy={setBusy}
-            changed={store}
-            setReceipt={setReceipt}
-          />
-        </>
-      )}
-      <div hidden={mode !== "Deploy" || !!detail || suggesting}>
-        <DeploymentGrid
+      <div hidden={mode !== "Deploy" || !!detail}>
+        <Deployments
           key={generation}
           stations={stations}
           activity={activity}
           all={all}
           initial={initial}
+          last={last}
+          setLast={setLast}
           manageHarnesses={manageHarnesses}
           addProject={addProject}
           start={start}
-          suggest={() => {
-            setError("");
-            setReceipt("");
-            setSuggesting(true);
-          }}
+          find={find}
+          openCollection={openCollection}
           staged={staged}
           reviewed={() => setStaged(undefined)}
           connect={(m) =>

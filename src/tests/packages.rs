@@ -214,7 +214,6 @@ fn an_import_updates_while_it_is_deployed() -> Result<()> {
         let plan = f.lib.execute(Request::Batch {
             version,
             rows: rows(),
-            projects: vec![],
             review: None,
         })?;
         assert_eq!(plan["blocked"], json!([]));
@@ -222,7 +221,6 @@ fn an_import_updates_while_it_is_deployed() -> Result<()> {
         let snap = f.lib.execute(Request::Batch {
             version,
             rows: rows(),
-            projects: vec![],
             review: Some(id.clone()),
         })?;
         Ok((id, snap))

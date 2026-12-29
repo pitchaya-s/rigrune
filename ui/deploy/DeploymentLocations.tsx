@@ -8,7 +8,7 @@ import { connect as connectButton, tone as toneClass } from "./styles";
 
 // A place is one machine's Home or one of its projects.
 export type Place = { station: Station; project: string | null; key: string };
-const placeKey = (m: Machine, project: string | null) =>
+export const placeKey = (m: Machine, project: string | null) =>
   JSON.stringify([hostKey(m), project]);
 export const missing = ({ project, station }: Place) =>
   !!project && !!station.data.missingProjects?.includes(project);
@@ -45,7 +45,11 @@ export function useDeploymentLocations(stations: Station[], all: Machine[]) {
     })),
   );
   const picked = places.filter((p) => chosen.includes(p.key));
-  const shown = picked.length ? picked : places.slice(0, 1);
+  // Until someone chooses, whatever has a deployment.
+  const used = places.filter((p) =>
+    p.station.data.assignments.some((a) => a.target.project === p.project),
+  );
+  const shown = [picked, used, places.slice(0, 1)].find((p) => p.length)!;
   const inView = new Set(shown.map((p) => p.key));
   const multi = shown.length > 1;
   function show(keys: string[], visible: boolean) {

@@ -1082,7 +1082,6 @@ pub(crate) fn rename(state: &mut State, from: &str, to: &str) -> Result<()> {
     for setup in state.setups.values_mut() {
         setup.group = crate::catalog::renamed(&setup.group, from, to);
     }
-    crate::library::suggest::rename(&mut state.suited, from, to);
     for repository in state.repositories.values_mut() {
         repository.rename(from, to);
     }
