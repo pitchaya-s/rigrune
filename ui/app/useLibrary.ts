@@ -9,6 +9,12 @@ import {
   type Machine,
 } from "../lib/hosts";
 
+/** What went wrong. Another machine can have an older RigRune. */
+const problemOf = (error: unknown, { alias }: Machine) =>
+  alias && String(error).includes("unknown variant")
+    ? `RigRune on ${alias} can’t do this yet. Update it there, then reconnect.`
+    : String(error);
+
 /** A change to the catalog. It can run more than once, each time on a copy. */
 type Edit = { edit: (catalog: Catalog) => void; after?: () => void };
 
@@ -78,7 +84,7 @@ export function useLibrary() {
           setSnapshot(data);
           after?.(data);
         } catch (e) {
-          setProblem(String(e));
+          setProblem(problemOf(e, machine.current));
           setStale(true);
         } finally {
           setBusy(false);

@@ -13,7 +13,7 @@ mod registry;
 mod replace;
 
 pub(crate) use comparison::{Side, differences as compare, digests};
-pub(crate) use create::{Added, Draft, add_servers, create};
+pub(crate) use create::{Added, Draft, add_servers, copy, create};
 pub(crate) use imports::{Imported, differences, follows, place, record, unchanged, update};
 pub(crate) use merge::merge;
 pub(crate) use project::Setup;

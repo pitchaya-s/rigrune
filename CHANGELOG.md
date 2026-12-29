@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Copy a skill, MCP server or any other resource from a harness or project to the library. The collections use the library's copy from then on, so changing the harness's settings no longer changes the collection. Right-click a row and choose **Copy to library**, or run `rigrune copy`. See [Copy something from a harness to the library](https://pitchaya-s.github.io/rigrune/library/#copy-something-from-a-harness-to-the-library).
 - Search the collections when you organize a resource. With hundreds of collections, the dialog was a long list to scroll through. The ones the resource is in come first, and **New collection** starts with what you searched for.
 - A dialog puts the cursor in its first field when it opens. It was on **Close**.
 - The window no longer scrolls past its end into a blank area.

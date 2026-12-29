@@ -239,6 +239,7 @@ const TASKS: [(&str, &[&str]); 8] = [
         &[
             "list",
             "create",
+            "copy",
             "inspect",
             "edit",
             "test",

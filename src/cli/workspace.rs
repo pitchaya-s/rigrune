@@ -168,6 +168,17 @@ pub(super) enum Workspace {
         #[arg(long, default_value = "")]
         group: String,
     },
+    /// Give the library its own copy of what a harness or project has
+    ///
+    /// The copy takes its place in collections, so they no longer depend on
+    /// the harness. What the harness has stays as it is.
+    #[command(
+        after_help = "Examples:\n  rigrune copy my-skill\n  rigrune copy ~/.codex/config.toml#docs"
+    )]
+    Copy {
+        #[arg(required = true, value_name = "RESOURCE")]
+        ids: Vec<String>,
+    },
     /// Open a resource in your editor
     External {
         /// A name, path or ID
@@ -1078,6 +1089,34 @@ pub(super) fn run(c: &Client, cmd: Workspace) -> Result<()> {
                         safe(&short(text(&created["path"]), home)),
                         typed(&word)
                     )
+                },
+            );
+        }
+        Copy { ids } => {
+            let before = c.call(Request::Scan)?;
+            let names = Names::new(c, &before);
+            let ids = ids.iter().map(|word| names.resource(word));
+            let ids = ids.collect::<Result<BTreeSet<_>>>()?;
+            let after = c.call(Request::CopyToLibrary {
+                version: before["version"].as_u64().context("Invalid version")?,
+                ids: ids.clone(),
+            })?;
+            let copied = ids.iter().map(|id| names.of(id)).collect::<BTreeSet<_>>();
+            let labels = ids.iter().map(|id| &before["catalog"]["labels"][id]);
+            let groups = labels.filter_map(|l| l["groups"].as_array()).flatten();
+            let groups = groups.map(|g| safe(text(g))).collect::<BTreeSet<_>>();
+            return c.say(
+                &json!({"version": after["version"], "copied": copied, "collections": groups}),
+                || {
+                    let copied = listed(&copied.iter().map(|n| safe(n)).collect::<Vec<_>>());
+                    let copies = if ids.len() == 1 { "copy" } else { "copies" };
+                    match groups.is_empty() {
+                        true => format!("The library has its own {copies} of {copied} now."),
+                        false => format!(
+                            "The library has its own {copies} of {copied} now, in {}.",
+                            listed(&groups.into_iter().collect::<Vec<_>>())
+                        ),
+                    }
                 },
             );
         }

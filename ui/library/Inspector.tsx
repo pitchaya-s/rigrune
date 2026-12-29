@@ -18,12 +18,14 @@ import { deployable, displayName, kindName } from "../lib/kinds";
 import type { Activity } from "./activity";
 import { OtherVersions } from "./OtherVersions";
 import { UseSummary } from "./UseSummary";
+import type { Copying } from "./useCopyToLibrary";
 import { suggested } from "./organization";
 import React, { type ComponentProps } from "react";
 import { chip, chips, cn, empty, outline } from "../components/ui";
 
 export function Inspector({
   remove,
+  copying,
   snapshot,
   item,
   setInspector,
@@ -46,6 +48,7 @@ export function Inspector({
 }: {
   activity?: Activity;
   remove?: (ids: string[]) => void;
+  copying: Copying;
   snapshot: Snapshot;
   item: Resource | undefined;
   setInspector: (v: boolean) => void;
@@ -136,10 +139,7 @@ export function Inspector({
           {server ? (
             <>
               <span className="block text-sm">{place(item, snapshot)}</span>
-              <button
-                className="p-0 text-xs text-purple hover:bg-transparent hover:underline"
-                onClick={() => share(server)}
-              >
+              <button className={textLink} onClick={() => share(server)}>
                 Show in MCP servers
               </button>
             </>
@@ -156,6 +156,7 @@ export function Inspector({
           {item.links?.map((path) => (
             <Location key={path} path={path} home={home} linked />
           ))}
+          <CopyToLibrary item={item} copying={copying} />
           {Object.entries(c.origins ?? {})
             .filter(([dir]) => item.path.startsWith(dir + "/"))
             .map(([dir, origin]) => (
@@ -332,6 +333,29 @@ export function Inspector({
 // Quiet enough to sit beside the collections a resource is already in.
 const adder =
   "min-h-0 gap-1.25 rounded-sm px-1.75 py-1 text-xs font-normal text-muted hover:text-ink [&_svg]:size-3.5";
+
+const textLink = "p-0 text-xs text-purple hover:bg-transparent hover:underline";
+
+/** Under the place of what only a harness or a project has. */
+export function CopyToLibrary({
+  item,
+  copying: { able, copy },
+}: {
+  item: Resource;
+  copying: Copying;
+}) {
+  if (!able(item)) return null;
+  return (
+    <button
+      className={cn(textLink, "mt-1 block")}
+      title="Give the library its own copy, for collections to use"
+      disabled={!copy}
+      onClick={() => copy?.([item.id])}
+    >
+      Copy to library
+    </button>
+  );
+}
 
 /** The file behind a settings file that is a link, which edits go to. */
 export function LeadsTo({

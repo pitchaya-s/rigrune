@@ -30,6 +30,7 @@ import {
   LibraryToolbar,
 } from "../library/LibraryToolbar";
 import { UndoNotice } from "../library/UndoNotice";
+import { useCopyToLibrary } from "../library/useCopyToLibrary";
 import { useDeleteResources } from "../library/useDeleteResources";
 import { ResourceTable } from "../library/ResourceTable";
 import { folderOf, leafOf } from "../lib/collections";
@@ -72,6 +73,7 @@ export function LibraryPage({
     actions: { update, navigate },
   } = model;
   const deletion = useDeleteResources(model);
+  const { copying, notice: copied } = useCopyToLibrary(model, setFocus);
   const sharedConfig =
     !!editor.item && !!snapshot.inventory.shared?.[editor.item.id];
   const [renaming, setRenaming] = React.useState(false);
@@ -278,10 +280,12 @@ export function LibraryPage({
           </UndoNotice>
         )}
         {deletion.notice}
+        {copied}
         {deletion.dialog}
         <ResourceTable
           discover={discover}
           remove={deletion.remove}
+          copying={copying}
           snapshot={snapshot}
           selected={selected}
           setSelected={setSelected}
@@ -361,6 +365,7 @@ export function LibraryPage({
           >
             <Inspector
               remove={deletion.remove}
+              copying={copying}
               snapshot={snapshot}
               item={item}
               setInspector={setInspector}

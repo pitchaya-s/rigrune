@@ -517,6 +517,16 @@ fn draft(name: String, server: &Value, home: &Path) -> Result<Draft> {
     })
 }
 
+/// A server from a harness's settings with the values of its variables, which
+/// only a private file can hold. None when it has others to fill in.
+pub fn whole(name: &str, server: &Value, home: &Path) -> Option<Draft> {
+    let draft = draft(name.into(), server, home).ok()?;
+    let env = draft.config["env"].as_object()?;
+    let open = env.values().any(|value| value == "")
+        || !filled_headers(&mut draft.config.clone()).is_empty();
+    (!open && draft.name == name).then_some(draft)
+}
+
 /// Leave out headers without a variable, and return their names.
 fn filled_headers(config: &mut Value) -> Vec<String> {
     let mut blank = vec![];

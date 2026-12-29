@@ -1,11 +1,20 @@
-//! Start a new skill, agent or command in the library, or add MCP servers.
-use super::{Files, Package, record};
-use crate::{
-    inventory::{self, Inventory},
-    mcp::{add, shared},
+//! Start a new skill, agent or command in the library, add MCP servers, or
+//! copy what a harness has.
+use super::{
+    Files, Package,
+    contents::{self, Contents, KINDS, contents, installed_id},
+    record,
 };
-use anyhow::{Result, bail, ensure};
-use std::{collections::BTreeMap, path::Path};
+use crate::{
+    deploy::Ids,
+    inventory::{self, Inventory, Resource},
+    mcp::{self, add, shared},
+};
+use anyhow::{Context, Result, bail, ensure};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+};
 
 /// What to start. The description tells a harness when to use the resource.
 pub(crate) struct Draft {
@@ -123,7 +132,7 @@ pub(crate) fn add_servers(
     group: &str,
     inv: &Inventory,
     state: &mut crate::State,
-) -> Result<()> {
+) -> Result<PathBuf> {
     ensure!(!servers.is_empty(), "Choose a server to add");
     let store = root.join("bundles");
     let mut pack = Package {
@@ -166,5 +175,121 @@ pub(crate) fn add_servers(
         ensure!(plan.blocked.is_empty(), "{}", plan.blocked.join(". "));
         state.sharing = plan.sharing.unwrap_or_default();
     }
+    Ok(dest)
+}
+
+/// What the library keeps of a resource. A server can start from a path that
+/// only this computer has.
+fn kept(item: &Resource, state: &crate::State) -> Result<Contents> {
+    if item.kind != "MCP" {
+        return contents(item, &state.catalog);
+    }
+    let server = mcp::canonical(item)?;
+    mcp::deployable(&server)?;
+    Ok(contents::server(&server))
+}
+
+/// Give the library its own copy of what harnesses and projects have. The
+/// copy takes its place in collections, and the harness keeps its own.
+pub(crate) fn copy(
+    root: &Path,
+    home: &Path,
+    ids: &BTreeSet<String>,
+    inv: &Inventory,
+    state: &mut crate::State,
+) -> Result<()> {
+    ensure!(!ids.is_empty(), "Choose what to copy");
+    let mut moved = Ids::new();
+    let mut made = Vec::<(&str, &str, Contents, String)>::new();
+    for id in ids {
+        let item = inv.items.iter().find(|item| &item.id == id);
+        let item = item.context("A selected resource disappeared")?;
+        let name = &item.name;
+        ensure!(
+            KINDS.contains(&item.kind),
+            "{} files stay where they are",
+            item.kind
+        );
+        ensure!(
+            matches!(&*item.scope, "Home" | "Project") && !state.owned.contains_key(&item.path)
+                || item.kind == "MCP" && item.scope != "Source",
+            "{name} is in the library already"
+        );
+        let shared = state.sharing.iter();
+        ensure!(
+            !shared
+                .into_iter()
+                .any(|(own, shared)| own == id || shared.members.contains_key(id)),
+            "{name} starts from a shared config, which RigRune keeps already"
+        );
+        let problem = || format!("Can't copy {name}");
+        let private = |server| add::whole(name, server, home);
+        let (own, private) = match (kept(item, state), &item.server) {
+            (Ok(own), _) => (own, None),
+            (Err(error), server) => match server.as_ref().and_then(private) {
+                Some(draft) => (contents::server(&draft.config), Some(draft)),
+                None => return Err(error).with_context(problem),
+            },
+        };
+        let same = |kind: &str, other: &str| kind == item.kind && other == name;
+        let copied = made
+            .iter()
+            .find(|(kind, other, contents, _)| same(kind, other) && *contents == own)
+            .map(|(.., id)| id.clone());
+        let mut others = inv.items.iter();
+        let known = || {
+            let found = others.find(|other| {
+                other.scope == "Source"
+                    && same(other.kind, &other.name)
+                    && kept(other, state).is_ok_and(|contents| contents == own)
+            });
+            found.map(|other| other.id.clone())
+        };
+        let new = match copied.or_else(known) {
+            Some(id) => id,
+            None => {
+                let dest = match private {
+                    // Values that could be secret go in a private file.
+                    Some(draft) => {
+                        let added = Added {
+                            servers: vec![draft],
+                            origin: None,
+                        };
+                        add_servers(root, home, added, "", inv, state)
+                    }
+                    None => {
+                        let mut pack = Package::empty();
+                        pack.local = true;
+                        pack.add(item.kind, name, &own)?;
+                        record(root, &pack, "", state)
+                    }
+                };
+                let dest = dest.with_context(problem)?;
+                installed_id(&dest, item.kind, name)
+            }
+        };
+        made.push((item.kind, name, own, new.clone()));
+        moved.insert(id.clone(), new);
+    }
+    for (old, new) in &moved {
+        let labels = &mut state.catalog.labels;
+        let Some(was) = labels.get_mut(old) else {
+            continue;
+        };
+        let groups = std::mem::take(&mut was.groups);
+        let was = was.clone();
+        let is = labels.entry(new.clone()).or_default();
+        is.groups.extend(groups);
+        is.tags.extend(was.tags);
+        is.favorite |= was.favorite;
+        is.icon = is.icon.take().or(was.icon);
+        is.icon_color = is.icon_color.take().or(was.icon_color);
+        for recipe in state.catalog.recipes.values_mut() {
+            if recipe.omit.contains(old) {
+                recipe.omit.insert(new.clone());
+            }
+        }
+    }
+    state.rekey(&moved);
     Ok(())
 }

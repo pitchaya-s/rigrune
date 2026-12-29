@@ -301,6 +301,12 @@ pub(crate) enum Request {
     /// Put the skill that teaches agents to use RigRune in the library, or
     /// bring it up to date.
     Teach,
+    /// Give the library its own copy of what a harness or project has. The
+    /// copy takes its place in collections.
+    CopyToLibrary {
+        version: u64,
+        ids: BTreeSet<String>,
+    },
     Save {
         version: u64,
         catalog: Catalog,

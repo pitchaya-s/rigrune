@@ -15,6 +15,7 @@ import {
   Pencil,
   Trash2,
   Copy,
+  LibraryBig,
 } from "lucide-react";
 import { type Open, type Navigate, type Modal, all } from "../app/navigation";
 import { deployable, displayName, kindName, kindOrder } from "../lib/kinds";
@@ -41,6 +42,7 @@ import { ResourceIcon } from "../components/resources/ResourceIcon";
 import { resolveIcon } from "../components/resources/icons";
 import { notices } from "../app/scanNotices";
 import { readersAt } from "./organization";
+import type { Copying } from "./useCopyToLibrary";
 import { FittedLogos } from "../components/harnesses/HarnessLogo";
 import { ShowMore, step } from "../components/ShowMore";
 import { cn, empty, outline, primary, state } from "../components/ui";
@@ -64,6 +66,7 @@ const columns: { key: SortKey; label: string; resize?: 0 | 1 }[] = [
 export function ResourceTable({
   discover,
   remove,
+  copying,
   snapshot,
   selected,
   setSelected,
@@ -90,6 +93,7 @@ export function ResourceTable({
   activity?: Activity;
   discover: () => void;
   remove?: (ids: string[]) => void;
+  copying: Copying;
   snapshot: Snapshot;
   selected: string[];
   setSelected: (ids: string[]) => void;
@@ -174,6 +178,8 @@ export function ResourceTable({
     const many = selected.length > 1 && selected.includes(r.id);
     const ids = many ? selected : [r.id];
     const favorite = ids.every((id) => labels(id).favorite);
+    const chosen = many ? visible.filter((v) => ids.includes(v.id)) : [r];
+    const outside = chosen.filter((v) => copying.able(v));
     const act = (m: Modal) => () => {
       if (!many) {
         setFocus(r.id);
@@ -216,6 +222,16 @@ export function ResourceTable({
       { label: "Organize…", icon: <FolderPlus />, onSelect: act("organize") },
       { label: "Tags…", icon: <Tags />, onSelect: act("tags") },
       { label: "Share…", icon: <Share2 />, onSelect: act("share") },
+      ...(outside.length
+        ? [
+            {
+              label: "Copy to library",
+              icon: <LibraryBig />,
+              disabled: !copying.copy,
+              onSelect: () => copying.copy?.(outside.map((v) => v.id)),
+            },
+          ]
+        : []),
       ...(many
         ? []
         : ([

@@ -40,6 +40,7 @@ Tab then completes commands, options and the names on this machine: collections,
 | --- | --- |
 | [Search and install](discover.md) | `search`, `recommend`, `browse`, `install`, `install-mcp`, `imports` |
 | [Create a skill, agent or command](library.md#create-a-skill-agent-or-command) | `create` |
+| [Copy something from a harness to the library](library.md#copy-something-from-a-harness-to-the-library) | `copy` |
 | [Find and group resources](library.md) | `list`, `filter`, `label`, `organize`, `collections`, `collection` |
 | Manage scan paths and catalog | `path`, `root`, `catalog`, `save`, `scan` |
 | [Read and change a document](library.md#inspect-and-edit) | `inspect`, `configure`, `edit`, `external` |

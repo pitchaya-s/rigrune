@@ -270,6 +270,7 @@ export function App() {
                 error={error(pageError)}
                 add={() => open("create")}
                 reveal={server}
+                show={setServer}
                 discover={() => changePage("discover")}
                 deploy={(id) => {
                   setSelected([id]);

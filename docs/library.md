@@ -75,6 +75,19 @@ rigrune mcp add --env GITHUB_TOKEN --preview < .mcp.json
 
 The command prints the resource ID and path, so you can open the file in your own editor.
 
+## Copy something from a harness to the library
+
+A skill or MCP server that you set up in a harness belongs to that harness. A collection with the server from `~/.codex/config.toml` points to Codex's settings, so editing or removing it there changes the collection too.
+
+Right-click the row and choose **Copy to library**, or choose it under **Location** in the details. The library gets its own copy, with every file of a skill, and the collections use that copy from then on. The harness keeps what it has, and nothing is deployed or removed. This works for skills, agents, commands, hooks, instructions and MCP servers, in Home and in projects.
+
+If a server has a value that looks like a secret, the library's copy keeps it in the same private file as [a server you add](#add-an-mcp-server).
+
+```bash
+rigrune copy review
+rigrune copy ~/.codex/config.toml#docs
+```
+
 ## Delete resources
 
 Right-click a row and choose **Delete resource**, or open **More actions** (**…**) in the details pane. To delete several resources together, select their checkboxes and choose **Delete** in the toolbar.

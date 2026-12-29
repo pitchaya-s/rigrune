@@ -1,4 +1,5 @@
 use super::*;
+use std::os::unix::fs::MetadataExt;
 
 const CODEX: &str = "# Mine\nmodel = 'example'\n";
 
@@ -327,5 +328,78 @@ fn a_project_folder_that_leads_out_of_the_project_stays_untouched() -> Result<()
         "{refused}"
     );
     assert_eq!(fs::read_dir(&outside)?.count(), 0);
+    Ok(())
+}
+
+/// A collection keeps what a harness no longer has, once it has a copy.
+#[test]
+fn the_library_gets_its_own_copy() -> Result<()> {
+    let f = Fixture::new()?;
+    let home = &f.lib.home;
+    let config = home.join(".codex/config.toml");
+    let studio = home.join("studio/server");
+    fs::create_dir_all(config.parent().unwrap())?;
+    let servers = format!(
+        "[mcp_servers.studio]\ncommand = \"{}\"\nstartup_timeout_sec = 60\n\n[mcp_servers.tracker]\ncommand = \"tracker\"\nenv = {{ TRACKER_TOKEN = \"s3cret-value-1\" }}\n",
+        studio.display()
+    );
+    fs::write(&config, &servers)?;
+    let other = home.join(".config/opencode/opencode.json");
+    fs::create_dir_all(other.parent().unwrap())?;
+    let same = json!({"mcp": {"studio": {"type": "local", "command": [&studio], "enabled": true}}});
+    fs::write(&other, same.to_string())?;
+    let skill = home.join(".claude/skills/draw");
+    fs::create_dir_all(skill.join("scripts"))?;
+    fs::write(skill.join("SKILL.md"), "---\ndescription: Draw\n---\n")?;
+    fs::write(skill.join("scripts/run.sh"), "#!/bin/sh\n")?;
+
+    let own = |name: &str| format!("mcp:{}#{name}", config.display());
+    let skill_id = skill.display().to_string();
+    let scan = f.lib.execute(Request::Scan)?;
+    let mut catalog: Catalog = serde_json::from_value(scan["catalog"].clone())?;
+    catalog.groups.insert("Games".into());
+    for id in [own("studio"), own("tracker"), skill_id.clone()] {
+        let labels = catalog.labels.entry(id).or_default();
+        labels.groups.insert("Games".into());
+        labels.tags.insert("fun".into());
+    }
+    let version = scan["version"].as_u64().unwrap();
+    let scan = f.lib.execute(Request::Save { version, catalog })?;
+    let copy = |scan: &Value, ids: &[&str]| {
+        f.lib.execute(Request::CopyToLibrary {
+            version: scan["version"].as_u64().unwrap(),
+            ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+        })
+    };
+    let twin = format!("mcp:{}#studio", other.display());
+    let after = copy(&scan, &[&own("studio"), &twin, &own("tracker"), &skill_id])?;
+    // Both harnesses have one server, so one copy is enough.
+    let bundles = f.lib.root.join("bundles").display().to_string();
+    let members = after["memberships"]["Games"].as_object().unwrap();
+    assert_eq!(members.len(), 3, "{members:?}");
+    assert!(members.keys().all(|id| id.contains(&bundles)));
+    for id in members.keys() {
+        assert_eq!(after["catalog"]["labels"][id]["tags"], json!(["fun"]));
+    }
+    // The secret stays out of what collections and other computers get.
+    assert!(!after.to_string().contains("s3cret"));
+    assert_eq!(fs::read_to_string(&config)?, servers);
+    // A second one isn't made, and the library's own can't be copied.
+    let again = copy(&after, &[&own("studio")])?;
+    assert_eq!(
+        again["inventory"]["items"].as_array().unwrap().len(),
+        after["inventory"]["items"].as_array().unwrap().len()
+    );
+    let copied = members.keys().find(|id| id.ends_with("#studio")).unwrap();
+    let error = copy(&again, &[copied]).unwrap_err().to_string();
+    assert_eq!(error, "studio is in the library already");
+
+    fs::remove_file(&config)?;
+    fs::remove_dir_all(&skill)?;
+    let left = f.lib.execute(Request::Scan)?;
+    assert_eq!(left["memberships"]["Games"].as_object().unwrap().len(), 3);
+    let ran = members.keys().find(|id| id.ends_with("/draw")).unwrap();
+    let script = Path::new(ran).join("scripts/run.sh");
+    assert_eq!(fs::metadata(script)?.mode() & 0o111, 0o111);
     Ok(())
 }

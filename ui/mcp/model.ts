@@ -1,3 +1,4 @@
+import type { Copying } from "../library/useCopyToLibrary";
 import type { Machine } from "../lib/hosts";
 import type { Labels, Snapshot, Target } from "../lib/types";
 
@@ -45,6 +46,7 @@ export type DashboardProps = {
   update: (ids: string[], edit: (labels: Labels) => void) => void;
   deploy: (id: string) => void;
   remove?: (ids: string[]) => void;
+  copying: Copying;
   busy: boolean;
   machine: Machine;
   snapshot: Snapshot;

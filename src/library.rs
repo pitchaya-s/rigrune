@@ -886,6 +886,14 @@ impl Session<'_> {
                     &mut self.store.state,
                 )?;
             }
+            Request::CopyToLibrary { version, ids } => {
+                ensure!(
+                    state.version == version,
+                    "Library changed. Refresh before copying."
+                );
+                let (inv, home) = (self.scan(), &self.library.home);
+                package::copy(root, home, &ids, &inv, &mut self.store.state)?;
+            }
             Request::Save { version, catalog } => self.organize(version, catalog)?,
             Request::Change { version, patch } => {
                 let now = serde_json::to_value(&state.catalog)?;
