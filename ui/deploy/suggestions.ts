@@ -23,7 +23,7 @@ export type Suggested = Lacking & {
   /** Home has none. */
   technologies?: string[];
   collections: Suggestion[];
-  /** Others about what the project uses. */
+  /** RigRune 0.1.0-beta.10 on another machine has a second list. */
   more?: Suggestion[];
   /** Technologies that nothing in the library is about. */
   missing: Reason[];

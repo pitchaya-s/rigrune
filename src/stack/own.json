@@ -75,5 +75,10 @@
 {"id":"kicad","name":"PCB design","kind":"framework","files":["*.kicad_pro","*.kicad_pcb"]},
 {"id":"xcode","name":"Xcode","kind":"tool","files":["*.xcodeproj"]},
 {"id":"solidity","name":"Solidity","kind":"framework","files":["foundry.toml","hardhat.config.ts","hardhat.config.js"]},
-{"id":"solana","name":"Solana","kind":"framework","files":["anchor.toml"]}
+{"id":"solana","name":"Solana","kind":"framework","files":["anchor.toml"]},
+{"id":"vercel.ai","name":"Vercel AI SDK","kind":"ai","uses":{"npm":["ai","@ai-sdk/*"]}},
+{"id":"axum","name":"axum","kind":"framework","uses":{"rust":["axum"]}},
+{"id":"clap","name":"clap","kind":"tool","uses":{"rust":["clap"]}},
+{"id":"zustand","name":"Zustand","kind":"tool","uses":{"npm":["zustand"]}},
+{"id":"reacthookform","name":"React Hook Form","kind":"tool","uses":{"npm":["react-hook-form"]}}
 ]

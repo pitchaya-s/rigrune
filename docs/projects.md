@@ -4,10 +4,10 @@ There are two ways to give a project what it needs. RigRune can [suggest collect
 
 ## Get suggestions from your library
 
-RigRune reads which frameworks, services and tools a project uses, and finds what people with the same ones choose for their projects. It lists the collections in your library that have those skills and MCP servers, with only those ticked.
+RigRune reads which frameworks, services and tools a project uses, and lists every collection in your library that fits, with the skills and MCP servers for something else left out. What people with the same technologies choose for their projects comes first.
 
 1. Open **Deploy** and choose the project in the sidebar. Folders where you used Claude Code or Codex are listed under **Found on this computer**.
-2. Look at **Suggested for this project**. The most common choices come first, such as **react-best-practices, in 19% of projects with React**. Select a collection to see the rest of it, and tick or clear what you like.
+2. Look at **Suggested for this project**. The most common choices come first, such as **In 19% of projects with React: react-best-practices**. Select a collection to see what is in it, and tick or clear what you like.
 3. Check **Deploy to**. It starts with the harnesses that you use in this project.
 4. Choose **Add**, or **Add all** beside the heading.
 5. Choose **Review**, then **Apply changes**. **History** can undo it.
@@ -16,7 +16,6 @@ RigRune reads which frameworks, services and tools a project uses, and finds wha
 cd ~/code/storefront
 rigrune project suggest
 rigrune project suggest --skip Docker         # a collection or a technology
-rigrune project suggest --more                # also the other collections about what it uses
 rigrune project suggest --all                 # every project
 rigrune project suggest --home                # what suits any project
 ```
@@ -24,10 +23,7 @@ rigrune project suggest --home                # what suits any project
 ![The suggestions for a project, with how many public projects have each, and one collection open](assets/suggest-light.png#only-light){ .preview loading=lazy }
 ![The suggestions for a project, with how many public projects have each, and one collection open](assets/suggest-dark.png#only-dark){ .preview loading=lazy }
 
-Below them, the page has more:
-
-- **Also about what it uses** lists collections about something in the project that hold none of the common choices. **Add all** leaves them out.
-- **Not in your library** has common choices that you don't have. Choose **View** to read one in [Discover](discover.md) and install it.
+Below them, **Not in your library** has common choices that you don't have. Choose **View** to read one in [Discover](discover.md) and install it.
 
 **Home** has suggestions too: what many projects have whatever they are made of, such as a browser server or a skill for planning.
 
@@ -35,15 +31,23 @@ Below them, the page has more:
 
 - It reads package files such as `package.json`, `pyproject.toml`, `Cargo.toml` and `go.mod`, along with Dockerfiles, Compose files, GitHub workflows and Terraform files. It also looks at the names of files and the languages of the code. It doesn't read source code or `.env` files.
 - It looks up what goes with those technologies in a table that comes with RigRune. The table counts about 7,700 public GitHub projects that list their skills in `skills-lock.json`, and 1,600 that list their MCP servers in `.mcp.json`. A skill has to be clearly more common with a technology than without it, for at least ten different people.
-- It leaves out what is about something else. Many Rust projects have `tauri-v2`, but only one that uses Tauri gets it.
-- Fewer than 40 of those projects use some technologies, such as Roblox. A collection with that name comes whole. So does a collection of up to six resources that is about something in the project, because someone chose those with care.
+- A collection about something in the project fits. From **Desktop apps**, a project with Tauri gets what is about Tauri.
+- So does a collection about a topic, such as **UI design**, when at least 10% of the projects with the same technologies choose something from it. From others you get only what they choose.
+- It leaves out what is about something else. A project without axum gets **Rust** without the `axum` skill, and only one that uses Tauri gets `tauri-v2`, although many Rust projects have it.
 - What already loads in the project, from Home or from its own files, isn't suggested again.
 
-The percentages show what is popular, which isn't always what is best for you. In a test with 6,596 of those projects, 11% of what RigRune suggested was in the project already, and it found 38% of what people had chosen from the library in the test. Matching names alone, as RigRune did before, suggested six times as much, and 2% of it was there. People whose projects aren't in the table get suggestions that are about as good.
+The percentages show what is popular, which isn't always what is best for you. In a test with 6,596 of those projects and a library of 17,000 resources, RigRune suggested 222 on average. That covered about half of what people had chosen from that library, and the first five collections covered 37%. The table counts these projects too, so yours may do a little worse.
 
 RigRune does this on your machine and sends nothing.
 
-The page says about how many tokens the collections take at the start of every session, because each harness lists the skills it has there.
+### How much to add
+
+The page says about how many tokens the collections take at the start of every session, because each harness lists the skills it has there. That list has a limit, so a project that uses a lot may fit more than its harness can take in:
+
+- Claude Code lists skills in 1% of the model's context. When they don't fit, it [leaves out descriptions](https://code.claude.com/docs/en/skills), starting with the skills you use least, and may not notice when one of them would help. The page says when that happens with every model.
+- Codex lists names and places in 2% of the context. When they don't fit, it [leaves out skills](https://learn.chatgpt.com/docs/build-skills) and shows a warning.
+
+If you see this, add the first few collections instead of all, or clear what you don't need.
 
 When the project starts to use something new, its collections appear in the list the next time you open it.
 

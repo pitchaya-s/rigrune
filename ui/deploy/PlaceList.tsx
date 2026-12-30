@@ -51,6 +51,9 @@ const list = new Intl.ListFormat("en");
 const first = 40;
 /** How many things that the library lacks show at first. */
 const few = 5;
+/** Tokens that Claude Code has at most for the names and descriptions of
+ * skills. It's 1% of the model's context. */
+const room = 10_000;
 
 /** What someone chose for places and didn't deploy yet. The page keeps it
  * while a review takes the place of the list. */
@@ -167,9 +170,9 @@ export function PlaceList({
         ["Provided", "There"].includes(look(place, group, h).mark),
       )
     );
-  const fits = (found?.collections ?? []).filter(offered);
-  const others = (found?.more ?? []).filter(offered);
-  const suits = new Set([...fits, ...others].map((fit) => fit.group));
+  const suggested = [...(found?.collections ?? []), ...(found?.more ?? [])];
+  const fits = suggested.filter(offered);
+  const suits = new Set(fits.map((fit) => fit.group));
   // A suggestion stays where it is when someone adds it.
   const mine = shelf.filter(
     (g) => deployed.has(g) || (groupsOf(staged).has(g) && !suits.has(g)),
@@ -211,10 +214,18 @@ export function PlaceList({
         ...[...fromHome].flatMap((g) => holds(home, g, harness)),
       ]);
       let sum = 0;
-      for (const id of ids) sum += tokens[id]?.[harness] ?? 0;
-      return { harness, sum };
+      let listed = 0;
+      for (const id of ids) {
+        const n = tokens[id]?.[harness] ?? 0;
+        sum += n;
+        if (items.get(id)?.kind === "Skill") listed += n;
+      }
+      return { harness, sum, listed };
     })
     .filter(({ sum }) => sum > 0);
+  const crowded = totals.some(
+    ({ harness, listed }) => harness === "Claude Code" && listed > room,
+  );
 
   type Rows = Record<string, Row>;
   /** Stages a collection for harnesses that don't have it. */
@@ -436,12 +447,10 @@ export function PlaceList({
           <span title={reasons.map(evidence).join("\n") || undefined}>
             {!share
               ? reasons.slice(0, 3).map(evidence).join(", ")
-              : (only
-                  ? some(names.map((item) => item && displayName(item))) +
-                    ", in "
-                  : "In ") +
-                (picks.length > 1 ? "up to " : "") +
-                share}
+              : (picks.length > 1 ? "In up to " : "In ") +
+                share +
+                ": " +
+                some(names.map((item) => item && displayName(item)))}
           </span>
         }
       />
@@ -503,6 +512,9 @@ export function PlaceList({
                 ({ harness, sum }) => `${tokenCount(sum)} tokens in ${harness}`,
               ),
             )} at the start of a session.`}
+        {crowded &&
+          !gone &&
+          " Claude Code has less room for skills than that. It leaves out some descriptions, so it may overlook a skill."}
       </p>
       <ShelfContext value={context}>
         {words && !gone ? (
@@ -604,6 +616,12 @@ export function PlaceList({
                 .
               </p>
             )}
+            {suggested.length > 0 && !fits.length && (
+              <p className="mt-3 mb-0 text-sm text-muted">
+                Everything suggested for {project ? "this project" : "Home"} is
+                here already.
+              </p>
+            )}
             {fits.length > 0 &&
               section(
                 project ? "Suggested for this project" : "Suggested for Home",
@@ -624,17 +642,9 @@ export function PlaceList({
                     Add all
                   </button>
                 ),
-                fits.some((fit) => fit.picks?.length)
-                  ? project
-                    ? "What public projects on GitHub with the same technologies use most."
-                    : "What public projects on GitHub use most, whatever they are made of."
-                  : undefined,
-              )}
-            {others.length > 0 &&
-              section(
-                "Also about what it uses",
-                others.map((fit) => fit.group),
-                others.map(suggestion),
+                project
+                  ? "Everything that fits the technologies here, starting with what public projects on GitHub use most."
+                  : "What public projects on GitHub use most, whatever they are made of.",
               )}
             {!gone && (
               <Absent
@@ -766,7 +776,8 @@ function Absent({
 
 /** The first few names, and how many more there are. */
 function some(names: (string | undefined)[]) {
-  const known = names.filter((name) => name !== undefined);
+  // A skill and a server can have the same name.
+  const known = [...new Set(names.filter((name) => name !== undefined))];
   const more = known.length - 3;
   return list.format([
     ...known.slice(0, more === 1 ? 4 : 3),

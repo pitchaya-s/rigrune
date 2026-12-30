@@ -26,11 +26,8 @@ pub(super) struct Suggest {
     #[arg(long, conflicts_with = "folders")]
     all: bool,
     /// What suits any project, to deploy to Home
-    #[arg(long, conflicts_with_all = ["folders", "all", "more"])]
+    #[arg(long, conflicts_with_all = ["folders", "all"])]
     home: bool,
-    /// Also deploy the other collections about what the project uses
-    #[arg(long)]
-    more: bool,
     /// Deploy to these, instead of the ones you use in the project
     #[arg(long, value_name = "HARNESS", value_delimiter = ',')]
     harness: Vec<String>,
@@ -48,6 +45,13 @@ fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
     value[key].as_array().map_or(&[], Vec::as_slice)
 }
 
+/// The collections for a project. RigRune 0.1.0-beta.10 on another computer has
+/// a second list.
+fn fits(project: &Value) -> impl Iterator<Item = &Value> {
+    let all = list(project, "collections").iter();
+    all.chain(list(project, "more"))
+}
+
 /// Whether someone means this collection, or what it's for.
 fn means(fit: &Value, word: &str) -> bool {
     let group = text(&fit["group"]);
@@ -62,7 +66,6 @@ struct Plan<'a> {
     project: &'a Value,
     harnesses: Vec<String>,
     skip: &'a [String],
-    more: bool,
 }
 
 impl<'a> Plan<'a> {
@@ -78,9 +81,7 @@ impl<'a> Plan<'a> {
 
     /// The collections to deploy.
     fn fits(&self) -> impl Iterator<Item = &'a Value> {
-        let more = if self.more { "more" } else { "" };
-        let all = list(self.project, "collections").iter();
-        all.chain(list(self.project, more))
+        fits(self.project)
     }
 
     /// The harnesses that would get a collection.
@@ -146,11 +147,8 @@ pub(super) fn run(c: &Client, choice: Suggest) -> Result<()> {
         c.hint("You have no projects yet. Name a folder: rigrune project suggest PATH")
     );
     for word in &choice.skip {
-        let all = |key| projects.iter().flat_map(move |p| list(p, key));
         ensure!(
-            all("collections")
-                .chain(all("more"))
-                .any(|fit| means(fit, word)),
+            projects.iter().flat_map(fits).any(|fit| means(fit, word)),
             "Nothing called {word} is suggested"
         );
     }
@@ -163,7 +161,6 @@ pub(super) fn run(c: &Client, choice: Suggest) -> Result<()> {
             harnesses.clone()
         },
         skip: &choice.skip,
-        more: choice.more,
     });
     let plans = plans.collect::<Vec<_>>();
     let home = text(&scan["home"]);
@@ -345,15 +342,6 @@ fn show(c: &Client, plan: &Plan, scan: &Value) -> Result<()> {
             }
             None => "  Percentages are from public projects on GitHub",
         })?;
-    }
-    let more = list(project, "more").iter();
-    let more = more.map(|fit| text(&fit["group"]).to_owned());
-    let more = more.collect::<Vec<_>>();
-    if !plan.more && !more.is_empty() {
-        write_line(format!(
-            "\n  Also about what it uses, with --more: {}",
-            safe(&more.join(", "))
-        ))?;
     }
     let absent = list(project, "absent").iter().take(5);
     let absent = absent.map(|one| {

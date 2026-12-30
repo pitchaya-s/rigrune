@@ -1,9 +1,10 @@
 //! Find what in the library suits the technologies of a project.
 //!
-//! What public projects with the same technologies choose comes first. For a
-//! technology that few of them use, a collection with its name suits as a
-//! whole. From "Vitest and Jest" or "Desktop apps" it's only what is about
-//! something in the project. "react-native-expert" isn't about React.
+//! A collection about something in the project suits it, apart from what is
+//! about something else: "axum" from "Rust" needs a project with axum. So does
+//! one that many public projects with the same technologies choose from. From
+//! "Vitest and Jest" or "Desktop apps" it's only what is about something in the
+//! project. "react-native-expert" isn't about React.
 use super::{
     choices::{self, Owned, Pick},
     reader::{self, Stack},
@@ -25,10 +26,9 @@ use std::{
 pub(crate) const FOLDER: &str = "Projects";
 /// What a match has to reach when its collection has another name.
 const ENOUGH: f32 = 0.7;
-/// A collection goes in whole when this much of it fits.
-const MOSTLY: f32 = 0.6;
-/// Someone chose what is in a collection of this size with care.
-const FEW: usize = 6;
+/// All of a collection about a topic suits when this many percent of the
+/// projects choose something from it.
+const OFTEN: f64 = 10.;
 
 /// What the name of a collection says it's about.
 struct Label {
@@ -116,6 +116,8 @@ pub(crate) struct Chosen<'a> {
     /// How many percent of the projects with that technology have it.
     share: f64,
     with: Option<&'static str>,
+    #[serde(skip)]
+    topic: bool,
 }
 
 #[derive(Default)]
@@ -131,9 +133,6 @@ struct Match<'a> {
 pub(crate) struct Found<'a> {
     /// The most important ones first.
     pub fits: Vec<Fit<'a>>,
-    /// Collections about something in the project, without anything that
-    /// many projects choose.
-    pub more: Vec<Fit<'a>>,
     /// What many projects choose and the library doesn't have.
     pub absent: Vec<Pick>,
     /// Technologies that nothing in the library is about.
@@ -184,16 +183,7 @@ fn inside(group: &str, folder: &str) -> bool {
 
 impl<'a> Shelf<'a> {
     pub fn new(catalog: &'a Catalog, inventory: &'a Inventory) -> Self {
-        let mut vocabulary = Vocabulary::default();
-        for name in reader::known() {
-            vocabulary.add(name);
-        }
-        // Written as two words, these are the same thing.
-        let longer =
-            "Drizzle ORM, Jupyter Notebook, Jupyter Notebooks, Neon DB, Convex DB, shadcn UI";
-        for name in longer.split(", ") {
-            vocabulary.add(name);
-        }
+        let mut vocabulary = reader::vocabulary();
         let known = reader::known().map(named).collect();
         let own = |name: &&String| {
             let rest = name.strip_prefix(FOLDER);
@@ -328,6 +318,7 @@ impl<'a> Shelf<'a> {
                 id: &self.facts[at].item.id,
                 share: pick.share,
                 with: pick.with,
+                topic: pick.choice.topic(),
             });
             found.insert(group, some.collect());
         }
@@ -347,14 +338,18 @@ impl<'a> Shelf<'a> {
         fits.sort_by(|a, b| b.picks[0].share.total_cmp(&a.picks[0].share));
         Found {
             fits,
-            more: vec![],
             absent,
             missing: vec![],
         }
     }
 
     /// What suits a project that has the collections `here`.
-    pub fn suit(&self, stack: &Stack, members: &Memberships, here: &BTreeSet<&str>) -> Found<'a> {
+    pub fn suit(
+        &self,
+        stack: &Stack,
+        members: &'a Memberships,
+        here: &BTreeSet<&str>,
+    ) -> Found<'a> {
         let project = Project::new(stack);
         let mut fits = BTreeMap::<&'a str, Match<'a>>::new();
         for (group, labels) in &self.labels {
@@ -381,6 +376,7 @@ impl<'a> Shelf<'a> {
         for pick in picks.values().flatten() {
             about.extend(pick.with.map(named));
         }
+        let mut parts = vec![];
         for fact in &self.facts {
             let Some(found) = self.compare(fact, &project) else {
                 continue;
@@ -402,9 +398,21 @@ impl<'a> Shelf<'a> {
             };
             let named = self.labels[group][0].parts.contains(&found.term);
             let guide = found.way != Way::Topic && found.score >= ENOUGH;
-            if (named || guide) && !whole.contains(&found.term) {
+            if whole.contains(&found.term) {
+                continue;
+            }
+            if named || guide {
                 let fit = fits.entry(group).or_default();
                 fit.names.push(found.term);
+                fit.only.get_or_insert_default().insert(found.id);
+            } else if fact.names.iter().any(|(name, _)| *name == found.term) {
+                parts.push((*group, found));
+            }
+        }
+        // "vite-v8" comes along with a guide to Vite.
+        for (group, found) in parts {
+            let fit = fits.get_mut(group);
+            if let Some(fit) = fit.filter(|fit| fit.names.contains(&found.term)) {
                 fit.only.get_or_insert_default().insert(found.id);
             }
         }
@@ -412,8 +420,10 @@ impl<'a> Shelf<'a> {
             fits.entry(group).or_default();
         }
 
+        // What names something else that the project doesn't use.
+        let away = self.facts.iter().filter(|fact| self.away(fact, &project));
+        let away = away.map(|fact| &*fact.item.id).collect::<HashSet<_>>();
         let mut found = vec![];
-        let mut more = vec![];
         for (group, fit) in fits {
             let picks = picks.remove(group).unwrap_or_default();
             let mut reasons: Vec<Reason> = vec![];
@@ -435,28 +445,21 @@ impl<'a> Shelf<'a> {
                     }
                 }
             }
-            let all = members.get(group).map_or(0, BTreeMap::len);
-            // Public projects say nothing about what few of them use. That is
-            // worth all of a collection, but one of many packages isn't.
-            let rare = |name: &String| project.techs.contains_key(name) && !choices::known(name);
-            let known = !fit.names.iter().any(rare);
+            let all = members.get(group).into_iter().flat_map(BTreeMap::keys);
+            let all = all.map(String::as_str).collect::<BTreeSet<_>>();
             let own = fit.only.is_none() && !fit.names.is_empty();
-            let few = !fit.names.is_empty() && all <= FEW;
-            let only = if own && (few || picks.is_empty()) {
-                None
-            } else if picks.is_empty() || few || !known {
-                let some = fit.only.into_iter().flatten();
-                Some(some.chain(picks.iter().map(|one| one.id)).collect())
-            } else {
-                Some(picks.iter().map(|one| one.id).collect())
-            };
-            let only = only.filter(|only: &BTreeSet<_>| (only.len() as f32) < all as f32 * MOSTLY);
-            let fits = !picks.is_empty() || few || !known;
-            let to = if fits { &mut found } else { &mut more };
-            to.push(Fit {
+            let without = picks.iter().filter(|one| one.topic);
+            let without = without.map(|one| 1. - one.share / 100.);
+            let often = 100. * (1. - without.product::<f64>()) >= OFTEN;
+            let mut some = fit.only.unwrap_or_default();
+            if own || often {
+                some.extend(all.iter().filter(|id| !away.contains(*id)));
+            }
+            some.extend(picks.iter().map(|one| one.id));
+            found.push(Fit {
                 group,
                 reasons,
-                only,
+                only: (some != all).then_some(some),
                 picks,
             });
         }
@@ -468,19 +471,27 @@ impl<'a> Shelf<'a> {
             (None, None) => 0.,
         };
         found.sort_by(|a, b| rank(b).total_cmp(&rank(a)));
-        more.sort_by(|a, b| {
-            let part = a.only.is_some().cmp(&b.only.is_some());
-            part.then(rank(b).total_cmp(&rank(a)))
-        });
         let mut seen = HashSet::new();
         let missing = stack.techs.iter().map(|tech| named(tech.name));
         let missing = missing.filter(|term| !about.contains(term) && seen.insert(term.clone()));
         Found {
             missing: missing.filter_map(|term| project.reason(&term)).collect(),
             fits: found,
-            more,
             absent,
         }
+    }
+
+    /// Whether its name has a technology in it that the project doesn't use.
+    fn away(&self, fact: &Fact, project: &Project) -> bool {
+        let mut names = fact.names.iter().map(|(name, _)| name);
+        names.any(|name| {
+            // "radon-mcp" is a server, and not about making one.
+            self.known.contains(name)
+                && name != "mcpservers"
+                && !common(name)
+                && !project.has(name)
+                && !project.languages.contains(&name.as_str())
+        })
     }
 
     fn compare(&self, fact: &Fact<'a>, project: &Project) -> Option<Candidate<'a>> {
@@ -489,7 +500,7 @@ impl<'a> Shelf<'a> {
         }
         let here = |name: &str| project.techs.contains_key(name);
         let away = |name: &str| !project.has(name) && !common(name);
-        if fact.names.iter().any(|(name, _)| away(name)) {
+        if self.away(fact, project) {
             return None;
         }
         let named = |name: &str| fact.names.iter().any(|(other, _)| other == name);
@@ -672,6 +683,10 @@ struct Present {
 struct Project {
     techs: HashMap<String, Present>,
     packages: HashMap<String, Present>,
+    /// What comes with one of those, by its name.
+    along: HashMap<String, String>,
+    /// Those its packages are for, also when hardly any code is in them.
+    languages: HashSet<&'static str>,
 }
 
 /// What a resource about a package of this system would mention.
@@ -752,15 +767,41 @@ impl Project {
                 }
             }
         }
-        Self { techs, packages }
+        let mut along = HashMap::new();
+        for (name, tech) in &techs {
+            let parts = tech.id.into_iter().flat_map(reader::parts).map(named);
+            along.extend(parts.map(|part| (part, name.clone())));
+        }
+        for (name, other) in [
+            ("supabase", "postgresql"),
+            ("neon", "postgresql"),
+            ("typescript", "javascript"),
+            ("react", "javascript"),
+            ("nodejs", "javascript"),
+            ("fastapi", "pydantic"),
+        ] {
+            if techs.contains_key(name) {
+                along.entry(other.into()).or_insert_with(|| name.into());
+            }
+        }
+        let languages = stack.uses.iter().map(|(used, _)| used.language());
+        Self {
+            techs,
+            packages,
+            along,
+            languages: languages.collect(),
+        }
     }
 
     fn has(&self, name: &str) -> bool {
-        self.techs.contains_key(name) || self.packages.contains_key(name)
+        let known = self.techs.contains_key(name) || self.packages.contains_key(name);
+        known || self.along.contains_key(name)
     }
 
     fn reason(&self, name: &str) -> Option<Reason> {
-        let found = self.techs.get(name).or(self.packages.get(name))?;
+        let along = || self.techs.get(self.along.get(name)?);
+        let found = self.techs.get(name).or(self.packages.get(name));
+        let found = found.or_else(along)?;
         Some(Reason {
             name: found.name.clone(),
             what: found.what.clone(),

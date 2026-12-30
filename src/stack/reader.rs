@@ -1,7 +1,7 @@
 //! Look through a project's folder for the technologies it uses.
 use super::{
     manifests::{self, Use},
-    words::named,
+    words::{Vocabulary, named},
 };
 use serde::Deserialize;
 use std::{
@@ -69,6 +69,27 @@ fn rules() -> &'static [Rule] {
 /// The names and IDs of everything there are rules for.
 pub(super) fn known() -> impl Iterator<Item = &'static str> {
     rules().iter().flat_map(|rule| [&*rule.name, &*rule.id])
+}
+
+/// These names, to find in a text.
+pub(super) fn vocabulary() -> Vocabulary {
+    let mut all = Vocabulary::default();
+    // Written as two words, these are the same thing.
+    let longer = "Drizzle ORM, Jupyter Notebook, Jupyter Notebooks, Neon DB, Convex DB, shadcn UI, \
+        AI SDK, OpenAI Codex";
+    known()
+        .chain(longer.split(", "))
+        .for_each(|name| all.add(name));
+    all
+}
+
+/// The parts of a product that has several, such as "Vercel Functions".
+pub(super) fn parts(id: &str) -> impl Iterator<Item = &'static str> {
+    let rules = rules().iter().filter(move |rule| {
+        let rest = rule.id.strip_prefix(id);
+        rest.is_some_and(|rest| rest.starts_with('.')) && rule.id != "react.email"
+    });
+    rules.map(|rule| &*rule.name)
 }
 
 /// What sort of technology it is, such as `framework`.
@@ -279,7 +300,11 @@ pub(crate) fn read(folder: &Path) -> Stack {
         });
         let kind = importance(&rule.kind);
         let (weight, what, file) = if rule.kind == "language" {
-            let here = used.is_some() || file.is_some_and(|file| !file.contains('/'));
+            // Those of npm are for TypeScript too.
+            let mut packages = found.uses.iter().map(|(one, _)| one.language());
+            let packages = rule.id != "javascript" && packages.any(|id| id == rule.id);
+            let near = file.is_some_and(|file| !file.contains('/'));
+            let here = used.is_some() || packages || near;
             if share < SHARE && !(here && share > 0.03) {
                 continue;
             }

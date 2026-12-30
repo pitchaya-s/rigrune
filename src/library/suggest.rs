@@ -188,7 +188,7 @@ impl Library {
             all.filter(fits).collect::<Vec<_>>()
         };
         let all = found.iter().map(|(_, found)| found).chain([&everywhere]);
-        let all = all.flat_map(|found| found.fits.iter().chain(&found.more));
+        let all = all.flat_map(|found| &found.fits);
         let all = all.flat_map(ids).collect::<BTreeSet<_>>();
         let tokens = weigh(home, catalog, &inv, &all);
         let kinds = inv.items.iter().map(|item| (item.id.as_str(), item.kind));
@@ -224,7 +224,6 @@ impl Library {
             json!({
                 "harnesses": harnesses.at(&state, folder),
                 "collections": rows(&found.fits),
-                "more": rows(&found.more),
                 "absent": found.absent,
                 "missing": found.missing,
             })

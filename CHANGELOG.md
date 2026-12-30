@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Suggestions show on the Deploy page again. In 0.1.0-beta.10 none did, for Home or any project, and a project said **RigRune found no package files or code here that it knows**. `rigrune project suggest` wasn't affected.
+- [Suggestions for a project](https://pitchaya-s.github.io/rigrune/projects/#how-rigrune-picks) are everything in your library that fits, and not only what is popular. A Rust project gets the whole **Rust** collection instead of its two most common skills, without `axum` when it doesn't use axum. The most common choices still come first. They are one list now, on the page and in `rigrune project suggest`, which no longer has `--more`. The page also says when everything suggested is there already, and when a project has more skills than Claude Code can list with descriptions.
+- Suggestions know more: the Vercel AI SDK, axum, clap, Zustand and React Hook Form, that Supabase and Neon are Postgres, and that a project uses the language its packages are for.
 - **Machines** shows a new offline list and a finished change at once. "Today" and "Yesterday" change at midnight while a page stays open.
 
 ## 0.1.0-beta.10

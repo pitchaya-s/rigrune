@@ -11,6 +11,18 @@ pub(crate) struct Use {
     pub dev: bool,
 }
 
+impl Use {
+    /// The ID of the language its package manager is for.
+    pub fn language(&self) -> &'static str {
+        match self.system {
+            "npm" => "javascript",
+            "dotnet" => "csharp",
+            "go" => "golang",
+            other => other,
+        }
+    }
+}
+
 /// Where to look for the text of a file, by its name in lowercase.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Format {

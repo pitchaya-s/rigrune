@@ -2,7 +2,7 @@
 //! `scripts/update-choices.mjs` counts it and writes `choices.json`.
 use super::{
     reader,
-    words::{Vocabulary, common, named, words},
+    words::{common, named, words},
 };
 use crate::inventory::Resource;
 use serde::{Deserialize, Serialize};
@@ -73,10 +73,7 @@ pub(crate) struct Pick {
 static TABLE: LazyLock<Table> = LazyLock::new(|| {
     let mut table: Table =
         serde_json::from_str(include_str!("choices.json")).expect("the choices are valid");
-    let mut vocabulary = Vocabulary::default();
-    for name in reader::known() {
-        vocabulary.add(name);
-    }
+    let vocabulary = reader::vocabulary();
     for choice in table.skills.iter_mut().chain(&mut table.servers) {
         let find = |text: &str| {
             let names = vocabulary.find(&words(text)).into_iter();
@@ -126,11 +123,7 @@ pub(super) fn picks<'a>(
     has: impl Fn(&str) -> bool,
 ) -> Vec<Pick> {
     // "tauri-v2" often goes with Rust, but only suits a project with Tauri.
-    let suits = |choice: &Choice| {
-        let postgres = ["postgresql", "supabase", "neon"];
-        let mut names = choice.names.iter();
-        names.all(|name| has(name) || name == postgres[0] && postgres.iter().any(|name| has(name)))
-    };
+    let suits = |choice: &Choice| choice.names.iter().all(|name| has(name));
     let mut found = BTreeMap::<Key, Vec<(bool, bool, Pick)>>::new();
     for term in techs {
         let Some(tech) = TECHNOLOGIES.get(term) else {
@@ -307,6 +300,11 @@ impl Owned {
 }
 
 impl Choice {
+    /// Whether it's about a topic, such as design, and not a technology.
+    pub fn topic(&self) -> bool {
+        self.names.is_empty()
+    }
+
     /// Whether to offer it to someone who doesn't have it.
     pub fn offer(&self, has: impl Fn(&str) -> bool) -> bool {
         // In a library, its collections say what it is about.

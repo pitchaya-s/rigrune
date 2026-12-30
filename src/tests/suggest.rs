@@ -111,6 +111,7 @@ fn what_public_projects_choose_comes_first() -> Result<()> {
         guide(&f, &format!("rust-part-{n}"), "Rust", "Languages/Rust")?;
         guide(&f, &format!("docker-part-{n}"), "Docker", "Docker")?;
     }
+    guide(&f, "axum", "Web servers with axum", "Languages/Rust")?;
     guide(&f, "grill-me", "Questions about a plan", "Everyday")?;
     fs::write(
         f.project.join("Cargo.toml"),
@@ -128,11 +129,13 @@ fn what_public_projects_choose_comes_first() -> Result<()> {
             .collect()
     };
     let project = &found["projects"][0];
-    assert_eq!(groups(project, "collections"), ["Languages/Rust"]);
+    // All about Rust fits, but this project doesn't use axum.
+    assert_eq!(groups(project, "collections"), ["Languages/Rust", "Docker"]);
     let rust = &project["collections"][0];
-    assert_eq!(rust["only"], json!([id("rust-best-practices")]));
+    let only = rust["only"].as_array().unwrap();
+    assert!(only.len() == 10 && !only.contains(&json!(id("axum"))));
+    assert_eq!(rust["picks"][0]["id"], id("rust-best-practices"));
     assert_eq!(rust["picks"][0]["with"], "Rust");
-    assert_eq!(groups(project, "more"), ["Docker"]);
     // Many Rust projects have it, and this one has nothing to do with Tauri.
     let offered = |found: &Value, name: &str| {
         let absent = found["absent"].as_array().unwrap().iter();

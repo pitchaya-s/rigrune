@@ -49,13 +49,12 @@ rigrune deploy --update                            # everything that is behind
 rigrune deploy Research codex --remove
 ```
 
-To give a project what suits it, run `rigrune project suggest` in its folder. It reads what the project uses, picks what public projects with the same technologies use most from the user's library, and changes nothing without `--yes`. Under `projects`:
+To give a project what suits it, run `rigrune project suggest` in its folder. It reads what the project uses, finds everything in the user's library that fits, and changes nothing without `--yes`. Under `projects`:
 
-- `collections` are the suggestions. `picks` says how common each choice is, as a `share` in percent of the projects `with` that technology. `only` lists the resources it would deploy, and is null for a whole collection. `reasons` names the files that show what the project uses.
-- `more` are other collections about what the project uses, which `--more` adds whole.
+- `collections` are the suggestions, with what similar public projects choose most first. `picks` says how common each choice is, as a `share` in percent of the projects `with` that technology. `only` lists the resources it would deploy, and is null for a whole collection. `reasons` names the files that show what the project uses.
 - `absent` are common choices that the library doesn't have, with what `rigrune install` or `rigrune mcp add` needs to get them.
 
-You know the project better than the numbers do, so leave out what doesn't help. Tell the user what you would deploy and why, then run it again with `--yes`, and `--skip NAME` for each collection or technology to leave out. `--home` suggests what suits any project.
+You know the project better than the numbers do, so leave out what doesn't help. Every skill takes up part of each session, and Claude Code and Codex cut long lists short. Tell the user what you would deploy and why, then run it again with `--yes`, and `--skip NAME` for each collection or technology to leave out. `--home` suggests what suits any project.
 
 ```bash
 rigrune project suggest

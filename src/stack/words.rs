@@ -38,7 +38,7 @@ static COMMON: Set = LazyLock::new(|| {
     monday statistics pulse zoom hex sigma replicate modal railway remote mercury beam prefect \
     temporal flow stream streams note notes docs auth design session sessions split orb lago \
     miro kong consul nix unity go spark dash bottle click rich attrs six packages release debug \
-    media ai page pages network security monitoring review next"
+    media ai refine bootstrap page pages network security monitoring review next"
         .split_whitespace()
         .collect()
 });
@@ -68,6 +68,11 @@ static ALIASES: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         ("neondb", "neon"),
         ("convexdb", "convex"),
         ("shadcnui", "shadcn"),
+        ("aisdk", "vercelaisdk"),
+        ("anthropic", "claudeapi"),
+        ("expodev", "expo"),
+        ("denodeploy", "deno"),
+        ("mongodbatlas", "mongodb"),
         ("torch", "pytorch"),
         ("luau", "roblox"),
         ("jupyternotebook", "jupyter"),
@@ -106,6 +111,7 @@ pub(super) fn words(text: &str) -> Vec<String> {
         .replace("c++", "cpp")
         .replace("c#", "csharp")
         .replace("f#", "fsharp")
+        .replace("asp.net", "aspnet")
         .replace(".net", "dotnet")
         .replace(".js", "js");
     let words = text.split(|c: char| !c.is_alphanumeric());
