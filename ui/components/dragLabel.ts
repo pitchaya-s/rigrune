@@ -1,4 +1,5 @@
 import type { DragEvent } from "react";
+import { uiScale } from "../lib/uiScale";
 
 const blank = new Image();
 blank.src =
@@ -20,7 +21,10 @@ export function dragLabel(e: DragEvent, part: Element) {
   // In a dialog, only what is inside it can be on top.
   (e.currentTarget.closest("dialog") ?? document.body).append(label);
   const follow = ({ clientX, clientY }: MouseEvent) => {
-    label.style.translate = `${clientX + 12}px ${clientY + 8}px`;
+    // The first one has no position.
+    if (!clientX && !clientY) return;
+    const scale = uiScale();
+    label.style.translate = `${clientX / scale + 12}px ${clientY / scale + 8}px`;
     label.style.opacity = "1";
   };
   const stop = new AbortController();
@@ -29,6 +33,8 @@ export function dragLabel(e: DragEvent, part: Element) {
     label.remove();
     stop.abort();
   };
+  // WebKit leaves out the `dragover` of a move onto another element.
+  document.addEventListener("dragenter", follow, { capture: true, signal });
   document.addEventListener("dragover", follow, { capture: true, signal });
   document.addEventListener("dragend", end, { capture: true, signal });
   // The row can be gone before it hears of the end.

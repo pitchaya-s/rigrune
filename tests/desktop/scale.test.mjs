@@ -43,7 +43,15 @@ test("UI size scales the app, keeps menus anchored and resets with Appearance", 
   await page.reload();
   await page.locator("main [draggable=true]").first().waitFor();
   assert.ok((await page.locator("main").boundingBox()).width > 500);
-  await page.locator("main [draggable=true]").first().click();
+  const row = page.locator("main [draggable=true]").first();
+  await row.hover();
+  await page.mouse.down();
+  await page.mouse.move(700, 300, { steps: 5 });
+  // What someone drags stays at the pointer.
+  const label = await page.locator("body > [aria-hidden=true]").boundingBox();
+  assert.ok(Math.abs(label.x - 715) < 1 && Math.abs(label.y - 310) < 1);
+  await page.mouse.up();
+  await row.click();
   await click("Details panel");
   const bounds = await page.locator("aside").first().boundingBox();
   assert.ok(Math.abs(bounds.height - 630) < 1);
