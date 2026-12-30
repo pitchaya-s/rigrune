@@ -17,6 +17,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use files::{Blob, Files, Kept};
 use git::Git;
+pub(crate) use git::OUTSIDE;
 pub(super) use here::rename;
 use here::{Followed, Here};
 use notes::Notes;

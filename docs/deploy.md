@@ -15,7 +15,7 @@ Open **Settings → Deployment** on the destination machine. The choice affects 
 
 The CLI equivalents are `rigrune deployment link` and `rigrune deployment copy`.
 
-A live link leads to a folder on your machine, so it breaks for anyone who gets it from your repository. The review says so when you deploy links into a Git repository. To commit what you deploy, turn on **Copy into projects** in the same settings, or run `rigrune deployment copy --projects`. Home keeps its live links. Links between two folders of the same project are relative, so you can commit those.
+A live link leads to a folder on your machine, so it breaks for anyone who gets it from your repository. To commit what you deploy, turn on **Copy into projects** in the same settings, or run `rigrune deployment copy --projects`. Home keeps its live links. Links between two folders of the same project are relative, so you can commit those.
 
 Some harnesses skip a link that leads out of a project. RigRune copies these resources even when you chose links, and the review says why:
 
@@ -29,13 +29,23 @@ Some harnesses skip a link that leads out of a project. RigRune copies these res
 
 Gemini CLI skips every linked agent, so it gets copies of agents in Home too. If an earlier version of RigRune made such a link, the deployment shows an update, which replaces it.
 
+### Keep deployments out of Git
+
+In a Git repository, `git status` and your commits leave out what RigRune puts there. The project's `.gitignore` stays as it is, so nobody else sees the names of your tools. RigRune lists the files in `.git/info/exclude`, which Git reads like a `.gitignore` but never commits. It changes only its own lines there, and takes them out when you remove the deployment.
+
+- Your team's files in the same folders stay visible, such as their own skills in `.claude/skills`.
+- A file that is already in the repository can't be hidden. When RigRune adds a server to your team's `.mcp.json`, Git shows that change. The review lists such files under **Shown in Git**.
+- As with any ignored file, `git pull` replaces a hidden one without asking when someone commits a file at the same path. `git clean -x` deletes it. What is in your library stays.
+
+To see everything in Git, turn off **Hide from Git** in **Settings → Deployment**, or run `rigrune deployment show`. `rigrune deployment hide` hides it again. When you choose copies, they are visible until you turn this on, so that you can commit them.
+
 ### Git worktrees
 
 A new worktree has only what's committed, so a deployment you didn't commit isn't in it. Pick what fits the resource:
 
 - Deploy it to **Home**. Every worktree reads it.
 - Turn on **Copy into projects**, deploy to the project and commit the result. Every new worktree has it.
-- Keep it out of Git. Claude Code uses the skills, agents and commands of the main checkout when the worktree has none of its own. For anything else, list the ignored files in [`.worktreeinclude`](https://code.claude.com/docs/en/worktrees), which Claude Code and the Codex app copy into the worktrees they create. Codex skips links, so use copies.
+- Leave it [out of Git](#keep-deployments-out-of-git). Claude Code uses the skills, agents and commands of the main checkout when the worktree has none of its own. For anything else, list the hidden files in [`.worktreeinclude`](https://code.claude.com/docs/en/worktrees), which Claude Code and the Codex app copy into the worktrees they create. Codex skips links, so use copies.
 
 ## Deploy to Home or a project
 

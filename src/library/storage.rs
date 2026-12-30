@@ -40,6 +40,9 @@ pub(crate) struct State {
     /// The collections that projects with an `apm.yml` were set up in.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) setups: BTreeMap<PathBuf, package::Setup>,
+    /// Files that hide deployments from Git, and have lines from RigRune.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub(crate) hidden: std::collections::BTreeSet<PathBuf>,
     /// Git repositories that collections sync with, by address.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) repositories: BTreeMap<String, super::sync::Repository>,
@@ -111,6 +114,7 @@ impl LockedLibrary {
 
 pub(crate) fn persist(path: &Path, state: &mut State) -> Result<()> {
     state.version += 1;
+    crate::deploy::hidden::sync(state);
     save(path, state)
 }
 

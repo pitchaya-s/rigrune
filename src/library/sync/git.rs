@@ -20,7 +20,7 @@ const LONGEST: u64 = 3 * 3600;
 const STILL: [&str; 4] = ["-c", "http.lowSpeedLimit=100", "-c", "http.lowSpeedTime=90"];
 
 /// Variables that point Git at another repository, as inside a Git hook.
-const OUTSIDE: [&str; 6] = [
+pub(crate) const OUTSIDE: [&str; 6] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",

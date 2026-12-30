@@ -128,6 +128,7 @@ mod copies;
 mod drift;
 mod existing;
 mod harnesses;
+mod hidden;
 mod hooks;
 mod inventory;
 mod links;

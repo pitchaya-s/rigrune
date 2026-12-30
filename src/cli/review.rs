@@ -21,7 +21,7 @@ pub(super) struct Consent {
 }
 
 /// The app marks the same kinds in ui/deploy/PlannedChanges.tsx.
-const ATTENTION: [&str; 19] = [
+const ATTENTION: [&str; 20] = [
     "No questions",
     "No sandbox",
     "Not ready",
@@ -41,13 +41,15 @@ const ATTENTION: [&str; 19] = [
     "Left in place",
     "Linked file",
     "Linked folder",
+    "Shown in Git",
 ];
-const ROUTINE: [&str; 5] = [
+const ROUTINE: [&str; 6] = [
     "Keep",
     "Already there",
     "Already read",
     "Shared",
     "Same copy",
+    "Hidden from Git",
 ];
 
 /// Review what `request` would do, and do it once agreed.

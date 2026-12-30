@@ -9,6 +9,8 @@ export type Recipe = { includes: string[]; filters: string[]; omit: string[] };
 export type Catalog = {
   copy_deployments?: boolean;
   copy_into_projects?: boolean;
+  /** Hidden unless copies go into projects, when nobody chose. */
+  hide_from_git?: boolean | null;
   folder_icons?: Record<string, string>;
   folder_colors?: Record<string, string>;
   pinned?: string[];

@@ -21,7 +21,11 @@ const methods = [
 ];
 
 export function DeploymentSettings({ snapshot, busy, save }: CatalogSettings) {
-  const copy = snapshot.catalog.copy_deployments;
+  const {
+    copy_deployments: copy,
+    copy_into_projects: copyIntoProjects,
+    hide_from_git: hide,
+  } = snapshot.catalog;
   if (copy === undefined)
     return <p>Update RigRune on this machine to choose a deployment method.</p>;
   return (
@@ -65,32 +69,63 @@ export function DeploymentSettings({ snapshot, busy, save }: CatalogSettings) {
           </button>
         ))}
       </div>
-      {!copy && snapshot.catalog.copy_into_projects !== undefined && (
-        <div className={cn(line, "mt-4 gap-4")}>
-          <div className="flex-1">
-            <div className="font-medium">Copy into projects</div>
-            <p className="mt-1 mb-0">
-              Links only work on this machine. Turn this on to commit what you
-              deploy into a repository.
-            </p>
-          </div>
-          <SwitchButton
+      <div className="mt-5 space-y-4">
+        {!copy && copyIntoProjects !== undefined && (
+          <Choice
             title="Copy into projects"
-            on={snapshot.catalog.copy_into_projects}
-            disabled={busy}
+            description="Links only work on this machine. Turn this on to commit what you deploy into a repository."
+            on={copyIntoProjects}
+            busy={busy}
             set={(on) =>
               save((c) => {
                 c.copy_into_projects = on;
               })
             }
           />
-        </div>
-      )}
+        )}
+        {hide !== undefined && (
+          <Choice
+            title="Hide from Git"
+            description="Git ignores everything RigRune puts into your projects, but only on this machine. A project's own .gitignore stays as it is."
+            on={hide ?? !(copy || copyIntoProjects)}
+            busy={busy}
+            set={(on) =>
+              save((c) => {
+                c.hide_from_git = on;
+              })
+            }
+          />
+        )}
+      </div>
       <p className="mt-5">
         Existing deployments keep their method. To switch one, remove it and
         deploy again. MCP servers still use the harness configuration file.
       </p>
       <p>RigRune checks for local edits before replacing or removing a copy.</p>
     </>
+  );
+}
+
+function Choice({
+  title,
+  description,
+  on,
+  busy,
+  set,
+}: {
+  title: string;
+  description: string;
+  on: boolean;
+  busy: boolean;
+  set: (on: boolean) => void;
+}) {
+  return (
+    <div className={cn(line, "gap-4")}>
+      <div className="flex-1">
+        <div className="font-medium">{title}</div>
+        <p className="mt-1 mb-0">{description}</p>
+      </div>
+      <SwitchButton title={title} on={on} disabled={busy} set={set} />
+    </div>
   );
 }

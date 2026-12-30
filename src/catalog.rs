@@ -38,6 +38,10 @@ pub(crate) struct Catalog {
     /// Links into a project only work on this machine, so teams commit copies.
     #[serde(default)]
     pub(crate) copy_into_projects: bool,
+    /// Whether Git on this machine ignores what goes into a project. Copies
+    /// are for committing, so nothing hides them until someone says so.
+    #[serde(default)]
+    pub(crate) hide_from_git: Option<bool>,
     #[serde(default)]
     pub(crate) roots: BTreeMap<String, PathBuf>,
     #[serde(default)]
@@ -116,6 +120,10 @@ impl Catalog {
     /// the project itself.
     pub(crate) fn copies(&self, project: bool, inside: bool) -> bool {
         self.copy_deployments || (project && !inside && self.copy_into_projects)
+    }
+
+    pub(crate) fn hides_from_git(&self) -> bool {
+        self.hide_from_git.unwrap_or(!self.copies(true, false))
     }
 
     pub(crate) fn add_group(&mut self, group: &str) {

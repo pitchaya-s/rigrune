@@ -6,6 +6,7 @@ pub(crate) mod coverage;
 pub(crate) mod difference;
 mod existing;
 pub(crate) mod files;
+pub(crate) mod hidden;
 pub(crate) mod outdated;
 mod reconcile;
 pub(crate) mod recovery;
@@ -532,6 +533,10 @@ pub(crate) fn plan_among(
         next.insert(old.unwrap_or(next.len()), assignment.clone());
     }
     planner.reconcile(previous.as_ref(), &assignment, action)?;
+    if project && action != Action::Disable && state.catalog.hides_from_git() {
+        let notes = hidden::notes(state, base, &planner.plan.operations);
+        planner.plan.changes.extend(notes);
+    }
     for folder in planner
         .plan
         .operations

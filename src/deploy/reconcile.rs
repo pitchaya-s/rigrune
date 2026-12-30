@@ -604,10 +604,12 @@ impl Planner<'_> {
         self.plan.operations.push(operation);
     }
 
-    /// Say once that links out of a repository only work on this machine.
+    /// Say once that links out of a repository only work on this machine, when
+    /// Git shows them.
     fn warn_about_commits(&mut self) {
         let repository = |dir: &Path| dir.join(".git").exists();
-        if !self.project || !self.base.ancestors().any(repository) {
+        let hides = self.state.catalog.hides_from_git();
+        if !self.project || hides || !self.base.ancestors().any(repository) {
             return;
         }
         let note = format!(

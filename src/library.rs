@@ -623,7 +623,16 @@ impl Session<'_> {
                 let (plan, title) = memory::plan(home, state, &request)?;
                 return self.review_or_apply(plan, request.review().clone(), title);
             }
-            Request::Scan => return self.snapshot(),
+            Request::Scan => {
+                // Earlier versions hid nothing, and a new clone has a new file.
+                let state = &mut self.store.state;
+                let before = state.hidden.clone();
+                deploy::hidden::sync(state);
+                if state.hidden != before {
+                    storage::save(&self.store.path, state).ok();
+                }
+                return self.snapshot();
+            }
             Request::Outcome { id } => return Ok(state.journal.outcome(&id)),
             Request::Restore { id } => {
                 recovery::restore(&self.store.path, &mut self.store.state, &id)?;

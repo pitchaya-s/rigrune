@@ -2,7 +2,8 @@
 use crate::{
     State, Target,
     deploy::{
-        self, Action, Choices, Operation, Options, Owned, Plan, Settings, reconcile::left_in_place,
+        self, Action, Choices, Operation, Options, Owned, Plan, Settings, hidden,
+        reconcile::left_in_place,
     },
     inventory::{Inventory, harnesses, links},
 };
@@ -214,7 +215,12 @@ pub fn plan(
             claims.push((keeps, ids));
         }
         combined.changes.push(format!("{:?} · {label}", row.action));
-        combined.changes.extend(plan.changes);
+        for line in plan.changes {
+            // Said once for a project, whatever goes there.
+            if !hidden::is_note(&line) || !combined.changes.contains(&line) {
+                combined.changes.push(line);
+            }
+        }
         combined.blocked.extend(
             plan.blocked
                 .into_iter()

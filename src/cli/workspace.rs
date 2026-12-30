@@ -101,11 +101,12 @@ pub(super) enum Workspace {
     },
     /// Set where a harness keeps its files, or reset it without a path
     Root { key: String, path: Option<PathBuf> },
-    /// Choose live links or copies for new deployments
+    /// Choose live links or copies, and whether Git shows them in projects
     Deployment {
-        #[arg(value_parser=["copy","link"])]
+        /// Copy or link new deployments, or hide or show all in Git
+        #[arg(value_parser=["copy","link","hide","show"])]
         method: String,
-        /// Only for deployments into projects, so you can commit copies
+        /// Copy or link only into projects, so you can commit copies
         #[arg(long)]
         projects: bool,
     },
@@ -741,6 +742,17 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
                 None => format!("RigRune reads ~/{key} again."),
             };
         }
+        Workspace::Deployment { method, projects } if method == "hide" || method == "show" => {
+            ensure!(!projects, "Only copy and link take --projects");
+            let hide = method == "hide";
+            done = if hide {
+                "Git ignores what RigRune puts into your projects, only on this machine."
+            } else {
+                "Git shows what RigRune puts into your projects."
+            }
+            .into();
+            catalog.hide_from_git = Some(hide);
+        }
         Workspace::Deployment { method, projects } => {
             let copy = method == "copy";
             done = format!(
@@ -756,6 +768,13 @@ fn mutate(c: &Client, cmd: Workspace, scan: Value) -> Result<(Value, String)> {
                 catalog.copy_into_projects = copy;
             } else {
                 catalog.copy_deployments = copy;
+            }
+            if copy {
+                done += if catalog.hides_from_git() {
+                    " Git still ignores them in projects. To commit them, run rigrune deployment show."
+                } else {
+                    " Git shows the ones in projects, so you can commit them."
+                };
             }
         }
         _ => unreachable!(),

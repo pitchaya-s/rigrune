@@ -12,7 +12,7 @@ Press **Ctrl+,** to open Settings. Check the destination shown in the panel befo
 | Workspace | Discover directories, related skills, result sorting and saved account switching |
 | Machines | Machines added by address or pairing code |
 | About | The installed version and a check for newer ones |
-| Deployment | Links or copies for future deployments, and [deployment isolation](deploy.md#deployment-isolation) for each harness |
+| Deployment | Links or copies for future deployments, whether [Git shows them](deploy.md#keep-deployments-out-of-git), and [deployment isolation](deploy.md#deployment-isolation) for each harness |
 | Projects | Project folders on the selected machine, with suggestions from Claude Code and Codex |
 | Resource folders | Extra scan locations |
 | Home directories | Where a harness keeps its files, if you [moved its folder](troubleshooting.md#my-harness-keeps-its-files-somewhere-else) |

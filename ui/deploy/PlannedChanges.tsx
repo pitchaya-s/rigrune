@@ -67,7 +67,7 @@ type Section = {
 };
 // A resource left out or reaching further than asked comes before the rest.
 const attention =
-  /^(No questions|No sandbox|Not ready|Left out|Source missing|Loses skill|Duplicate skill|Not carried over|Not changed|Tool limits removed|Wider match|Also visible|Check imports|Still applies|Stops reading|Stop updating|Left in place|Linked file|Linked folder|Don't commit)$/;
+  /^(No questions|No sandbox|Not ready|Left out|Source missing|Loses skill|Duplicate skill|Not carried over|Not changed|Tool limits removed|Wider match|Also visible|Check imports|Still applies|Stops reading|Stop updating|Left in place|Linked file|Linked folder|Don't commit|Shown in Git)$/;
 const routine =
   /^(Keep|Already there|Already read|Shared|Same copy|Possible readers of .*)$/;
 
@@ -81,8 +81,10 @@ const compact = (text: string, home: string) =>
 const count = (sections: Section[]) =>
   sections
     .flatMap((s) => s.changes)
-    .filter(({ kind }) => !attention.test(kind) && !/^(Files|Note)$/.test(kind))
-    .length;
+    .filter(
+      ({ kind }) =>
+        !attention.test(kind) && !/^(Files|Note|Hidden from Git)$/.test(kind),
+    ).length;
 export const changeCount = (review: Review) => count(grouped(review));
 
 function targets(
