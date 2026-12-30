@@ -269,7 +269,7 @@ export function AccountRow({
   const [draft, setDraft] = useState<string>();
   const [history, showHistory] = useState(opened);
   const [problem, setProblem] = useState("");
-  const saved = savedResets(a);
+  const saved = savedResets(a, now);
   return (
     <section className="grid items-center gap-5 @2xl:grid-cols-[minmax(min(21rem,50%),1fr)_minmax(0,1.6fr)]">
       <div className="min-w-0">

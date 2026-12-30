@@ -16,6 +16,7 @@ import { popularity } from "../discover/choices";
 import { folderOf, leafOf } from "../lib/collections";
 import { displayName, kindName } from "../lib/kinds";
 import type { Resource } from "../lib/types";
+import { useNow } from "../lib/now";
 import { when } from "../lib/when";
 import { tokenCount } from "../library/activity";
 import { Cell } from "./Cell";
@@ -85,6 +86,7 @@ export function CollectionRow({
   depth = 0,
 }: Props) {
   const shelf = useContext(ShelfContext);
+  const now = useNow();
   const { place, columns, items, tokens, initial } = shelf;
   const { catalog, memberships } = place.station.data;
   const members = Object.keys(memberships[group] ?? {});
@@ -123,7 +125,7 @@ export function CollectionRow({
   const note = pending ? (
     <span className="text-warn">Update available: {pending.pending}</span>
   ) : expires ? (
-    "Expires " + when(expires)
+    "Expires " + when(expires, now)
   ) : covered ? (
     `Already comes with ${looks[0].via}`
   ) : (

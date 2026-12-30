@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Suggestions show on the Deploy page again. In 0.1.0-beta.10 none did, for Home or any project, and a project said **RigRune found no package files or code here that it knows**. `rigrune project suggest` wasn't affected.
+- **Machines** shows a new offline list and a finished change at once. "Today" and "Yesterday" change at midnight while a page stays open.
+
 ## 0.1.0-beta.10
 
 A faster app, suggestions based on what public projects use, and deployments that stay out of Git.

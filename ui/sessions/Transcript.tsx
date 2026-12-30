@@ -4,6 +4,7 @@ import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { alert, cn, outline, primary } from "../components/ui";
 import { DetailPane } from "../library/DetailPane";
 import { call, type Machine } from "../lib/hosts";
+import { useNow } from "../lib/now";
 import { when } from "../lib/when";
 import { Markdown } from "./Markdown";
 import {
@@ -43,6 +44,7 @@ export function Transcript({
   const [problem, setProblem] = useState("");
   const [copied, setCopied] = useState(false);
   const [starting, setStarting] = useState(false);
+  const now = useNow();
   const { harness, id, updated } = session;
   useEffect(() => {
     let live = true;
@@ -200,7 +202,7 @@ export function Transcript({
                 {!turn.mine && <HarnessLogo name={harness} />}
                 {turn.mine ? "You" : harness}
                 <span className="ml-auto font-normal">
-                  {turn.time && when(Date.parse(turn.time) / 1000)}
+                  {turn.time && when(Date.parse(turn.time) / 1000, now)}
                 </span>
               </h3>
               {turn.said.map(([i, text]) => (

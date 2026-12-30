@@ -1,4 +1,8 @@
-import { storeDevice } from "../lib/devicePreferences";
+import {
+  storeDevice,
+  useDevice,
+  useDeviceKeys,
+} from "../lib/devicePreferences";
 import {
   hostKey,
   call,
@@ -58,15 +62,19 @@ export type SavedInventory = {
   active: (Target | string)[];
   readers?: string[][];
 };
-export function cached(m: Machine): SavedInventory | undefined {
+const saved = (m?: Machine) => "offline:" + (m ? hostKey(m) : "");
+export function useInventory(m?: Machine): SavedInventory | undefined {
+  const text = useDevice(saved(m));
   try {
-    return (
-      JSON.parse(localStorage.getItem("offline:" + hostKey(m)) ?? "null") ??
-      undefined
-    );
+    return JSON.parse(text ?? "null") ?? undefined;
   } catch {
     return undefined;
   }
+}
+/** The machines with an offline list. */
+export function useInventories() {
+  const keys = useDeviceKeys(saved());
+  return (m: Machine) => keys.includes(saved(m));
 }
 export function rememberInventory({ machine, data }: Station) {
   const summary: SavedInventory = {
@@ -75,10 +83,10 @@ export function rememberInventory({ machine, data }: Station) {
     readers: data.inventory.items.map((r) => r.readers),
     active: data.assignments.map((a) => a.target),
   };
-  storeDevice("offline:" + hostKey(machine), summary);
+  storeDevice(saved(machine), summary);
 }
 export function forgetInventory(m: Machine) {
-  storeDevice("offline:" + hostKey(m), null);
+  storeDevice(saved(m), null);
 }
 
 export function forgetMachine(m: Machine) {

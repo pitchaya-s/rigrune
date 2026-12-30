@@ -8,6 +8,7 @@ import {
 import { cn } from "../components/ui";
 import { useTableColumns } from "../components/useTableColumns";
 import { ago } from "../library/activity";
+import { useNow } from "../lib/now";
 import { when } from "../lib/when";
 import { usePreferences } from "../settings/preferences";
 import { typeName, types, type Row } from "./notes";
@@ -46,6 +47,7 @@ export function NoteTable({
   const grid = {
     gridTemplateColumns: `${widths[0]}px ${widths[1]}px minmax(0,1fr) ${dated ? "84px " : ""}28px`,
   };
+  const now = useNow();
   const { sort, heading } = useTableSort<SortKey>();
   const sorted = sortRows(rows, sort, {
     name: (row) => row.name.toLowerCase(),
@@ -116,10 +118,10 @@ export function NoteTable({
               <div
                 role="cell"
                 className="truncate text-xs text-muted tabular-nums"
-                title={note.changed ? when(note.changed) : undefined}
+                title={note.changed ? when(note.changed, now) : undefined}
               >
                 {note.changed
-                  ? ago(new Date(note.changed * 1000).toISOString())
+                  ? ago(new Date(note.changed * 1000).toISOString(), now)
                   : ""}
               </div>
             )}

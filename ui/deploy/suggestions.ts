@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Lacking, Share } from "../discover/choices";
 import { call } from "../lib/hosts";
+import { shared } from "../lib/shared";
 import type { Place } from "./DeploymentLocations";
 import type { Station } from "./stations";
 
@@ -35,12 +36,13 @@ export function evidence({ name, what, file }: Reason) {
 }
 
 // What a place got before shows until the new answer is there.
-const known = new Map<string, Suggested>();
+const known = shared<Record<string, Suggested>>({});
 
 /** The collections that suit a project, or any of them in Home. */
 export function useSuggestions(place: Place, skip: boolean) {
   const { key, project, station } = place;
   const { version } = station.data;
+  const all = known.useValue();
   const [state, setState] = useState<{ key: string; error?: string }>();
   useEffect(() => {
     if (skip) return;
@@ -51,7 +53,7 @@ export function useSuggestions(place: Place, skip: boolean) {
     })
       .then(({ projects, everywhere }) => {
         const found = project ? projects[0] : everywhere;
-        if (found) known.set(key, found);
+        if (found) known.set({ ...known.get(), [key]: found });
         if (active) setState({ key: key + version });
       })
       .catch((e) => active && setState({ key: key + version, error: "" + e }));
@@ -61,41 +63,35 @@ export function useSuggestions(place: Place, skip: boolean) {
   }, [key, version, skip]);
   const done = state?.key === key + version;
   return {
-    found: known.get(key),
+    found: all[key] as Suggested | undefined,
     reading: !skip && !done,
     error: done ? state.error : undefined,
   };
 }
 
 type Tokens = Record<string, Record<string, number>>;
-const weighed = new WeakMap<
-  Station["data"],
-  { groups: Set<string>; tokens: Tokens }
->();
+/** The collections that were weighed since a scan. */
+const weighed = new WeakMap<Station["data"], Set<string>>();
 // Tokens of a resource rarely change, so the last ones do until then.
-let before: Tokens = {};
+const weights = shared<Tokens>({});
 
 /** About how many tokens the resources of some collections take in a session,
  * by resource and harness. */
 export function useWeights({ machine, data }: Station, groups: string[]) {
-  const [, redraw] = useState(0);
-  const all = weighed.get(data) ?? { groups: new Set(), tokens: before };
-  weighed.set(data, all);
-  const wanted = groups.filter((group) => !all.groups.has(group));
   useEffect(() => {
+    const done = weighed.get(data) ?? new Set();
+    weighed.set(data, done);
+    const wanted = groups.filter((group) => !done.has(group));
     if (!wanted.length) return;
     // What a search finds changes with every letter.
     const wait = setTimeout(() => {
-      wanted.forEach((group) => all.groups.add(group));
+      wanted.forEach((group) => done.add(group));
       call<{ tokens: Tokens }>(machine, { action: "weigh", groups: wanted })
-        .then(({ tokens }) => {
-          all.tokens = before = { ...all.tokens, ...tokens };
-          redraw((n) => n + 1);
-        })
+        .then(({ tokens }) => weights.set({ ...weights.get(), ...tokens }))
         // Another machine may have an older RigRune. The page works without.
         .catch(() => {});
     }, 200);
     return () => clearTimeout(wait);
-  }, [wanted.join("\n"), data]);
-  return all.tokens;
+  }, [groups.join("\n"), data]);
+  return weights.useValue();
 }

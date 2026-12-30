@@ -1,5 +1,6 @@
 import { type Modal, short } from "./navigation";
 import { type Snapshot } from "../lib/types";
+import { useNow } from "../lib/now";
 import { when } from "../lib/when";
 import { change, cn, outline, placeholder, state } from "../components/ui";
 
@@ -16,6 +17,7 @@ export function Activity({
   load: (payload: object, after?: () => void) => void;
   setModal: (m?: Modal) => void;
 }) {
+  const now = useNow();
   const undo = snapshot.history?.restore;
   // The last change has its own section above the list.
   const { events } = snapshot.history;
@@ -35,7 +37,7 @@ export function Activity({
             {undo.title}
             {last && (
               <small className="mt-0.5 block first-letter:uppercase">
-                {when(last.time)}
+                {when(last.time, now)}
               </small>
             )}
           </p>
@@ -73,7 +75,7 @@ export function Activity({
             <div className="min-w-0 flex-1">
               {e.title}
               <small className="mt-0.5 block first-letter:uppercase">
-                {when(e.time)}
+                {when(e.time, now)}
               </small>
             </div>
             {e.status !== "Applied" && (

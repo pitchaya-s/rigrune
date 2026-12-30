@@ -1,4 +1,5 @@
 import type { Resource } from "../lib/types";
+import { useNow } from "../lib/now";
 import { ago, listNames, tokenCount, type Activity } from "./activity";
 
 const list = new Intl.ListFormat("en");
@@ -11,6 +12,7 @@ export function UseSummary({
   item: Resource;
   activity?: Activity;
 }) {
+  const now = useNow();
   const entry = activity?.items[item.id];
   if (!activity || !entry) return null;
   const uses = Object.entries(entry.uses ?? {});
@@ -19,7 +21,7 @@ export function UseSummary({
   const most = Math.max(...tokens);
   const lines = [
     uses.length
-      ? `In the last ${activity.days} days, used ${list.format(uses.map(([name, n]) => `${n === 1 ? "once" : n + " times"} by ${name}`))}, most recently ${ago(entry.last!).toLowerCase()}.`
+      ? `In the last ${activity.days} days, used ${list.format(uses.map(([name, n]) => `${n === 1 ? "once" : n + " times"} by ${name}`))}, most recently ${ago(entry.last!, now).toLowerCase()}.`
       : entry.unused
         ? `No recorded use by ${listNames(entry.unused)} in the last ${activity.days} days.`
         : "",

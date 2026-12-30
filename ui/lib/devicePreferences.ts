@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { useSyncExternalStore } from "react";
 
 // The GUI keeps a synchronous cache for React. Import pre-CLI choices once,
 // then let the shared per-device file win on each launch.
@@ -26,6 +27,21 @@ function save(key: string, value: unknown) {
       /* Read-only sessions retain their own cache. */
     });
 }
+const draws = new Set<() => void>();
+const subscribe = (draw: () => void) => {
+  draws.add(draw);
+  return () => void draws.delete(draw);
+};
+/** What is stored under a name, or the names that start with some text. */
+export const useDevice = (key: string) =>
+  useSyncExternalStore(subscribe, () => localStorage.getItem(key));
+export function useDeviceKeys(start: string) {
+  const read = () => {
+    const all = Object.keys(localStorage);
+    return JSON.stringify(all.filter((key) => key.startsWith(start)));
+  };
+  return JSON.parse(useSyncExternalStore(subscribe, read)) as string[];
+}
 /** Once everything stored so far is on disk. */
 export const settled = () => queue;
 export function storeDevice(key: string, value: unknown) {
@@ -38,6 +54,7 @@ export function storeDevice(key: string, value: unknown) {
         ? String(value)
         : JSON.stringify(value),
     );
+  draws.forEach((draw) => draw());
 }
 export async function loadDevice() {
   try {

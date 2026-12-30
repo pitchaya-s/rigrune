@@ -79,7 +79,7 @@ export function useActivity(
 
 /** A time in the past in words, as in "3 days ago". Days change at midnight
  * here, or in UTC for a time that is only a day. */
-export function ago(time: string, now = new Date()) {
+export function ago(time: string, now: Date) {
   const day = (at: Date) =>
     time.length === 10
       ? Math.floor(at.getTime() / 86400000)

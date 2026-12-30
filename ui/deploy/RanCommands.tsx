@@ -19,6 +19,7 @@ import {
   segButton,
 } from "../components/ui";
 import { call, type Machine } from "../lib/hosts";
+import { useNow } from "../lib/now";
 import { ago } from "../library/activity";
 import { listRules, type Decision, type Host } from "./rules";
 
@@ -66,6 +67,7 @@ export function RanCommands({
   set: (command: string, decision: Decision) => void;
 }) {
   const [ran, setRan] = useState<Ran>();
+  const now = useNow();
   const [decided, setDecided] = useState<Decided>();
   const [problem, setProblem] = useState("");
   const [attempt, retry] = useState(0);
@@ -235,7 +237,7 @@ export function RanCommands({
                   <span className="tabular-nums">
                     {c.count.toLocaleString()}
                   </span>
-                  <span className="text-muted">{ago(c.last)}</span>
+                  <span className="text-muted">{ago(c.last, now)}</span>
                   <span className="flex flex-wrap items-center gap-1.5 py-1">
                     {used.map((harness) => (
                       <span

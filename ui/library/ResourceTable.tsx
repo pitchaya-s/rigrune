@@ -34,6 +34,7 @@ import {
   toggle,
 } from "../lib/types";
 
+import { useNow } from "../lib/now";
 import { ago, listNames, type Activity } from "./activity";
 import { CollectionChips } from "./CollectionChips";
 import { useResourceColumns } from "./useResourceColumns";
@@ -552,6 +553,7 @@ export function ResourceTable({
 }
 
 function LastUsed({ id, activity }: { id: string; activity: Activity }) {
+  const now = useNow();
   const use = activity.items[id];
   const unused = use?.unused;
   return (
@@ -567,7 +569,7 @@ function LastUsed({ id, activity }: { id: string; activity: Activity }) {
             : undefined
       }
     >
-      {use?.last ? ago(use.last) : unused ? "Unused" : ""}
+      {use?.last ? ago(use.last, now) : unused ? "Unused" : ""}
     </span>
   );
 }

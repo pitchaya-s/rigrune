@@ -1,3 +1,4 @@
+import { useNow } from "../lib/now";
 import { displayName, kindName } from "../lib/kinds";
 import { Folder, House } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -56,6 +57,7 @@ export function Context({
   const { catalog, home, harnesses } = snapshot;
   const [project, setProject] = useState("");
   const [chosen, choose] = useState("");
+  const now = useNow();
   const { sort, heading } = useTableSort<SortKey>();
   const place = catalog.projects.includes(project) ? project : "";
   const header = (button?: ReactNode) => (
@@ -281,7 +283,11 @@ export function Context({
                     )}
                   </span>
                   <span className="text-muted">
-                    {use?.last ? ago(use.last) : use?.unused ? "Unused" : ""}
+                    {use?.last
+                      ? ago(use.last, now)
+                      : use?.unused
+                        ? "Unused"
+                        : ""}
                   </span>
                 </div>
               );

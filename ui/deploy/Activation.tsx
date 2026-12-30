@@ -1,4 +1,5 @@
 import { kindName, nameOf } from "../lib/kinds";
+import { useNow } from "../lib/now";
 import { when } from "../lib/when";
 import { SelectField } from "../components/FilterMenu";
 import { MemberIcon } from "../components/resources/ResourceIcon";
@@ -60,6 +61,7 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
   );
   const tested = useServerTest(review ? [review] : []);
   const [problem, setProblem] = useState("");
+  const now = useNow();
   const [search, setSearch] = useState("");
   const { harness, project, group } = target;
   const select = (next: Target) => {
@@ -175,7 +177,7 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
             " deployed"}
         {active && machine.alias && " on "}
         {(!active || machine.alias) && label(machine)}
-        {active?.expires ? ". Expires " + when(active.expires) : ""}
+        {active?.expires ? ". Expires " + when(active.expires, now) : ""}
       </p>
       {problem && (
         <p role="alert" className={alert}>

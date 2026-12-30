@@ -156,6 +156,27 @@ test("the window itself never scrolls; only the panes inside it do", async (t) =
   assert.equal(await overflow(), 0);
 });
 
+test("a project shows the collections that suit it", async (t) => {
+  const { page, left, click, go } = await desktop(t);
+  writeFileSync(
+    join(left.project, "package.json"),
+    JSON.stringify({ dependencies: { react: "19" } }),
+  );
+  const { catalog, version } = left.execute({ action: "scan" });
+  const [skill] = Object.keys(catalog.labels);
+  catalog.groups.push("Frontend/React");
+  catalog.labels[skill].groups = ["Frontend/React"];
+  left.execute({ action: "save", catalog, version });
+  await page.reload();
+  await go("Deploy", "project");
+  await page.getByText("Uses React").waitFor();
+  await click("Codex");
+  await page
+    .getByRole("region", { name: "Suggested for this project" })
+    .getByRole("button", { name: "Frontend/React", exact: true })
+    .waitFor();
+});
+
 test("theme changes in Settings follow the system or remember an override", async (t) => {
   const { page } = await desktop(t);
   // System changes arrive as events, so wait for the scheme to settle.

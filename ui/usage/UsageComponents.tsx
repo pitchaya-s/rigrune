@@ -99,7 +99,7 @@ export function Limits({
               className="mt-1.5 block"
               title={
                 v.reset
-                  ? `Resets ${when(v.reset)}` +
+                  ? `Resets ${when(v.reset, new Date(now))}` +
                     (v.runsOut || v.projected
                       ? ". The estimate goes by your use since this window started."
                       : "")

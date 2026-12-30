@@ -4,6 +4,7 @@ import { gridHeader, gridRow } from "../components/ResourceGrid";
 import { cn } from "../components/ui";
 import { useTableColumns } from "../components/useTableColumns";
 import { ago } from "../library/activity";
+import { useNow } from "../lib/now";
 import { when } from "../lib/when";
 import { usePreferences } from "../settings/preferences";
 import { Marked } from "./Marked";
@@ -23,6 +24,7 @@ export function SessionTable({
   const {
     compact: [compact],
   } = usePreferences();
+  const now = useNow();
   const { header, widths, remaining, divider, resetButton } = useTableColumns(
     "sessions:column-widths",
     [180, 80, 32],
@@ -98,9 +100,9 @@ export function SessionTable({
               <div
                 role="cell"
                 className="truncate text-xs text-muted tabular-nums"
-                title={when(Date.parse(session.updated) / 1000)}
+                title={when(Date.parse(session.updated) / 1000, now)}
               >
-                {ago(session.updated)}
+                {ago(session.updated, now)}
               </div>
             )}
             <div role="cell" className="grid">

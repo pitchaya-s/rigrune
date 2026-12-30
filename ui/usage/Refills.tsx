@@ -3,6 +3,7 @@ import { Dialog, DialogActions } from "../components/Dialog";
 import { PageLink } from "../components/PageLink";
 import { alert, cn, eyebrow, primary } from "../components/ui";
 import { call, type Machine } from "../lib/hosts";
+import { useNow } from "../lib/now";
 import { when } from "../lib/when";
 import { duration, limitName, type AccountRowData, type Refill } from "./data";
 import { useReport } from "./useReport";
@@ -194,6 +195,7 @@ export function UseReset({
   used: (text: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const now = useNow();
   const [error, setError] = useState("");
   const count = a.resets?.count ?? 0;
   const expires = a.resets?.items?.[0]?.expires;
@@ -251,7 +253,7 @@ export function UseReset({
           ", and a new week starts today"}
         .{" "}
         {expires
-          ? `${count > 1 ? "It uses the reset that expires first" : "The reset expires"}${count > 1 ? "," : ""} ${when(expires)}.`
+          ? `${count > 1 ? "It uses the reset that expires first" : "The reset expires"}${count > 1 ? "," : ""} ${when(expires, now)}.`
           : ""}{" "}
         You can’t take it back.
       </p>

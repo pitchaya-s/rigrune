@@ -1,6 +1,7 @@
 import { HarnessLogos } from "../components/harnesses/HarnessLogo";
 import { useState } from "react";
 import { RotateCw } from "lucide-react";
+import { useNow } from "../lib/now";
 import { when } from "../lib/when";
 import { short } from "../app/navigation";
 import { alert, cn, line, outline } from "../components/ui";
@@ -18,6 +19,7 @@ export function Processes({
   onRestart: (instance: string) => Promise<void>;
 }) {
   const [restart, confirm] = useState<string>();
+  const now = useNow();
   if (!workers.length) return null;
   return (
     <>
@@ -27,7 +29,7 @@ export function Processes({
           <p key={w.instance} className={alert}>
             {w.error}
             <small className="mt-1 block text-inherit first-letter:uppercase">
-              {when(w.time)}
+              {when(w.time, now)}
             </small>
           </p>
         ) : (

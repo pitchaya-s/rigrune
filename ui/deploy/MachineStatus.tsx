@@ -1,17 +1,19 @@
-import { storeDevice } from "../lib/devicePreferences";
+import { storeDevice, useDeviceKeys } from "../lib/devicePreferences";
 import { useHarnesses } from "../settings/preferences";
 import { useState } from "react";
 import { Download, List, Monitor, Server, Trash2 } from "lucide-react";
 import { MenuButton, type MenuItem } from "../components/ContextMenu";
+import { useNow } from "../lib/now";
 import { when } from "../lib/when";
 import { call, inSentence, type Machine } from "../lib/hosts";
 import {
   label,
   hostKey,
   readStation,
-  cached,
   rememberInventory,
   forgetInventory,
+  useInventories,
+  useInventory,
   type Station,
 } from "./stations";
 import { cn, members, outline } from "../components/ui";
@@ -37,7 +39,10 @@ export function MachineStatus({
   reset,
 }: Props) {
   const [offline, setOffline] = useState<Machine>();
-  const summary = offline && cached(offline);
+  const summary = useInventory(offline);
+  const listed = useInventories();
+  const unfinished = useDeviceKeys("pending:");
+  const now = useNow();
   const { enabled, compare } = useHarnesses(stations[0].data.harnesses);
   const active = summary?.active
     .map((target) =>
@@ -68,7 +73,7 @@ export function MachineStatus({
       </p>
       {all.map((m) => {
         const station = stations.find((s) => s.machine.alias === m.alias);
-        const pending = Object.keys(localStorage).filter((k) =>
+        const pending = unfinished.filter((k) =>
           k.startsWith("pending:" + hostKey(m) + ":"),
         );
         const lists: MenuItem[] = [
@@ -88,7 +93,7 @@ export function MachineStatus({
                 },
               ]
             : []),
-          ...(cached(m)
+          ...(listed(m)
             ? [
                 {
                   label: "View offline list",
@@ -134,7 +139,7 @@ export function MachineStatus({
                       "deployment",
                     ) +
                     ". Scanned " +
-                    when(station.data.now) +
+                    when(station.data.now, now) +
                     "."
                   : "Not connected in this view."}
               </p>
@@ -201,7 +206,7 @@ export function MachineStatus({
         <div className={card}>
           <h3 className="mt-0">{label(offline)} is offline</h3>
           <p className="my-2 text-muted">
-            Last read {when(summary.time / 1000)}.
+            Last read {when(summary.time / 1000, now)}.
           </p>
           {active?.map(({ text: t }, i) => (
             <p key={i} className="my-2">

@@ -4,7 +4,7 @@ const time: Intl.DateTimeFormatOptions = {
 };
 
 /** A moment inside a sentence: "today, 6:52 PM" or "Dec 20, 6:52 PM". */
-export function when(seconds: number, now = new Date()) {
+export function when(seconds: number, now: Date) {
   const date = new Date(seconds * 1000);
   const midnight = (d: Date) =>
     Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());

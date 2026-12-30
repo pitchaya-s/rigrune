@@ -90,14 +90,14 @@ export function duration(minutes: number) {
   return large + units[0] + (small ? " " + small + units[1] : "");
 }
 /** How many resets are saved, and when the first one is lost. */
-export function savedResets(a: Account) {
+export function savedResets(a: Account, now: number) {
   const count = a.resets?.count ?? 0;
   if (!count) return "";
   const expires = a.resets?.items?.[0]?.expires;
   return (
     `${count} saved ${count === 1 ? "reset" : "resets"}` +
     (expires
-      ? `${count > 1 ? ", the first" : ","} expires ${when(expires)}`
+      ? `${count > 1 ? ", the first" : ","} expires ${when(expires, new Date(now))}`
       : "")
   );
 }

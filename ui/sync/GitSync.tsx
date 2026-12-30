@@ -6,6 +6,7 @@ import { Prose } from "../components/Prose";
 import { alert, change, cn, empty, outline, primary } from "../components/ui";
 import { call, checkSnapshot } from "../lib/hosts";
 import type { Difference } from "../lib/types";
+import { useNow } from "../lib/now";
 import { when } from "../lib/when";
 import { ConnectRepository } from "./ConnectRepository";
 import { GitReview, LeftOut } from "./GitReview";
@@ -67,6 +68,7 @@ export function GitSync({
   configure,
 }: Props) {
   const { machine, data } = station;
+  const now = useNow();
   const [all, setAll] = useState<Repository[]>();
   // Deployments the last sync suggests. Unset before the first one.
   const [suggested, setSuggested] = useState<Suggested[]>();
@@ -357,7 +359,7 @@ export function GitSync({
             <p className="m-0">
               {what(repository)}.{" "}
               {repository.synced
-                ? `Synced ${when(repository.synced)}.`
+                ? `Synced ${when(repository.synced, now)}.`
                 : "Not synced yet."}
               {!!repository.waiting &&
                 ` ${counted(repository.waiting, "change")} on hold.`}

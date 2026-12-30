@@ -232,7 +232,7 @@ export function Usage({
           className={cn(alert, "flex items-center justify-between gap-3")}
           role="status"
         >
-          {a.tool} has {savedResets(a)}.
+          {a.tool} has {savedResets(a, now)}.
           <button className="-my-1 text-inherit" onClick={() => go("Accounts")}>
             Show accounts
           </button>
