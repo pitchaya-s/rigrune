@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.10
+
+A faster app, suggestions based on what public projects use, and deployments that stay out of Git.
 
 - The app reacts faster, most of all with a large library. With 17,000 resources, adding a favorite, opening a collection, ticking a row, opening **Organize** or switching pages now shows within a tenth of a second. **Organize** took about a second, and a favorite a quarter of one. Lists only draw the rows you can see, so all of them scroll to the end without **Show more**.
 - Changes to the library of another computer take about 0.2 seconds instead of 1.1, and a deployment 0.7 instead of 2, over a connection with a 40 ms delay. The app keeps RigRune running there while you work, so it doesn't read the library again each time. Update both computers for this. See [Remote machines](https://pitchaya-s.github.io/rigrune/privacy/#remote-machines).
