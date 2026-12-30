@@ -43,43 +43,33 @@ export function useDeploymentDraft(
    * they take the place of what was staged. */
   async function preview(extra: Row[] = [], only = false) {
     const next: Record<string, Row> = only ? {} : { ...draft };
-    for (const row of extra)
-      next[rowKey(row.station.machine, row.target)] ??= row;
+    for (const row of extra) {
+      const key = rowKey(row.station.machine, row.target);
+      if (!next[key]) next[key] = row;
+    }
     if (extra.length) setDraft(next);
     const rows = Object.values(next);
     setBusy(true);
     setError("");
-    try {
-      const reviewed = await Promise.all(
-        machineChoices(stations, rows).map(async ({ station, choices }) => {
-          const payload = {
-            action: "batch" as const,
-            version: station.data.version,
-            rows: choices,
-          };
-          try {
-            return await startReview(station, payload);
-          } catch (e) {
-            return {
-              station,
-              payload,
-              plan: { review: "", changes: [], blocked: [String(e)] },
-              asked: [],
-              decisions: {},
-            };
-          }
-        }),
-      );
-      if (!reviewed.length)
-        throw new Error(
-          "Machine list changed. Choose your destinations again.",
-        );
-      setPlans(reviewed);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
+    const reviewed = await Promise.all(
+      machineChoices(stations, rows).map(({ station, choices }) => {
+        const payload = {
+          action: "batch" as const,
+          version: station.data.version,
+          rows: choices,
+        };
+        return startReview(station, payload).catch((e) => ({
+          station,
+          payload,
+          plan: { review: "", changes: [], blocked: [String(e)] },
+          asked: [],
+          decisions: {},
+        }));
+      }),
+    );
+    if (reviewed.length) setPlans(reviewed);
+    else setError("Machine list changed. Choose your destinations again.");
+    setBusy(false);
   }
   function update(key: string, row?: Row) {
     const next = { ...draft };

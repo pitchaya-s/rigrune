@@ -418,9 +418,8 @@ function DeployedThrough({
     string,
     { group: string; project: string | null; harnesses: Set<string> }
   >();
-  for (const {
-    target: { group, project, harness },
-  } of assignments) {
+  for (const { target } of assignments) {
+    const { group, project, harness } = target;
     const key = JSON.stringify([group, project]);
     const row = rows.get(key) ?? {
       group,

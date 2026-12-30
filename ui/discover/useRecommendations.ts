@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { call, type Machine } from "../lib/hosts";
 import type { Snapshot } from "../lib/types";
 import { allSources, searchPage, sourceKinds, type Source } from "./sources";
@@ -55,11 +55,17 @@ export function useFeeds(
   topics: string[],
   refresh: number,
 ) {
-  const feeds = {} as Record<Source, Feed>;
   // The list never changes, so the hooks keep their order.
-  for (const source of allSources)
-    feeds[source] = useFeed(machine, enabled[source], source, topics, refresh);
-  return feeds;
+  const feeds = allSources.map((source) =>
+    useFeed(machine, enabled[source], source, topics, refresh),
+  );
+  return useMemo(
+    () =>
+      Object.fromEntries(
+        allSources.map((source, i) => [source, feeds[i]]),
+      ) as Record<Source, Feed>,
+    feeds,
+  );
 }
 
 // Each source loads independently. Changing one switch doesn't requery the others.

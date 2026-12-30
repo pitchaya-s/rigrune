@@ -58,6 +58,8 @@ type Panel = keyof typeof panels;
 type Props = CatalogSettings &
   MachineActions & {
     start: Panel;
+    /** Not only saving a change that already shows. */
+    working: boolean;
     setBusy: (v: boolean) => void;
     changed: (snapshot: Snapshot) => void;
     manage: () => void;
@@ -77,6 +79,7 @@ export function Settings({
   known,
   remember,
   busy,
+  working,
   snapshot,
   save,
   setBusy,
@@ -101,7 +104,7 @@ export function Settings({
         key={id}
         icon={<Icon />}
         label={label}
-        disabled={busy}
+        disabled={working}
         current={panel === id}
         onClick={() => {
           clearError();

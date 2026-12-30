@@ -429,11 +429,12 @@ test("a harness reading Claude Code's skill folder shows the collection as provi
   await click("Deployment");
   const panel = page.getByRole("main", { name: "Deployment" });
   const name = "OpenCode · Deployment isolation";
+  const flipped = { checked: false, disabled: false };
   await panel.getByRole("switch", { name }).click();
-  await panel.getByRole("switch", { name, checked: false }).waitFor();
+  await panel.getByRole("switch", { name, ...flipped }).waitFor();
   const grok = "Grok · Deployment isolation";
   await panel.getByRole("switch", { name: grok }).click();
-  await panel.getByRole("switch", { name: grok, checked: false }).waitFor();
+  await panel.getByRole("switch", { name: grok, ...flipped }).waitFor();
   await page.keyboard.press("Escape");
   await page
     .getByRole("img", {
@@ -494,6 +495,7 @@ test("Readers follow deployed skill rules and respond to a switch change", async
     .getByRole("switch", {
       name: "OpenCode · Deployment isolation",
       checked: false,
+      disabled: false,
     })
     .waitFor();
   await page.keyboard.press("Escape");

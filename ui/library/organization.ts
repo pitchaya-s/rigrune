@@ -2,6 +2,7 @@ import type { Catalog, Labels, Resource } from "../lib/types";
 import topicWords from "../../src/catalog/topics.json" with { type: "json" };
 import { kindLabels, kindOrder } from "../lib/kinds.ts";
 import { short } from "../app/navigation.ts";
+import { remember } from "../lib/remember.ts";
 
 const rules: [string, RegExp][] = Object.entries(topicWords).map(
   ([topic, words]) => [
@@ -81,6 +82,35 @@ export function readersAt(item: Resource, scopes: string[] = []) {
   );
   return harnesses.length ? harnesses : names;
 }
+/** What a search reads of a resource itself, which takes a while to put
+ * together for a large library. */
+const texts = new WeakMap<Resource, { home: string; text: string }>();
+export function textOf(item: Resource, home: string) {
+  let known = texts.get(item);
+  if (known?.home !== home) {
+    const shown = (path: string) => short(path, home);
+    const text = [
+      item.name,
+      shown(item.path),
+      item.description,
+      shown(item.scope),
+      ...Object.keys(item.locations ?? {}).map(shown),
+      ...(item.links ?? []).map(shown),
+    ];
+    known = { home, text: text.join("\n").toLowerCase() };
+    texts.set(item, known);
+  }
+  return known.text;
+}
+
+/** The words of a search, each as it's written in a text to search. */
+const wordsOf = remember((query: string, home: string) =>
+  query
+    .trim()
+    .split(/\s+/)
+    .map((word) => short(word, home).toLowerCase()),
+);
+
 /** Paths are searched as they're shown, with ~ for home. Otherwise a word from
  *  the home directory's own path, such as the user's name, matches everything.
  *  Rust applies the same rule to filters in src/catalog/composition.rs. */
@@ -90,7 +120,6 @@ export function matches(
   filter: Filter,
   home: string,
 ) {
-  const shown = (path: string) => short(path, home);
   const kinds = kindList(filter.kind);
   if (kinds.length && !kinds.includes(item.kind)) return false;
   const readers = readersAt(item, locationList(filter.location));
@@ -101,28 +130,16 @@ export function matches(
   )
     return false;
   if (!filter.query.trim()) return true;
-  const text = [
-    item.name,
-    shown(item.path),
-    item.description,
-    shown(item.scope),
-    ...readers,
-    ...Object.keys(item.locations ?? {}).map(shown),
-    ...(item.links ?? []).map(shown),
-    ...labels.tags,
-    ...labels.groups,
-  ]
-    .join(" ")
-    .toLowerCase();
-  return filter.query
-    .trim()
-    .split(/\s+/)
-    .map((word) => shown(word).toLowerCase())
-    .every((q) =>
-      q.startsWith("#")
-        ? labels.tags.some((tag) => tag.toLowerCase() === q.slice(1))
-        : text.includes(q),
-    );
+  const includes = (text: string, word: string) =>
+    text.toLowerCase().includes(word);
+  return wordsOf(filter.query, home).every((word) =>
+    word.startsWith("#")
+      ? labels.tags.some((tag) => tag.toLowerCase() === word.slice(1))
+      : textOf(item, home).includes(word) ||
+        [readers, labels.tags, labels.groups].some((names) =>
+          names.some((name) => includes(name, word)),
+        ),
+  );
 }
 /** The other members of each group with more than one. */
 function others(groups: Iterable<Resource[]>) {

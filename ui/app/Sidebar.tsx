@@ -38,17 +38,11 @@ import {
   pinOf,
   siblings,
 } from "../lib/collections";
+import { useRows } from "../components/useRows";
 import { type Snapshot, type Resource, toggle } from "../lib/types";
 import { cn, headerButton, sidebarItem } from "../components/ui";
 
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type DragEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import {
   anchorOf,
   ContextMenu,
@@ -90,6 +84,7 @@ export function Sidebar({
   page,
   changePage,
   inView,
+  sizes,
   selected,
   organize,
   moveCollection,
@@ -103,7 +98,9 @@ export function Sidebar({
   view: string;
   page: Page;
   changePage: (page: Page) => void;
-  inView: (r: Resource, v: string) => boolean;
+  /** What each view shows, and how many are in each collection. */
+  inView: (view: string) => Resource[];
+  sizes: Map<string, number>;
   selected: string[];
   moveCollection: (from: string, to: string) => void;
   pinCollection: (name: string, on: boolean) => void;
@@ -140,23 +137,9 @@ export function Sidebar({
     if (collapsed.some((g) => above.includes(g)))
       setCollapsed(collapsed.filter((g) => !above.includes(g)));
   }, [opened]);
-  const openedRow = useRef<HTMLDivElement>(null);
-  const listed = inOpenFolder(snapshot.catalog, opened, collapsed);
-  useEffect(() => {
-    if (listed) openedRow.current?.scrollIntoView({ block: "nearest" });
-  }, [opened, listed]);
   const isPinned = (g: string) => !!c.pinned?.includes(g);
   const pinned = c.groups.filter((g) => pinOf(c, g));
   const loose = c.groups.filter((g) => !pinOf(c, g));
-  const sizes = useMemo(() => {
-    const ids = new Set(items.map((r) => r.id));
-    return new Map(
-      Object.entries(snapshot.memberships).map(([g, rows]) => [
-        g,
-        Object.keys(rows).filter((id) => ids.has(id)).length,
-      ]),
-    );
-  }, [snapshot]);
   /** Put one beside another in the custom order. */
   function reorder(g: string, beside: string, after: boolean) {
     const list = c.groups.filter((other) => other !== g);
@@ -310,12 +293,12 @@ export function Sidebar({
     },
   };
   /** A row in the tree, or in the flat list of what a search found. */
-  function collectionRow(g: string, found?: boolean) {
+  function collectionRow(g: string, row: number, found?: boolean) {
     const folder = found && folderOf(g);
     return (
       <div
         key={g}
-        ref={opened === g ? openedRow : undefined}
+        data-row={row}
         className={cn(
           "my-px flex items-center rounded-md pl-1 hover:bg-bg",
           activeView === "group:" + g && "bg-selected hover:bg-selected",
@@ -448,16 +431,17 @@ export function Sidebar({
       >
         {words.length > 0 ? (
           found.length ? (
-            found.slice(0, 200).map((g) => collectionRow(g, true))
+            <CollectionRows
+              groups={found}
+              row={(g, i) => collectionRow(g, i, true)}
+            />
           ) : (
             <p className="mx-3 my-1">No collection has that name.</p>
           )
         ) : (
           <>
             {Object.entries(views).map(([name, Icon]) => {
-              const size = items.filter((r) =>
-                name === mcp ? r.kind === "MCP" : inView(r, name),
-              ).length;
+              const size = inView(name).length;
               // Views that only fill up in some libraries stay out of the way.
               if (!size && optional.includes(name) && activeView !== name)
                 return null;
@@ -486,11 +470,7 @@ export function Sidebar({
                 icon={<BookMarked />}
                 label={name}
                 title={name}
-                count={
-                  counts
-                    ? items.filter((r) => inView(r, "saved:" + name)).length
-                    : undefined
-                }
+                count={counts ? inView("saved:" + name).length : undefined}
                 current={activeView === "saved:" + name}
                 onClick={() => navigate("saved:" + name)}
               />
@@ -506,9 +486,14 @@ export function Sidebar({
                 >
                   <PaneHeading>{sectionHeading("Pinned")}</PaneHeading>
                 </div>
-                <div hidden={closedSections.includes("Pinned")}>
-                  {pinned.filter(shown).map((g) => collectionRow(g))}
-                </div>
+                {!closedSections.includes("Pinned") && (
+                  <CollectionRows
+                    groups={pinned.filter(shown)}
+                    opened={opened}
+                    dragging={dragging}
+                    row={collectionRow}
+                  />
+                )}
               </>
             )}
             <div
@@ -534,15 +519,20 @@ export function Sidebar({
                 {sectionHeading("Collections")}
               </PaneHeading>
             </div>
-            <div hidden={closedSections.includes("Collections")}>
-              {c.groups.length === 0 && (
+            {!closedSections.includes("Collections") &&
+              (c.groups.length ? (
+                <CollectionRows
+                  groups={loose.filter(shown)}
+                  opened={opened}
+                  dragging={dragging}
+                  row={collectionRow}
+                />
+              ) : (
                 <button className={sidebarItem} onClick={newCollection}>
                   <FolderPlus />
                   <span>New collection</span>
                 </button>
-              )}
-              {loose.filter(shown).map((g) => collectionRow(g))}
-            </div>
+              ))}
           </>
         )}
       </Pane>
@@ -555,5 +545,35 @@ export function Sidebar({
         />
       )}
     </>
+  );
+}
+
+/** A library can have a thousand collections. */
+function CollectionRows({
+  groups,
+  opened = "",
+  dragging = "",
+  row,
+}: {
+  groups: string[];
+  /** Scrolls into view when it opens. */
+  opened?: string;
+  /** Dragging ends if its row goes away. */
+  dragging?: string;
+  row: (group: string, index: number) => ReactNode;
+}) {
+  const { list, shown, space, reveal } = useRows(
+    groups.length,
+    32,
+    dragging ? groups.indexOf(dragging) : -1,
+  );
+  const at = opened ? groups.indexOf(opened) : -1;
+  useEffect(() => {
+    if (at >= 0) reveal(at);
+  }, [opened, at >= 0]);
+  return (
+    <div ref={list} style={space}>
+      {shown.map((i) => row(groups[i], i))}
+    </div>
   );
 }

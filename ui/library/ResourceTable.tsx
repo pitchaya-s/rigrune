@@ -1,7 +1,7 @@
 import { testItem } from "./FileActions";
 import { inspectLabel } from "./inspection";
 import { usePreferences } from "../settings/preferences";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   LayoutGrid,
   Share2,
@@ -44,7 +44,7 @@ import { notices } from "../app/scanNotices";
 import { readersAt } from "./organization";
 import type { Copying } from "./useCopyToLibrary";
 import { FittedLogos } from "../components/harnesses/HarnessLogo";
-import { ShowMore, step } from "../components/ShowMore";
+import { useRows } from "../components/useRows";
 import { cn, empty, outline, primary, state } from "../components/ui";
 
 import {
@@ -124,13 +124,9 @@ export function ResourceTable({
   const {
     compact: [compact],
   } = usePreferences();
-  const maxReaders = useMemo(
-    () =>
-      visible.reduce(
-        (most, r) => Math.max(most, readersAt(r, displayedLocations).length),
-        0,
-      ),
-    [visible, displayedLocations],
+  const maxReaders = visible.reduce(
+    (most, r) => Math.max(most, readersAt(r, displayedLocations).length),
+    0,
   );
   const showUse =
     !!activity &&
@@ -148,7 +144,6 @@ export function ResourceTable({
     usedShown,
     typeShown,
   } = useResourceColumns(maxReaders, showUse);
-  const [limit, setLimit] = useState(step);
   const [menu, setMenu] = useState<MenuAnchor & { id: string }>();
   const { sort, heading } = useTableSort<SortKey>();
   const sortValue = {
@@ -166,10 +161,16 @@ export function ResourceTable({
   };
   const rows = sortRows(visible, sort, sortValue);
   // Bring a resource opened from elsewhere into view, however far down it is.
-  const focused = useRef<HTMLDivElement>(null);
-  const shownRows = Math.max(limit, rows.findIndex((r) => r.id === focus) + 1);
+  const { list, shown, space, reveal } = useRows(
+    rows.length,
+    compact ? 38 : 48,
+  );
   useEffect(() => {
-    focused.current?.scrollIntoView({ block: "nearest" });
+    if (focus)
+      reveal(
+        rows.findIndex((r) => r.id === focus),
+        44,
+      );
   }, [focus, view]);
   // Like a file manager: a right-click inside the selection acts on all of
   // it, anywhere else it acts on that row alone.
@@ -352,126 +353,129 @@ export function ResourceTable({
             ))}
           {resetButton}
         </div>
-        {rows.slice(0, shownRows).map((r) => {
-          const l = labels(r.id);
-          const readers = readersAt(r, displayedLocations);
-          const current = item?.id === r.id && inspector;
-          const deployed = active(r.id).length > 0;
-          const same = view !== "Duplicates" && copies.get(r.id);
-          return (
-            <div
-              key={r.id}
-              ref={r.id === focus ? focused : undefined}
-              style={grid}
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.setData("application/x-rigrune", r.id);
-                dragLabel(e, e.currentTarget.querySelector("button")!);
-              }}
-              className={cn(
-                gridRow(compact, current, selectedIds.has(r.id)),
-                "scroll-my-11",
-              )}
-              onClick={() => {
-                setFocus(r.id);
-                setInspector(true);
-              }}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                if (!selectedIds.has(r.id)) setFocus(r.id);
-                setMenu({ ...anchorOf(e), id: r.id });
-              }}
-            >
-              <input
-                type="checkbox"
-                aria-label={"Select " + displayName(r)}
-                checked={selectedIds.has(r.id)}
-                onClick={(e) => e.stopPropagation()}
-                onChange={() => setSelected(toggle(selected, r.id))}
-              />
-              <button className="justify-start gap-2 p-0 text-left font-medium text-ink hover:bg-transparent hover:text-purple">
-                <ResourceIcon
-                  kind={r.kind}
-                  icon={resolveIcon(r, snapshot.catalog)}
-                  color={l.icon_color}
-                  className="-ml-1"
-                />
-                <span className="min-w-0">
-                  <span className="flex items-center gap-1.5">
-                    <span className="truncate" title={r.name}>
-                      {displayName(r)}
-                    </span>
-                    {deployed && (
-                      <span title="Deployed" className="flex-none">
-                        <Link2 className="size-3.5 text-green" />
-                        <span className="sr-only">Deployed</span>
-                      </span>
-                    )}
-                    {same && (
-                      <span
-                        className={cn(
-                          state("different"),
-                          "h-4.5 flex-none px-1.5 text-2xs",
-                        )}
-                        title={
-                          "Same contents as " +
-                          same
-                            .map((o) => `${o.name} in ${place(o, snapshot)}`)
-                            .join(", ")
-                        }
-                      >
-                        Duplicate
-                      </span>
-                    )}
-                  </span>
-                  <small
-                    className="block truncate"
-                    title={shared?.[r.id] ? undefined : r.path}
-                  >
-                    {place(r, snapshot)}
-                  </small>
-                </span>
-              </button>
-              {typeShown && (
-                <span className="truncate text-xs text-muted">
-                  {kindName(r.kind)}
-                </span>
-              )}
-              <div className="relative min-w-0 overflow-hidden">
-                <FittedLogos names={readers} width={readerWidth} />
-              </div>
-              <CollectionChips
-                groups={l.groups.filter((g) => view !== "group:" + g)}
-                width={collectionWidth}
-                open={(group) => {
-                  navigate("group:" + group);
-                  setFocus(r.id);
+        <div ref={list} style={space}>
+          {shown.map((i) => {
+            const r = rows[i];
+            const l = labels(r.id);
+            const readers = readersAt(r, displayedLocations);
+            const current = item?.id === r.id && inspector;
+            const deployed = active(r.id).length > 0;
+            const same = view !== "Duplicates" && copies.get(r.id);
+            return (
+              <div
+                key={r.id}
+                data-row={i}
+                style={grid}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("application/x-rigrune", r.id);
+                  dragLabel(e, e.currentTarget.querySelector("button")!);
                 }}
-              />
-              {usedShown && <LastUsed id={r.id} activity={activity!} />}
-              <button
                 className={cn(
-                  "text-muted hover:bg-transparent hover:text-purple",
-                  l.favorite
-                    ? "text-[#d99413]"
-                    : !current &&
-                        "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
+                  gridRow(compact, current, selectedIds.has(r.id)),
+                  compact ? "h-9.5" : "h-12",
                 )}
-                aria-label={"Favorite " + displayName(r)}
-                aria-pressed={l.favorite}
-                title={
-                  l.favorite ? "Remove from favorites" : "Add to favorites"
-                }
-                onClick={(e) => {
-                  e.stopPropagation();
-                  update([r.id], (m) => (m.favorite = !m.favorite));
+                onClick={() => {
+                  setFocus(r.id);
+                  setInspector(true);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  if (!selectedIds.has(r.id)) setFocus(r.id);
+                  setMenu({ ...anchorOf(e), id: r.id });
                 }}
               >
-                <Star fill={l.favorite ? "currentColor" : "none"} />
-              </button>
-            </div>
-          );
-        })}
+                <input
+                  type="checkbox"
+                  aria-label={"Select " + displayName(r)}
+                  checked={selectedIds.has(r.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={() => setSelected(toggle(selected, r.id))}
+                />
+                <button className="justify-start gap-2 p-0 text-left font-medium text-ink hover:bg-transparent hover:text-purple">
+                  <ResourceIcon
+                    kind={r.kind}
+                    icon={resolveIcon(r, snapshot.catalog)}
+                    color={l.icon_color}
+                    className="-ml-1"
+                  />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate" title={r.name}>
+                        {displayName(r)}
+                      </span>
+                      {deployed && (
+                        <span title="Deployed" className="flex-none">
+                          <Link2 className="size-3.5 text-green" />
+                          <span className="sr-only">Deployed</span>
+                        </span>
+                      )}
+                      {same && (
+                        <span
+                          className={cn(
+                            state("different"),
+                            "h-4.5 flex-none px-1.5 text-2xs",
+                          )}
+                          title={
+                            "Same contents as " +
+                            same
+                              .map((o) => `${o.name} in ${place(o, snapshot)}`)
+                              .join(", ")
+                          }
+                        >
+                          Duplicate
+                        </span>
+                      )}
+                    </span>
+                    <small
+                      className="block truncate"
+                      title={shared?.[r.id] ? undefined : r.path}
+                    >
+                      {place(r, snapshot)}
+                    </small>
+                  </span>
+                </button>
+                {typeShown && (
+                  <span className="truncate text-xs text-muted">
+                    {kindName(r.kind)}
+                  </span>
+                )}
+                <div className="relative min-w-0 overflow-hidden">
+                  <FittedLogos names={readers} width={readerWidth} />
+                </div>
+                <CollectionChips
+                  groups={l.groups.filter((g) => view !== "group:" + g)}
+                  width={collectionWidth}
+                  open={(group) => {
+                    navigate("group:" + group);
+                    setFocus(r.id);
+                  }}
+                />
+                {usedShown && <LastUsed id={r.id} activity={activity!} />}
+                <button
+                  className={cn(
+                    "text-muted hover:bg-transparent hover:text-purple",
+                    l.favorite
+                      ? "text-[#d99413]"
+                      : !current &&
+                          "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
+                  )}
+                  aria-label={"Favorite " + displayName(r)}
+                  aria-pressed={l.favorite}
+                  title={
+                    l.favorite ? "Remove from favorites" : "Add to favorites"
+                  }
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    update([r.id], (m) => (m.favorite = !m.favorite));
+                  }}
+                >
+                  <Star fill={l.favorite ? "currentColor" : "none"} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
         {menu && visible.some((r) => r.id === menu.id) && (
           <ContextMenu
             label="Resource actions"
@@ -480,7 +484,6 @@ export function ResourceTable({
             onClose={() => setMenu(undefined)}
           />
         )}
-        <ShowMore total={visible.length} shown={shownRows} show={setLimit} />
         {!visible.length && hiddenResources && !filtered ? (
           <div className={empty}>
             <PackageOpen />

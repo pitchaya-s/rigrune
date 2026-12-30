@@ -2,6 +2,7 @@ import { uiScale } from "../lib/uiScale";
 import { Check, Ellipsis } from "lucide-react";
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -48,13 +49,12 @@ type Props = {
 
 export function ContextMenu({ label, at, items, onClose }: Props) {
   const root = useRef<HTMLDivElement>(null);
-  const opener = useRef(document.activeElement as HTMLElement | null);
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const [position, setPosition] = useState({ left: at.x, top: at.y });
-  const close = useRef(onClose);
-  close.current = onClose;
+  const close = useEffectEvent(onClose);
   function dismiss(restore: boolean) {
-    close.current();
-    if (restore) opener.current?.focus?.();
+    onClose();
+    if (restore) opener?.focus?.();
   }
   useLayoutEffect(() => {
     const menu = root.current!;
@@ -72,16 +72,13 @@ export function ContextMenu({ label, at, items, onClose }: Props) {
   }, [at.x, at.y, at.end]);
   useEffect(() => {
     // A menu button toggles its own menu, so a press on it is not "outside".
-    const toggle = opener.current?.hasAttribute("aria-haspopup")
-      ? opener.current
-      : null;
+    const toggle = opener?.hasAttribute("aria-haspopup") ? opener : null;
     function outside(e: Event) {
       const target = e.target as Node;
-      if (!root.current?.contains(target) && !toggle?.contains(target))
-        close.current();
+      if (!root.current?.contains(target) && !toggle?.contains(target)) close();
     }
     function leave() {
-      close.current();
+      close();
     }
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("scroll", outside, true);
@@ -190,7 +187,7 @@ export function ContextMenu({ label, at, items, onClose }: Props) {
         );
       })}
     </div>,
-    opener.current?.closest("dialog") ?? document.body,
+    opener?.closest("dialog") ?? document.body,
   );
 }
 

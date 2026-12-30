@@ -13,13 +13,19 @@ import {
 } from "lucide-react";
 import React, { useState } from "react";
 import { type MenuItem } from "../components/ContextMenu";
-import { leafOf, sortCollections } from "../lib/collections";
+import {
+  leafOf,
+  sortCollections,
+  type CollectionSort,
+} from "../lib/collections";
 import { libraryView } from "../lib/harnesses";
+import { remember } from "../lib/remember";
 import {
   belongs,
   type Catalog,
   type Labels,
   type Resource,
+  type Snapshot,
   type Target,
 } from "../lib/types";
 import type { Activity } from "../library/activity";
@@ -38,8 +44,25 @@ import {
 } from "../library/organization";
 import { useHarnesses, usePreferences } from "../settings/preferences";
 import { all, type Modal, type Open } from "./navigation";
-import type { useLibrary } from "./useLibrary";
+import { edited, type useLibrary } from "./useLibrary";
 import type { useNavigation } from "./useNavigation";
+
+// Sorting a thousand collections takes longer than most changes to them.
+const sortedGroups = remember(
+  (
+    groups: string[],
+    pinned: string[] | undefined,
+    order: string[] | undefined,
+    memberships: Snapshot["memberships"],
+    sort: CollectionSort,
+    used?: Activity,
+  ) =>
+    sortCollections(
+      { catalog: { groups, pinned, order }, memberships },
+      sort,
+      used,
+    ),
+);
 
 export function useLibraryWorkspace(
   library: ReturnType<typeof useLibrary>,
@@ -79,8 +102,16 @@ export function useLibraryWorkspace(
     if (!source) return;
     const shown = libraryView(joinServers(source), layout);
     // Every list of collections follows the order in the sidebar.
-    const groups = sortCollections(source, sort, used);
-    return { ...shown, catalog: { ...shown.catalog, groups } };
+    const { groups, pinned, order } = source.catalog;
+    const sorted = sortedGroups(
+      groups,
+      pinned,
+      order,
+      source.memberships,
+      sort,
+      used,
+    );
+    return { ...shown, catalog: { ...shown.catalog, groups: sorted } };
   }, [source, layout, sort, used]);
   const activity = React.useMemo(
     () => source && joinActivity(recorded, source),
@@ -88,6 +119,8 @@ export function useLibraryWorkspace(
   );
   const [view, setView] = useState(all);
   const [query, setQuery] = useState("");
+  // The list follows what is typed, which shows without waiting for it.
+  const wanted = React.useDeferredValue(query);
   const [kinds, setKinds] = useState<string[]>([]);
   const [focus, setFocus] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -134,58 +167,41 @@ export function useLibraryWorkspace(
   const host = machine.alias || "This computer";
   const { labels, copies, inView } = index;
   const group = view.startsWith("group:") ? view.slice(6) : "";
-  const subset = items.filter((r) => inView(r, view));
   // Copies can have different names. Keep them together.
-  if (view === "Duplicates") {
-    const place = new Map(subset.map((r, i) => [r.id, i]));
-    const first = (r: Resource) =>
-      Math.min(...[r, ...copies.get(r.id)!].map(({ id }) => place.get(id)!));
-    subset.sort((a, b) => first(a) - first(b));
-  }
+  const subset =
+    view === "Duplicates" ? besideCopies(inView(view), copies) : inView(view);
   // A saved filter's scopes apply until the toolbar chooses others.
   const displayedLocations = locations.length
     ? locations
     : view.startsWith("saved:")
       ? locationList(c.filters[view.slice(6)]?.location)
       : [];
+  const filter = {
+    query: wanted,
+    kind: kindField(kinds),
+    reader: readerField(readers),
+    location: locationField(displayedLocations),
+  };
   const visible = subset.filter((r) =>
-    matches(
-      r,
-      labels(r.id),
-      {
-        query,
-        kind: kindField(kinds),
-        reader: readerField(readers),
-        location: locationField(displayedLocations),
-      },
-      snapshot.home,
-    ),
+    matches(r, labels(r.id), filter, snapshot.home),
   );
   // Suggestions cover the Inbox as shown, or all of it from another view.
   const inboxItems = (
     view === "Inbox"
       ? visible.filter((r) => !selected.length || selected.includes(r.id))
-      : items.filter((r) => inView(r, "Inbox"))
+      : inView("Inbox")
   ).filter((r) => r.kind === "Skill" || r.kind === "MCP");
   const item = visible.find((r) => r.id === focus) ?? visible[0];
   function savePaths(edit: (catalog: Catalog) => void, after?: () => void) {
-    let removedScope = false;
-    change(
-      (d) => {
-        edit(d);
-        removedScope = locations.some(
-          (l) => c.projects.includes(l) && !d.projects.includes(l),
-        );
-      },
-      () => {
-        setSelected([]);
-        if (removedScope) {
-          setLocations([]);
-          setReaders([]);
-        }
-        after?.();
-      },
-    );
+    change(edit, after);
+    setSelected([]);
+    const { projects } = edited(c, [{ edit }]);
+    if (
+      locations.some((l) => c.projects.includes(l) && !projects.includes(l))
+    ) {
+      setLocations([]);
+      setReaders([]);
+    }
   }
   const update = (
     ids: string[],
@@ -397,6 +413,18 @@ export function useLibraryWorkspace(
     },
   };
 }
+
+function besideCopies(items: Resource[], copies: Map<string, Resource[]>) {
+  const place = new Map(items.map((r, i) => [r.id, i]));
+  const first = new Map(
+    items.map((r) => [
+      r,
+      Math.min(...[r, ...copies.get(r.id)!].map(({ id }) => place.get(id)!)),
+    ]),
+  );
+  return [...items].sort((a, b) => first.get(a)! - first.get(b)!);
+}
+
 export type LibraryWorkspace = NonNullable<
   ReturnType<typeof useLibraryWorkspace>
 >;

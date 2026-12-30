@@ -129,17 +129,13 @@ export function Workspace({
         : [...prev, s],
     );
   }
-  async function run(task: () => Promise<void>) {
+  function run(task: () => Promise<void>) {
     setBusy(true);
     setError("");
     setReceipt("");
-    try {
-      await task();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
+    return task()
+      .catch((e) => setError(String(e)))
+      .finally(() => setBusy(false));
   }
   function enter(next: Mode) {
     setRemote(undefined);

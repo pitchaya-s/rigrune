@@ -22,11 +22,12 @@ export function CollectionChips({
       const chips = el!.children;
       let used = 0;
       let n = 0;
-      for (; n < groups.length; n++) {
+      while (n < groups.length) {
         used += (n ? 5 : 0) + layoutRect(chips[n]).width;
         const remaining = groups.length - n - 1;
         const extra = remaining ? 5 + 8 + 8 * String(remaining).length : 0;
         if (used + extra > width) break;
+        n++;
       }
       setShown(Math.max(1, n));
     }

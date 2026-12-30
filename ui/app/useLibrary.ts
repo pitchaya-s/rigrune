@@ -1,11 +1,22 @@
 import { storeDevice } from "../lib/devicePreferences";
-import { useEffect, useMemo, useState, useRef, useCallback } from "react";
+import { Immer } from "immer";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { diff } from "../lib/patch";
+import { remember } from "../lib/remember";
 import type { Catalog, Snapshot } from "../lib/types";
 import {
   call,
   checkSnapshot,
   local,
   knownMachines,
+  takesChanges,
   type Machine,
 } from "../lib/hosts";
 
@@ -18,26 +29,29 @@ const problemOf = (error: unknown, { alias }: Machine) =>
 /** A change to the catalog. It can run more than once, each time on a copy. */
 type Edit = { edit: (catalog: Catalog) => void; after?: () => void };
 
-let last: { from: Catalog; edits: Edit[]; draft: Catalog } | undefined;
-/** What shows is also what gets saved. Copying a large catalog takes a while. */
-function edited(from: Catalog, edits: Edit[]) {
-  if (last?.from === from && last.edits === edits) return last.draft;
-  const draft = structuredClone(from);
-  for (const { edit } of edits) edit(draft);
-  last = { from, edits, draft };
-  return draft;
-}
+// Freezing a large catalog takes longer than most changes to it.
+const { produce } = new Immer({ autoFreeze: false });
+
+/** What shows is also what gets saved. The rest stays the same objects, so
+ * nothing that depends on it has to be worked out again. */
+export const edited = remember((from: Catalog, edits: Edit[]) =>
+  produce(from, (draft: Catalog) => {
+    for (const { edit } of edits) edit(draft);
+  }),
+);
 
 export function useLibrary() {
-  const machine = useRef<Machine>(local);
+  const [machine, setMachine] = useState(local);
+  // Requests go to the machine that is open by then.
+  const target = useRef(machine);
   const [known, setKnown] = useState(knownMachines);
   const [stale, setStale] = useState(false);
-  function remember(next: Machine[]) {
+  function rememberMachines(next: Machine[]) {
     storeDevice("machines", next);
     setKnown(next);
   }
   const request = useCallback(
-    <T>(payload: object) => call<T>(machine.current, payload),
+    <T>(payload: object) => call<T>(target.current, payload),
     [],
   );
   const [saved, setSaved] = useState<Snapshot>();
@@ -62,7 +76,9 @@ export function useLibrary() {
   const busy = working || edits.some((e) => e.after);
   const running = useRef(false);
   const isBusy = useRef(busy);
-  isBusy.current = busy;
+  useLayoutEffect(() => {
+    isBusy.current = busy;
+  }, [busy]);
   const turn = useRef(Promise.resolve());
   const load = useCallback(
     async (
@@ -74,22 +90,25 @@ export function useLibrary() {
       setBusy(true);
       setProblem("");
       const shown = latest.current?.version;
-      const answer = async () => {
+      const answer = () => {
         // Saving what was on screen led to another version.
-        if ("version" in payload && payload.version === shown)
-          payload = { ...payload, version: latest.current?.version };
-        try {
-          const data = checkSnapshot(await request<Snapshot>(payload));
-          setStale(false);
-          setSnapshot(data);
-          after?.(data);
-        } catch (e) {
-          setProblem(problemOf(e, machine.current));
-          setStale(true);
-        } finally {
-          setBusy(false);
-          running.current = false;
-        }
+        const moved = "version" in payload && payload.version === shown;
+        const version = latest.current?.version;
+        return request<Snapshot>(moved ? { ...payload, version } : payload)
+          .then((reply) => {
+            const data = checkSnapshot(reply);
+            setStale(false);
+            setSnapshot(data);
+            after?.(data);
+          })
+          .catch((e) => {
+            setProblem(problemOf(e, target.current));
+            setStale(true);
+          })
+          .finally(() => {
+            setBusy(false);
+            running.current = false;
+          });
       };
       await (turn.current = turn.current.then(answer));
     },
@@ -99,22 +118,22 @@ export function useLibrary() {
     while (unsaved.current.length) {
       const edits = unsaved.current;
       const { version, catalog } = latest.current!;
-      try {
-        const data = checkSnapshot(
-          await request<Snapshot>({
-            action: "save",
-            version,
-            catalog: edited(catalog, edits),
-          }),
-        );
-        unsaved.current = unsaved.current.slice(edits.length);
-        setSnapshot(data);
-        for (const { after } of edits) after?.();
-      } catch (e) {
-        unsaved.current = [];
-        setProblem(String(e));
-        setStale(true);
-      }
+      const next = edited(catalog, edits);
+      await request<Snapshot>(
+        takesChanges(target.current)
+          ? { action: "change", version, patch: diff(catalog, next) ?? {} }
+          : { action: "save", version, catalog: next },
+      )
+        .then((data) => {
+          setSnapshot(checkSnapshot(data));
+          unsaved.current = unsaved.current.slice(edits.length);
+          for (const { after } of edits) after?.();
+        })
+        .catch((e) => {
+          unsaved.current = [];
+          setProblem(String(e));
+          setStale(true);
+        });
       setEdits(unsaved.current);
     }
   }, [request, setSnapshot]);
@@ -144,23 +163,22 @@ export function useLibrary() {
       !!document.querySelector("dialog[open]");
     if (
       !before ||
-      machine.current.alias ||
+      target.current.alias ||
       Date.now() - refreshed.current < 10_000 ||
       waiting()
     )
       return;
     refreshed.current = Date.now();
-    try {
-      const data = checkSnapshot(await request<Snapshot>({ action: "scan" }));
-      const same = (key: keyof Snapshot) =>
-        key === "now" ||
-        data[key] === before[key] ||
-        JSON.stringify(data[key]) === JSON.stringify(before[key]);
-      const keys = Object.keys(data) as (keyof Snapshot)[];
-      if (!waiting() && !keys.every(same)) setSnapshot(data);
-    } catch {
+    const data = await request<Snapshot>({ action: "scan" })
+      .then(checkSnapshot)
       // Keep the last result.
-    }
+      .catch(() => before);
+    const same = (key: keyof Snapshot) =>
+      key === "now" ||
+      data[key] === before[key] ||
+      JSON.stringify(data[key]) === JSON.stringify(before[key]);
+    const keys = Object.keys(data) as (keyof Snapshot)[];
+    if (!waiting() && !keys.every(same)) setSnapshot(data);
   }, [request, setSnapshot]);
   useEffect(() => {
     if (!snapshot || snapshot.history.pending || stale) return;
@@ -186,9 +204,12 @@ export function useLibrary() {
     setProblem("");
     const current = { alias: next.alias, identity: data.identity };
     if (next.alias)
-      remember([...known.filter((m) => m.alias !== next.alias), current]);
-    machine.current = current;
-
+      rememberMachines([
+        ...known.filter((m) => m.alias !== next.alias),
+        current,
+      ]);
+    target.current = current;
+    setMachine(current);
     setStale(false);
     setSnapshot(data);
   }
@@ -198,24 +219,24 @@ export function useLibrary() {
     setBusy(true);
     setProblem("");
     await turn.current;
-    try {
-      const data = checkSnapshot(
-        await call<Snapshot>(next, { action: "scan" }),
-      );
-      openMachine(next, data);
-      return true;
-    } catch (e) {
-      setProblem(String(e));
-      return false;
-    } finally {
-      setBusy(false);
-      running.current = false;
-    }
+    return call<Snapshot>(next, { action: "scan" })
+      .then((data) => {
+        openMachine(next, checkSnapshot(data));
+        return true;
+      })
+      .catch((e) => {
+        setProblem(String(e));
+        return false;
+      })
+      .finally(() => {
+        setBusy(false);
+        running.current = false;
+      });
   }
   return {
-    machine: machine.current,
+    machine,
     known,
-    remember,
+    remember: rememberMachines,
     request,
     snapshot,
     setSnapshot,
@@ -223,6 +244,7 @@ export function useLibrary() {
     problem,
     setProblem,
     busy,
+    working,
     setBusy,
     load,
     change,

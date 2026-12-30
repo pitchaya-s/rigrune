@@ -36,3 +36,28 @@ export function apply(old: unknown, patch: Patch): unknown {
       )
     : fields;
 }
+
+const isFields = (value: unknown): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** What changed between two values that share what is the same. A list that
+ * changed goes whole. */
+export function diff(old: unknown, next: unknown): Patch | undefined {
+  if (old === next) return;
+  if (!isFields(old) || !isFields(next)) return { "=": next };
+  const changed: Record<string, Patch> = {};
+  // JSON has no undefined, so a field without a value is gone.
+  for (const [key, value] of Object.entries(next)) {
+    if (value === undefined) continue;
+    const patch =
+      old[key] === undefined ? { "=": value } : diff(old[key], value);
+    if (patch) changed[key] = patch;
+  }
+  const gone = Object.keys(old).filter(
+    (key) => old[key] !== undefined && next[key] === undefined,
+  );
+  const patch: Patch = {};
+  if (Object.keys(changed).length) patch["+"] = changed;
+  if (gone.length) patch["-"] = gone;
+  return patch["+"] || patch["-"] ? patch : undefined;
+}

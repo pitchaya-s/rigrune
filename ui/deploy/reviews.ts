@@ -102,15 +102,10 @@ export function useAnswers(replace: (next: Review) => void) {
     replace(next);
     if (undecided(next)) return;
     const payload = answered(review.payload, asked, decisions);
-    let plan: Plan;
     setChecking((n) => n + 1);
-    try {
-      plan = await call<Plan>(station.machine, payload);
-    } catch (e) {
-      plan = { changes: [], blocked: [String(e)], review: "" };
-    } finally {
-      setChecking((n) => n - 1);
-    }
+    const plan = await call<Plan>(station.machine, payload)
+      .catch((e): Plan => ({ changes: [], blocked: [String(e)], review: "" }))
+      .finally(() => setChecking((n) => n - 1));
     if (latest.current.get(station) !== turn) return;
     // Taking one version can uncover another conflict behind it.
     const known = new Set(asked.map(conflictKey));

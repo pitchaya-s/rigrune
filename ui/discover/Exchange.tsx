@@ -111,6 +111,13 @@ const sources = {
 type Source = typeof forYou | EntryKind | keyof typeof sources;
 const isPage = (source: Source): source is keyof typeof sources =>
   source in sources;
+const remote = (entry: Entry): Pack => ({
+  format: 1,
+  origin: (entry.sources?.[0] ?? "MCP Registry") + " / " + entry.name,
+  skills: {},
+  servers: { [serverName(entry)]: { type: "http", url: entry.url } },
+});
+
 export function Exchange({
   machine,
   known,
@@ -150,14 +157,6 @@ export function Exchange({
   const [prior, setPrior] = useState("");
   const [remoteSnapshot, setRemoteSnapshot] = useState<Snapshot>();
   const [sent, setSent] = useState("");
-  useEffect(() => {
-    if (!search) return;
-    setSource(forYou);
-    setSelection(undefined);
-    setTree(undefined);
-    setReview("");
-    if (search.entry) openEntry(search.entry);
-  }, [search]);
   const used = useMemo(() => inUse(snapshot), [snapshot]);
   const { enabled } = useHarnesses(snapshot.harnesses);
   const { searchSources } = usePreferences();
@@ -170,19 +169,17 @@ export function Exchange({
       : 0;
   const machines = [local, ...known];
   const label = (alias: string) => alias || "This computer";
-  const withProgress = async (f: () => Promise<void>) => {
+  const withProgress = (f: () => Promise<void>) => {
     setWorking?.(true);
     setBusy(true);
     setMessage("");
     setSent("");
-    try {
-      await f();
-    } catch (e) {
-      setMessage(String(e).replace(/^(Error: )+/, ""));
-    } finally {
-      setWorking?.(false);
-      setBusy(false);
-    }
+    return f()
+      .catch((e) => setMessage(String(e).replace(/^(Error: )+/, "")))
+      .finally(() => {
+        setWorking?.(false);
+        setBusy(false);
+      });
   };
   const stage = (pack: Pack, secrets: Secret[] = [], original?: Pack) => {
     setReview(JSON.stringify(pack, null, 2));
@@ -225,12 +222,6 @@ export function Exchange({
     });
   const destination = target === machine.alias ? snapshot : remoteSnapshot!;
 
-  const remote = (entry: Entry): Pack => ({
-    format: 1,
-    origin: (entry.sources?.[0] ?? "MCP Registry") + " / " + entry.name,
-    skills: {},
-    servers: { [serverName(entry)]: { type: "http", url: entry.url } },
-  });
   const openSkill = (
     entry: Entry,
     matches: Entry[] = [],
@@ -247,12 +238,6 @@ export function Exchange({
     setMessage("");
     setSent("");
     setSelection({ entry, matches, paths, update, kinds });
-  };
-  const openEntry = (entry: Entry, matches?: Entry[]) => {
-    if (entry.kind === "Plugin") openPlugin(entry);
-    else if (entry.repo) openSkill(entry, matches);
-    else if (entry.setup && setUp) setUp(entry);
-    else stage(remote(entry));
   };
   const alias = selection ? target : machine.alias;
   const folder = selection ? group.trim() : collection;
@@ -335,6 +320,20 @@ export function Exchange({
       setPaths(tree.paths);
       setPlugin(entry);
     });
+  const openEntry = (entry: Entry, matches?: Entry[]) => {
+    if (entry.kind === "Plugin") openPlugin(entry);
+    else if (entry.repo) openSkill(entry, matches);
+    else if (entry.setup && setUp) setUp(entry);
+    else stage(remote(entry));
+  };
+  useEffect(() => {
+    if (!search) return;
+    setSource(forYou);
+    setSelection(undefined);
+    setTree(undefined);
+    setReview("");
+    if (search.entry) openEntry(search.entry);
+  }, [search]);
   const installProject = async (request: object, installed: Installed) => {
     let saved = false;
     await withProgress(async () => {

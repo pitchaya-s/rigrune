@@ -7,7 +7,7 @@ import {
   ResizablePanel,
 } from "../components/WorkspacePanels";
 import { RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import { RuneMark } from "../components/RuneMark";
 import { alert, cn, outline, sidebar, workspacePage } from "../components/ui";
 import { Workspace, type Mode } from "../deploy/Workspace";
@@ -25,7 +25,7 @@ import { AddMachineDialog } from "./AddMachineDialog";
 import { LibraryDialogs } from "./LibraryDialogs";
 import { LibraryPage } from "./LibraryPage";
 import { MachineMenu } from "./MachinePicker";
-import { all, areaOf } from "./navigation";
+import { all, areaOf, type Page } from "./navigation";
 import { QuickOpen } from "./QuickOpen";
 import { Rail } from "./Rail";
 import { Sidebar } from "./Sidebar";
@@ -39,6 +39,27 @@ const pageClass = cn(
   workspacePage,
   "col-[2/-1] row-[1/-1] motion-full:animate-page-in",
 );
+/** A page that keeps its place while another one is open. Until it shows
+ * again, it doesn't follow what happens there. */
+const KeptPage = memo(
+  function KeptPage({
+    name,
+    shown,
+    children,
+  }: {
+    name: Page;
+    shown: boolean;
+    children: ReactNode;
+  }) {
+    return (
+      <main data-page={name} hidden={!shown} className={pageClass}>
+        {children}
+      </main>
+    );
+  },
+  (before, next) => !before.shown && !next.shown,
+);
+
 export function App() {
   const library = useLibrary();
   const [hidden, setHidden] = useState(false);
@@ -53,6 +74,7 @@ export function App() {
     problem,
     setProblem,
     busy,
+    working,
     setBusy,
     load,
     openMachine,
@@ -60,7 +82,13 @@ export function App() {
     refresh,
   } = library;
   const layout = useHarnesses(source?.harnesses ?? []);
-  const navigation = useNavigation({ busy, ready: !!source, load, setProblem });
+  // A change that already shows doesn't keep anyone on a page.
+  const navigation = useNavigation({
+    busy: working,
+    ready: !!source,
+    load,
+    setProblem,
+  });
   const {
     page,
     changePage,
@@ -149,7 +177,7 @@ export function App() {
     snapshot,
     group,
     setLastSort,
-    index: { inView },
+    index: { inView, sizes },
     filters: { view },
     selection: { selected, setSelected },
     dialogs: { modal, setModal, open },
@@ -163,11 +191,6 @@ export function App() {
       orderCollections,
     },
   } = model;
-  async function connect(next: Machine) {
-    if (!(await switchMachine(next))) return false;
-    showLibrary();
-    return true;
-  }
   function showLibrary() {
     setLastSort(undefined);
     setVisited(new Set());
@@ -175,6 +198,11 @@ export function App() {
     setActivation(undefined);
     navigate(all);
     setModal(undefined);
+  }
+  async function connect(next: Machine) {
+    if (!(await switchMachine(next))) return false;
+    showLibrary();
+    return true;
   }
   const machines = {
     machine,
@@ -230,7 +258,7 @@ export function App() {
               name="navigation"
               className="w-[236px] max-w-[max(188px,28cqw)] max-[1150px]:w-[204px]"
             >
-              <aside ref={setPane} inert={busy} className={sidebar} />
+              <aside ref={setPane} inert={working} className={sidebar} />
             </ResizablePanel>
           )}
           <div className={settings ? "hidden" : "contents"}>
@@ -245,6 +273,7 @@ export function App() {
                   changePage={changePage}
                   view={view}
                   inView={inView}
+                  sizes={sizes}
                   selected={selected}
                   organize={organize}
                   moveCollection={moveCollection}
@@ -325,11 +354,7 @@ export function App() {
                 </PaneSlot>
               )}
               {visited.has("sync") && (
-                <main
-                  data-page="sync"
-                  hidden={page !== "sync"}
-                  className={pageClass}
-                >
+                <KeptPage name="sync" shown={page === "sync"}>
                   <SyncPage
                     key={machine.alias}
                     station={{ machine, data: source }}
@@ -347,15 +372,11 @@ export function App() {
                       setMode("Config");
                     }}
                   />
-                </main>
+                </KeptPage>
               )}
               {visited.has("discover") && (
                 <PaneSlot value={slot(page === "discover")}>
-                  <main
-                    data-page="discover"
-                    hidden={page !== "discover"}
-                    className={pageClass}
-                  >
+                  <KeptPage name="discover" shown={page === "discover"}>
                     <Exchange
                       machine={machine}
                       known={known}
@@ -386,16 +407,12 @@ export function App() {
                         });
                       }}
                     />
-                  </main>
+                  </KeptPage>
                 </PaneSlot>
               )}
               {visited.has("deploy") && (
                 <PaneSlot value={slot(page === "deploy")}>
-                  <main
-                    data-page="deploy"
-                    hidden={page !== "deploy"}
-                    className={pageClass}
-                  >
+                  <KeptPage name="deploy" shown={page === "deploy"}>
                     <Workspace
                       activity={activity.data}
                       manageHarnesses={() => showSettings("harnesses")}
@@ -439,7 +456,7 @@ export function App() {
                       setBusy={setBusy}
                       changed={setSnapshot}
                     />
-                  </main>
+                  </KeptPage>
                 </PaneSlot>
               )}
             </PageNotice>
@@ -457,6 +474,7 @@ export function App() {
                   showSwitch();
                 }}
                 save={savePaths}
+                working={working}
                 setBusy={setBusy}
                 changed={setSnapshot}
               />

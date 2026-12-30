@@ -1,6 +1,15 @@
 import { storeDevice } from "./devicePreferences";
 import { useState } from "react";
 
+function read(key: string, format: "json" | "raw"): unknown {
+  try {
+    const raw = localStorage.getItem(key);
+    return format === "raw" ? raw : JSON.parse(raw ?? "null");
+  } catch {
+    return undefined;
+  }
+}
+
 // A small per-device preference. Storage can be missing or full, so every
 // access falls back to the in-memory value.
 export function useStored<T>(
@@ -10,13 +19,8 @@ export function useStored<T>(
   format: "json" | "raw" = "json",
 ) {
   const [value, setValue] = useState<T>(() => {
-    try {
-      const raw = localStorage.getItem(key);
-      const saved: unknown = format === "raw" ? raw : JSON.parse(raw ?? "null");
-      return valid(saved) ? saved : fallback;
-    } catch {
-      return fallback;
-    }
+    const saved = read(key, format);
+    return valid(saved) ? saved : fallback;
   });
   function save(next: T) {
     setValue(next);

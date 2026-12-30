@@ -1,6 +1,7 @@
 import { layoutRect } from "../lib/uiScale";
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   type MouseEventHandler,
@@ -34,8 +35,7 @@ export function ScrollTable({
   const own = useRef<HTMLDivElement>(null);
   const body = bodyRef ?? own;
   const copy = useRef<HTMLDivElement>(null);
-  const fit = useRef(() => {});
-  fit.current = () => {
+  const fit = useEffectEvent(() => {
     const scroller = body.current;
     const twin = copy.current?.querySelector("table");
     const real = scroller?.querySelector("thead");
@@ -51,13 +51,13 @@ export function ScrollTable({
     });
     scroller.style.marginTop = -layoutRect(real).height + "px";
     copy.current!.scrollLeft = scroller.scrollLeft;
-  };
+  });
   useLayoutEffect(() => {
-    fit.current();
+    fit();
   });
   useEffect(() => {
     const scroller = body.current!;
-    const watch = new ResizeObserver(() => fit.current());
+    const watch = new ResizeObserver(() => fit());
     watch.observe(scroller);
     watch.observe(scroller.querySelector("table")!);
     return () => watch.disconnect();

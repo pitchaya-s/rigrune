@@ -1,6 +1,7 @@
 import { SlidersHorizontal } from "lucide-react";
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -107,34 +108,6 @@ export function DeploymentGrid({
     setPeek(initial);
     current.current?.scrollIntoView({ block: "nearest" });
   }, [initial]);
-  // Location labels sit on one line while the table fits. When it would
-  // scroll sideways, the location moves under the machine name to keep the
-  // first column narrow, until there is room for one line again.
-  const shape = useRef("");
-  const shapeNow = useRef("");
-  const fitLabels = useRef(() => {});
-  fitLabels.current = () => {
-    const el = scroller.current;
-    if (!el) return;
-    if (shape.current !== shapeNow.current) {
-      shape.current = shapeNow.current;
-      if (stacked) return setStacked(false);
-    }
-    if (!stacked && el.scrollWidth > el.clientWidth + 1) {
-      oneLine.current = el.scrollWidth;
-      setStacked(true);
-    } else if (stacked && el.clientWidth >= oneLine.current) setStacked(false);
-  };
-  useLayoutEffect(() => {
-    fitLabels.current();
-  });
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const watch = new ResizeObserver(() => fitLabels.current());
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
   const model = buildDeploymentRows({
     stations,
     looks,
@@ -169,13 +142,39 @@ export function DeploymentGrid({
     limit,
   });
   const { groups, visibleGroups, listed, drawn, stageable, body } = model;
-  shapeNow.current = [
+  // Location labels sit on one line while the table fits. When it would
+  // scroll sideways, the location moves under the machine name to keep the
+  // first column narrow, until there is room for one line again.
+  const shape = [
     multi && grouping,
     ...columns.map((h) => h.name),
     ...shown.map((p) => p.key),
     ...listed,
     ...listed.filter(folded),
   ].join("\n");
+  const fitted = useRef("");
+  const fitLabels = useEffectEvent(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (fitted.current !== shape) {
+      fitted.current = shape;
+      if (stacked) return setStacked(false);
+    }
+    if (!stacked && el.scrollWidth > el.clientWidth + 1) {
+      oneLine.current = el.scrollWidth;
+      setStacked(true);
+    } else if (stacked && el.clientWidth >= oneLine.current) setStacked(false);
+  });
+  useLayoutEffect(() => {
+    fitLabels();
+  });
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const watch = new ResizeObserver(() => fitLabels());
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   const bare = onlyActive && !query.trim() && !listed.length;
   const foldable = multi && grouping === "collection" && listed.length > 0;
 

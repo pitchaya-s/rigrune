@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isRescan } from "../lib/shortcuts";
 import { areaOf, type Area, type Page } from "./navigation";
 
@@ -21,8 +21,9 @@ export function useNavigation({
   // The page that each area showed last.
   const [latest, setLatest] = useState<Partial<Record<Area, Page>>>({});
   function changePage(next: Page) {
+    const area = areaOf(next);
     setVisited((prev) => new Set(prev).add(next));
-    setLatest((prev) => ({ ...prev, [areaOf(next)]: next }));
+    setLatest((prev) => ({ ...prev, [area]: next }));
     setProblem("");
     setSettings(undefined);
     setPage(next);
@@ -31,18 +32,15 @@ export function useNavigation({
   const [settings, setSettings] = useState<SettingsPage>();
   const [finding, setFinding] = useState(false);
   const previousFocus = useRef<HTMLElement | null>(null);
-  const showSettings = useCallback(
-    (start: SettingsPage) => {
-      previousFocus.current =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-      setProblem("");
-      setSettings(start);
-    },
-    [setProblem],
-  );
-  const closeSettings = useCallback(() => {
+  function showSettings(start: SettingsPage) {
+    previousFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setProblem("");
+    setSettings(start);
+  }
+  function closeSettings() {
     setSettings(undefined);
     setProblem("");
     // Skip it if the user has already moved on to another control.
@@ -51,7 +49,7 @@ export function useNavigation({
       if (!now || now === document.body)
         previousFocus.current?.focus({ preventScroll: true });
     });
-  }, [setProblem]);
+  }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || document.querySelector("dialog[open]")) return;

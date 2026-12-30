@@ -1,5 +1,5 @@
 import { ArrowDownWideNarrow, Check, RefreshCw, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toggleChoice } from "../library/organization";
 import { Count } from "../components/Count";
 import { FilterMenu } from "../components/FilterMenu";
@@ -126,7 +126,7 @@ export function Marketplace({
   const listing = (kind: EntryKind) =>
     sources.filter((key) => sourceKinds[key].includes(kind));
   const online = sources.length > 0;
-  const topics = useMemo(() => interests(used, catalog), [used, catalog]);
+  const topics = interests(used, catalog);
   const feeds = useFeeds(machine, enabled, topics, refresh);
   const pending = sources.some((key) => feeds[key].loading);
   const failed = sources
@@ -135,19 +135,18 @@ export function Marketplace({
     .join(", ");
   const batches = allSources.map((key) => feeds[key].batches);
   const choices = useChoices(machine, inventory, refresh);
-  const recommendations = useMemo(() => {
-    // Without a source, Discover offers nothing.
-    const popular = (online ? choices : [])
-      .filter((entry) => !owned(inventory, entry))
-      .map((entry) => ({ ...entry, topic: yours }));
-    const same = (a: Entry, b: Entry) =>
-      a.name === b.name && a.repo?.toLowerCase() === b.repo?.toLowerCase();
-    const rest = recommend(batches.flat(), inventory, topics, used);
-    return [
-      ...popular,
-      ...rest.filter((entry) => !popular.some((one) => same(one, entry))),
-    ];
-  }, [online, choices, ...batches, inventory, topics, used]);
+  // Without a source, Discover offers nothing.
+  const popular = (online ? choices : [])
+    .filter((entry) => !owned(inventory, entry))
+    .map((entry) => ({ ...entry, topic: yours }));
+  const same = (a: Entry, b: Entry) =>
+    a.name === b.name && a.repo?.toLowerCase() === b.repo?.toLowerCase();
+  const recommendations = [
+    ...popular,
+    ...recommend(batches.flat(), inventory, topics, used).filter(
+      (entry) => !popular.some((one) => same(one, entry)),
+    ),
+  ];
   const filters = [yours, ...topics].filter((t) =>
     recommendations.some((entry) => entry.topic === t),
   );
@@ -184,13 +183,6 @@ export function Marketplace({
     reset();
     return () => window.clearTimeout(timer.current);
   }, [sources.join()]);
-  useEffect(() => {
-    if (!asked) return;
-    setQuery(asked.query);
-    showAll();
-    reset();
-    void search(false, asked.query);
-  }, [asked]);
   async function search(append = false, asked?: string) {
     window.clearTimeout(timer.current);
     const q = (asked ?? query).trim();
@@ -247,6 +239,13 @@ export function Marketplace({
     );
     setLoading(false);
   }
+  useEffect(() => {
+    if (!asked) return;
+    setQuery(asked.query);
+    showAll();
+    reset();
+    void search(false, asked.query);
+  }, [asked]);
   const entries =
     results ??
     recommendations.filter((entry) => {

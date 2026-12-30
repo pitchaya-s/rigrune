@@ -26,9 +26,9 @@ import {
   Wallet,
 } from "lucide-react";
 import {
+  useDeferredValue,
   useId,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -53,25 +53,20 @@ type Entry = {
   /** Other words that find it. */
   words?: string;
   type: string;
-  icon: ReactNode;
+  /** Only drawn for what is found. */
+  icon: () => ReactNode;
   run: () => void;
 };
 
 const wordBreak = /[^\p{L}\p{N}]+/u;
-const wordsOf = new WeakMap<Entry, string>();
+const letter = /[\p{L}\p{N}]/u;
+const textOf = new WeakMap<Entry, string>();
 
-/** Every word that finds an entry, each after a space. Splitting is slow. */
-function searchable(entry: Entry) {
-  let words = wordsOf.get(entry);
-  if (words === undefined) {
-    words = ["", entry.label, entry.detail, entry.type, entry.words]
-      .join(" ")
-      .toLowerCase()
-      .split(wordBreak)
-      .join(" ");
-    wordsOf.set(entry, words);
-  }
-  return words;
+/** Whether a word in the text starts with this. */
+function startsWord(text: string, term: string) {
+  for (let at = text.indexOf(term); at >= 0; at = text.indexOf(term, at + 1))
+    if (!at || !letter.test(text[at - 1])) return true;
+  return false;
 }
 
 /** Best match first: the whole name, its start, a word in it, then the rest. */
@@ -83,8 +78,13 @@ function rank(entry: Entry, query: string) {
   if (at > 0) return /[a-z0-9]/.test(label[at - 1]) ? 3 : 2;
   // Elsewhere, a term has to start a word. Descriptions are long enough that
   // a few letters would match most of them.
-  const words = searchable(entry);
-  return query.split(wordBreak).every((term) => words.includes(" " + term))
+  let text = textOf.get(entry);
+  if (text === undefined) {
+    const { detail, type, words } = entry;
+    text = [label, detail, type, words].join("\n").toLowerCase();
+    textOf.set(entry, text);
+  }
+  return query.split(wordBreak).every((term) => startsWord(text, term))
     ? 4
     : -1;
 }
@@ -119,185 +119,195 @@ export function QuickOpen({
   }, []);
   const { snapshot, library } = model;
   const { machine, load } = library;
-  const entries = useMemo<Entry[]>(() => {
-    const { navigate, show } = model.actions;
-    const { open } = model.dialogs;
-    const { catalog, inventory } = snapshot;
-    const page = (label: string, to: Page, icon: ReactNode, words = "") => ({
-      key: "page:" + to,
+  const { navigate, show } = model.actions;
+  const { open } = model.dialogs;
+  const { catalog, inventory } = snapshot;
+  const page = (label: string, to: Page, icon: Entry["icon"], words = "") => ({
+    key: "page:" + to,
+    type: "Page",
+    label,
+    icon,
+    words,
+    run: () => navigation.changePage(to),
+  });
+  const at = (
+    label: string,
+    run: () => void,
+    icon: Entry["icon"],
+    words = "",
+  ) => ({ key: "page:" + label, type: "Page", label, icon, words, run });
+  const entries: Entry[] = [
+    {
+      key: "page:library",
       type: "Page",
-      label,
-      icon,
-      words,
-      run: () => navigation.changePage(to),
-    });
-    const at = (
-      label: string,
-      run: () => void,
-      icon: ReactNode,
-      words = "",
-    ) => ({ key: "page:" + label, type: "Page", label, icon, words, run });
-    return [
-      {
-        key: "page:library",
-        type: "Page",
-        label: all,
-        icon: <List />,
-        words: "library",
-        run: () => navigate(all),
-      },
-      page("Discover", "discover", <Compass />, "install marketplace"),
-      page("MCP servers", "mcp", <Server />),
-      page("Git sync", "sync", <GitBranch />, "library repository pull push"),
-      page(
-        "Sessions",
-        "sessions",
-        <MessagesSquare />,
-        "resume history chats conversations search",
-      ),
-      page("Memory", "memory", <NotebookPen />, "notes claude remember"),
-      page("Deploy", "deploy", <LayoutGrid />, "projects places update"),
-      at(
-        "Compare machines",
-        () => openMode("Compare"),
-        <ArrowLeftRight />,
-        "deploy copy differences",
-      ),
-      at(
-        "Config",
-        () => openMode("Config"),
-        <SlidersHorizontal />,
-        "deploy model harness settings",
-      ),
-      at(
-        "Permissions",
-        () => openMode("Permissions"),
-        <ShieldBan />,
-        "deploy commands deny allow",
-      ),
-      at(
-        "Machines",
-        () => openMode("Machines"),
-        <Monitor />,
-        "deploy ssh computers",
-      ),
-      at(
-        "Usage",
-        () => openUsage("Overview"),
-        <ChartNoAxesCombined />,
-        "tokens cost overview",
-      ),
-      at("Context", () => openUsage("Context"), <Layers />, "usage tokens"),
-      at("Budgets", () => openUsage("Budgets"), <Wallet />, "usage cost rates"),
-      at(
-        "Accounts",
-        () => openUsage("Accounts"),
-        <Users />,
-        "usage sign in limits quota resets",
-      ),
-      at(
-        "Harnesses",
-        () => openUsage("Harnesses"),
-        <Columns3 />,
-        "usage versions sign in update",
-      ),
-      {
-        key: "page:settings",
-        type: "Page",
-        label: "Settings",
-        icon: <Settings />,
-        words: "preferences theme",
-        run: () => open("settings"),
-      },
-      {
-        key: "page:history",
-        type: "Page",
-        label: "History",
-        icon: <History />,
-        words: "undo restore",
-        run: () => open("history"),
-      },
-      {
-        key: "action:create",
-        type: "Action",
-        label: "New skill, agent, command or MCP server",
-        icon: <Plus />,
-        words: "create add resource",
-        run: () => open("create"),
-      },
-      {
-        key: "action:collection",
-        type: "Action",
-        label: "New collection",
-        icon: <FolderPlus />,
-        words: "create group",
-        run: () => open("new"),
-      },
-      {
-        key: "action:folder",
-        type: "Action",
-        label: "New folder",
-        icon: <Folders />,
-        words: "group collections",
-        run: () => open("folder"),
-      },
-      {
-        key: "action:rescan",
-        type: "Action",
-        label: "Rescan",
-        icon: <RefreshCw />,
-        words: "refresh reload",
-        run: () => void load(),
-      },
-      ...catalog.groups.map((name) => ({
-        key: "group:" + name,
-        type: "Collection",
-        label: name,
-        icon: <CollectionFolder name={name} catalog={catalog} />,
-        run: () => navigate("group:" + name),
+      label: all,
+      icon: () => <List />,
+      words: "library",
+      run: () => navigate(all),
+    },
+    page("Discover", "discover", () => <Compass />, "install marketplace"),
+    page("MCP servers", "mcp", () => <Server />),
+    page(
+      "Git sync",
+      "sync",
+      () => <GitBranch />,
+      "library repository pull push",
+    ),
+    page(
+      "Sessions",
+      "sessions",
+      () => <MessagesSquare />,
+      "resume history chats conversations search",
+    ),
+    page("Memory", "memory", () => <NotebookPen />, "notes claude remember"),
+    page("Deploy", "deploy", () => <LayoutGrid />, "projects places update"),
+    at(
+      "Compare machines",
+      () => openMode("Compare"),
+      () => <ArrowLeftRight />,
+      "deploy copy differences",
+    ),
+    at(
+      "Config",
+      () => openMode("Config"),
+      () => <SlidersHorizontal />,
+      "deploy model harness settings",
+    ),
+    at(
+      "Permissions",
+      () => openMode("Permissions"),
+      () => <ShieldBan />,
+      "deploy commands deny allow",
+    ),
+    at(
+      "Machines",
+      () => openMode("Machines"),
+      () => <Monitor />,
+      "deploy ssh computers",
+    ),
+    at(
+      "Usage",
+      () => openUsage("Overview"),
+      () => <ChartNoAxesCombined />,
+      "tokens cost overview",
+    ),
+    at(
+      "Context",
+      () => openUsage("Context"),
+      () => <Layers />,
+      "usage tokens",
+    ),
+    at(
+      "Budgets",
+      () => openUsage("Budgets"),
+      () => <Wallet />,
+      "usage cost rates",
+    ),
+    at(
+      "Accounts",
+      () => openUsage("Accounts"),
+      () => <Users />,
+      "usage sign in limits quota resets",
+    ),
+    at(
+      "Harnesses",
+      () => openUsage("Harnesses"),
+      () => <Columns3 />,
+      "usage versions sign in update",
+    ),
+    {
+      key: "page:settings",
+      type: "Page",
+      label: "Settings",
+      icon: () => <Settings />,
+      words: "preferences theme",
+      run: () => open("settings"),
+    },
+    {
+      key: "page:history",
+      type: "Page",
+      label: "History",
+      icon: () => <History />,
+      words: "undo restore",
+      run: () => open("history"),
+    },
+    {
+      key: "action:create",
+      type: "Action",
+      label: "New skill, agent, command or MCP server",
+      icon: () => <Plus />,
+      words: "create add resource",
+      run: () => open("create"),
+    },
+    {
+      key: "action:collection",
+      type: "Action",
+      label: "New collection",
+      icon: () => <FolderPlus />,
+      words: "create group",
+      run: () => open("new"),
+    },
+    {
+      key: "action:folder",
+      type: "Action",
+      label: "New folder",
+      icon: () => <Folders />,
+      words: "group collections",
+      run: () => open("folder"),
+    },
+    {
+      key: "action:rescan",
+      type: "Action",
+      label: "Rescan",
+      icon: () => <RefreshCw />,
+      words: "refresh reload",
+      run: () => void load(),
+    },
+    ...catalog.groups.map((name) => ({
+      key: "group:" + name,
+      type: "Collection",
+      label: name,
+      icon: () => <CollectionFolder name={name} catalog={catalog} />,
+      run: () => navigate("group:" + name),
+    })),
+    ...Object.keys(catalog.filters).map((name) => ({
+      key: "saved:" + name,
+      type: "Filter",
+      label: name,
+      icon: () => <BookMarked />,
+      run: () => navigate("saved:" + name),
+    })),
+    ...[local, ...known]
+      .filter((m) => m.alias !== machine.alias)
+      .map((m) => ({
+        key: "machine:" + m.alias,
+        type: "Machine",
+        label: m.alias || "This computer",
+        icon: () => (m.alias ? <Server /> : <Monitor />),
+        words: "switch",
+        run: () => connect(m),
       })),
-      ...Object.keys(catalog.filters).map((name) => ({
-        key: "saved:" + name,
-        type: "Filter",
-        label: name,
-        icon: <BookMarked />,
-        run: () => navigate("saved:" + name),
-      })),
-      ...[local, ...known]
-        .filter((m) => m.alias !== machine.alias)
-        .map((m) => ({
-          key: "machine:" + m.alias,
-          type: "Machine",
-          label: m.alias || "This computer",
-          icon: m.alias ? <Server /> : <Monitor />,
-          words: "switch",
-          run: () => connect(m),
-        })),
-      ...inventory.items.map((r) => ({
-        key: "resource:" + r.id,
-        type: kindName(r.kind),
-        label: displayName(r),
-        detail: place(r, snapshot),
-        words: r.description,
-        icon: <MemberIcon item={r} catalog={catalog} />,
-        run: () => show(r.id),
-      })),
-    ];
-  }, [snapshot, known, machine]);
-  const text = query.trim().toLowerCase();
-  const found = useMemo(
-    () =>
-      text
-        ? entries
-            .map((entry) => ({ entry, score: rank(entry, text) }))
-            .filter((match) => match.score >= 0)
-            .sort((a, b) => a.score - b.score)
-            .slice(0, 50)
-            .map((match) => match.entry)
-        : // Before typing, list what has no other shortcut to it.
-          entries.filter((e) => e.type === "Page" || e.type === "Action"),
-    [entries, text],
-  );
+    ...inventory.items.map((r) => ({
+      key: "resource:" + r.id,
+      type: kindName(r.kind),
+      label: displayName(r),
+      detail: place(r, snapshot),
+      words: r.description,
+      icon: () => <MemberIcon item={r} catalog={catalog} />,
+      run: () => show(r.id),
+    })),
+  ];
+
+  const text = useDeferredValue(query.trim().toLowerCase());
+  const found = text
+    ? entries
+        .map((entry) => ({ entry, score: rank(entry, text) }))
+        .filter((match) => match.score >= 0)
+        .sort((a, b) => a.score - b.score)
+        .slice(0, 50)
+        .map((match) => match.entry)
+    : // Before typing, list what has no other shortcut to it.
+      entries.filter((e) => e.type === "Page" || e.type === "Action");
   const current = Math.min(chosen, found.length - 1);
   function choose(entry?: Entry) {
     if (!entry) return;
@@ -372,7 +382,7 @@ export function QuickOpen({
             onClick={() => choose(entry)}
           >
             <span className="grid w-6 shrink-0 place-items-center [&>svg]:size-4 [&>svg]:text-muted">
-              {entry.icon}
+              {entry.icon()}
             </span>
             <span className="max-w-[60%] shrink-0 truncate font-medium">
               {entry.label}

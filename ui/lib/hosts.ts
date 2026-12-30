@@ -26,6 +26,10 @@ function complete(alias: string, base: Held | undefined, result: unknown) {
   return library;
 }
 
+/** Whether a machine understands a change to its catalog. Before
+ * 0.1.0-beta.7, RigRune only took the whole one, and didn't number libraries. */
+export const takesChanges = ({ alias }: Machine) => held.has(alias);
+
 export async function call<T>(machine: Machine, payload: object): Promise<T> {
   const { action, review } = payload as { action?: string; review?: string };
   // Persist before sending. A dropped reply can follow a successful commit.

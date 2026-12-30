@@ -231,7 +231,8 @@ export function PlaceList({
    * follow, and what is deployed stays as it is. */
   function choose(harness: string) {
     const off = chosen.includes(harness);
-    setHarnesses({ ...harnesses, [place.key]: toggle(chosen, harness) });
+    const at = place.key;
+    setHarnesses({ ...harnesses, [at]: toggle(chosen, harness) });
     setDraft((prev) => {
       const next = { ...prev };
       for (const { target, action, exclude } of staged) {
@@ -257,7 +258,10 @@ export function PlaceList({
     initial,
     look: (group, harness) => look(place, group, harness),
     left: (group) => left[place.key + group],
-    leave: (group, ids) => setLeft({ ...left, [place.key + group]: ids }),
+    leave: (group, ids) => {
+      const key = place.key + group;
+      setLeft({ ...left, [key]: ids });
+    },
     ready: chosen.length > 0,
     add: (group, exclude) =>
       setDraft((prev) => put({ ...prev }, group, chosen, exclude)),
@@ -353,12 +357,12 @@ export function PlaceList({
   }
 
   // Rows have sockets once a collection is somewhere, and a button until then.
-  const wired = (group: string): boolean =>
+  const deploysTo = (group: string) =>
     columns.some(
       (h) => !["Off", "Partial"].includes(look(place, group, h).mark),
-    ) ||
-    (opened.includes("library:" + group) &&
-      (inside.get(group) ?? []).some(wired));
+    );
+  const isOpen = (group: string) => opened.includes("library:" + group);
+  const wired = (group: string) => anyInside(group, inside, isOpen, deploysTo);
   function section(
     title: string,
     groups: string[],
@@ -768,4 +772,18 @@ function some(names: (string | undefined)[]) {
     ...known.slice(0, more === 1 ? 4 : 3),
     ...(more > 1 ? [`${more} more`] : []),
   ]);
+}
+
+/** Whether something holds for a folder, or for what shows inside it. */
+function anyInside(
+  group: string,
+  inside: Map<string, string[]>,
+  open: (group: string) => boolean,
+  holds: (group: string) => boolean,
+): boolean {
+  return (
+    holds(group) ||
+    (open(group) &&
+      (inside.get(group) ?? []).some((g) => anyInside(g, inside, open, holds)))
+  );
 }
