@@ -5,7 +5,7 @@ use super::{
     reconcile::readable, valid_name,
 };
 use crate::{
-    inventory::{Resource, read_text},
+    inventory::{Resource, links, read_text},
     native::{instructions, translate},
 };
 use anyhow::{Result, ensure};
@@ -401,6 +401,10 @@ impl Planner<'_> {
                 let Some(&owner) = readers.first() else {
                     continue;
                 };
+                let leaves = place != &item.path && !item.path.starts_with(root);
+                if links::unread(self.harness, item.kind, project, leaves).is_some() {
+                    continue;
+                }
                 // A tool's own home file can still be checked into a project.
                 let copy = self.project && !project && owner == self.harness;
                 if readers.contains(&self.harness)
@@ -634,6 +638,7 @@ impl Planner<'_> {
         // The harness already reads this skill from a shared folder, such as
         // `.agents/skills`. A second copy would load it twice.
         if let Some((by, found)) = super::coverage::provider(
+            &self.state.catalog,
             &self.shared,
             &self.state.owned,
             self.others,

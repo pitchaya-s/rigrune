@@ -1,6 +1,6 @@
 //! Build the shared scan response, including warnings about owned files.
 use super::{Session, projects};
-use crate::{catalog::roots, deploy, inventory};
+use crate::{Catalog, catalog::roots, deploy, inventory};
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -83,7 +83,7 @@ impl Session<'_> {
                 if matches!(receipt, deploy::Owned::Copy { .. }) {
                     copies.extend(ids);
                 }
-                updates.extend(sources.outdated(path, &assignment.target.harness, receipt, ids));
+                updates.extend(sources.outdated(path, &assignment.target, receipt, ids));
             }
             if !copies.is_empty() {
                 assignments[i]["copies"] = json!(copies);
@@ -147,7 +147,7 @@ impl Session<'_> {
             "harnesses": harnesses,
             "rootChoices": roots::CHOICES,
             "rootReaders": inventory::home_readers(&inventory),
-            "skillSources": skill_sources(&inventory),
+            "skillSources": skill_sources(&inventory, &state.catalog),
             "compat": crate::compat::switches(&self.library.home, state, &inventory),
             "home": self.library.home,
             "variants": variants,
@@ -249,11 +249,14 @@ fn moved_skills(
 
 /// For each harness, the harnesses whose skill folders it also reads, at
 /// home and in a project. A project also reads every home folder.
-fn skill_sources(inv: &inventory::Inventory) -> Value {
+fn skill_sources(inv: &inventory::Inventory, catalog: &Catalog) -> Value {
     let all = inventory::harnesses();
     let sources = |reader: &str, project: bool| {
+        // What another harness has in a project is a link that leads out.
+        let links = project && !catalog.copies(true, false);
+        let skips = links && inventory::links::unread(reader, "Skill", true, true).is_some();
         all.iter()
-            .filter(|h| h.name != reader)
+            .filter(|h| h.name != reader && !skips)
             .filter(|h| {
                 let folder = if project { h.project } else { h.user };
                 inv.readers(folder, project).contains(&reader)

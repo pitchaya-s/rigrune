@@ -1,5 +1,5 @@
 //! Skill discovery and resolution of links to known sources.
-use super::{Inventory, Resource, read_text};
+use super::{Inventory, Resource, links, read_text};
 use anyhow::{Context, Result, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -179,7 +179,13 @@ impl Inventory {
                     path.join(&item.name)
                 };
                 item.links.push(alias);
-                item.add_location(&link.location, &link.readers);
+                let project = Some(Path::new(&link.location)).filter(|p| p.is_absolute());
+                let leaves = project.is_some_and(|project| !item.path.starts_with(project));
+                let mut readers = link.readers.clone();
+                readers.retain(|harness| {
+                    links::unread(harness, item.kind, project.is_some(), leaves).is_none()
+                });
+                item.add_location(&link.location, &readers);
             }
         }
     }

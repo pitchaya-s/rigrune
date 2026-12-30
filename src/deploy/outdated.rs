@@ -1,8 +1,8 @@
 //! Find what a deployment holds whose source has moved on. The planner uses
 //! the same checks, so a destination marked for an update always has one.
-use super::{Owned, copy_digest, hash};
+use super::{Owned, Target, copy_digest, hash};
 use crate::{
-    inventory::{Inventory, Resource, read_text},
+    inventory::{Inventory, Resource, links, read_text},
     mcp::shared::Registry,
     native::translate,
 };
@@ -32,13 +32,22 @@ impl<'a> Sources<'a> {
     pub fn outdated(
         &mut self,
         path: &Path,
-        harness: &str,
+        target: &Target,
         receipt: &Owned,
         ids: &BTreeSet<String>,
     ) -> Vec<String> {
+        let harness = target.harness.as_str();
+        // One that the harness doesn't load becomes a copy.
+        let unread = |item: &Resource| {
+            let project = target.project.as_ref();
+            let leaves = project.is_some_and(|base| !item.path.starts_with(base));
+            links::unread(harness, item.kind, project.is_some(), leaves).is_some()
+        };
         let written =
             |item: &'a Resource, digests: &mut BTreeMap<&'a str, Option<String>>| match receipt {
-                Owned::Link(_) => path.canonicalize().is_ok_and(|real| real != item.path),
+                Owned::Link(_) => {
+                    unread(item) || path.canonicalize().is_ok_and(|real| real != item.path)
+                }
                 Owned::Copy { digest, skill } => digests
                     .entry(&item.id)
                     .or_insert_with(|| copy_digest(&item.path, *skill).ok())

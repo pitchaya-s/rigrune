@@ -62,6 +62,16 @@ impl Operation {
         }
     }
 
+    /// Whether this copies what `other` links to. One harness needs the copy,
+    /// and the rest read it too.
+    fn overrides(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Copy { .. }, Self::Link(..)) => self.source() == other.source(),
+            (Self::Replace(_, a), Self::Replace(_, b)) => a.overrides(b),
+            _ => false,
+        }
+    }
+
     fn same(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Link(_, a), Self::Link(_, b)) => a == b,
@@ -240,7 +250,11 @@ pub fn plan(
                 continue;
             }
             if let Some(prev) = operations.get(&dest) {
-                if !op.same(prev) {
+                if op.overrides(prev) {
+                    let link = format!("Live link · {} → ", dest.display());
+                    combined.changes.retain(|line| !line.starts_with(&link));
+                    operations.insert(dest, op);
+                } else if !op.same(prev) && !prev.overrides(&op) {
                     combined.blocked.push(format!(
                         "Overlapping changes to {}. Review these destinations separately.",
                         dest.display()

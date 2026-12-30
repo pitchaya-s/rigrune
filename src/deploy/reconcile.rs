@@ -4,7 +4,11 @@ use super::{
     Action, Assignment, Operation, Owned, Planner, Settings, files::folder_hash, hash,
     matches_receipt, outdated,
 };
-use crate::{inventory::links, mcp::shared::Added, native::instructions};
+use crate::{
+    inventory::{Resource, links},
+    mcp::shared::Added,
+    native::instructions,
+};
 use anyhow::{Context, Result, ensure};
 use std::{collections::BTreeSet, fs, path::Path};
 
@@ -198,6 +202,18 @@ impl Planner<'_> {
                 } else {
                     OtherClaims::Conflicting
                 };
+                if enable
+                    && matches!(claims, OtherClaims::Covering)
+                    && matches!(receipt, Owned::Link(_))
+                    && matches_receipt(path, receipt)
+                    && self.link_unread(path, ids)
+                {
+                    // The others work with a copy just as well.
+                    self.replacing
+                        .insert(path.to_owned(), (receipt.clone(), false));
+                    self.install(path, ids, false)?;
+                    continue;
+                }
                 self.reconcile_owned(path, receipt, enable, claims);
             }
         }
@@ -223,7 +239,9 @@ impl Planner<'_> {
         let digest = ids.first().and_then(|id| self.sources.get(id));
         let translation = self.translations.get(path);
         let same = match receipt {
-            Owned::Link(_) => translation.is_none() && !self.link_moved(path, ids),
+            Owned::Link(_) => {
+                translation.is_none() && !self.link_moved(path, ids) && !self.link_unread(path, ids)
+            }
             Owned::Copy { digest: old, .. } => translation.is_none() && digest == Some(old),
             Owned::Document(old) => translation.is_some_and(|(_, t)| hash(&t.body) == *old),
             _ => false,
@@ -256,7 +274,9 @@ impl Planner<'_> {
                 .is_some_and(|(_, t)| hash(&t.body) != *digest)
         {
             self.write_translation(path, Some(digest.clone()));
-        } else if matches!(receipt, Owned::Link(_)) && self.link_moved(path, ids) {
+        } else if matches!(receipt, Owned::Link(_))
+            && (self.link_moved(path, ids) || self.link_unread(path, ids))
+        {
             // An updated import lives in a new folder. The link moves to it.
             self.replacing
                 .insert(path.to_owned(), (receipt.clone(), false));
@@ -274,6 +294,25 @@ impl Planner<'_> {
             .iter()
             .find(|item| ids.contains(&item.id))
             .is_some_and(|item| path.canonicalize().is_ok_and(|real| real != item.path))
+    }
+
+    /// Whether a link at `path` is one that its harness doesn't load.
+    fn link_unread(&self, path: &Path, ids: &BTreeSet<String>) -> bool {
+        let mut items = self.inventory.items.iter();
+        items
+            .find(|item| ids.contains(&item.id))
+            .is_some_and(|item| self.unread(path, item).is_some())
+    }
+
+    /// Why this can't be a link at `path`. Harnesses can share the path, so
+    /// one that needs a copy decides for all of them.
+    fn unread(&self, path: &Path, item: &Resource) -> Option<String> {
+        let leaves = !item.path.starts_with(self.base);
+        let others = self.others.iter();
+        let others = others.filter(|a| a.claims.contains_key(path));
+        std::iter::once(self.harness)
+            .chain(others.map(|a| a.target.harness.as_str()))
+            .find_map(|harness| links::unread(harness, item.kind, self.project, leaves))
     }
 
     /// The servers among `ids` that `path` doesn't have like this yet.
@@ -593,14 +632,19 @@ impl Planner<'_> {
             .find(|i| &i.id == id)
             .context("Source unavailable")?;
         let source = &item.path;
-        // Kiro doesn't load a linked file from its steering folder.
-        let physical = item.kind == instructions::KIND && self.harness == "Kiro" && !self.project;
-        let catalog = &self.state.catalog;
         // A link that stays inside the project works wherever it's checked out.
         let inside = self.project && source.starts_with(self.base);
-        let copies =
-            catalog.copy_deployments || (self.project && !inside && catalog.copy_into_projects);
-        if refresh_copy || physical || copies {
+        let copies = self.state.catalog.copies(self.project, inside);
+        let unread = self.unread(path, item).filter(|_| !copies);
+        if let Some(reason) = &unread {
+            let note = format!("Note · Copied, because {reason}");
+            if !self.plan.changes.contains(&note) {
+                self.plan.changes.push(note);
+            }
+        }
+        // Not every version of Kiro loads a linked file from its steering folder.
+        let physical = item.kind == instructions::KIND && self.harness == "Kiro" && !self.project;
+        if refresh_copy || copies || physical || unread.is_some() {
             ensure!(!path.starts_with(source), "Cannot copy inside the source");
             let verb = if refresh_copy { "Update copy" } else { "Copy" };
             if refresh_copy

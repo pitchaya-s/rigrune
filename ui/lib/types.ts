@@ -124,6 +124,8 @@ export type Snapshot = {
     project: string;
     mcp_user: string | null;
     mcp_project: string | null;
+    /** It skips links that lead out of a project, so it gets copies there. */
+    project_copies?: boolean;
   }[];
   home: string;
 };

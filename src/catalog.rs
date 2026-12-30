@@ -112,6 +112,12 @@ impl Catalog {
         Ok(())
     }
 
+    /// Whether new deployments are copies. `inside` is for a source that is in
+    /// the project itself.
+    pub(crate) fn copies(&self, project: bool, inside: bool) -> bool {
+        self.copy_deployments || (project && !inside && self.copy_into_projects)
+    }
+
     pub(crate) fn add_group(&mut self, group: &str) {
         let mut name = String::new();
         for segment in group.split('/') {

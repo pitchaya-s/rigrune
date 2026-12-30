@@ -34,7 +34,12 @@ fn home_and_project_writers_round_trip_every_advertised_target() -> Result<()> {
             };
             let link = base.join(skills).join("review");
             apply(true)?;
-            assert_eq!(fs::read_link(&link)?, f.source.join("review"));
+            // These two don't load a link that leads out of a project.
+            if project && matches!(h.name, "Antigravity" | "Kilo Code") {
+                assert!(!link.is_symlink() && link.join("SKILL.md").is_file());
+            } else {
+                assert_eq!(fs::read_link(&link)?, f.source.join("review"));
+            }
             if let Some(rel) = config {
                 let path = base.join(rel);
                 let scanned = crate::inventory::scan(&f.lib.home, &{

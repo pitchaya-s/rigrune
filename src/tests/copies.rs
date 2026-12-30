@@ -127,3 +127,68 @@ fn projects_can_take_copies_while_links_inside_them_stay_relative() -> Result<()
     assert!(!skills.join("local").exists() && local.join("SKILL.md").is_file());
     Ok(())
 }
+
+#[test]
+fn a_harness_that_skips_links_gets_a_copy_the_others_share() -> Result<()> {
+    let f = Fixture::new()?;
+    let source = f.lib.home.join(".codex/AGENTS.md");
+    fs::create_dir_all(source.parent().unwrap())?;
+    fs::write(&source, "instructions")?;
+    f.change_catalog(|c| {
+        c.groups.insert("Rules".into());
+        let labels = c.labels.entry(format!("native:{}", source.display()));
+        labels.or_default().groups.insert("Rules".into());
+    })?;
+    let run = |harnesses: &[&str], action: &str| -> Result<(String, Value)> {
+        let version = f.lib.execute(Request::Scan)?["version"].take();
+        let rows: Vec<_> = harnesses
+            .iter()
+            .map(|h| json!({"target":{"group":"Rules","harness":h,"project":f.project},"action":action}))
+            .collect();
+        let send = |review: Value| {
+            let request = json!({"action":"batch","version":version,"rows":rows,"review":review});
+            f.lib.execute(serde_json::from_value(request)?)
+        };
+        let plan = send(Value::Null)?;
+        assert_eq!(plan["blocked"], json!([]), "{plan}");
+        let snap = send(plan["review"].clone())?;
+        Ok((plan["changes"].to_string(), snap))
+    };
+    let dest = f.project.join("AGENTS.md");
+    let (text, _) = run(&["Codex"], "enable")?;
+    assert!(dest.is_symlink() && !text.contains("Copied"), "{text}");
+    // Both read the same file, so the link gives way.
+    let (text, _) = run(&["Kilo Code"], "enable")?;
+    assert!(!dest.is_symlink() && text.contains("Copied"), "{text}");
+    let (_, snap) = run(&["Kilo Code"], "disable")?;
+    assert!(dest.is_file(), "Codex still reads it");
+    assert_eq!(snap["assignments"][0].get("changed"), None);
+    run(&["Codex"], "disable")?;
+    assert!(!dest.exists());
+
+    for order in [["Codex", "Kilo Code"], ["Kilo Code", "Codex"]] {
+        let (text, _) = run(&order, "enable")?;
+        assert!(!dest.is_symlink() && !text.contains("Live link"), "{text}");
+        fs::write(&source, order[0])?;
+        let (_, snap) = run(&order, "refresh")?;
+        assert_eq!(fs::read_to_string(&dest)?, order[0]);
+        assert_eq!(snap["assignments"][0].get("updates"), None);
+        run(&order, "disable")?;
+        assert!(!dest.exists());
+    }
+
+    // A link from an earlier version, which Kilo Code never loaded.
+    run(&["Kilo Code"], "enable")?;
+    let file = f.lib.root.join("library-v1.json");
+    let mut doc: Value = serde_json::from_str(&fs::read_to_string(&file)?)?;
+    doc["owned"][dest.to_str().unwrap()] = json!({ "Link": source });
+    fs::write(&file, doc.to_string())?;
+    fs::remove_file(&dest)?;
+    symlink(&source, &dest)?;
+    let snap = f.lib.execute(Request::Scan)?;
+    assert!(snap["assignments"][0]["updates"].is_array(), "{snap}");
+    let (_, snap) = run(&["Kilo Code"], "refresh")?;
+    assert!(!dest.is_symlink() && dest.is_file());
+    assert_eq!(snap["assignments"][0].get("updates"), None);
+    Ok(())
+}

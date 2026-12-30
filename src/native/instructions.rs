@@ -177,6 +177,14 @@ pub(super) fn discover(inv: &mut Inventory, catalog: &Catalog, root: &Path, proj
         if let Some(&owner) = names.first() {
             inv.imports.filter(owner, KIND, project, &mut names);
         }
+        if real != path {
+            let leaves = !real.starts_with(root);
+            // The first one says whose file it is.
+            let owner = names.first().copied();
+            names.retain(|harness| {
+                Some(*harness) == owner || links::unread(harness, KIND, project, leaves).is_none()
+            });
+        }
         let id = format!("native:{}", real.display());
         let index = inv.items.iter().position(|i| i.id == id);
         let index = index.unwrap_or_else(|| {

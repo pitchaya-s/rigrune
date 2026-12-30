@@ -17,6 +17,18 @@ The CLI equivalents are `rigrune deployment link` and `rigrune deployment copy`.
 
 A live link leads to a folder on your machine, so it breaks for anyone who gets it from your repository. The review says so when you deploy links into a Git repository. To commit what you deploy, turn on **Copy into projects** in the same settings, or run `rigrune deployment copy --projects`. Home keeps its live links. Links between two folders of the same project are relative, so you can commit those.
 
+Some harnesses skip a link that leads out of a project. RigRune copies these resources even when you chose links, and the review says why:
+
+| Harness | Copied into projects |
+| --- | --- |
+| Kilo Code | Everything |
+| Antigravity | Skills and agents |
+| GitHub Copilot | Instructions and rules |
+| Cursor | Agents |
+| Claude Code | Rules |
+
+Gemini CLI skips every linked agent, so it gets copies of agents in Home too. If an earlier version of RigRune made such a link, the deployment shows an update, which replaces it.
+
 ### Git worktrees
 
 A new worktree has only what's committed, so a deployment you didn't commit isn't in it. Pick what fits the resource:

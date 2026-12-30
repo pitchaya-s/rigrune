@@ -6,6 +6,8 @@ pub struct Harness {
     pub project: &'static str,
     pub mcp_user: Option<&'static str>,
     pub mcp_project: Option<&'static str>,
+    /// Its skills go into a project as copies, since it skips the links.
+    pub project_copies: bool,
 }
 
 pub fn harnesses() -> Vec<Harness> {
@@ -88,6 +90,7 @@ pub fn harnesses() -> Vec<Harness> {
         project,
         mcp_user,
         mcp_project,
+        project_copies: super::links::unread(name, "Skill", true, true).is_some(),
     })
     .collect()
 }

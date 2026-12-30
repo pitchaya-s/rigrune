@@ -264,11 +264,7 @@ export function Activation({ station, initial, busy, setBusy, apply }: Props) {
           </div>
           {places && (
             <p className="my-3">
-              Skills are{" "}
-              {catalog.copy_deployments ||
-              (project && catalog.copy_into_projects)
-                ? "copied to"
-                : "linked in"}{" "}
+              Skills are {places.copies ? "copied to" : "linked in"}{" "}
               {short(places.skills, home)}.{" "}
               {places.mcp
                 ? `MCP servers are added to ${short(places.mcp, home)}.`

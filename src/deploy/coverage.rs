@@ -63,6 +63,7 @@ pub(crate) fn shared_folders(
 /// made, or another assignment's copy. RigRune's own links count through
 /// their assignments, so a staged removal is seen.
 pub(crate) fn provider(
+    catalog: &Catalog,
     folders: &[(PathBuf, &'static str)],
     owned: &BTreeMap<PathBuf, Owned>,
     others: &[Assignment],
@@ -84,12 +85,24 @@ pub(crate) fn provider(
         .flat_map(|a| &a.claims)
         .filter(|(path, ids)| ids.contains(&item.id) && !leaving(path))
         .map(|(path, _)| path);
+    // Not every harness loads a link that leads out of the project.
+    let skips = target.project.as_deref().filter(|base| {
+        let leaves = !item.path.starts_with(base);
+        links::unread(&target.harness, item.kind, true, leaves).is_some()
+    });
+    let skipped = |path: &Path| {
+        let linked = match owned.get(path) {
+            Some(receipt) => matches!(receipt, Owned::Link(_)),
+            None if path.is_symlink() => true,
+            None => !catalog.copies(true, false),
+        };
+        linked && skips.is_some_and(|base| path.starts_with(base))
+    };
     // One that is on its way to the library is no longer there to be read.
     let itself = (item.scope != "Managed").then_some(&item.path);
     itself
         .into_iter()
-        .chain(links)
-        .chain(claimed)
+        .chain(links.chain(claimed).filter(|path| !skipped(path)))
         .find_map(|path| {
             let parent = path.parent()?;
             let (_, by) = folders.iter().find(|(f, _)| f == parent)?;
@@ -116,7 +129,14 @@ pub(crate) fn provided(
         .filter(|id| !excluded.contains(*id))
         .filter_map(|id| {
             let item = inv.items.iter().find(|i| &i.id == id)?;
-            let (by, _) = provider(&folders, owned, assignments, &assignment.target, item)?;
+            let (by, _) = provider(
+                catalog,
+                &folders,
+                owned,
+                assignments,
+                &assignment.target,
+                item,
+            )?;
             Some((id.clone(), by))
         })
         .collect()

@@ -171,11 +171,11 @@ fn switches_wait_for_a_deployment_and_untouched_ones_only_remember() -> Result<(
 #[test]
 fn skills_in_a_retired_folder_are_flagged_and_moved_by_an_update() -> Result<()> {
     let f = Fixture::new()?;
-    let hosts = ["Codex", "Antigravity"];
+    let hosts = ["Codex", "GitHub Copilot"];
     apply(&f, rows(&f, &hosts, "enable", &json!(1)))?;
     // Earlier versions deployed both harnesses' skills to .agents/skills.
     let old = f.project.join(".agents/skills/review");
-    let new = [".codex/skills/review", "_agents/skills/review"].map(|p| f.project.join(p));
+    let new = [".codex/skills/review", ".github/skills/review"].map(|p| f.project.join(p));
     fs::create_dir_all(old.parent().unwrap())?;
     let state = f.lib.root.join("library-v1.json");
     let mut doc: Value = serde_json::from_str(&fs::read_to_string(&state)?)?;

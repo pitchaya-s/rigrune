@@ -15,6 +15,9 @@ export function destinations(snapshot: Snapshot, target: Target) {
   const mcp = project ? info.mcp_project : info.mcp_user;
   return {
     skills: resolve(project ? info.project : info.user),
+    copies:
+      !!catalog.copy_deployments ||
+      (!!project && (!!catalog.copy_into_projects || !!info.project_copies)),
     mcp: mcp && resolve(mcp),
   };
 }

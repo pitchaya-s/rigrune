@@ -74,6 +74,24 @@ pub fn leads_to(path: &Path, source: &Path) -> PathBuf {
     full
 }
 
+/// Why a harness wouldn't load a link, so it needs a copy. `leaves` says that
+/// the link would lead out of the project it is in. Each of these was tried
+/// with the harness itself, and the rest load their links.
+pub fn unread(harness: &str, kind: &str, project: bool, leaves: bool) -> Option<String> {
+    let skipped = match (harness, kind) {
+        // It takes a link in its agents folder for something that isn't a file.
+        ("Gemini CLI", "Agent") => return Some("Gemini CLI doesn't load linked agents".into()),
+        ("Kilo Code", _) => true,
+        ("Antigravity", "Skill" | "Agent") => true,
+        ("Cursor", "Agent") => true,
+        ("GitHub Copilot", "Instructions" | "Rule") => true,
+        ("Claude Code", "Rule") => true,
+        _ => false,
+    };
+    (skipped && project && leaves)
+        .then(|| format!("{harness} doesn't load links that lead out of a project"))
+}
+
 /// Read a settings file, through a link if it is one.
 pub fn read_settings(path: &Path) -> Result<String> {
     read_text(&resolve(path)?)
