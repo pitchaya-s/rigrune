@@ -34,11 +34,7 @@ fn reachable(inv: &Inventory, path: &Path) -> Result<bool> {
 /// The file behind a resource. `private` allows files with account state,
 /// which RigRune shows read-only.
 pub fn locate(inv: &Inventory, id: &str, private: bool) -> Result<PathBuf> {
-    let item = inv
-        .items
-        .iter()
-        .find(|item| item.id == id)
-        .context("Resource unavailable")?;
+    let item = inv.find(id).context("Resource unavailable")?;
     let path = match item.kind {
         "Skill" => item.path.join("SKILL.md"),
         "MCP" if self::private(&item.path) && !private => {

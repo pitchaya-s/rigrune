@@ -3,9 +3,10 @@ mod composition;
 pub(crate) use composition::Memberships;
 pub(crate) mod roots;
 
-use crate::State;
+use crate::{State, patch};
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
@@ -22,7 +23,7 @@ pub(crate) struct Labels {
     pub(crate) icon_color: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct Filter {
     pub(crate) query: String,
     pub(crate) kind: String,
@@ -31,7 +32,7 @@ pub(crate) struct Filter {
     pub(crate) location: String,
 }
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Clone)]
 pub(crate) struct Catalog {
     #[serde(default)]
     pub(crate) copy_deployments: bool,
@@ -143,6 +144,59 @@ impl Catalog {
         self.order.retain(|name| self.groups.contains(name));
     }
 
+    /// This catalog with a change from [`crate::patch`]. Nearly all of it is
+    /// labels, so only those of the resources that changed are converted.
+    pub(crate) fn changed(mut self, mut patch: Value) -> Result<Self> {
+        let mut labels = std::mem::take(&mut self.labels);
+        let fields = patch.get_mut("+").and_then(Value::as_object_mut);
+        let change = fields.and_then(|fields| fields.remove("labels"));
+        let rest = patch::apply(serde_json::to_value(&self)?, &patch)?;
+        let mut next = serde_json::from_value::<Self>(rest)?;
+        let Some(change) = change else {
+            next.labels = labels;
+            return Ok(next);
+        };
+        if let Some(whole) = change.get("=") {
+            next.labels = Deserialize::deserialize(whole)?;
+            return Ok(next);
+        }
+        let old = |label: Option<Labels>| label.map_or(Ok(Value::Null), serde_json::to_value);
+        for (id, patch) in change["+"].as_object().into_iter().flatten() {
+            let label = patch::apply(old(labels.remove(id))?, patch)?;
+            labels.insert(id.clone(), serde_json::from_value(label)?);
+        }
+        for id in change["-"].as_array().into_iter().flatten() {
+            labels.remove(id.as_str().unwrap_or_default());
+        }
+        next.labels = labels;
+        Ok(next)
+    }
+
+    /// What is different in `next`, for [`crate::patch`].
+    pub(crate) fn difference(&mut self, next: &mut Self) -> Result<Value> {
+        let labels = [&mut *self, &mut *next].map(|all| std::mem::take(&mut all.labels));
+        let rest = [&*self, &*next].map(serde_json::to_value);
+        let [old, new] = rest;
+        let mut found = patch::diff(&old?, &new?).unwrap_or_else(|| json!({}));
+        if let Some(labels) = patch::fields(&labels[0], &labels[1])? {
+            found["+"]["labels"] = labels;
+        }
+        [self.labels, next.labels] = labels;
+        Ok(found)
+    }
+
+    /// Whether the same resources are in the library as with another catalog.
+    pub(crate) fn finds_the_same(&self, other: &Self) -> bool {
+        (&self.sources, &self.projects, &self.roots)
+            == (&other.sources, &other.projects, &other.roots)
+    }
+
+    /// Whether Git ignores the same deployments as with another catalog.
+    pub(crate) fn hides_the_same(&self, other: &Self) -> bool {
+        let choices = |c: &Self| (c.hide_from_git, c.copy_deployments, c.copy_into_projects);
+        choices(self) == choices(other)
+    }
+
     pub(crate) fn members<'a>(&'a self, group: &'a str) -> impl Iterator<Item = &'a String> {
         let prefix = format!("{group}/");
         self.labels.iter().filter_map(move |(id, meta)| {
@@ -155,7 +209,7 @@ impl Catalog {
 
     pub fn validate(&self, home: &Path, state: &State) -> Result<()> {
         self.validate_roots(home, state)?;
-        self.resolve(&crate::inventory::Inventory::default(), home)?;
+        self.order()?;
         for group in &self.groups {
             ensure!(
                 group.len() <= 180

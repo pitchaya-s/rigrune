@@ -627,12 +627,7 @@ impl Planner<'_> {
             return Ok(());
         }
         let id = ids.first().context("Missing source")?;
-        let item = self
-            .inventory
-            .items
-            .iter()
-            .find(|i| &i.id == id)
-            .context("Source unavailable")?;
+        let item = self.inventory.find(id).context("Source unavailable")?;
         let source = &item.path;
         // A link that stays inside the project works wherever it's checked out.
         let inside = self.project && source.starts_with(self.base);

@@ -29,9 +29,7 @@ pub fn replace(
     ensure!(!ids.is_empty(), "Choose a resource to replace");
     for id in ids {
         let item = inv
-            .items
-            .iter()
-            .find(|r| &r.id == id)
+            .find(id)
             .context("Resource unavailable. Compare again.")?;
         // An empty path stands for the file itself.
         let file = |text: &String| Files::from([(String::new(), text.clone())]);

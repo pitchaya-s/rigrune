@@ -55,7 +55,7 @@ impl Planner<'_> {
             .partition(|id| self.active.contains(id));
         let inventory = self.inventory;
         for id in &[active, new].concat() {
-            let Some(item) = inventory.items.iter().find(|i| &i.id == id) else {
+            let Some(item) = inventory.find(id) else {
                 if !self.keep_without_source(id, assignment) {
                     exclusions.insert(id.clone());
                     self.plan.changes.push(format!(
@@ -94,7 +94,7 @@ impl Planner<'_> {
             let shares = item.server.is_some() || patched;
             let claimed = assignment.claims.get(&path);
             let rival = claimed.into_iter().flatten().find_map(|id| {
-                let other = inventory.items.iter().find(|i| &i.id == id)?;
+                let other = inventory.find(id)?;
                 let clash = !shares || (other.kind == "MCP" && item.kind == "MCP");
                 (clash && (!shares || other.name == item.name)).then_some(other)
             });

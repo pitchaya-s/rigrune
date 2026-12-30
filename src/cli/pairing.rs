@@ -657,10 +657,7 @@ mod tests {
     #[test]
     fn pairing_keys_are_swapped_once_and_can_be_revoked() {
         let dir = tempfile::tempdir().unwrap();
-        let library = Library {
-            home: dir.path().join("home"),
-            root: dir.path().join("data"),
-        };
+        let library = Library::at(dir.path().join("home"), dir.path().join("data"));
         fs::create_dir_all(library.home.join(".ssh")).unwrap();
         let other = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOther other@laptop";
         fs::write(
@@ -720,10 +717,7 @@ mod tests {
     #[test]
     fn unused_codes_expire() {
         let dir = tempfile::tempdir().unwrap();
-        let library = Library {
-            home: dir.path().join("home"),
-            root: dir.path().join("data"),
-        };
+        let library = Library::at(dir.path().join("home"), dir.path().join("data"));
         let id = "00000000000000bb";
         edit_keys(
             &library.home,

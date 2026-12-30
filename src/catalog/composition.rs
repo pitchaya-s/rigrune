@@ -10,7 +10,7 @@ use std::{
     path::Path,
 };
 
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Default, Deserialize, Serialize, Clone)]
 pub struct Recipe {
     #[serde(default)]
     pub includes: BTreeSet<String>,
@@ -117,21 +117,16 @@ impl Catalog {
         }
         Ok(deps)
     }
-    pub fn resolve(&self, inv: &Inventory, home: &Path) -> Result<Memberships> {
-        let home = home.to_string_lossy();
+
+    /// Collections with those they include, each after all of these.
+    pub(super) fn order(&self) -> Result<Vec<(String, BTreeSet<String>)>> {
         let mut deps = self.dependencies()?;
-        let mut result = Memberships::new();
-        let empty = Labels::default();
-        let mut direct = BTreeMap::<&str, Vec<&String>>::new();
-        for (id, meta) in &self.labels {
-            for group in &meta.groups {
-                direct.entry(group).or_default().push(id);
-            }
-        }
+        let mut done = BTreeSet::new();
+        let mut order = Vec::new();
         while !deps.is_empty() {
             let ready = deps
                 .iter()
-                .filter(|(_, need)| need.iter().all(|g| result.contains_key(g)))
+                .filter(|(_, need)| need.is_subset(&done))
                 .map(|(g, _)| g.clone())
                 .collect::<Vec<_>>();
             ensure!(
@@ -140,37 +135,55 @@ impl Catalog {
                 deps.keys().cloned().collect::<Vec<_>>().join(", ")
             );
             for g in ready {
-                let mut members = BTreeMap::<String, BTreeSet<String>>::new();
-                for id in direct.get(g.as_str()).into_iter().flatten() {
+                let need = deps.remove(&g).unwrap_or_default();
+                done.insert(g.clone());
+                order.push((g, need));
+            }
+        }
+        Ok(order)
+    }
+
+    pub fn resolve(&self, inv: &Inventory, home: &Path) -> Result<Memberships> {
+        let home = home.to_string_lossy();
+        let mut result = Memberships::new();
+        let empty = Labels::default();
+        let mut direct = BTreeMap::<&str, Vec<&String>>::new();
+        for (id, meta) in &self.labels {
+            for group in &meta.groups {
+                direct.entry(group).or_default().push(id);
+            }
+        }
+        for (g, need) in self.order()? {
+            let mut members = BTreeMap::<String, BTreeSet<String>>::new();
+            for id in direct.get(g.as_str()).into_iter().flatten() {
+                members
+                    .entry((*id).clone())
+                    .or_default()
+                    .insert("Direct".into());
+            }
+            for dep in need {
+                for id in result[&dep].keys() {
                     members
-                        .entry((*id).clone())
+                        .entry(id.clone())
                         .or_default()
-                        .insert("Direct".into());
+                        .insert(format!("Included · {dep}"));
                 }
-                for dep in deps.remove(&g).unwrap() {
-                    for id in result[&dep].keys() {
-                        members
-                            .entry(id.clone())
-                            .or_default()
-                            .insert(format!("Included · {dep}"));
-                    }
-                }
-                if let Some(recipe) = self.recipes.get(&g) {
-                    for key in &recipe.filters {
-                        for item in &inv.items {
-                            let labels = self.labels.get(&item.id).unwrap_or(&empty);
-                            if self.filters[key].accepts(item, labels, &home) {
-                                members
-                                    .entry(item.id.clone())
-                                    .or_default()
-                                    .insert(format!("Filter · {key}"));
-                            }
+            }
+            if let Some(recipe) = self.recipes.get(&g) {
+                for key in &recipe.filters {
+                    for item in &inv.items {
+                        let labels = self.labels.get(&item.id).unwrap_or(&empty);
+                        if self.filters[key].accepts(item, labels, &home) {
+                            members
+                                .entry(item.id.clone())
+                                .or_default()
+                                .insert(format!("Filter · {key}"));
                         }
                     }
-                    members.retain(|id, _| !recipe.omit.contains(id));
                 }
-                result.insert(g, members);
+                members.retain(|id, _| !recipe.omit.contains(id));
             }
+            result.insert(g, members);
         }
         Ok(result)
     }

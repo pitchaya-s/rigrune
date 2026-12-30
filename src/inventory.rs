@@ -20,6 +20,7 @@ use skills::description;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 /// Why a file or folder isn't read, for the scan's warnings.
@@ -72,6 +73,9 @@ pub struct Inventory {
     moved: Vec<String>,
     #[serde(skip)]
     pending_links: BTreeMap<PathBuf, skills::Link>,
+    /// Where each ID is in `items`, once something looks for one.
+    #[serde(skip)]
+    places: OnceLock<HashMap<String, usize>>,
 }
 
 impl Resource {
@@ -89,6 +93,17 @@ impl Resource {
 }
 
 impl Inventory {
+    pub fn find(&self, id: &str) -> Option<&Resource> {
+        let places = self.places.get_or_init(|| {
+            let items = self.items.iter().enumerate();
+            items.map(|(at, item)| (item.id.clone(), at)).collect()
+        });
+        let item = places.get(id).and_then(|at| self.items.get(*at));
+        item.filter(|item| item.id == id)
+            // They can be from before the list changed.
+            .or_else(|| self.items.iter().find(|item| item.id == id))
+    }
+
     pub fn readers(&self, path: &str, project: bool) -> Vec<&'static str> {
         let mut names = readers(path, project);
         names.retain(|h| !self.imports.ignores(h, path) && (project || self.finds(path, h)));
@@ -251,7 +266,11 @@ pub fn scan_state(home: &Path, state: &State) -> Inventory {
             Owned::Link(source) => Some(source),
             _ => None,
         })
-        .filter(|source| !state.catalog.sources.iter().any(|s| source.starts_with(s)))
+        .filter(|source| {
+            !source
+                .ancestors()
+                .any(|at| state.catalog.sources.contains(at))
+        })
         .collect::<HashSet<_>>();
     // Paths compare part by part, which adds up over thousands of resources.
     let owned = state.owned.iter().collect::<HashMap<_, _>>();

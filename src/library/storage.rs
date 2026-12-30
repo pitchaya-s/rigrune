@@ -70,10 +70,15 @@ impl State {
 pub(super) struct LockedLibrary {
     pub path: PathBuf,
     pub state: State,
-    _lock: Option<fs::File>,
+    lock: Option<fs::File>,
 }
 
 impl LockedLibrary {
+    /// Let others go on, before something that takes long.
+    pub fn unlock(&mut self) {
+        self.lock = None;
+    }
+
     pub fn open(root: &Path) -> Result<Self> {
         let made = fs::DirBuilder::new()
             .recursive(true)
@@ -104,11 +109,7 @@ impl LockedLibrary {
             State::default()
         };
         crate::mcp::shared::load_configs(root, &mut state.sharing);
-        Ok(Self {
-            path,
-            state,
-            _lock: lock,
-        })
+        Ok(Self { path, state, lock })
     }
 }
 

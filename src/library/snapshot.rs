@@ -1,9 +1,20 @@
 //! Build the shared scan response, including warnings about owned files.
-use super::{Session, projects};
-use crate::{Catalog, catalog::roots, deploy, inventory};
+use super::{
+    Session,
+    known::{Before, Found},
+    projects,
+};
+use crate::{
+    Catalog,
+    catalog::{Memberships, roots},
+    deploy, inventory,
+};
 use anyhow::Result;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 impl Session<'_> {
     pub(super) fn snapshot(&self) -> Result<Value> {
@@ -20,6 +31,92 @@ impl Session<'_> {
             .extend(state.catalog.unread(&self.library.home, |name| {
                 Some(std::env::var_os(name)?.into())
             }));
+        let inventory = Arc::new(inventory);
+        let memberships = state.catalog.resolve(&inventory, &self.library.home)?;
+        // These hold nearly all of the reply in a large library.
+        let (rest, same, members, items, catalog) = std::thread::scope(|scope| {
+            let same = scope.spawn(|| variants(&inventory, &state.sharing));
+            let members = scope.spawn(|| serde_json::to_value(&memberships));
+            let items = scope.spawn(|| serde_json::to_value(&*inventory));
+            let catalog = scope.spawn(|| serde_json::to_value(&state.catalog));
+            let rest = self.rest(&inventory, &memberships);
+            let (same, members) = (same.join().unwrap(), members.join().unwrap());
+            (
+                rest,
+                same,
+                members,
+                items.join().unwrap(),
+                catalog.join().unwrap(),
+            )
+        });
+        let (mut reply, warnings) = rest?;
+        reply["variants"] = same.0;
+        reply["copies"] = json!(same.1);
+        reply["imports"] = self.imports();
+        reply["memberships"] = members?;
+        reply["catalog"] = catalog?;
+        reply["inventory"] = items?;
+        if let Some(all) = reply["inventory"]["warnings"].as_array_mut() {
+            all.extend(warnings.into_iter().map(Value::from));
+        }
+        self.remember(Found {
+            inventory,
+            memberships: Arc::new(memberships),
+        });
+        Ok(reply)
+    }
+
+    /// The answer to a change of the catalog, for someone who has the library
+    /// from before it. Nothing else on this computer is looked at again.
+    pub(super) fn changes(&mut self, mut before: Before) -> Result<Value> {
+        let Found {
+            inventory,
+            memberships: old,
+        } = before.found;
+        let catalog = &mut self.store.state.catalog;
+        let new = catalog.resolve(&inventory, &self.library.home)?;
+        let mut large = json!({ "catalog": before.catalog.difference(catalog)? });
+        if let Some(members) = crate::patch::fields(&old, &new)? {
+            large["memberships"] = members;
+        }
+        let (mut reply, _) = self.rest(&inventory, &new)?;
+        if before.renames {
+            reply["imports"] = self.imports();
+        }
+        reply["difference"] = large;
+        self.remember(Found {
+            inventory,
+            memberships: Arc::new(new),
+        });
+        // Freeing all of this takes a while, and nobody has to wait for it.
+        std::thread::spawn(move || drop((before.catalog, old)));
+        Ok(reply)
+    }
+
+    fn imports(&self) -> Value {
+        let state = &self.store.state;
+        let kept = state.imported.iter();
+        kept.filter(|(path, _)| state.catalog.sources.contains(*path))
+            .map(|(path, item)| {
+                json!({
+                    "path": path,
+                    "group": item.group,
+                    "paths": item.paths,
+                    "origin": item.origin,
+                })
+            })
+            .collect()
+    }
+
+    /// Everything but the resources and their labels, and warnings about what
+    /// RigRune deployed.
+    fn rest(
+        &self,
+        inventory: &inventory::Inventory,
+        memberships: &Memberships,
+    ) -> Result<(Value, Vec<String>)> {
+        let state = &self.store.state;
+        let mut warnings = Vec::new();
         // One notice about a missing project covers everything in it.
         let projects = state.catalog.projects.iter();
         let missing = projects.filter(|p| !p.exists()).collect::<Vec<_>>();
@@ -39,26 +136,25 @@ impl Session<'_> {
                 "changed since it was deployed"
             } else {
                 if let Some(program) = crate::mcp::lost_program(path, receipt) {
-                    inventory.warnings.push(format!(
+                    warnings.push(format!(
                         "{known}starts RigRune from {program}, which is gone. Update the deployment, or review the shared server again"
                     ));
                 }
                 continue;
             };
-            inventory.warnings.push(known + problem);
+            warnings.push(known + problem);
             drifted.insert(path);
         }
         // Copy status belongs to the current scan, not the persisted assignment.
         let mut assignments = serde_json::to_value(&state.assignments)?;
-        let mut sources = deploy::outdated::Sources::new(&inventory, &state.sharing);
-        let memberships = state.catalog.resolve(&inventory, &self.library.home)?;
+        let mut sources = deploy::outdated::Sources::new(inventory, &state.sharing);
         for (i, assignment) in state.assignments.iter().enumerate() {
             // Skills this harness reads from another harness's folder now.
             let provided = deploy::coverage::provided(
                 &state.catalog,
                 &self.library.home,
-                &inventory,
-                &memberships,
+                inventory,
+                memberships,
                 &state.owned,
                 &state.assignments,
                 assignment,
@@ -103,7 +199,7 @@ impl Session<'_> {
             }
             // Skills left in a folder the harness no longer uses. An update
             // moves them.
-            let moved = moved_skills(self.library.home.as_path(), state, &inventory, assignment);
+            let moved = moved_skills(self.library.home.as_path(), state, inventory, assignment);
             if !moved.is_empty() {
                 assignments[i]["moved"] = json!(moved);
             }
@@ -116,52 +212,25 @@ impl Session<'_> {
                 .position(|(name, _)| *name == h.name)
                 .unwrap_or(usize::MAX)
         });
-        let imports = state
-            .imported
-            .iter()
-            .filter(|(path, _)| state.catalog.sources.contains(*path))
-            .map(|(path, item)| {
-                json!({
-                    "path": path,
-                    "group": item.group,
-                    "paths": item.paths,
-                    "origin": item.origin,
-                })
-            })
-            .collect::<Vec<_>>();
         let suggested = projects::suggested(&self.library.home, &state.catalog);
-        let (variants, copies) = variants(&inventory, &state.sharing);
-        // These hold nearly all of the reply in a large library.
-        let (members, items, catalog) = std::thread::scope(|scope| {
-            let members = scope.spawn(|| serde_json::to_value(&memberships));
-            let items = scope.spawn(|| serde_json::to_value(&inventory));
-            let catalog = serde_json::to_value(&state.catalog);
-            (members.join().unwrap(), items.join().unwrap(), catalog)
-        });
-        let mut reply = json!({
+        let reply = json!({
             "version": state.version,
             "now": self.now,
             "history": state.journal.summary(),
-            "imports": imports,
             "assignments": assignments,
             "harnesses": harnesses,
             "rootChoices": roots::CHOICES,
-            "rootReaders": inventory::home_readers(&inventory),
-            "skillSources": skill_sources(&inventory, &state.catalog),
-            "compat": crate::compat::switches(&self.library.home, state, &inventory),
+            "rootReaders": inventory::home_readers(inventory),
+            "skillSources": skill_sources(inventory, &state.catalog),
+            "compat": crate::compat::switches(&self.library.home, state, inventory),
             "home": self.library.home,
-            "variants": variants,
-            "copies": copies,
             "missingProjects": missing,
             "guide": self.guide(),
-            "profiles": super::profiles::list(state, &memberships),
+            "profiles": super::profiles::list(state, memberships),
             "projectFiles": crate::package::project::known(state, suggested.iter()),
             "suggestedProjects": suggested,
         });
-        reply["memberships"] = members?;
-        reply["inventory"] = items?;
-        reply["catalog"] = catalog?;
-        Ok(reply)
+        Ok((reply, warnings))
     }
 }
 
@@ -238,7 +307,7 @@ fn moved_skills(
         None => state.catalog.resolve_path(home, false, h.user),
     };
     let root = inventory::links::folder(&state.catalog, &root);
-    let skill = |id: &String| inv.items.iter().any(|i| &i.id == id && i.kind == "Skill");
+    let skill = |id: &String| inv.find(id).is_some_and(|item| item.kind == "Skill");
     assignment
         .claims
         .iter()

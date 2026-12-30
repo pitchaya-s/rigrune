@@ -158,8 +158,6 @@ impl Step {
         } else {
             renameat_with(&live, filename, &slot, backup, flags)?;
         }
-        fsync(&live)?;
-        fsync(&slot)?;
         ensure!(
             self.at(forward),
             "Verification failed for {}",
@@ -167,6 +165,16 @@ impl Step {
         );
         Ok(())
     }
+}
+
+/// Make sure that the folders these are in survive a power cut. Many share one,
+/// and until then the journal says what to check.
+fn settle<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
+    let folders = paths.filter_map(|path| path.parent());
+    for folder in folders.collect::<BTreeSet<_>>() {
+        fsync(directory(folder)?)?;
+    }
+    Ok(())
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -328,11 +336,14 @@ pub fn restore(path: &Path, state: &mut State, id: &str) -> Result<()> {
         journal.pending = Some(record.clone());
         persist(path, state)?;
     }
+    let mut moved = Vec::new();
     for s in record.steps.iter().rev() {
         if !s.at(false) {
-            s.transition(false)?
+            s.transition(false)?;
+            moved.extend([&s.live, &s.slot]);
         }
     }
+    settle(moved.into_iter())?;
     for assignment in &record.assignments {
         state.catalog.groups.insert(assignment.target.group.clone());
         if let Some(project) = &assignment.target.project {
@@ -723,9 +734,9 @@ pub fn apply(
         {
             fs::copy(&step.slot, step.written())?;
         }
-        fsync(directory(step.slot.parent().unwrap())?)?;
         record.steps.push(step);
     }
+    settle(record.steps.iter().map(|step| &step.slot))?;
     let _ = area.keep();
     state.journal.pending = Some(record.clone());
     persist(path, state)?;
@@ -737,6 +748,12 @@ pub fn apply(
             )
         })?;
     }
+    settle(
+        record
+            .steps
+            .iter()
+            .flat_map(|step| [&step.live, &step.slot]),
+    )?;
     state.owned = owned;
     state.managed = managed;
     for (harness, made) in plan.restricted {

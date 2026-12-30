@@ -10,8 +10,9 @@
 //!
 //! `ui/lib/patch.ts` does the same in the app.
 use anyhow::{Context, Result};
+use serde::Serialize;
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// The change from one value to the other, if there is any.
 pub(crate) fn diff(old: &Value, new: &Value) -> Option<Value> {
@@ -24,18 +25,38 @@ pub(crate) fn diff(old: &Value, new: &Value) -> Option<Value> {
                 };
                 Some((key.clone(), patch))
             });
-            let changed = changed.collect::<Map<_, _>>();
             let gone = old.keys().filter(|key| !new.contains_key(*key));
-            let gone = gone.collect::<Vec<_>>();
-            match (changed.is_empty(), gone.is_empty()) {
-                (true, true) => None,
-                (true, false) => Some(json!({"-": gone})),
-                (false, true) => Some(json!({"+": changed})),
-                (false, false) => Some(json!({"+": changed, "-": gone})),
-            }
+            object(changed.collect(), gone.collect())
         }
         (Value::Array(old), Value::Array(new)) => list(old, new),
         _ => (old != new).then(|| json!({"=": new})),
+    }
+}
+
+/// The same for maps that aren't JSON yet, when most of what they hold stays.
+pub(crate) fn fields<T: PartialEq + Serialize>(
+    old: &BTreeMap<String, T>,
+    new: &BTreeMap<String, T>,
+) -> Result<Option<Value>> {
+    let mut changed = Map::new();
+    for (key, new) in new {
+        let patch = match old.get(key) {
+            Some(old) if old == new => None,
+            Some(old) => diff(&serde_json::to_value(old)?, &serde_json::to_value(new)?),
+            None => Some(json!({"=": new})),
+        };
+        changed.extend(patch.map(|patch| (key.clone(), patch)));
+    }
+    let gone = old.keys().filter(|key| !new.contains_key(*key));
+    Ok(object(changed, gone.collect()))
+}
+
+fn object(changed: Map<String, Value>, gone: Vec<&String>) -> Option<Value> {
+    match (changed.is_empty(), gone.is_empty()) {
+        (true, true) => None,
+        (true, false) => Some(json!({"-": gone})),
+        (false, true) => Some(json!({"+": changed})),
+        (false, false) => Some(json!({"+": changed, "-": gone})),
     }
 }
 
@@ -50,16 +71,31 @@ fn list(old: &[Value], new: &[Value]) -> Option<Value> {
         Change(usize, Value),
         Add(Vec<&'a Value>),
     }
+    // Two items can have the same key, such as a deployment and its undo, so
+    // whatever stays at its end of the list doesn't need one.
+    let equal = |(old, new): &(&Value, &Value)| old == new;
+    let start = old.iter().zip(new).take_while(equal).count();
+    if start == old.len() && start == new.len() {
+        return None;
+    }
+    let pairs = old[start..].iter().rev().zip(new[start..].iter().rev());
+    let end = pairs.take_while(equal).count();
     let places = old.iter().enumerate();
     let places = places.filter_map(|(at, item)| Some((key(item)?, at)));
     let places = places.collect::<HashMap<_, _>>();
     let mut parts = Vec::new();
     for (i, item) in new.iter().enumerate() {
-        let at = match key(item) {
-            Some(key) => places.get(key).copied(),
-            None => (i < old.len()).then_some(i),
+        let patch = if i < start {
+            Some((i, None))
+        } else if new.len() - i <= end {
+            Some((i + old.len() - new.len(), None))
+        } else {
+            let at = match key(item) {
+                Some(key) => places.get(key).copied(),
+                None => (i < old.len()).then_some(i),
+            };
+            at.map(|at| (at, diff(&old[at], item)))
         };
-        let patch = at.map(|at| (at, diff(&old[at], item)));
         match (patch, parts.last_mut()) {
             (Some((at, None)), Some(Part::Keep(from, count))) if *from + *count == at => {
                 *count += 1;
@@ -71,11 +107,6 @@ fn list(old: &[Value], new: &[Value]) -> Option<Value> {
             (_, Some(Part::Add(items))) => items.push(item),
             _ => parts.push(Part::Add(vec![item])),
         }
-    }
-    match parts[..] {
-        [] if old.is_empty() => return None,
-        [Part::Keep(0, count)] if count == old.len() => return None,
-        _ => {}
     }
     let parts = parts.into_iter().map(|part| match part {
         Part::Keep(at, count) => json!([at, count]),
@@ -94,20 +125,38 @@ fn change(old: Value, patch: &Value) -> Option<Value> {
         return Some(value.clone());
     }
     if let Some(parts) = patch.get("*") {
-        let old = old.as_array()?;
+        let (Value::Array(mut old), parts) = (old, parts.as_array()?) else {
+            return None;
+        };
+        let range = |part: &Value| {
+            let number = |value: &Value| usize::try_from(value.as_u64()?).ok();
+            let at = number(part.get(0)?)?;
+            let count = part.get(1)?;
+            let count = if count.is_number() { number(count)? } else { 1 };
+            Some(at..at.checked_add(count)?)
+        };
+        // Only an item that comes up twice has to be copied.
+        let mut uses = vec![0; old.len()];
+        for part in parts.iter().filter(|part| part.get("=").is_none()) {
+            let uses = uses.get_mut(range(part)?)?;
+            uses.iter_mut().for_each(|uses| *uses += 1);
+        }
         let mut new = Vec::new();
-        for part in parts.as_array()? {
+        for part in parts {
             if let Some(items) = part.get("=") {
                 new.extend_from_slice(items.as_array()?);
                 continue;
             }
-            let at = usize::try_from(part.get(0)?.as_u64()?).ok()?;
-            match part.get(1)? {
-                Value::Number(count) => {
-                    let end = at.checked_add(usize::try_from(count.as_u64()?).ok()?)?;
-                    new.extend_from_slice(old.get(at..end)?);
-                }
-                patch => new.push(change(old.get(at)?.clone(), patch)?),
+            for at in range(part)? {
+                uses[at] -= 1;
+                let item = match uses[at] {
+                    0 => std::mem::take(&mut old[at]),
+                    _ => old[at].clone(),
+                };
+                new.push(match part.get(1)? {
+                    Value::Number(_) => item,
+                    patch => change(item, patch)?,
+                });
             }
         }
         return Some(new.into());

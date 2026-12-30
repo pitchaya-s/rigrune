@@ -535,7 +535,7 @@ pub(crate) fn plan(
     for (piece, now) in pieces.iter().zip(&states) {
         let (kind, name) = piece.key();
         let old = match now {
-            Now::Same(id) | Now::Older(id) => inv.items.iter().find(|r| r.id == *id),
+            Now::Same(id) | Now::Older(id) => inv.find(id),
             _ => None,
         };
         if let (Now::Older(_), Some(old)) = (now, old) {
@@ -602,7 +602,7 @@ pub(crate) fn plan(
         pack.check()?;
     }
     let title = |id: &String| {
-        let item = inv.items.iter().find(|r| r.id == *id);
+        let item = inv.find(id);
         item.map(|item| json!({"kind": item.kind, "name": item.name}))
     };
     let removed = gone.iter().filter_map(title).collect::<Vec<_>>();

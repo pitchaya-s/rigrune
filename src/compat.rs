@@ -476,7 +476,7 @@ fn hidden(
                 catalog
                     .members(&a.target.group)
                     .filter(|id| !excluded.contains(*id))
-                    .filter_map(|id| inv.items.iter().find(|i| &i.id == id && i.kind == "Skill"))
+                    .filter_map(|id| inv.find(id).filter(|i| i.kind == "Skill"))
                     .map(|i| inv.declared_names.get(&i.id).unwrap_or(&i.name).clone()),
             );
             continue;

@@ -340,11 +340,7 @@ impl Package {
         };
         let mut limit: usize = 6 * 1024 * 1024;
         for id in ids {
-            let item = inv
-                .items
-                .iter()
-                .find(|r| r.id == *id)
-                .context("A selected resource disappeared")?;
+            let item = inv.find(id).context("A selected resource disappeared")?;
             if item.server.is_some() {
                 let mut server = crate::mcp::canonical(item)
                     .with_context(|| format!("Cannot share {}", item.name))?;

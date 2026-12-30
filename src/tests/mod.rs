@@ -34,10 +34,7 @@ impl Fixture {
             source.join(".mcp.json"),
             r#"{"mcpServers":{"docs":{"command":"example","args":["private-canary"]}}}"#,
         )?;
-        let lib = Library {
-            home,
-            root: tmp.path().join("state"),
-        };
+        let lib = Library::at(home, tmp.path().join("state"));
         let mut catalog = Catalog::default();
         catalog.projects.insert(project.clone());
         catalog.sources.insert(source.clone());

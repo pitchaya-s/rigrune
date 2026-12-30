@@ -128,7 +128,7 @@ pub(crate) fn provided(
         .flat_map(|members| members.keys())
         .filter(|id| !excluded.contains(*id))
         .filter_map(|id| {
-            let item = inv.items.iter().find(|i| &i.id == id)?;
+            let item = inv.find(id)?;
             let (by, _) = provider(
                 catalog,
                 &folders,
@@ -168,12 +168,7 @@ pub(crate) fn effects(
             .as_deref()
             .map_or("Home".into(), |p| p.display().to_string());
         let claimed = |id: &String| other.claims.values().any(|ids| ids.contains(id));
-        let name = |id: &String| {
-            inv.items
-                .iter()
-                .find(|i| &i.id == id)
-                .map_or(id.clone(), |i| i.name.clone())
-        };
+        let name = |id: &String| inv.find(id).map_or(id.clone(), |i| i.name.clone());
         for id in was
             .keys()
             .filter(|id| !now.contains_key(*id) && !claimed(id))

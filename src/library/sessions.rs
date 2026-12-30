@@ -591,10 +591,7 @@ mod tests {
             Ok(path)
         }
         fn library(&self) -> Library {
-            Library {
-                home: self.path(),
-                root: self.path().join(".local/share/rigrune"),
-            }
+            Library::at(self.path(), self.path().join(".local/share/rigrune"))
         }
         fn list(&self, query: &str) -> Result<Value> {
             self.library().sessions(Request::List {

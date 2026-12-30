@@ -266,7 +266,7 @@ fn plan(
     let mut moves = vec![];
     let mut left = vec![];
     for (id, harnesses) in keep {
-        let item = inv.items.iter().find(|item| item.id == *id);
+        let item = inv.find(id);
         let item = item.context("Resource unavailable. Rescan before cleaning up.")?;
         ensure!(item.kind == "Skill", "{} isn't a skill", item.name);
         match movable(home, root, state, &inv, item, harnesses) {

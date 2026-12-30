@@ -668,10 +668,7 @@ fn a_session_starts_with_listings_and_whole_instructions() -> Result<()> {
     assert_eq!(tokens("native:.claude/CLAUDE.md"), Some(103));
     assert_eq!(tokens("native:.claude/rules/always.md"), Some(10));
     assert_eq!(tokens("native:.claude/rules/some.md"), None);
-    let lib = Library {
-        home: h.path(),
-        root: h.path().join("state"),
-    };
+    let lib = Library::at(h.path(), h.path().join("state"));
     let scan = lib.execute(Request::Scan)?;
     let folded = scan["inventory"]["items"]
         .as_array()

@@ -636,7 +636,7 @@ pub(crate) fn outdated<'a>(
             if registry.contains_key(*id) || shared::lookup(registry, id).is_some() {
                 return current.and_then(stranded).is_some();
             }
-            let source = inventory.items.iter().find(|r| &r.id == *id);
+            let source = inventory.find(id);
             let next = source.and_then(|item| translate(h, item).ok());
             next.is_some() && current != next.as_ref()
         })
@@ -735,7 +735,7 @@ pub fn reconcile(
                 owned_hooks = hooks.clone();
                 had_servers = !entries.is_empty();
                 let expected = |id: &str| {
-                    let item = render.inventory.items.iter().find(|r| r.id == id)?;
+                    let item = render.inventory.find(id)?;
                     render.server(item, h).ok()
                 };
                 let fates = match &current {
@@ -850,12 +850,7 @@ pub fn reconcile(
         if names.contains_key(id) {
             continue;
         }
-        let item = render
-            .inventory
-            .items
-            .iter()
-            .find(|r| r.id == *id)
-            .context("Source missing")?;
+        let item = render.inventory.find(id).context("Source missing")?;
         let server = render.server(item, h)?;
         ensure!(
             servers.insert(item.name.clone(), server).is_none(),

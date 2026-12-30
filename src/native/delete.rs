@@ -20,9 +20,7 @@ pub fn plan(inv: &Inventory, state: &State, ids: &BTreeSet<String>) -> Result<Pl
     let mut sharing = state.sharing.clone();
     for id in ids {
         let item = inv
-            .items
-            .iter()
-            .find(|r| &r.id == id)
+            .find(id)
             .context("Resource unavailable. Refresh before deleting.")?;
         let path = &item.path;
         let own = sharing.remove(id);

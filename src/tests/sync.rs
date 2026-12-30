@@ -46,7 +46,7 @@ impl Desks {
         fs::create_dir_all(home.join(".claude/skills"))?;
         let root = self.tmp.path().join(format!("{name}-library"));
         Ok(Desk {
-            lib: Library { home, root },
+            lib: Library::at(home, root),
             remote: self.remote.clone(),
         })
     }

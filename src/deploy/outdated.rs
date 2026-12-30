@@ -60,7 +60,7 @@ impl<'a> Sources<'a> {
             };
         let changed = ids
             .iter()
-            .filter_map(|id| self.inventory.items.iter().find(|item| &item.id == id))
+            .filter_map(|id| self.inventory.find(id))
             .filter(|item| written(item, &mut self.digests))
             .map(|item| item.id.clone())
             .collect::<Vec<_>>();
@@ -88,9 +88,7 @@ pub(super) fn entries<'a>(
         hooks.is_some_and(|written| {
             id.starts_with("hook:")
                 && inventory
-                    .items
-                    .iter()
-                    .find(|item| &item.id == *id)
+                    .find(id)
                     .and_then(|item| crate::hooks::render_item(item, harness).ok())
                     .is_some_and(|rendered| written.get(*id) != Some(&rendered.entries))
         })

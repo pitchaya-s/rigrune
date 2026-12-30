@@ -202,7 +202,7 @@ pub(crate) fn copy(
     let mut moved = Ids::new();
     let mut made = Vec::<(&str, &str, Contents, String)>::new();
     for id in ids {
-        let item = inv.items.iter().find(|item| &item.id == id);
+        let item = inv.find(id);
         let item = item.context("A selected resource disappeared")?;
         let name = &item.name;
         ensure!(

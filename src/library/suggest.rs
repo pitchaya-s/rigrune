@@ -9,7 +9,7 @@ use super::{
 use crate::{
     Catalog, State,
     deploy::Assignment,
-    inventory::{self, Inventory, Resource, harnesses, parse_config, read_settings},
+    inventory::{Inventory, Resource, harnesses, parse_config, read_settings},
     stack::{self, Fit, Found, Shelf},
 };
 use anyhow::{Result, ensure};
@@ -154,7 +154,7 @@ impl Library {
     pub(super) fn suggest(&self, folders: Option<Vec<PathBuf>>) -> Result<Value> {
         let (inv, state) = {
             let state = LockedLibrary::open(&self.root)?.state;
-            (inventory::scan_state(&self.home, &state), state)
+            (self.look(&state), state)
         };
         let (home, catalog) = (&self.home, &state.catalog);
         let folders = match folders {
@@ -249,7 +249,7 @@ impl Library {
     pub(super) fn weigh(&self, groups: &BTreeSet<String>) -> Result<Value> {
         let (inv, state) = {
             let state = LockedLibrary::open(&self.root)?.state;
-            (inventory::scan_state(&self.home, &state), state)
+            (self.look(&state), state)
         };
         let members = state.catalog.resolve(&inv, &self.home)?;
         let ids = groups.iter().filter_map(|group| members.get(group));

@@ -156,7 +156,7 @@ fn rebase(
             Some(digest) => *digest == digest_of(server),
             // Older libraries kept no digest for each server.
             None => {
-                let item = render.inventory.items.iter().find(|r| &r.id == id);
+                let item = render.inventory.find(id);
                 connects(server)
                     || item
                         .and_then(|item| render.server(item, h).ok())
@@ -380,7 +380,7 @@ pub(super) fn native(
         wrapped.insert(member.name.clone(), wrapper(id, &member.name, setting)?);
     }
     for &id in &claims {
-        let item = render.inventory.items.iter().find(|r| &r.id == id);
+        let item = render.inventory.find(id);
         let previous = previous_imports
             .get(id)
             .filter(|name| {

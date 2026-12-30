@@ -5,6 +5,7 @@ mod assignments;
 mod checkout;
 mod cleanup;
 mod guide;
+mod known;
 mod limits;
 mod preferences;
 pub(crate) mod profiles;
@@ -35,6 +36,11 @@ pub(crate) use storage::{State, persist};
 pub(crate) struct Library {
     pub(crate) home: PathBuf,
     pub(crate) root: PathBuf,
+    /// Whether this process answers more requests after this one.
+    pub(crate) stays: bool,
+    /// The version of the library that whoever asks has a copy of, as this
+    /// process sent it. A small change is then answered with what changed.
+    pub(crate) held: Option<u64>,
 }
 
 impl Library {
@@ -45,10 +51,16 @@ impl Library {
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
             .unwrap_or_else(|| home.join(".local/share"));
-        Ok(Self {
+        Ok(Self::at(home, data.join("rigrune")))
+    }
+
+    pub(crate) fn at(home: PathBuf, root: PathBuf) -> Self {
+        Self {
             home,
-            root: data.join("rigrune"),
-        })
+            root,
+            stays: false,
+            held: None,
+        }
     }
 
     pub(crate) fn shared_server(
@@ -363,6 +375,16 @@ struct Session<'a> {
     now: u64,
 }
 
+impl Drop for Session<'_> {
+    fn drop(&mut self) {
+        if self.library.stays {
+            // Freeing a large library takes a while, and nobody has to wait.
+            let state = std::mem::take(&mut self.store.state);
+            std::thread::spawn(move || drop(state));
+        }
+    }
+}
+
 impl Session<'_> {
     fn scan(&self) -> inventory::Inventory {
         inventory::scan_state(&self.library.home, &self.store.state)
@@ -443,6 +465,7 @@ impl Session<'_> {
             ),
             request => request,
         };
+        let before = self.before(&request);
         match request {
             Request::McpStatus
             | Request::McpRestart { .. }
@@ -481,7 +504,7 @@ impl Session<'_> {
                     &self.library.home,
                     project.as_deref(),
                 );
-                drop(self.store);
+                self.store.unlock();
                 return match (probe, test) {
                     (Ok(probe), Some(token)) => probe.run(&token, self.library.hides_secrets()?),
                     (Ok(probe), None) => Ok(probe.report()),
@@ -492,7 +515,7 @@ impl Session<'_> {
             Request::McpTry { servers, again } => {
                 let home = &self.library.home;
                 let trial = crate::mcp::shared::Trial::prepare(&self.scan(), state, home, servers);
-                drop(self.store);
+                self.store.unlock();
                 let mut failed = trial.run(self.library.hides_secrets()?);
                 if !again {
                     failed = crate::mcp::shared::retry(failed);
@@ -699,7 +722,9 @@ impl Session<'_> {
                 return native::inspect_entry(&self.scan(), &id, state);
             }
             Request::Inspect { id, private, .. } => {
-                return native::inspect(&native::locate(&self.scan(), &id, private)?, state);
+                let shown = native::locate(&self.library.look(state), &id, private);
+                let file = shown.or_else(|_| native::locate(&self.scan(), &id, private))?;
+                return native::inspect(&file, state);
             }
             Request::Configure {
                 id,
@@ -743,7 +768,7 @@ impl Session<'_> {
                 entry: true,
             } => {
                 let inv = self.scan();
-                let item = inv.items.iter().find(|i| i.id == id);
+                let item = inv.find(&id);
                 let title = format!("Edit {}", item.map_or(id.as_str(), |i| i.name.as_str()));
                 let plan = native::edit_entry(&inv, &id, state, expected, text)?;
                 return self.review_or_apply(plan, review, title);
@@ -764,9 +789,7 @@ impl Session<'_> {
             Request::Compare { left, right } => {
                 let inv = self.scan();
                 let find = |id: &str| {
-                    inv.items
-                        .iter()
-                        .find(|i| i.id == id)
+                    inv.find(id)
                         .context("Resource unavailable. Rescan before comparing.")
                 };
                 let files = deploy::difference::resources(find(&left)?, find(&right)?)?;
@@ -905,8 +928,7 @@ impl Session<'_> {
             }
             Request::Save { version, catalog } => self.organize(version, catalog)?,
             Request::Change { version, patch } => {
-                let now = serde_json::to_value(&state.catalog)?;
-                let catalog = serde_json::from_value(crate::patch::apply(now, &patch)?)?;
+                let catalog = state.catalog.clone().changed(patch)?;
                 self.organize(version, catalog)?;
             }
             Request::Rename { version, from, to } => {
@@ -944,7 +966,17 @@ impl Session<'_> {
                 state.catalog.validate(&self.library.home, state)?;
             }
         }
-        persist(&self.store.path, &mut self.store.state)?;
+        let state = &mut self.store.state;
+        if let Some(before) = before
+            && before.catalog.finds_the_same(&state.catalog)
+            && before.catalog.hides_the_same(&state.catalog)
+        {
+            // Nothing in a project changed that Git would have to ignore.
+            state.version += 1;
+            storage::save(&self.store.path, state)?;
+            return self.changes(before);
+        }
+        persist(&self.store.path, state)?;
         self.snapshot()
     }
 }
