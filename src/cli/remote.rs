@@ -8,18 +8,23 @@ use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
+    collections::HashMap,
     fs,
-    io::{BufWriter, Read, Write},
-    os::unix::{ffi::OsStrExt, fs::DirBuilderExt, net::UnixListener},
+    io::{BufRead, BufReader, BufWriter, Read, Write},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{DirBuilderExt, MetadataExt},
+        net::UnixListener,
+    },
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, ChildStdin, Command, Stdio},
     sync::{
-        Arc,
+        Arc, Mutex, MutexGuard,
         atomic::{AtomicUsize, Ordering::Relaxed},
         mpsc,
     },
     thread,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 use wait_timeout::ChildExt;
 
@@ -28,6 +33,13 @@ const MAX: usize = 16 * 1024 * 1024;
 const MAX_REPLY: usize = 256 * 1024 * 1024;
 const PROTOCOL: u8 = 2;
 const GZIP: [u8; 2] = [0x1f, 0x8b];
+const TIMEOUT: &str = "SSH timeout. A change may have completed. Refresh before retrying.";
+/// How long nobody asks for anything before there is time to write files.
+pub(super) const PAUSE: Duration = Duration::from_secs(2);
+/// How long RigRune on another computer waits for the next request. This one
+/// stops using it sooner, so that no request arrives when it is just leaving.
+const STAY: Duration = Duration::from_secs(600);
+const USE: Duration = Duration::from_secs(480);
 
 #[derive(Serialize, Deserialize)]
 struct Frame {
@@ -41,6 +53,10 @@ struct Frame {
     /// ignore this and answer in full.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     base: Option<String>,
+    /// Whether more requests follow, each on a line of its own. Only for a
+    /// RigRune that said it `stays`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    more: bool,
 }
 
 pub(super) fn alias_ok(alias: &str) -> bool {
@@ -174,8 +190,16 @@ fn sharing(link: &Path) -> Vec<String> {
     ]
 }
 
-/// End the connection that stays open to `alias`.
+/// End every connection to `alias`.
 pub(super) fn hang_up(alias: &str) {
+    if let Some(all) = workers().as_mut() {
+        all.remove(alias);
+    }
+    close(alias);
+}
+
+/// End the connection that others go through.
+fn close(alias: &str) {
     let stop = || -> Result<()> {
         let Some(link) = link(alias)?.filter(|link| link.exists()) else {
             return Ok(());
@@ -238,11 +262,11 @@ fn exchange(
         if now == before {
             let _ = child.kill();
             let _ = child.wait();
-            bail!("SSH timeout. A change may have completed. Refresh before retrying.")
+            bail!("{TIMEOUT}")
         }
         before = now;
     };
-    let mut reply = reader
+    let reply = reader
         .join()
         .map_err(|_| anyhow::anyhow!("Could not read response"))??;
     // OpenSSH fails too when nobody reads the rest, so check this first.
@@ -275,6 +299,10 @@ fn exchange(
     writer
         .join()
         .map_err(|_| anyhow::anyhow!("Could not send request"))??;
+    unpack(reply)
+}
+
+fn unpack(mut reply: Vec<u8>) -> Result<Value> {
     if reply.starts_with(&GZIP) {
         let mut text = Vec::new();
         GzDecoder::new(&*reply)
@@ -285,8 +313,147 @@ fn exchange(
     serde_json::from_slice(&reply).context("Invalid response from remote RigRune")
 }
 
+/// RigRune on another computer, waiting for the next request. It still knows
+/// what it found there, and answers a small change right away.
+struct Worker {
+    child: Child,
+    input: ChildStdin,
+    replies: mpsc::Receiver<Vec<u8>>,
+    /// How much arrived so far.
+    received: Arc<AtomicUsize>,
+    used: SystemTime,
+}
+
+/// The computers that can have one. Only the app uses them, because other
+/// processes end after a request or two.
+type Workers = HashMap<String, Arc<Mutex<Option<Worker>>>>;
+static WORKERS: Mutex<Option<Workers>> = Mutex::new(None);
+
+fn workers() -> MutexGuard<'static, Option<Workers>> {
+    WORKERS.lock().unwrap_or_else(|last| last.into_inner())
+}
+
+impl Worker {
+    fn start(mut ssh: Command) -> Result<Self> {
+        let mut child = ssh
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let input = child.stdin.take().context("No input stream")?;
+        let mut output = child.stdout.take().context("No output stream")?;
+        let received = Arc::new(AtomicUsize::new(0));
+        let count = received.clone();
+        let (send, replies) = mpsc::channel();
+        thread::spawn(move || -> Result<()> {
+            loop {
+                let mut size = [0; 8];
+                output.read_exact(&mut size)?;
+                let size = usize::try_from(u64::from_be_bytes(size))?;
+                ensure!(size <= MAX_REPLY, "Too large");
+                let mut reply = Vec::new();
+                while reply.len() < size {
+                    let next = (size - reply.len()).min(64 * 1024) as u64;
+                    ensure!(output.by_ref().take(next).read_to_end(&mut reply)? > 0);
+                    count.fetch_add(1, Relaxed);
+                }
+                send.send(reply)?;
+            }
+        });
+        Ok(Self {
+            child,
+            input,
+            replies,
+            received,
+            used: SystemTime::now(),
+        })
+    }
+
+    fn ready(&mut self) -> bool {
+        self.used.elapsed().is_ok_and(|time| time < USE)
+            && matches!(self.child.try_wait(), Ok(None))
+    }
+
+    /// None when the connection ended without an answer.
+    fn ask(&mut self, input: &[u8], timeout: Duration) -> Result<Option<Value>> {
+        if self.input.write_all(input).is_err() {
+            return Ok(None);
+        }
+        let mut before = self.received.load(Relaxed);
+        let reply = loop {
+            match self.replies.recv_timeout(timeout) {
+                Ok(reply) => break reply,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(None),
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    let now = self.received.load(Relaxed);
+                    ensure!(now != before, "{TIMEOUT}");
+                    before = now;
+                }
+            }
+        };
+        self.used = SystemTime::now();
+        unpack(reply).map(Some)
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Whether the answer takes about as long as the way there. The others would
+/// make these wait.
+fn quick(request: &Request) -> bool {
+    request.small()
+        || matches!(
+            request,
+            Request::Scan
+                | Request::Batch { .. }
+                | Request::Refresh { .. }
+                | Request::Restore { .. }
+                | Request::Outcome { .. }
+                | Request::Switch { .. }
+                | Request::Expire
+                | Request::Inspect { .. }
+                | Request::Edit { .. }
+                | Request::Configure { .. }
+                | Request::DeleteResources { .. }
+                | Request::Create { .. }
+                | Request::Suggest { .. }
+                | Request::Weigh { .. }
+                | Request::Profile(_)
+                | Request::CopyToLibrary { .. }
+        )
+}
+
 pub fn send(host: &str, identity: Option<String>, request: Request) -> Result<Value> {
     handshake(host, host, identity, request, None)
+}
+
+/// The answer to the window, which holds the library `base` of the computer.
+#[cfg(feature = "desktop")]
+pub(super) fn show(
+    host: &str,
+    identity: Option<String>,
+    request: Request,
+    base: &str,
+) -> Result<String> {
+    let known = workers().get_or_insert_default().contains_key(host);
+    let text = replies::there(host, base, |number| {
+        converse(host, host, identity.clone(), request, None, number)
+    })?;
+    if !known && workers().as_ref().is_some_and(|all| all.contains_key(host)) {
+        // The next answer is fast when the one that stays has looked already.
+        let host = host.to_owned();
+        thread::spawn(move || {
+            replies::prepare(&host, |number| {
+                converse(&host, &host, identity, Request::Scan, None, number)
+            })
+        });
+    }
+    Ok(text)
 }
 
 /// Whether a second try does no harm when the answer to the first got lost.
@@ -314,6 +481,30 @@ pub(super) fn handshake(
     identity: Option<String>,
     request: Request,
     pairing: Option<Handshake>,
+) -> Result<Value> {
+    let mut copy = replies::Copy::of(host)?;
+    let request = copy.shorten(request)?;
+    let mut result = converse(host, label, identity, request, pairing, &copy.number)?;
+    let id = result.get("identity").cloned();
+    let library = result
+        .as_object_mut()
+        .filter(|all| all.contains_key("reply"));
+    if let Some(fields) = library {
+        fields.remove("identity");
+        result = copy.complete(result)?;
+        result["identity"] = json!(id);
+    }
+    Ok(result)
+}
+
+/// Ask another computer, which compares a library with the one numbered `base`.
+fn converse(
+    host: &str,
+    label: &str,
+    identity: Option<String>,
+    request: Request,
+    pairing: Option<Handshake>,
+    base: &str,
 ) -> Result<Value> {
     if !matches!(request, Request::Scan) {
         ensure!(
@@ -348,26 +539,63 @@ pub(super) fn handshake(
         },
     );
     let repeatable = repeatable(&request);
+    let quick = pairing.is_none() && quick(&request);
     // A pairing step changes the key that signs in.
     let link = match pairing {
         None => link(host).unwrap_or_default(),
         Some(_) => None,
     };
-    let mut copy = replies::Copy::of(host)?;
-    let request = copy.shorten(request)?;
-    let input = serde_json::to_vec(&Frame {
+    let mut frame = Frame {
         protocol: PROTOCOL,
         identity: identity.clone(),
         request,
-        base: pairing.is_none().then(|| copy.number.clone()),
+        base: pairing.is_none().then(|| base.to_owned()),
         pairing,
-    })?;
+        more: false,
+    };
+    let input = serde_json::to_vec(&frame)?;
     let open = link.as_ref().is_some_and(|link| link.exists());
     let send = |input| exchange(host, label, command(link.as_deref())?, input, timeout);
-    let mut reply = match send(input.clone()) {
+    let worker = workers().as_ref().and_then(|all| all.get(host).cloned());
+    let answer = match worker.filter(|_| quick) {
+        Some(worker) => {
+            frame.more = true;
+            let mut line = serde_json::to_vec(&frame)?;
+            ensure!(line.len() < MAX, "Request exceeds 16 MiB");
+            line.push(b'\n');
+            let mut worker = worker.lock().unwrap_or_else(|last| last.into_inner());
+            if !worker.as_mut().is_some_and(Worker::ready) {
+                *worker = Some(Worker::start(command(link.as_deref())?)?);
+            }
+            let asked = worker.as_mut().context("No connection")?;
+            let reply = asked.ask(&line, timeout);
+            if !matches!(&reply, Ok(Some(reply)) if reply["again"].is_null()) {
+                *worker = None;
+            }
+            match reply? {
+                Some(reply) if reply["again"].is_null() => Some(reply),
+                // It was updated since, and the new one has to do this.
+                Some(_) => None,
+                None => {
+                    close(host);
+                    ensure!(
+                        repeatable,
+                        "{label} ended the connection without an answer. Refresh before you retry a change."
+                    );
+                    None
+                }
+            }
+        }
+        None => None,
+    };
+    let answer = match answer {
+        Some(reply) => Ok(reply),
+        None => send(input.clone()),
+    };
+    let mut reply = match answer {
         // The connection may be from before this computer went to sleep.
         Err(error) if open => {
-            hang_up(host);
+            close(host);
             if !repeatable {
                 return Err(error);
             }
@@ -395,14 +623,20 @@ pub(super) fn handshake(
             && identity.is_none_or(|v| v == id),
         "Remote installation changed. Verify the host before connecting."
     );
-    let mut result = copy.complete(reply["result"].take())?;
+    if reply["stays"] == true
+        && let Some(all) = workers().as_mut()
+    {
+        all.entry(host.to_owned()).or_default();
+    }
+    let mut result = reply["result"].take();
     if result.is_object() {
         result["identity"] = json!(id)
     }
     Ok(result)
 }
 
-fn respond(library: Library, frame: Frame) -> Result<Value> {
+/// The answer as JSON.
+fn respond(library: Library, frame: Frame) -> Result<String> {
     ensure!(frame.protocol == PROTOCOL, "Protocol mismatch");
     match &frame.request {
         Request::Preferences | Request::SetPreferences { .. } => bail!("Device settings are local"),
@@ -426,11 +660,15 @@ fn respond(library: Library, frame: Frame) -> Result<Value> {
             || (frame.identity.is_none() && matches!(frame.request, Request::Scan)),
         "Installation identity mismatch. Verify the destination."
     );
-    let mut result = library.execute(frame.request)?;
-    if let Some(base) = &frame.base {
-        result = replies::answer(&library.root, base, result)?;
-    }
-    Ok(json!({"protocol":PROTOCOL,"identity":id,"result":result}))
+    let result = match &frame.base {
+        Some(base) if frame.more => replies::here(library, frame.request, base)?,
+        Some(base) => replies::once(&library, frame.request, base)?,
+        None => serde_json::to_string(&library.execute(frame.request)?)?,
+    };
+    let id = json!(id);
+    Ok(format!(
+        r#"{{"protocol":{PROTOCOL},"stays":true,"identity":{id},"result":{result}}}"#
+    ))
 }
 
 fn installation(library: &Library) -> Result<String> {
@@ -451,42 +689,97 @@ fn installation(library: &Library) -> Result<String> {
     crate::inventory::read_text(&path)
 }
 
-/// Answer one request on stdin. `paired` names the pairing whose key the
-/// connection used, when OpenSSH started this as a forced command.
+/// Answer one request on stdin, or as long as more of them come. `paired`
+/// names the pairing whose key the connection used, when OpenSSH started this
+/// as a forced command.
 pub fn serve(paired: Option<String>) -> Result<()> {
-    let mut compress = false;
-    let response = (|| {
-        let mut input = Vec::new();
-        std::io::stdin().take(MAX as u64).read_to_end(&mut input)?;
-        let frame: Frame = serde_json::from_slice(&input)?;
-        compress = frame.base.is_some();
-
-        let library = Library::local()?;
-        if let Some(id) = &paired {
-            let done = match pairing::admit(&library, id, frame.pairing.as_ref())? {
-                Admission::Continue => None,
-                // Pairing only needs the identity, not the whole library.
-                Admission::Paired => Some("paired"),
-                Admission::Forgotten => Some("forgotten"),
-            };
-            if let Some(done) = done {
-                let id = installation(&library)?;
-                return Ok(json!({"protocol":PROTOCOL,"identity":id,"result":{done:true}}));
+    let program = std::env::current_exe()?;
+    let version = || {
+        let file = fs::metadata(&program).ok()?;
+        Some((file.dev(), file.ino()))
+    };
+    let started = version();
+    let (send, lines) = mpsc::channel();
+    thread::spawn(move || -> Result<()> {
+        let mut input = BufReader::new(std::io::stdin());
+        loop {
+            let mut line = Vec::new();
+            let read = input.by_ref().take(MAX as u64).read_until(b'\n', &mut line);
+            if read? == 0 {
+                return Ok(());
             }
+            send.send(line)?;
         }
-        respond(library, frame)
-    })()
-    .unwrap_or_else(|e: anyhow::Error| json!({"protocol":PROTOCOL,"error":format!("{e:#}")}));
+    });
     let mut out = BufWriter::with_capacity(64 * 1024, std::io::stdout().lock());
-    if compress {
-        let mut zip = BufWriter::new(GzEncoder::new(&mut out, Compression::new(6)));
-        serde_json::to_writer(&mut zip, &response)?;
-        zip.into_inner().map_err(|e| e.into_error())?.finish()?;
-    } else {
-        serde_json::to_writer(&mut out, &response)?;
-        out.write_all(b"\n")?;
+    let mut next = lines.recv().ok();
+    while let Some(line) = next {
+        let frame = serde_json::from_slice::<Frame>(&line);
+        let frame = frame.map_err(anyhow::Error::from);
+        let (more, compress) = match &frame {
+            Ok(frame) => (frame.more, frame.base.is_some()),
+            Err(_) => (false, false),
+        };
+        if more && version() != started {
+            // Someone updated RigRune, and this is still the old one.
+            replies::save(&Library::local()?.root);
+            reply_with(&mut out, r#"{"again":true}"#)?;
+            return Ok(());
+        }
+        let text = frame.and_then(|frame| admit(frame, paired.as_deref()));
+        let text = text
+            .unwrap_or_else(|e| json!({"protocol":PROTOCOL,"error":format!("{e:#}")}).to_string());
+        if !more {
+            if compress {
+                let mut zip = GzEncoder::new(&mut out, Compression::new(6));
+                zip.write_all(text.as_bytes())?;
+                zip.finish()?;
+            } else {
+                out.write_all(text.as_bytes())?;
+                out.write_all(b"\n")?;
+            }
+            return Ok(out.flush()?);
+        }
+        reply_with(&mut out, &text)?;
+        drop(text);
+        next = match lines.recv_timeout(PAUSE) {
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                replies::save(&Library::local()?.root);
+                lines.recv_timeout(STAY).ok()
+            }
+            line => line.ok(),
+        };
     }
+    replies::save(&Library::local()?.root);
+    Ok(())
+}
+
+/// One of several answers, with its size in front.
+fn reply_with(out: &mut impl Write, text: &str) -> Result<()> {
+    let mut zip = GzEncoder::new(Vec::new(), Compression::new(6));
+    zip.write_all(text.as_bytes())?;
+    let text = zip.finish()?;
+    out.write_all(&(text.len() as u64).to_be_bytes())?;
+    out.write_all(&text)?;
     Ok(out.flush()?)
+}
+
+fn admit(frame: Frame, paired: Option<&str>) -> Result<String> {
+    let library = Library::local()?;
+    if let Some(id) = paired {
+        let done = match pairing::admit(&library, id, frame.pairing.as_ref())? {
+            Admission::Continue => None,
+            // Pairing only needs the identity, not the whole library.
+            Admission::Paired => Some("paired"),
+            Admission::Forgotten => Some("forgotten"),
+        };
+        if let Some(done) = done {
+            let id = installation(&library)?;
+            let reply = json!({"protocol":PROTOCOL,"identity":id,"result":{done:true}});
+            return Ok(reply.to_string());
+        }
+    }
+    respond(library, frame)
 }
 
 #[test]

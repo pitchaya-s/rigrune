@@ -1,5 +1,5 @@
 import { chromium } from "playwright-core";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -29,24 +29,54 @@ function library(home) {
         },
       ),
     );
-  let identity;
-  // Like the desktop bridge, which answers with what changed since `base`.
-  const answer = (request, base) => {
-    if (!/^(scan|save|rename|move|batch|restore)$/.test(request.action))
+  // Like the app, one process stays and answers with what changed since `base`.
+  let station;
+  const answer = async (request, base) => {
+    if (/^(mcp|preferences|setpreferences|external)/.test(request.action))
       return execute(request);
-    identity ??= frame({ request: { action: "scan" }, base: "" }).identity;
-    const reply = frame({ identity, request, base: base ?? "" });
+    station ??= stay(home);
+    const reply = await station.ask(request, base ?? "");
     if (reply.error) throw Error("Error: " + reply.error);
     return reply.result;
   };
-  const frame = (fields) =>
-    JSON.parse(gunzipSync(run("serve-stdio", { protocol: 2, ...fields })));
   const { catalog, version } = execute({ action: "scan" });
   catalog.projects = [project];
   catalog.groups = ["Review"];
   catalog.labels[skill] = { groups: ["Review"], tags: [], favorite: false };
   execute({ action: "save", catalog, version });
-  return { execute, answer, edit, project, home };
+  const close = () => station?.close();
+  return { execute, answer, close, edit, project, home };
+}
+
+/** RigRune as it waits for the next request over SSH. */
+function stay(home) {
+  const child = spawn(resolve("target/debug/rigrune"), ["serve-stdio"], {
+    env: { HOME: home, XDG_DATA_HOME: join(home, "data") },
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  const waiting = [];
+  let data = Buffer.alloc(0);
+  child.stdout.on("data", (more) => {
+    data = Buffer.concat([data, more]);
+    while (data.length >= 8) {
+      const end = 8 + Number(data.readBigUInt64BE());
+      if (data.length < end) break;
+      waiting.shift()(JSON.parse(gunzipSync(data.subarray(8, end))));
+      data = data.subarray(end);
+    }
+  });
+  const send = (fields) =>
+    new Promise((done) => {
+      waiting.push(done);
+      const frame = { protocol: 2, more: true, ...fields };
+      child.stdin.write(JSON.stringify(frame) + "\n");
+    });
+  const first = send({ request: { action: "scan" }, base: "" });
+  return {
+    ask: async (request, base) =>
+      send({ identity: (await first).identity, request, base }),
+    close: () => child.kill(),
+  };
 }
 
 // Run the built UI against two real CLI libraries. Replace only the desktop
@@ -54,12 +84,15 @@ function library(home) {
 export async function desktop(t, { machine = "lab", popular = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "rigrune-"));
   let browser;
+  const libraries = [];
   t.after(async () => {
     await browser?.close();
+    for (const library of libraries) library.close();
     rmSync(root, { recursive: true, force: true });
   });
   const left = library(join(root, "left"));
   const right = library(join(root, "right"));
+  libraries.push(left, right);
   browser = await chromium.launch({
     executablePath: process.env.CHROME || chromium.executablePath(),
   });
@@ -69,7 +102,7 @@ export async function desktop(t, { machine = "lab", popular = false } = {}) {
   // Machine setup would open SSH connections. Record it and answer as a
   // reachable machine that already runs RigRune.
   const setups = [];
-  await page.exposeFunction("execute", ({ request, host, base }) => {
+  await page.exposeFunction("execute", async ({ request, host, base }) => {
     if (request.action === "machine") {
       setups.push(request);
       const identity = "a".repeat(64);
@@ -104,7 +137,7 @@ export async function desktop(t, { machine = "lab", popular = false } = {}) {
           : [{ name: "react-testing", repo: "tests/skills", installs: 321 }],
       };
     }
-    const data = (host ? right : left).answer(request, base);
+    const data = await (host ? right : left).answer(request, base);
     // What public projects choose changes with the table in src/stack.
     if (request.action === "suggest" && !popular)
       for (const place of [...data.projects, data.everywhere])

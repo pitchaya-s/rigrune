@@ -65,8 +65,14 @@ async fn library(
     base: Option<String>,
 ) -> std::result::Result<tauri::ipc::Response, String> {
     let answer = move || {
-        let reply = dispatch(request, host.clone(), identity)?;
-        replies::shown(host.unwrap_or_default(), &base.unwrap_or_default(), reply)
+        let base = base.unwrap_or_default();
+        match host {
+            Some(host) => remote::show(&host, identity, request, &base),
+            None if matches!(request, Request::Machine(_) | Request::Release { .. }) => {
+                Ok(serde_json::to_string(&dispatch(request, None, None)?)?)
+            }
+            None => replies::here(Library::local()?, request, &base),
+        }
     };
     tauri::async_runtime::spawn_blocking(answer)
         .await

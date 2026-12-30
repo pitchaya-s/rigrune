@@ -61,7 +61,7 @@ rigrune --ssh build-server list
 
 RigRune remembers each machine's installation identity. If it changes, check the host, account and installation before adding the machine again. Forgetting a machine, or running `rigrune machine remove NAME`, deletes RigRune's settings for it and removes a paired machine's key from that machine. Files on the machine stay in place.
 
-RigRune keeps the connection open for 10 minutes after you use it, and a machine only sends what changed in its library since last time. That needs RigRune 0.1.0-beta.7 or later on both computers. With an older one, each action sends the whole library again, which can take many seconds on a slow connection.
+RigRune keeps the connection open for 10 minutes after you use it, and a machine only sends what changed in its library since last time. Keep RigRune up to date on both computers. Before 0.1.0-beta.7, each action sent the whole library again, which can take many seconds on a slow connection, and since 0.1.0-beta.10 the app doesn't have to wait for the other machine to read its library again.
 
 ## Compare libraries
 
