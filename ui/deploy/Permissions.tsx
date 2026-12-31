@@ -217,9 +217,8 @@ export function Permissions({
       {problem}
       {problems}
       <p className={lead}>
-        A rule covers every command that starts with these words. It stops
-        accidents, not a determined agent: <code>git -C . push</code> gets past
-        a rule for <code>git push</code>.
+        Rules stop accidents, not a determined agent: <code>git -C . push</code>{" "}
+        gets past a rule for <code>git push</code>.
       </p>
       <ScrollTable
         table={{ className: matrix }}

@@ -1,4 +1,4 @@
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 import {
   useDeferredValue,
   useMemo,
@@ -216,11 +216,14 @@ export function PlaceList({
     return fit && (fit.only ?? Object.keys(memberships[group] ?? {}));
   };
   const suits = new Set(fits.map((fit) => fit.group));
-  const holds = (at: Place, group: string, harness: string) => {
+  /** What a harness gets from a collection, or what it has `now`, before the
+   * staged changes. */
+  const holds = (at: Place, group: string, harness: string, now = false) => {
     const { active, staged, exclude } = look(at, group, harness);
-    if (staged === "disable" || (!active && !staged)) return [];
+    if (!active && (now || !staged)) return [];
+    if (staged === "disable" && !now) return [];
     const { members, excluded } = membership(memberships, group, active);
-    const without = new Set(exclude ?? excluded);
+    const without = new Set((!now && exclude) || excluded);
     return members.filter((id) => !without.has(id));
   };
   /** Everything that a collection brings here, also what isn't deployed yet. */
@@ -256,29 +259,35 @@ export function PlaceList({
       ...suits,
       ...coming.keys(),
       ...fromHome,
+      ...best.map((one) => one.group),
+      ...extra.map((one) => one.group),
       ...rows,
       ...folders.flatMap((g) => inside.get(g) ?? []),
     ]),
   ]);
+  const loads = (harness: string, now?: boolean) =>
+    new Set([
+      ...[...coming.keys()].flatMap((g) => holds(place, g, harness, now)),
+      ...[...fromHome].flatMap((g) => holds(home, g, harness, now)),
+    ]);
+  const weigh = (ids: Iterable<string>, harness: string) => {
+    let sum = 0;
+    for (const id of ids) sum += tokens[id]?.[harness] ?? 0;
+    return sum;
+  };
   const totals = columns
     .map((harness) => {
-      const ids = new Set([
-        ...[...coming.keys()].flatMap((g) => holds(place, g, harness)),
-        ...[...fromHome].flatMap((g) => holds(home, g, harness)),
-      ]);
-      let sum = 0;
-      let listed = 0;
-      for (const id of ids) {
-        const n = tokens[id]?.[harness] ?? 0;
-        sum += n;
-        if (items.get(id)?.kind === "Skill") listed += n;
-      }
-      return { harness, sum, listed };
+      const ids = loads(harness);
+      const sum = weigh(ids, harness);
+      const skills = [...ids].filter((id) => items.get(id)?.kind === "Skill");
+      return {
+        harness,
+        sum,
+        more: sum - weigh(loads(harness, true), harness),
+        crowded: harness === "Claude Code" && weigh(skills, harness) > room,
+      };
     })
-    .filter(({ sum }) => sum > 0);
-  const crowded = totals.some(
-    ({ harness, listed }) => harness === "Claude Code" && listed > room,
-  );
+    .filter(({ sum, more }) => sum || more);
 
   type Rows = Record<string, Row>;
   /** Stages a collection for harnesses that don't have it. */
@@ -505,6 +514,7 @@ export function PlaceList({
   const single = (one: Best) => {
     const item = items.get(one.id)!;
     const added = has(one.id);
+    const weight = Math.max(0, ...columns.map((h) => weigh([one.id], h)));
     return (
       <div
         key={one.id}
@@ -515,14 +525,17 @@ export function PlaceList({
         </span>
         <span className="min-w-0 flex-1 text-sm" title={item.description}>
           <span className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate font-medium text-ink">
+            <span className="max-w-full flex-none truncate font-medium text-ink">
               {displayName(item)}
             </span>
-            <small className="min-w-0 shrink-99 truncate text-xs font-normal text-muted">
+            <small className="min-w-0 truncate text-xs font-normal text-muted">
               {item.kind === "Skill" ? "" : kindName(item.kind)}
             </small>
           </span>
-          <small className="block truncate text-xs font-normal text-muted">
+          <small
+            className="block truncate text-xs font-normal text-muted"
+            title={one.reason ? evidence(one.reason) : undefined}
+          >
             {because(one) || item.description}
           </small>
         </span>
@@ -533,6 +546,9 @@ export function PlaceList({
         >
           <span className="truncate">{leafOf(one.group)}</span>
         </button>
+        <span className="w-18 flex-none text-right text-xs font-medium whitespace-nowrap text-ink tabular-nums">
+          {weight > 0 && `${tokenCount(weight)} tokens`}
+        </span>
         <span
           className="flex flex-none justify-end"
           style={{ width: socketsWidth(columns) }}
@@ -557,21 +573,14 @@ export function PlaceList({
       </div>
     );
   };
-  const about = !project
-    ? "What public projects on GitHub use most, whatever they are made of."
-    : {
-        few: "The first five that suit this project, at most two for one technology.",
-        normal:
-          "The skills, agents and MCP servers in your library that suit this project, the best first.",
-        many: "Also what is about a small part of this project, or what fewer projects like it use.",
-      }[found?.level ?? "normal"];
   // An older RigRune on another machine has no levels.
   const amount = found?.level && (
     <div className={seg} role="group" aria-label="How much to suggest">
-      {levels.map(({ value, label }) => (
+      {levels.map(({ value, label, about }) => (
         <button
           key={value}
           className={segButton}
+          title={project ? about : undefined}
           aria-pressed={level === value}
           onClick={() => {
             setLevel(value);
@@ -626,295 +635,299 @@ export function PlaceList({
     return ids.length ? [{ group, ids }] : [];
   });
   return (
-    <div className="@container max-w-[1180px] min-w-0" onClick={press}>
-      <p className="mt-0 mb-3 text-sm text-muted">
-        {!project
-          ? "What you deploy here loads in every project."
-          : gone
-            ? "This folder is no longer there. Put it back, or remove what was deployed to it."
-            : found?.technologies?.length
-              ? "Uses " + list.format(found.technologies)
-              : reading
-                ? "Reading what this project uses…"
-                : error
-                  ? "No suggestions. " + error.replace(/^Error: /, "")
-                  : "RigRune found no package files or code here that it knows."}
-      </p>
-      {!gone && (
-        <div
-          role="group"
-          aria-label="Deploy to"
-          className="flex flex-wrap items-center gap-1.25"
-        >
-          <span className="mr-1.5 text-sm font-medium">Deploy to</span>
-          {names.map((harness) => {
-            const on = chosen.includes(harness);
-            return (
-              <button
-                key={harness}
-                className={cn(
-                  outline,
-                  "min-h-7.5 gap-1.5 px-2 text-xs aria-pressed:border-purple aria-pressed:bg-pale",
-                )}
-                aria-pressed={on}
-                aria-label={harness}
-                title={on ? undefined : `Also deploy to ${harness}`}
-                onClick={() => choose(harness)}
-              >
-                <HarnessLogo name={harness} className="size-4" />
-                {on && harness}
-              </button>
-            );
-          })}
+    <>
+      {gone ? (
+        <p className="mt-0 mb-3 text-sm text-muted">
+          This folder is no longer there. Put it back, or remove what was
+          deployed to it.
+        </p>
+      ) : (
+        // It stays in view, because what someone adds below changes it.
+        <div className="header-row sticky top-(--head) z-5 -mx-6.5 -mt-1 bg-surface px-6.5 py-2 max-[1150px]:-mx-4 max-[1150px]:px-4">
+          <div className="flex max-w-[1180px] flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            <div
+              role="group"
+              aria-label="Deploy to"
+              className="flex flex-wrap items-center gap-1.25"
+            >
+              <span className="mr-1.5 text-sm font-medium">Deploy to</span>
+              {names.map((harness) => {
+                const on = chosen.includes(harness);
+                return (
+                  <button
+                    key={harness}
+                    className={cn(
+                      outline,
+                      "min-h-7.5 gap-1.5 px-2 text-xs aria-pressed:border-purple aria-pressed:bg-pale",
+                    )}
+                    aria-pressed={on}
+                    aria-label={harness}
+                    title={on ? undefined : `Also deploy to ${harness}`}
+                    onClick={() => choose(harness)}
+                  >
+                    <HarnessLogo name={harness} className="size-4" />
+                    {on && harness}
+                  </button>
+                );
+              })}
+            </div>
+            {!chosen.length ? (
+              <span className="text-sm text-muted">
+                Choose at least one harness.
+              </span>
+            ) : (
+              totals.length > 0 && <Weight totals={totals} />
+            )}
+          </div>
         </div>
       )}
-      <p className="mt-2 mb-0 min-h-5 text-sm text-muted">
-        {!chosen.length && !gone
-          ? "Choose at least one harness."
-          : totals.length > 0 &&
-            !gone &&
-            `The collections here take about ${list.format(
-              totals.map(
-                ({ harness, sum }) => `${tokenCount(sum)} tokens in ${harness}`,
-              ),
-            )} at the start of a session.`}
-        {crowded &&
-          !gone &&
-          " Claude Code has less room for skills than that. It leaves out some descriptions, so it may overlook a skill."}
-      </p>
-      <ShelfContext value={context}>
-        {words && !gone ? (
-          <>
-            {hits.length > 0 &&
-              section(
-                "In your library",
-                rows,
-                results.map(({ group, ids, described }) => (
-                  <CollectionRow
-                    key={group}
-                    group={group}
-                    section="search"
-                    browse={!ids}
-                    hits={ids}
-                    why={
-                      ids &&
-                      (described ? "Mentioned in " : "Has ") +
-                        some(ids.map((id) => items.get(id)?.name))
-                    }
-                  />
-                )),
-              )}
-            {results.length < hits.length && (
-              <button
-                className={option}
-                onClick={() => setLimit(limit + first)}
-              >
-                Show more of {hits.length}
-              </button>
-            )}
-            {!hits.length && (
-              <div className="mt-6 flex flex-wrap items-center gap-2.5 text-sm text-muted">
-                Nothing in your library is about “{words}”.
-                <button
-                  className={cn(outline, "min-h-7.5 px-2.5 text-xs")}
-                  onClick={() => find(words)}
-                >
-                  Search Discover
-                </button>
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            {initial &&
-              !gone &&
-              memberships[initial] &&
-              !mine.includes(initial) &&
-              !suits.has(initial) &&
-              section(
-                "Chosen in your library",
-                [initial],
-                <CollectionRow group={initial} section="initial" />,
-              )}
-            {mine.length > 0 &&
-              section(
-                project ? "In this project" : "In Home",
-                mine,
-                mine.map((g) => (
-                  <CollectionRow
-                    key={g}
-                    group={g}
-                    section="mine"
-                    fits={fitting(g)}
-                  />
-                )),
-                here.length > 1 && (
-                  <button
-                    onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        ...Object.fromEntries(
-                          here.map((a) => [
-                            look(place, a.target.group, a.target.harness).key,
-                            removal(station, a.target),
-                          ]),
-                        ),
-                      }))
-                    }
-                  >
-                    Remove all
-                  </button>
-                ),
-              )}
-            {!here.length && !staged.length && (
-              <p className={cn(change, placeholder, "mt-3 mb-0 py-0 text-sm")}>
-                Nothing is deployed here.
-              </p>
-            )}
-            {fromHome.size > 0 && (
-              <p className="mt-3 mb-0 text-sm text-muted">
-                {list.format([
-                  ...[...fromHome].slice(0, 4),
-                  ...(fromHome.size > 4 ? [`${fromHome.size - 4} more`] : []),
-                ])}{" "}
-                also {fromHome.size === 1 ? "loads" : "load"} here from{" "}
-                <button
-                  className="inline min-h-0 rounded-sm p-0 font-medium text-purple hover:bg-transparent hover:underline"
-                  onClick={() => show(home.key)}
-                >
-                  Home
-                </button>
-                .
-              </p>
-            )}
-            {shown.length > 0 &&
-              section(
-                title,
-                [],
-                <>
-                  {shown.map(single)}
-                  {!more && best.length > ten && (
-                    <button className={option} onClick={() => setMore(true)}>
-                      Show {best.length - ten} more
-                    </button>
-                  )}
-                </>,
-                addAll(best),
-                about,
-                amount,
-              )}
-            {found?.level &&
-              !fits.length &&
-              !best.length &&
-              section(
-                title,
-                [],
-                <p className="mt-2 mb-0 text-sm text-muted">
-                  {suggested.length
-                    ? `Everything suggested for ${project ? "this project" : "Home"} is here already.`
-                    : "Nothing in your library fits."}
-                </p>,
-                undefined,
-                undefined,
-                amount,
-              )}
-            {fits.length > 0 &&
-              section(
-                best.length ? "Collections that fit" : title,
-                fits.map((fit) => fit.group),
-                fits.map(suggestion),
-                addRest(adding.length, fits.length, () => {
-                  for (const { group, ids } of adding)
-                    if (coming.has(group)) context.change(group, ids, true);
-                    else context.add(group, leftOut(group, ids) ?? []);
-                }),
-                best.length
-                  ? level === "few"
-                    ? "The collections that these are in, with others like them."
-                    : "The rest of your library for this project, without what is for something else."
-                  : about,
-                !best.length && amount,
-              )}
-            {extra.length > 0 &&
-              section(
-                `Suggested by ${asked!.answer!.harness}`,
-                [],
-                extra.map(single),
-                addAll(extra),
-                wish && `“${wish}”`,
-              )}
-            {project && !gone && able.length > 0 && (
-              <Ask
-                asked={asked}
-                nothing={!extra.length}
-                open={() => setAsking(true)}
-                stop={stop}
-              />
-            )}
-            {!gone && (
-              <Absent
-                key={place.key}
-                choices={found?.absent ?? []}
-                catalog={catalog}
-                view={(entry) => find(entry.name, entry)}
-              />
-            )}
-            {reading && !found && project && (
-              <p
-                role="status"
-                className="mt-6 mb-0 flex items-center gap-2 text-sm text-muted"
-              >
-                <RefreshCw className="size-3.5 animate-spin" />
-                Looking for collections that suit it…
-              </p>
-            )}
-            {!gone && (found?.missing ?? []).length > 0 && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-muted">
-                <span className="mr-1">
-                  Your library has nothing about these. Find in Discover:
-                </span>
-                {found!.missing.map((reason) => (
-                  <button
-                    key={reason.name}
-                    className={cn(outline, "min-h-7 px-2.25 text-xs")}
-                    title={evidence(reason)}
-                    onClick={() => find(reason.name)}
-                  >
-                    {reason.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            {!gone &&
-              top.length > 0 &&
-              section(
-                "Your library",
-                top,
-                top.map((g) => (
-                  <CollectionRow key={g} group={g} section="library" browse />
-                )),
-              )}
-          </>
+      <div className="@container max-w-[1180px] min-w-0" onClick={press}>
+        {!gone && totals.some(({ crowded }) => crowded) && (
+          <p className="mt-1 mb-0 text-sm text-warn">
+            Claude Code has room for about {tokenCount(room)} tokens of skills.
+            It leaves out descriptions beyond that, so it may overlook a skill.
+          </p>
         )}
-      </ShelfContext>
-      {asking && (
-        <AskDialog
-          place={place}
-          names={able}
-          first={chosen}
-          ask={(question) => void ask(question, level)}
-          close={() => setAsking(false)}
-        />
-      )}
-      {menu && (
-        <ContextMenu
-          label={"Actions for " + menu.group}
-          at={menu}
-          items={menuItems(menu.group)}
-          onClose={() => setMenu(undefined)}
-        />
-      )}
-    </div>
+        <ShelfContext value={context}>
+          {words && !gone ? (
+            <>
+              {hits.length > 0 &&
+                section(
+                  "In your library",
+                  rows,
+                  results.map(({ group, ids, described }) => (
+                    <CollectionRow
+                      key={group}
+                      group={group}
+                      section="search"
+                      browse={!ids}
+                      hits={ids}
+                      why={
+                        ids &&
+                        (described ? "Mentioned in " : "Has ") +
+                          some(ids.map((id) => items.get(id)?.name))
+                      }
+                    />
+                  )),
+                )}
+              {results.length < hits.length && (
+                <button
+                  className={option}
+                  onClick={() => setLimit(limit + first)}
+                >
+                  Show more of {hits.length}
+                </button>
+              )}
+              {!hits.length && (
+                <div className="mt-6 flex flex-wrap items-center gap-2.5 text-sm text-muted">
+                  Nothing in your library is about “{words}”.
+                  <button
+                    className={cn(outline, "min-h-7.5 px-2.5 text-xs")}
+                    onClick={() => find(words)}
+                  >
+                    Search Discover
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {initial &&
+                !gone &&
+                memberships[initial] &&
+                !mine.includes(initial) &&
+                !suits.has(initial) &&
+                section(
+                  "Chosen in your library",
+                  [initial],
+                  <CollectionRow group={initial} section="initial" />,
+                )}
+              {mine.length > 0 &&
+                section(
+                  project ? "In this project" : "In Home",
+                  mine,
+                  mine.map((g) => (
+                    <CollectionRow
+                      key={g}
+                      group={g}
+                      section="mine"
+                      fits={fitting(g)}
+                    />
+                  )),
+                  here.length > 1 && (
+                    <button
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          ...Object.fromEntries(
+                            here.map((a) => [
+                              look(place, a.target.group, a.target.harness).key,
+                              removal(station, a.target),
+                            ]),
+                          ),
+                        }))
+                      }
+                    >
+                      Remove all
+                    </button>
+                  ),
+                )}
+              {!here.length && !staged.length && (
+                <p
+                  className={cn(change, placeholder, "mt-3 mb-0 py-0 text-sm")}
+                >
+                  Nothing is deployed here.
+                  {!project && " What you add loads in every project."}
+                </p>
+              )}
+              {fromHome.size > 0 && (
+                <p className="mt-3 mb-0 text-sm text-muted">
+                  {list.format([
+                    ...[...fromHome].slice(0, 4),
+                    ...(fromHome.size > 4 ? [`${fromHome.size - 4} more`] : []),
+                  ])}{" "}
+                  also {fromHome.size === 1 ? "loads" : "load"} here from{" "}
+                  <button
+                    className="inline min-h-0 rounded-sm p-0 font-medium text-purple hover:bg-transparent hover:underline"
+                    onClick={() => show(home.key)}
+                  >
+                    Home
+                  </button>
+                  .
+                </p>
+              )}
+              {shown.length > 0 &&
+                section(
+                  title,
+                  [],
+                  <>
+                    {shown.map(single)}
+                    {!more && best.length > ten && (
+                      <button className={option} onClick={() => setMore(true)}>
+                        Show {best.length - ten} more
+                      </button>
+                    )}
+                  </>,
+                  addAll(best),
+                  undefined,
+                  amount,
+                )}
+              {found?.level &&
+                !fits.length &&
+                !best.length &&
+                section(
+                  title,
+                  [],
+                  <p className="mt-2 mb-0 text-sm text-muted">
+                    {suggested.length
+                      ? `Everything suggested for ${project ? "this project" : "Home"} is here already.`
+                      : project && !found.technologies?.length
+                        ? "RigRune found no package files or code here that it knows."
+                        : "Nothing in your library fits."}
+                  </p>,
+                  undefined,
+                  undefined,
+                  amount,
+                )}
+              {fits.length > 0 &&
+                section(
+                  best.length ? "Collections that fit" : title,
+                  fits.map((fit) => fit.group),
+                  fits.map(suggestion),
+                  addRest(adding.length, fits.length, () => {
+                    for (const { group, ids } of adding)
+                      if (coming.has(group)) context.change(group, ids, true);
+                      else context.add(group, leftOut(group, ids) ?? []);
+                  }),
+                  undefined,
+                  !best.length && amount,
+                )}
+              {extra.length > 0 &&
+                section(
+                  `Suggested by ${asked!.answer!.harness}`,
+                  [],
+                  extra.map(single),
+                  addAll(extra),
+                  wish && `“${wish}”`,
+                )}
+              {project && !gone && able.length > 0 && (
+                <Ask
+                  asked={asked}
+                  nothing={!extra.length}
+                  open={() => setAsking(true)}
+                  stop={stop}
+                />
+              )}
+              {!gone && (
+                <Absent
+                  key={place.key}
+                  choices={found?.absent ?? []}
+                  catalog={catalog}
+                  view={(entry) => find(entry.name, entry)}
+                />
+              )}
+              {reading && !found && project && (
+                <p
+                  role="status"
+                  className="mt-6 mb-0 flex items-center gap-2 text-sm text-muted"
+                >
+                  <RefreshCw className="size-3.5 animate-spin" />
+                  Looking for what suits this project…
+                </p>
+              )}
+              {error && !found && !gone && (
+                <p className="mt-6 mb-0 text-sm text-muted">
+                  No suggestions. {error.replace(/^Error: /, "")}
+                </p>
+              )}
+              {!gone && (found?.missing ?? []).length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-muted">
+                  <span className="mr-1">Nothing in your library for</span>
+                  {found!.missing.map((reason) => (
+                    <button
+                      key={reason.name}
+                      className={cn(outline, "min-h-7 gap-1.5 px-2.25 text-xs")}
+                      title={evidence(reason)}
+                      aria-label={`Find ${reason.name} in Discover`}
+                      onClick={() => find(reason.name)}
+                    >
+                      <Search className="size-3.5" />
+                      {reason.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!gone &&
+                top.length > 0 &&
+                section(
+                  "Your library",
+                  top,
+                  top.map((g) => (
+                    <CollectionRow key={g} group={g} section="library" browse />
+                  )),
+                )}
+            </>
+          )}
+        </ShelfContext>
+        {asking && (
+          <AskDialog
+            place={place}
+            names={able}
+            first={chosen}
+            ask={(question) => void ask(question, level)}
+            close={() => setAsking(false)}
+          />
+        )}
+        {menu && (
+          <ContextMenu
+            label={"Actions for " + menu.group}
+            at={menu}
+            items={menuItems(menu.group)}
+            onClose={() => setMenu(undefined)}
+          />
+        )}
+      </div>
+    </>
   );
 }
 
@@ -954,12 +967,12 @@ function Ask({
       )}
       <div className="flex flex-wrap items-center gap-2.5">
         {!asked?.answer
-          ? "Something missing? A harness can look through your library too."
+          ? "Something missing?"
           : nothing
             ? asked.answer.prompt
               ? `${asked.answer.harness} found nothing for “${asked.answer.prompt}”.`
               : `${asked.answer.harness} found nothing else that fits.`
-            : "Not what you need? Say what to look for."}
+            : "Not what you need?"}
         <button className={small} onClick={open}>
           {asked?.answer ? "Ask again" : "Ask a harness"}
         </button>
@@ -1004,10 +1017,10 @@ function Absent({
             />
             <span className="min-w-0 flex-1 text-sm">
               <span className="flex min-w-0 items-baseline gap-2">
-                <span className="truncate font-medium text-ink">
+                <span className="max-w-full flex-none truncate font-medium text-ink">
                   {entry.name}
                 </span>
-                <small className="min-w-0 shrink-99 truncate text-xs font-normal text-muted">
+                <small className="min-w-0 truncate text-xs font-normal text-muted">
                   {publisher(entry)}
                 </small>
               </span>
@@ -1040,14 +1053,56 @@ function Absent({
 
 /** Why a resource suits a project, in one line. */
 function because({ reason, share, with: technology, also }: Best) {
-  const common =
-    share && Math.round(share) > 0
-      ? `${popularity({ share, with: technology ?? null })} have it`
-      : "";
-  const elsewhere = also ? `Also in ${also.split("/").at(-1)}` : "";
-  return [reason ? evidence(reason) : "", elsewhere, common]
+  const common = share && Math.round(share) > 0;
+  return [
+    common
+      ? `In ${popularity({ share, with: technology ?? null })}`
+      : reason && evidence(reason),
+    also && `Also in ${also.split("/").at(-1)}`,
+  ]
     .filter(Boolean)
     .join(". ");
+}
+
+/** What a place adds to every session of each harness, and what the staged
+ * changes do to it. */
+function Weight({
+  totals,
+}: {
+  totals: { harness: string; sum: number; more: number; crowded: boolean }[];
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Tokens per session"
+      className="flex flex-wrap items-baseline gap-x-4 gap-y-1 tabular-nums"
+    >
+      {totals.map(({ harness, sum, more, crowded }) => (
+        <span
+          key={harness}
+          className="flex items-baseline gap-1.5"
+          title={`${harness}: about ${sum.toLocaleString("en")} tokens at the start of every session`}
+        >
+          <HarnessLogo name={harness} className="size-4 self-center" />
+          <b
+            className={cn(
+              "text-lg leading-none font-semibold text-ink",
+              crowded && "text-warn",
+            )}
+          >
+            {tokenCount(sum)}
+          </b>
+          {more !== 0 && (
+            <small className="text-xs font-medium text-purple">
+              {more > 0 ? "+" : "−"}
+              {tokenCount(Math.abs(more))}
+            </small>
+          )}
+        </span>
+      ))}
+      <span className="text-xs text-muted">tokens per session</span>
+    </div>
+  );
 }
 
 /** The first few names, and how many more there are. */

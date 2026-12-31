@@ -359,9 +359,8 @@ export function Usage({
             ))}
           {filters && usage.items.length > 0 && (
             <p className="text-xs text-muted">
-              Days are in UTC. Input counts cache reads, and output counts
-              reasoning. Totals cover every account on the selected machines and
-              leave out sessions without usage records.
+              Days are in UTC. Input includes cache reads, and output includes
+              reasoning.
             </p>
           )}
           {section === "Accounts" &&

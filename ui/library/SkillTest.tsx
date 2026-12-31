@@ -165,7 +165,7 @@ export function SkillTest({
         prompt={test.text}
         setPrompt={(text) => setTest({ ...test, text })}
         placeholder={"Fill in this form\nMerge these two files"}
-        hint="One on each line. Write them as you would ask, without the name of the skill."
+        hint="One on each line, without the name of the skill."
         harnesses={able && offered}
         many
         chosen={chosen}
@@ -181,9 +181,8 @@ export function SkillTest({
         close={close}
       >
         <p className="mt-3 mb-0 text-sm leading-relaxed text-muted">
-          Each harness starts in an empty folder, with the skill added if it
-          isn’t in Home. It can read files but not change them or run commands,
-          and stops once the skill is open.
+          Each harness starts in an empty folder and stops once it opens the
+          skill. It can’t change files or run commands.
         </p>
       </HarnessForm>
     );

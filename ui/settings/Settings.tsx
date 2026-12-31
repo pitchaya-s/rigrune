@@ -88,7 +88,6 @@ export function Settings({
   const [panel, select] = useState(start);
   const catalog = { snapshot, save, busy };
   const host = machine.alias || "This computer";
-  const destination = machine.alias || "this computer";
   const { resetPanel } = usePreferences();
   const localPanel =
     panel === "appearance" ||
@@ -166,34 +165,12 @@ export function Settings({
           <p className="mt-0 mb-4 empty:hidden">
             {
               {
-                appearance:
-                  "Choose the theme, UI size and accent color for this device.",
-                harnesses:
-                  "Choose which harnesses RigRune shows on this device, and in what order. Hiding one keeps its files and deployments.",
-                interface: "Customize the sidebar and library layout.",
-                workspace:
-                  "Choose online search sources and customize views for Discover and Deploy.",
-                editor:
-                  "Choose how source files appear in the built-in editor.",
-                privacy:
-                  "Choose what RigRune shows and keeps of your private data on this device.",
-                machines: "Select a machine to open its library.",
-                deployment:
-                  "Choose how RigRune installs skills and other files at new destinations on " +
-                  destination +
-                  ".",
-                agents:
-                  "Let your agents manage this setup, and hand work to each other.",
-                projects:
-                  "RigRune reads each project's own configuration and can deploy to it.",
+                // The others say it all with their name and their controls.
                 sources:
-                  "RigRune reads the usual harness folders on its own. Add any other folder that holds skills or a .mcp.json file.",
+                  "For skills and .mcp.json files outside the usual harness folders.",
                 roots:
-                  "Set this if a harness keeps its files somewhere unusual on " +
-                  destination +
-                  ". It changes where RigRune looks and deploys, and moves nothing.",
-                about: "",
-              }[panel]
+                  "For a harness that keeps its files somewhere unusual. This moves no files.",
+              }[panel as string]
             }
           </p>
 
@@ -207,9 +184,8 @@ export function Settings({
               <DeploymentSettings {...catalog} />
               <h3>Deployment isolation</h3>
               <p className="mt-0 mb-3">
-                Some harnesses also read other harnesses' folders. With a switch
-                on, they skip what you deployed only to another one, as far as
-                their own settings allow.
+                Some harnesses also read the folders of others. Switched on,
+                they skip what you deployed only to another one.
               </p>
               <DeploymentIsolation
                 machine={machine}
@@ -247,10 +223,12 @@ export function Settings({
                 busy={busy}
                 choose={connect}
               />
-              <p className="mt-4 mb-0">
-                Forgetting a machine clears its offline list, comparisons and
-                pending checks on this device.
-              </p>
+              {known.length > 0 && (
+                <p className="mt-4 mb-0">
+                  Forgetting a machine also clears its offline list, comparisons
+                  and pending checks here.
+                </p>
+              )}
               <button
                 className={cn(outline, "mt-4")}
                 disabled={busy}

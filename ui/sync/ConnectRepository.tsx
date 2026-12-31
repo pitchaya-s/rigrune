@@ -137,9 +137,8 @@ export function ConnectRepository({
               />
             </label>
             <p className="mt-2 mb-4 text-sm leading-relaxed text-muted">
-              A repository on GitHub, or any address Git can use. Make it
-              private, because everyone who can open it can read what you send.
-              Everything in it comes to this computer.
+              On GitHub, or any address Git can use. Make it private, because
+              everyone who can open it can read what you send.
             </p>
           </>
         )}
@@ -235,9 +234,8 @@ export function ConnectRepository({
         )}
         {!noted && memory && (
           <p className="mt-1.5 mb-0 text-sm leading-relaxed text-muted">
-            Notes can say private things, and everyone who can open the
-            repository can read them. A note only goes to computers that have
-            its project.
+            Notes can say private things. A note only goes to computers that
+            have its project.
           </p>
         )}
         {error && (

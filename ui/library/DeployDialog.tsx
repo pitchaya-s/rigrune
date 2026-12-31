@@ -63,10 +63,6 @@ export function DeployDialog({ model }: { model: LibraryWorkspace }) {
         }, next);
       }}
     >
-      <p>
-        Resources deploy as part of a collection, so you can update or remove
-        them together later.
-      </p>
       {items.length < chosen.length && (
         <p>
           Settings and plugin files can't be deployed, so{" "}
@@ -81,7 +77,7 @@ export function DeployDialog({ model }: { model: LibraryWorkspace }) {
       />
       <p className="mt-2 min-h-5 text-xs" role="status">
         {!name
-          ? "Choose a collection, or type a name for a new one."
+          ? "Resources deploy as part of a collection."
           : !valid
             ? "Use up to 180 bytes and separate names with /."
             : !known

@@ -134,6 +134,8 @@ export function Exchange({
   setUp,
 }: Input) {
   const [source, setSource] = useState<Source>(forYou);
+  // Where the open page puts its button.
+  const [corner, setCorner] = useState<HTMLElement | null>(null);
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState(collection);
   const [repo, setRepo] = useState("");
@@ -492,7 +494,9 @@ export function Exchange({
                     : searchable[source]
               }
               below={messages}
-            />
+            >
+              <div ref={setCorner} className="contents" />
+            </PageHeader>
           )}
         </>
       )}
@@ -582,10 +586,9 @@ export function Exchange({
       ) : sharing ? (
         <>
           <p>
-            This puts a copy into text that you can send to someone or save on
-            another machine. You read it through first. An MCP server with a key
-            in its settings can't be shared. Refer to an environment variable
-            there instead, such as <code>{"${API_KEY}"}</code>.
+            An MCP server with a key in its settings can't be shared. Refer to
+            an environment variable there instead, such as{" "}
+            <code>{"${API_KEY}"}</code>.
           </p>
           <DialogActions cancel={close} busy={busy}>
             <button
@@ -650,13 +653,17 @@ export function Exchange({
               }}
             />
           ) : source === "Updates" ? (
-            <Updates machine={machine} snapshot={snapshot} review={check} />
+            <Updates
+              machine={machine}
+              snapshot={snapshot}
+              review={check}
+              corner={corner}
+            />
           ) : source === "Import JSON" ? (
             <>
               <p>
                 Paste the text someone shared with you, or the output of{" "}
-                <code>rigrune pack</code>. You read it through before anything
-                is saved.
+                <code>rigrune pack</code>.
               </p>
               <textarea
                 aria-label="Paste collection JSON"
@@ -673,10 +680,6 @@ export function Exchange({
             </>
           ) : source === "GitHub" ? (
             <>
-              <p>
-                Enter a public repository to select skills, agents and commands
-                from a specific commit.
-              </p>
               <form
                 className={line}
                 onSubmit={(e) => {

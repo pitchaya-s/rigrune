@@ -198,8 +198,7 @@ export function McpServers(
               <h2>No MCP servers yet</h2>
               <p>
                 Servers in your harness settings and library folders appear
-                here. You can also paste one from its setup page, or find one in
-                Discover.
+                here.
               </p>
               <div className="mt-1 flex flex-wrap justify-center gap-2">
                 <button className={primary} onClick={props.add}>

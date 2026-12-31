@@ -263,9 +263,8 @@ export function Sessions({
               <MessagesSquare />
               <h2>No sessions yet</h2>
               <p>
-                What you and your agents write shows up here, from every harness
-                on {inSentence(machine.alias)}. Search it, read it, and go on
-                where you left off.
+                The sessions of every harness on {inSentence(machine.alias)}{" "}
+                show up here.
               </p>
             </div>
           )}

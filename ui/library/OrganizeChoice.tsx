@@ -38,14 +38,14 @@ export function OrganizeChoice({
     ...found.filter((g) => !first.has(g)),
   ];
   const { list, shown: drawn, space } = useRows(shown.length, 41);
-  const it = ids.length === 1 ? "it" : "them";
   return (
     <>
-      <p>
-        {groups.length
-          ? `Choose a collection to add ${it} to. Choose a ticked one to take ${it} out.`
-          : "You have no collections yet. A collection keeps resources together so you can deploy them as one."}
-      </p>
+      {!groups.length && (
+        <p>
+          You have no collections yet. A collection keeps resources together so
+          you can deploy them as one.
+        </p>
+      )}
       {groups.length > many && (
         <SearchBox
           autoFocus

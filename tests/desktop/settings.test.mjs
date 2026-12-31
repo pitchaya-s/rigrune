@@ -148,12 +148,12 @@ test("projects, resource folders and home mappings only change the selected mach
   await chooseOption(page, "Default directory", "~/.codex");
   await page.getByLabel("Custom directory").fill("~/extra");
   await click("Use custom directory");
-  await settings.getByText(/Custom home directories\s*1/).waitFor();
+  await settings.getByText("Custom home directories").waitFor();
   assert.equal(catalog(right).roots[".codex"], extra);
   await click("Use default");
   await settings
-    .getByText("All harnesses use their default directories.")
-    .waitFor();
+    .getByText("Custom home directories")
+    .waitFor({ state: "detached" });
   assert.deepEqual(catalog(right).roots, {});
   assert.deepEqual(catalog(right).projects, [right.project]);
   assert.deepEqual(catalog(right).sources, []);

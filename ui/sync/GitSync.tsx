@@ -22,7 +22,7 @@ import {
   type SyncResult,
 } from "./git";
 import type { Row, Station } from "../deploy/stations";
-import { card, lead } from "../deploy/styles";
+import { card } from "../deploy/styles";
 import { refresh, waiting } from "../deploy/updates";
 
 type Props = {
@@ -248,8 +248,8 @@ export function GitSync({
           <GitBranch />
           <h2>The same setup on every computer</h2>
           <p>
-            Keep your collections in a private Git repository. Other computers
-            get them from there, and edits travel both ways.
+            Keep your collections in a private Git repository, and get them and
+            later edits on your other computers.
           </p>
           <button className={primary} onClick={() => setConnecting(true)}>
             Connect repository
@@ -338,20 +338,12 @@ export function GitSync({
           </button>
         </section>
       ))}
-      <p
-        className={cn(
-          lead,
-          (updates.length || wanted.size || arrived) && "mt-4",
-        )}
-      >
-        Sync when you want the latest. You see each change first, and nothing is
-        deployed until you say so.
-      </p>
+
       {all.map((repository) => (
         <section
           key={repository.url}
           aria-label={repository.name}
-          className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hairline py-3.5"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 border-hairline py-3.5 not-first-of-type:border-t"
         >
           <GitBranch className="self-start text-muted" />
           <div className="min-w-60 flex-1">

@@ -82,10 +82,6 @@ export function Paths({
         </div>
         {duplicate && <p role="status">This path is already listed.</p>}
       </form>
-      <h3>
-        {projects ? "Projects" : "Resource folders"}
-        {paths.length > 0 && <em>{paths.length}</em>}
-      </h3>
       {!paths.length ? (
         <p className={placeholder}>
           {projects ? "No projects added yet." : "No extra folders added yet."}
@@ -97,21 +93,25 @@ export function Paths({
               projects && assignments.some((a) => a.target.project === p);
             const gone = projects && snapshot.missingProjects?.includes(p);
             return (
-              <div key={p} className={cn(line, "border-b border-line py-2")}>
+              <div
+                key={p}
+                className={cn(
+                  line,
+                  "border-b border-line py-2 first-of-type:mt-4",
+                )}
+              >
                 <Folder className="text-purple" />
                 <div className="min-w-0 flex-1">
                   <code title={p}>{short(p, home)}</code>
-                  {(gone || active) && (
-                    <small>
-                      {gone && "This folder is no longer there. "}
-                      {active &&
-                        "Remove its deployments before removing this project."}
-                    </small>
-                  )}
+                  {gone && <small>This folder is no longer there.</small>}
                 </div>
                 <button
                   className={danger}
-                  title="Remove from the list"
+                  title={
+                    active
+                      ? "Remove its deployments first"
+                      : "Remove from the list. The files stay."
+                  }
                   aria-label={"Remove " + short(p, home)}
                   disabled={busy || active}
                   onClick={() =>
@@ -125,7 +125,6 @@ export function Paths({
               </div>
             );
           })}
-          <p>Removing a folder from this list leaves its files alone.</p>
         </>
       )}
       {packages.length > 0 && (

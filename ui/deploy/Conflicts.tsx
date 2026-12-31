@@ -122,7 +122,7 @@ export function Conflicts({
       })}
       {open.length > 0 && !open.every((c) => c.both) && (
         <p className="mt-2 mb-0 text-xs">
-          A replaced version moves to History, and Restore puts it back.
+          You can put a replaced version back in History.
         </p>
       )}
     </section>

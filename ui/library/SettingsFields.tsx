@@ -16,10 +16,7 @@ type Props = {
 export function SettingsFields({ fields, changes, change }: Props) {
   return (
     <>
-      <p>
-        These settings apply to this file. Project trust, profiles and managed
-        policies may override them. Use the text editor for other values.
-      </p>
+      <p>Project trust, profiles and managed policies can override these.</p>
       {fields.map(({ key, label, choices, value }) => {
         const original = value ?? "";
         const selected = changes[key] ?? original;

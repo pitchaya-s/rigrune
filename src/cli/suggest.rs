@@ -556,14 +556,6 @@ fn show(c: &Client, plan: &Plan, scan: &Value) -> Result<()> {
             "\n  Adds about {weights} to the start of a session"
         ))?;
     }
-    if plan.fits().any(|fit| !list(fit, "picks").is_empty()) {
-        write_line(match plan.folder() {
-            Some(_) => {
-                "  Percentages are from public projects on GitHub that use the same technology"
-            }
-            None => "  Percentages are from public projects on GitHub",
-        })?;
-    }
     let absent = list(project, "absent").iter().take(5);
     let absent = absent.map(|one| {
         let get = match (&one["from"], &one["url"]) {
@@ -587,6 +579,10 @@ fn show(c: &Client, plan: &Plan, scan: &Value) -> Result<()> {
     if !absent.is_empty() {
         write_line("\n  Other projects have these, and your library doesn't:")?;
         deploy::columns(&absent)?;
+    }
+    let percent = |row: &[String; 3]| row.iter().any(|cell| cell.contains('%'));
+    if rows.iter().chain(&best).chain(&absent).any(percent) {
+        write_line("\n  Percentages are of public projects on GitHub")?;
     }
     Ok(())
 }

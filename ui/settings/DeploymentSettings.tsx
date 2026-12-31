@@ -9,14 +9,14 @@ const methods = [
     name: "Live link",
     icon: Link2,
     description:
-      "Link to the original. Source edits appear immediately at every linked destination.",
+      "Edits to the original show up at once wherever it is deployed.",
   },
   {
     copy: true,
     name: "Copy",
     icon: Copy,
     description:
-      "Keep a separate copy. To apply source edits, rescan and review the update in Deploy.",
+      "Edits to the original wait until you review the update in Deploy.",
   },
 ];
 
@@ -73,7 +73,7 @@ export function DeploymentSettings({ snapshot, busy, save }: CatalogSettings) {
         {!copy && copyIntoProjects !== undefined && (
           <Choice
             title="Copy into projects"
-            description="Links only work on this machine. Turn this on to commit what you deploy into a repository."
+            description="Links only work on this machine. Copies can go into the repository."
             on={copyIntoProjects}
             busy={busy}
             set={(on) =>
@@ -86,7 +86,7 @@ export function DeploymentSettings({ snapshot, busy, save }: CatalogSettings) {
         {hide !== undefined && (
           <Choice
             title="Hide from Git"
-            description="Git ignores everything RigRune puts into your projects, but only on this machine. A project's own .gitignore stays as it is."
+            description="Git on this machine ignores what RigRune puts into your projects. Their .gitignore files stay as they are."
             on={hide ?? !(copy || copyIntoProjects)}
             busy={busy}
             set={(on) =>
@@ -99,9 +99,8 @@ export function DeploymentSettings({ snapshot, busy, save }: CatalogSettings) {
       </div>
       <p className="mt-5">
         Existing deployments keep their method. To switch one, remove it and
-        deploy again. MCP servers still use the harness configuration file.
+        deploy again.
       </p>
-      <p>RigRune checks for local edits before replacing or removing a copy.</p>
     </>
   );
 }

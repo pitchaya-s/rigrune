@@ -1,5 +1,5 @@
 import { ChevronDown, Minus, SlidersHorizontal } from "lucide-react";
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import {
   ContextMenu,
   type MenuAnchor,
@@ -32,7 +32,6 @@ import {
   firstHeadCell,
   groupHead,
   headCell,
-  lead,
   matrix,
   gridRowHead,
   stagedBar,
@@ -53,11 +52,13 @@ const marks = {
 /** One config for every harness, and what each of them has now. */
 export function Config({
   station,
+  header,
   setBusy,
   changed,
   setReceipt,
 }: {
   station: Station;
+  header: (buttons?: ReactNode) => ReactNode;
   setBusy: (busy: boolean) => void;
   changed: (station: Station) => void;
   setReceipt: (text: string) => void;
@@ -100,26 +101,38 @@ export function Config({
   );
   if (review)
     return (
-      <DeploymentReview
-        plans={[review]}
-        back={() => setReview(undefined)}
-        applied={() => {
-          setReview(undefined);
-          setDraft({});
-          setReceipt("Saved. You can undo this in History.");
-        }}
-        setBusy={setBusy}
-        changed={changed}
-      />
+      <>
+        {header()}
+        <DeploymentReview
+          plans={[review]}
+          back={() => setReview(undefined)}
+          applied={() => {
+            setReview(undefined);
+            setDraft({});
+            setReceipt("Saved. You can undo this in History.");
+          }}
+          setBusy={setBusy}
+          changed={changed}
+        />
+      </>
     );
-  if (!found) return problem || null;
+  if (!found)
+    return (
+      <>
+        {header()}
+        {problem}
+      </>
+    );
   const { cells, shared, own } = found;
   const tidy = (text: string) => text.replaceAll(data.home + "/", "~/");
   if (found.problem)
     return (
-      <p role="alert" className={alert}>
-        <Prose>{`Can't read the config. ${tidy(found.problem)}`}</Prose>
-      </p>
+      <>
+        {header()}
+        <p role="alert" className={alert}>
+          <Prose>{`Can't read the config. ${tidy(found.problem)}`}</Prose>
+        </p>
+      </>
     );
 
   const set = visible.flatMap(({ name }) =>
@@ -139,6 +152,7 @@ export function Config({
   if (!names.length)
     return (
       <>
+        {header()}
         {problem}
         {problems}
         <div className={cn(empty, "max-w-[430px]")}>
@@ -438,16 +452,9 @@ export function Config({
   ));
   return (
     <>
-      {problem}
-      {problems}
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className={cn(lead, "mb-0 min-w-60 flex-1")}>
-          Choose a value once, and RigRune writes it into the settings of every
-          harness, under the name it has there. A harness can also have a value
-          of its own.
-        </p>
+      {header(
         <button
-          className={cn(outline, "ml-auto")}
+          className={outline}
           aria-haspopup="menu"
           aria-expanded={menu?.key === "copy"}
           onClick={(e) =>
@@ -463,8 +470,10 @@ export function Config({
         >
           Copy from
           <ChevronDown />
-        </button>
-      </div>
+        </button>,
+      )}
+      {problem}
+      {problems}
       {drifted.length > 0 && !changes.length && (
         <div
           className={cn(

@@ -194,8 +194,8 @@ export function Diagnostics({
                 </>
               )}
               <p className="text-muted">
-                The test runs this server with your access to files and lists
-                its tools without calling them. Read its command first.
+                The test runs this server with your access to files. Read its
+                command first.
               </p>
             </>
           )}

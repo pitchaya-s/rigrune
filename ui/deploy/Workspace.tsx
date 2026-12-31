@@ -178,7 +178,7 @@ export function Workspace({
   );
   return (
     <fieldset className="min-w-0 border-0 p-0 wrap-anywhere" disabled={busy}>
-      {mode !== "Deploy" ? (
+      {mode === "Config" ? null : mode !== "Deploy" ? (
         <PageHeader scrolls title={pages[mode][0]} below={messages}>
           {mode === "Permissions" &&
             listed &&
@@ -311,6 +311,11 @@ export function Workspace({
       )}
       {mode === "Config" && (
         <Config
+          header={(buttons) => (
+            <PageHeader scrolls title={pages.Config[0]} below={messages}>
+              {buttons}
+            </PageHeader>
+          )}
           key={hostKey(current.machine)}
           station={current}
           setBusy={setBusy}

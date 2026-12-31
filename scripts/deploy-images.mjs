@@ -285,7 +285,7 @@ try {
 
   await page.setViewportSize({ width: 1320, height: 800 });
   await go("Deploy", "Everywhere");
-  const legend = page.getByText("You can review the changes before");
+  const legend = page.locator("main:visible .legend");
   await legend.waitFor();
   const end = await legend.boundingBox();
   await capture("grid", await top(Math.ceil(end.y + end.height + 24)));

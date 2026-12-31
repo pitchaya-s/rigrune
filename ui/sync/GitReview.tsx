@@ -269,7 +269,7 @@ function About({
           {used.join(". ")}.{" "}
           <span className="text-muted">
             {incoming
-              ? "RigRune can suggest the same here. Nothing is deployed until you review it."
+              ? "RigRune can suggest the same here."
               : "Your other computers can suggest the same. Turn this off under Change what syncs."}
           </span>
         </>,
@@ -738,11 +738,6 @@ export function GitReview({
   };
   const get = going(incoming, hold.incoming ?? []).length;
   const send = going(outgoing, hold.outgoing ?? []).length;
-  const waiting = incoming.length + outgoing.length - get - send;
-  const parts = [
-    get && counted(get, "change") + " to get",
-    send && (get ? send : counted(send, "change")) + " to send",
-  ].filter(Boolean);
   const kept = sameHold(hold, plan.hold ?? {});
   return (
     <>
@@ -761,8 +756,7 @@ export function GitReview({
                   ? "The config"
                   : "One resource"
               : "Some things"}{" "}
-            changed on both sides. Choose which version to keep, then review
-            every change.
+            changed on both sides. Choose which version to keep.
           </p>
           {conflicts.map((conflict) => (
             <ConflictCard
@@ -788,15 +782,8 @@ export function GitReview({
       ) : (
         <>
           <p className={lead}>
-            {parts.length > 0
-              ? parts.join(" and ") +
-                (waiting ? `, and ${waiting} on hold` : "")
-              : "Everything new is on hold"}
-            .{" "}
-            {plan.hold &&
-              "Untick a change to leave it out. It stays on hold in later syncs until you tick it again. "}
-            Changes to files on this computer go in History, where you can undo
-            them. Nothing is deployed.
+            {plan.hold && "A change you untick stays on hold. "}Nothing is
+            deployed.
           </p>
           {joined.length > 0 && (
             <p className={cn(change, "mb-0")}>

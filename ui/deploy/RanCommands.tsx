@@ -152,8 +152,7 @@ export function RanCommands({
         <div className="mr-auto">
           {title}
           <p className="m-0 mt-1 text-sm text-muted">
-            From the session logs of the last {ran.days} days, by how each
-            command starts. Nothing is saved.
+            In the last {ran.days} days
           </p>
         </div>
         {all && ran.commands.length > FIRST && (

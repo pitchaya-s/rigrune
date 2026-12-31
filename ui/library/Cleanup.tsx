@@ -155,10 +155,9 @@ export function Cleanup({
       className="flex max-h-[calc(90vh/var(--ui-scale))] w-[min(940px,calc(94vw/var(--ui-scale)))] flex-col overflow-hidden"
     >
       <p className="mt-0 mb-3.5 max-w-[78ch] text-sm leading-relaxed text-muted">
-        Most harnesses read the same folder, so a skill there loads in all of
-        them. RigRune moves these to its library and deploys each one only where
-        it’s ticked, from the collection {KEPT}. Ticks show where you used it in
-        the last {activity.days} days.
+        These move to your library, and each is deployed only where it’s ticked,
+        from the collection {KEPT}. The ticks show where you used it in the last{" "}
+        {activity.days} days.
       </p>
       <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-line">
         <table

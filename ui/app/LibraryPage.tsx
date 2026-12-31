@@ -242,7 +242,7 @@ export function LibraryPage({
           <div className={cn(line, "mx-6.5 mt-0 mb-3 gap-6 max-[1150px]:mx-4")}>
             <p className="m-0 text-sm text-muted">
               {subset.length
-                ? `These load in every session and have no recorded use in the last ${activity.days} days. Select one to see which harnesses don’t use it.`
+                ? `Loaded in every session, with no recorded use in the last ${activity.days} days.`
                 : `Everything here was used in the last ${activity.days} days, but some skills load in harnesses that don’t use them.`}
             </p>
             {skills.length > 0 && (

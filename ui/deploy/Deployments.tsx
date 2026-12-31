@@ -210,7 +210,7 @@ export function Deployments({
           <h2>Nothing to deploy yet</h2>
           <p>
             {start.find
-              ? "Your library is empty. Discover starts with what public projects like yours use. You can also add a folder of skills."
+              ? "Your library is empty. Find skills in Discover, or add a folder of your own."
               : "Put skills, MCP servers and other files in a collection. Then choose the harnesses and projects that get it."}
           </p>
           <div className="mt-1 flex flex-wrap justify-center gap-2">

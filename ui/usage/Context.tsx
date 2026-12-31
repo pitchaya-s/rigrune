@@ -164,8 +164,8 @@ export function Context({
         ),
       )}
       <p className="mt-0 mb-4 max-w-[80ch] text-sm text-muted">
-        Estimated tokens your files and plugins add to every session
-        {place ? " in this project" : ""}, before the first message.
+        Estimated tokens at the start of every session
+        {place ? " in this project" : ""}.
       </p>
       {!current ? (
         <p className={placeholder}>
@@ -294,12 +294,8 @@ export function Context({
             })}
           </div>
           <p className="mt-3 text-xs text-muted">
-            About four characters make a token. Skills, agents and commands add
-            their name and description, and Codex lists skills by name and
-            location only. Instructions add their full text. Each MCP server
-            decides what its tools add, so test its connection to see. Turn a
-            plugin off with <code>/plugin</code> in Claude Code. The harness’s
-            own prompt isn’t included.
+            Not counted: the harness’s own prompt, and the tools of MCP servers.
+            Test a server’s connection to see what its tools add.
           </p>
         </>
       )}

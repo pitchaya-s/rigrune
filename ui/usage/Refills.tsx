@@ -105,8 +105,7 @@ export function RefillHistory({
       )}
       {!rows.length ? (
         <p className="m-0 text-sm text-muted">
-          Nothing yet. RigRune notes when a limit refills each time it reads
-          your accounts.
+          Refills show up here once RigRune sees one.
         </p>
       ) : (
         <>

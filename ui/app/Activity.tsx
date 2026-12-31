@@ -46,10 +46,7 @@ export function Activity({
               {short(path, snapshot.home)}
             </code>
           ))}
-          <p>
-            Restoring puts back what was here before. It stops if any of these
-            files has changed since.
-          </p>
+          <p>This stops if any of these files has changed since.</p>
           <button
             className={cn(outline, "mt-3.5")}
             disabled={busy}

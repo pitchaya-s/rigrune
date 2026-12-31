@@ -309,7 +309,7 @@ export default function Editor({ home, machine, item, done, lock }: Props) {
                         : review
                           ? doc.linked
                             ? `Review the changes. They go to ${short(doc.linked, home)}, where this link leads.`
-                            : "Review the highlighted changes before saving."
+                            : ""
                           : dirty
                             ? "Unsaved changes"
                             : fieldsOpen

@@ -247,7 +247,7 @@ try {
     };
   });
   await page.reload();
-  await page.getByText("pr-review", { exact: true }).first().waitFor();
+  await page.getByText("api-errors", { exact: true }).first().waitFor();
   // An edge, so that a picture doesn't run into a page of the same color.
   await page.addStyleTag({
     content:
@@ -574,7 +574,10 @@ try {
   await capture("sessions");
   await trials(page);
   await go("Library", "All resources");
+  // The list only draws the rows in view.
+  await page.getByLabel("Search resources").fill("release-notes");
   await page.getByText("release-notes", { exact: true }).first().click();
+  await page.getByLabel("Search resources").fill("");
   await page.getByRole("button", { name: "More actions" }).first().click();
   await page.getByRole("menuitem", { name: "Test with prompts…" }).click();
   await page

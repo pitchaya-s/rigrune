@@ -22,7 +22,7 @@ export function popularity(share: Share) {
   const percent = Math.round(share.share) + "% of";
   return share.with
     ? `${percent} projects with ${share.with}`
-    : `${percent} all projects`;
+    : `${percent} public projects`;
 }
 
 /** The most chosen first, with few from the same repository near the top. */

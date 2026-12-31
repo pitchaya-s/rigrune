@@ -86,11 +86,9 @@ export function Agents({
           <div className="min-w-0 flex-1">
             <b className="block">RigRune skill</b>
             <p className="mt-1 mb-0 text-sm leading-relaxed text-muted">
-              An ordinary skill that shows your agents how to find, install and
-              deploy resources for you, and how to start another harness as a
-              subagent. Each harness's own permissions decide what they may do
-              without asking. Codex chooses skills by name, so mention RigRune
-              there.
+              Shows your agents how to find, install and deploy resources for
+              you, and how to start another harness as a subagent. Each
+              harness's own permissions decide what they may do without asking.
             </p>
           </div>
           <button
@@ -119,8 +117,7 @@ export function Agents({
       <li className="p-4">
         <b className="block">Start a harness with a collection</b>
         <p className="mt-1 mb-0 text-sm leading-relaxed text-muted">
-          Run this in a terminal to give a harness a collection for one session,
-          without deploying it. Your agents can do the same to hand over a task.
+          For one session in a terminal, without deploying it.
         </p>
         <div className="mt-3 flex items-center gap-2 rounded-lg bg-bg py-1 pr-1 pl-3">
           <code className="min-w-0 flex-1 bg-transparent p-0 text-sm wrap-anywhere">

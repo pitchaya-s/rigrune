@@ -304,14 +304,6 @@ export function DeploymentGrid({
       )}
       <ShowMore total={listed.length} shown={drawn.length} show={setLimit} />
       {listed.length > 0 && <GridLegend seen={model.seen} />}
-      {!bare && (
-        <p className="mx-0.5 mt-3 mb-0 text-sm">
-          {foldable && "Select a collection to show or hide its locations. "}
-          Select a cell to deploy a collection there, or{" "}
-          {foldable ? "a location" : "a row's name"} to deploy it to every
-          harness. You can review the changes before anything is written.
-        </p>
-      )}
       {menu && (
         <DeploymentMenu
           menu={menu}

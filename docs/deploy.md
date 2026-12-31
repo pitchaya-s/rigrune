@@ -61,7 +61,7 @@ A new worktree has only what's committed, so a deployment you didn't commit isn'
 
 Each circle beside a collection is one harness. Select it to change only that harness. A dashed circle is a staged change, and **Clear all** discards those. **…** opens the other actions, such as a time limit.
 
-The page says about how many tokens the collections take at the start of a session, because each harness lists the skills it has there.
+Beside **Deploy to** is about how many tokens every session starts with in each harness, with what loads from Home, because each one lists the skills it has there. **+2.1k** is what the staged changes add. See [how much to add](projects.md#how-much-to-add).
 
 ### See every place in one grid
 

@@ -35,8 +35,8 @@ export function HarnessSettings({ harnesses }: Pick<Snapshot, "harnesses">) {
   return (
     <>
       <div className={cn(line, "mb-3")}>
-        <span className="mr-auto text-sm text-muted tabular-nums">
-          {visible.length} of {ordered.length} shown
+        <span className="mr-auto text-sm text-muted">
+          Hiding a harness keeps its files and deployments.
         </span>
         <button
           className={outline}

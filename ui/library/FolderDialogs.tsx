@@ -63,10 +63,7 @@ export function NewFolder({ catalog, busy, close, move }: Props) {
           </div>
         </fieldset>
       )}
-      <p className="text-muted">
-        You can deploy the folder to deploy everything in it. What is deployed
-        now stays deployed.
-      </p>
+      <p className="text-muted">What is deployed now stays deployed.</p>
       <DialogActions cancel={close} busy={busy}>
         <button className={primary} disabled={busy || !folder || taken}>
           Create folder

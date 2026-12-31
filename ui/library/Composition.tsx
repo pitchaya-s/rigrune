@@ -67,9 +67,8 @@ export function Composition({
       disabled={busy}
     >
       <p>
-        What you add to {group}, and to collections inside it, is always
-        included. These rules add more or leave some out, and keep up as your
-        library changes. Deployments wait for your review.
+        These rules add to {group} or leave things out, and keep up as your
+        library changes.
       </p>
       <h3>Include collections</h3>
       <div className={members}>

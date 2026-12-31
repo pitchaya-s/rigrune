@@ -79,10 +79,7 @@ export function RootMappings({ snapshot, save, busy }: CatalogSettings) {
           Use custom directory
         </button>
       </div>
-      <h3>
-        Custom home directories
-        {Object.keys(roots).length > 0 && <em>{Object.keys(roots).length}</em>}
-      </h3>
+      {Object.keys(roots).length > 0 && <h3>Custom home directories</h3>}
       {Object.entries(roots).map(([dir, path]) => (
         <button
           className="w-full justify-start wrap-anywhere"
@@ -96,9 +93,6 @@ export function RootMappings({ snapshot, save, busy }: CatalogSettings) {
           ~/{dir} → {path}
         </button>
       ))}
-      {!Object.keys(roots).length && (
-        <p>All harnesses use their default directories.</p>
-      )}
     </>
   );
 }

@@ -1,10 +1,10 @@
 import { ChevronRight, FolderGit2, RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   alert,
   change,
   cn,
-  line,
   option,
   outline,
   placeholder,
@@ -39,9 +39,12 @@ export function Updates({
   machine,
   snapshot,
   review,
+  corner,
 }: {
   machine: Machine;
   snapshot: Snapshot;
+  /** The right side of the header. */
+  corner: HTMLElement | null;
   review: (entry: Import, update?: Update) => void;
 }) {
   const [results, setResults] = useState<Record<string, Result>>({});
@@ -65,25 +68,23 @@ export function Updates({
   if (!imports.length)
     return (
       <p className={cn(change, placeholder)}>
-        Nothing here was installed from GitHub yet. What you install in Discover
-        appears here when you want to update it.
+        Nothing here was installed from GitHub yet.
       </p>
     );
   return (
     <>
-      <div className={cn(line, "mb-3")}>
-        <p className="m-0">
-          Resources installed from GitHub stay at the commit you installed.
-        </p>
-        <button
-          className={cn(outline, "shrink-0")}
-          disabled={checking}
-          onClick={() => void check()}
-        >
-          <RefreshCw className={checking ? "animate-spin" : undefined} />
-          {checking ? "Checking…" : "Check for updates"}
-        </button>
-      </div>
+      {corner &&
+        createPortal(
+          <button
+            className={outline}
+            disabled={checking}
+            onClick={() => void check()}
+          >
+            <RefreshCw className={checking ? "animate-spin" : undefined} />
+            {checking ? "Checking…" : "Check for updates"}
+          </button>,
+          corner,
+        )}
       {imports.map((entry) => {
         const result = results[entry.path];
         const failed = typeof result === "object" && "error" in result;

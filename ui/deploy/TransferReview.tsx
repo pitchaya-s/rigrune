@@ -128,9 +128,8 @@ export function CopyReview({
         Copy {what} to {target}
       </h2>
       <p className={lead}>
-        {rows.length === 1 ? "It goes" : "They go"} into the library on {target}{" "}
-        and nothing is deployed. Look through the files for passwords and
-        private details first, because all of it is copied.
+        Look through the files for passwords and private details first. All of
+        it goes into the library on {target}.
       </p>
       <div className="mb-4 w-72">
         <CollectionField

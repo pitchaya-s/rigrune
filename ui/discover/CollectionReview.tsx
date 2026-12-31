@@ -90,15 +90,15 @@ export function CollectionReview({
       </button>
       <p>
         {sharing
-          ? "Read this through and take out any passwords, keys and private addresses. Whoever gets it can paste it into Discover, under Import JSON."
-          : "Read every file and server command before you save them. You can edit the text here."}
+          ? "Take out any passwords, keys and private addresses. Whoever gets this can paste it into Discover, under Import JSON."
+          : "Read every file and server command before you save them."}
       </p>
       {hidden && review !== hidden.original && (
         <div role="status" className={cn(alert, "mb-3")}>
           <p className="mt-0 mb-1.5">
-            RigRune took out what looks like{" "}
-            {hidden.secrets.length === 1 ? "a secret" : "secrets"}. The text
-            reads <code>[hidden]</code> there.
+            What looks like{" "}
+            {hidden.secrets.length === 1 ? "a secret" : "secrets"} now reads{" "}
+            <code>[hidden]</code>.
           </p>
           <ul className="m-0 max-h-32 list-none space-y-0.5 overflow-y-auto p-0">
             {hidden.secrets.map(({ path, line, what }) => (
@@ -137,13 +137,7 @@ export function CollectionReview({
       {sharing && several && (
         <>
           <h3>Or send it to one of your machines</h3>
-          {chosen && (
-            <p>
-              Merging reuses resources that are already there and adds the rest.
-              Tags, collections and deployments on that machine stay as they
-              are.
-            </p>
-          )}
+          {chosen && <p>Only what that machine doesn't have yet is added.</p>}
         </>
       )}
       {(!sharing || several) && (
@@ -201,9 +195,8 @@ export function CollectionReview({
           )}
           {prior && (
             <p>
-              Tags, collections and deployments stay as they are, and Deploy &
-              sync offers each deployment the update. You can't update files
-              that have been edited here. The old files stay on disk.
+              Deploy then offers each deployment the update. Files you edited
+              here can't be updated.
             </p>
           )}
           {plan ? (

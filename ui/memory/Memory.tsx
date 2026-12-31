@@ -276,8 +276,8 @@ export function Memory({
               <h2>No notes yet</h2>
               <p>
                 {found.off
-                  ? "Memory is off in Claude Code's settings. Turn it on there with /memory, and what it learns about your projects shows up here."
-                  : "As you work, Claude Code writes down what it learns about each project: how you like things done, decisions, where to look things up. Its notes show up here."}
+                  ? "Memory is off in Claude Code's settings. Turn it on there with /memory."
+                  : "What Claude Code writes down about your projects as you work shows up here."}
               </p>
             </div>
           )}

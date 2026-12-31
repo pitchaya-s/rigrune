@@ -36,9 +36,8 @@ export function Budgets({
       <section className={panel}>
         <h2>Monthly budget</h2>
         <p>
-          RigRune warns you as the month's estimate gets close. It uses the
-          costs your harnesses record, then the rates below. Subscriptions
-          aren't counted, and nothing stops at the limit.
+          Only a warning: nothing stops at the limit. Subscriptions aren't
+          counted.
         </p>
         <div className="grid grid-cols-2 gap-4">
           <label>
@@ -80,10 +79,8 @@ export function Budgets({
       <section className={cn(panel, "mt-4")}>
         <h2>Model rates</h2>
         <p>
-          USD per million tokens. Grey figures are public list prices from{" "}
+          USD per million tokens. Grey figures are list prices from{" "}
           {defaultPrices.source.split(" ")[0]}, updated {defaultPrices.updated}.
-          Enter your own rate to replace one. Models without a rate are left out
-          of the estimate.
         </p>
         <div className="grid grid-cols-[2fr_1fr_1fr_1fr] gap-3 text-xs text-muted">
           {["Model", "Input", "Cached input", "Output"].map((v) => (

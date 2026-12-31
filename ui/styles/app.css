@@ -538,14 +538,23 @@
 }
 
 /* Browsers without scroll timelines leave the rule out. */
-.page-header {
+.page-header,
+.header-row {
   border-bottom: 1px solid transparent;
 }
 @supports (animation-timeline: scroll()) {
-  .page-header {
+  .page-header,
+  .header-row {
     animation: header-rule linear both;
     animation-timeline: scroll(nearest);
     animation-range: 0 8px;
+  }
+}
+/* A row that stays below the header has the rule instead. */
+main:has(.header-row) {
+  scroll-padding-top: calc(var(--head) + 3.5rem);
+  & .page-header {
+    animation: none;
   }
 }
 

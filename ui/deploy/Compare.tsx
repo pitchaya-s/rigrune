@@ -37,7 +37,6 @@ import {
   dataCell,
   firstHeadCell,
   headCell,
-  lead,
   matrix,
   rowHead,
   tableButton,
@@ -273,7 +272,6 @@ export function Compare({ machines, enabled, add, setBusy, changed }: Props) {
   }
 
   const [here, there] = [machines[0], other].map(named);
-  const what = "skills, MCP servers, agents, commands and hooks";
   const controls = (
     <div className="mb-4 flex flex-wrap items-center gap-2.5">
       <span>Compare {here} with</span>
@@ -305,10 +303,6 @@ export function Compare({ machines, enabled, add, setBusy, changed }: Props) {
   if (!found)
     return (
       <>
-        <p className={lead}>
-          Find the {what} that differ between two machines, and copy them either
-          way.
-        </p>
         {controls}
         {message}
       </>

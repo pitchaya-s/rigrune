@@ -6,6 +6,8 @@
 - **Test with prompts** can use another model than the usual one in each harness, and so can `rigrune test` with `--model`.
 - The model in **Config** comes from a list of what the harness offers, instead of only a text field. `rigrune harness models codex` prints that list.
 - When a harness can't answer, RigRune shows its reason, such as a used-up limit. With Codex it showed the end of the question.
+- [How many tokens every session starts with](https://pitchaya-s.github.io/rigrune/projects/#how-much-to-add) stands out on the Deploy page. It is in large type beside **Deploy to**, stays in view while you scroll, and shows what your staged changes add. Every suggested skill has its own number too.
+- Pages say less. Sentences that repeated the heading or the controls below them are gone from Deploy, Discover, Settings, Usage and the dialogs, and the ones that warn you or explain a consequence are shorter.
 - **Add all** on the Deploy page adds every suggestion in its section and says how many they are. It was **Add these 10**, which left out what **Show more** opens.
 - A review says **Hide** and how many skills when a harness such as Kilo Code or OpenCode won't show what you only deploy to others. Their names are on two lines until you open the row. They filled a narrow column down the page.
 

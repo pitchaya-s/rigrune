@@ -182,11 +182,11 @@ export function CollectionRow({
           />
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-baseline gap-2">
-              <span className="truncate font-medium text-ink">
+              <span className="max-w-full flex-none truncate font-medium text-ink">
                 {leafOf(group)}
               </span>
               {!depth && folderOf(group) && (
-                <small className="min-w-0 shrink-99 truncate text-xs font-normal text-muted">
+                <small className="min-w-0 truncate text-xs font-normal text-muted">
                   {folderOf(group)}
                 </small>
               )}
@@ -198,27 +198,6 @@ export function CollectionRow({
             )}
           </span>
         </button>
-        <span className="flex-none text-right text-xs whitespace-nowrap text-muted tabular-nums">
-          {folder
-            ? count(children.length, "collection")
-            : some
-              ? `${kept.size} of ${count(members.length)}`
-              : count(members.length)}
-          {weight > 0 && (
-            <small
-              className="block text-2xs"
-              title={columns
-                .map((h) => {
-                  let sum = 0;
-                  for (const id of kept) sum += tokens[id]?.[h] ?? 0;
-                  return `${h}: about ${tokenCount(sum)} tokens`;
-                })
-                .join("\n")}
-            >
-              {tokenCount(weight)} tokens
-            </small>
-          )}
-        </span>
         {more.length > 0 && (
           <button
             className="h-7 min-h-7 flex-none px-2 py-0 text-xs text-muted hover:text-ink"
@@ -228,25 +207,43 @@ export function CollectionRow({
             Add {more.length} more that {more.length === 1 ? "fits" : "fit"}
           </button>
         )}
-        {section === "search" && (
-          <span className="flex w-29 flex-none justify-end">
-            {hits && addable && hits.length < members.length && (
-              <button
-                className="h-7 min-h-7 px-2 py-0 text-xs text-muted hover:text-ink"
-                title={hits.map((id) => items.get(id)?.name).join("\n")}
-                onClick={() =>
-                  shelf.add(
-                    group,
-                    members.filter((id) => !hits.includes(id)),
-                  )
-                }
-              >
-                Add only{" "}
-                {hits.length === 1 ? "that one" : `those ${hits.length}`}
-              </button>
-            )}
-          </span>
+        {hits && addable && hits.length < members.length && (
+          <button
+            className="h-7 min-h-7 flex-none px-2 py-0 text-xs text-muted hover:text-ink"
+            title={hits.map((id) => items.get(id)?.name).join("\n")}
+            onClick={() =>
+              shelf.add(
+                group,
+                members.filter((id) => !hits.includes(id)),
+              )
+            }
+          >
+            Add only {hits.length === 1 ? "that one" : `those ${hits.length}`}
+          </button>
         )}
+        <span className="min-w-22 flex-none text-right text-xs whitespace-nowrap text-muted tabular-nums">
+          {weight > 0 && (
+            <span
+              className="block font-medium text-ink"
+              title={columns
+                .map((h) => {
+                  let sum = 0;
+                  for (const id of kept) sum += tokens[id]?.[h] ?? 0;
+                  return `${h}: about ${tokenCount(sum)} tokens`;
+                })
+                .join("\n")}
+            >
+              {tokenCount(weight)} tokens
+            </span>
+          )}
+          <small className={weight > 0 ? "text-2xs" : "text-xs"}>
+            {folder
+              ? count(children.length, "collection")
+              : some
+                ? `${kept.size} of ${count(members.length)}`
+                : count(members.length)}
+          </small>
+        </span>
         <span
           className="flex flex-none items-center justify-end"
           style={{ width: socketsWidth(columns) }}

@@ -67,9 +67,18 @@ export function evidence({ name, what, file }: Reason) {
 
 /** How much to suggest. */
 export const levels = [
-  { value: "few", label: "Few" },
-  { value: "normal", label: "Normal" },
-  { value: "many", label: "Many" },
+  {
+    value: "few",
+    label: "Few",
+    about: "The first five, at most two for one technology",
+  },
+  { value: "normal", label: "Normal", about: "What suits this project" },
+  {
+    value: "many",
+    label: "Many",
+    about:
+      "Also what is about a small part of this project, or what fewer projects like it use",
+  },
 ] as const;
 export type Level = (typeof levels)[number]["value"];
 

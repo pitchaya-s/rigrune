@@ -50,11 +50,12 @@ export function InboxReview({
   const remaining = items.length - ids.size;
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0" disabled={busy}>
-      <p>
-        {draft.length
-          ? "Grouped by names, skill descriptions, tags and saved filters. A resource can go in several collections, and nothing is deployed yet."
-          : "Nothing in the Inbox fits a group. Select resources there and choose Organize to group them yourself."}
-      </p>
+      {!draft.length && (
+        <p>
+          Nothing in the Inbox fits a group. Select resources there and choose
+          Organize to group them yourself.
+        </p>
+      )}
       <div className="max-h-[calc(56vh/var(--ui-scale))] overflow-y-auto border-line [&:not(:empty)]:border-y">
         {draft.map(({ title, group, rows, included }, i) => {
           const existing = catalog.groups.includes(group.trim());

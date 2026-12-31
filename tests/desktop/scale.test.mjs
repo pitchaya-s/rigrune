@@ -59,5 +59,6 @@ test("UI size scales the app, keeps menus anchored and resets with Appearance", 
   await field.getByText("125%").waitFor();
   await click("Restore defaults");
   await field.getByText("100% (default)").waitFor();
-  assert.equal((await field.boundingBox()).height, initial);
+  const restored = (await field.boundingBox()).height;
+  assert.ok(Math.abs(restored - initial) < 0.01);
 });

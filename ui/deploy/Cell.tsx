@@ -220,7 +220,7 @@ export function MarkIcon({ mark }: { mark: Mark }) {
 export function GridLegend({ seen }: { seen: Set<Mark> }) {
   return (
     <div
-      className="mx-0.5 mt-2.5 mb-0 flex flex-wrap gap-x-4.5 gap-y-1.5 text-xs text-muted [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.75"
+      className="legend mx-0.5 mt-2.5 mb-0 flex flex-wrap gap-x-4.5 gap-y-1.5 text-xs text-muted [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.75"
       aria-hidden="true"
     >
       {(Object.keys(marks) as Mark[])

@@ -18,9 +18,8 @@ export function ProjectFiles({
   return (
     <>
       <p>
-        A project can list the skills, agents, commands and MCP servers it needs
-        in a file named <code>apm.yml</code>. RigRune installs them into a
-        collection and deploys it to that project.
+        Installs what a project lists in its <code>apm.yml</code>, and deploys
+        it there.
       </p>
       {projectFiles.map(({ path, group }) => (
         <button key={path} className={option} onClick={() => open(path)}>
@@ -59,9 +58,6 @@ export function ProjectFiles({
           </button>
         </div>
       </form>
-      <p>
-        To write the file, choose Save to a project in the menu of a collection.
-      </p>
     </>
   );
 }

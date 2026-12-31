@@ -258,12 +258,12 @@ export function SkillReview({
               line={spot}
             />
           </div>
-          <p className="text-sm text-muted">
+          <p className="text-sm text-muted empty:hidden">
             {update
-              ? "Your tags, collections and deployments stay as they are. Deploy then offers each deployment the update. Files you edited here can't be updated."
+              ? "Deploy then offers each deployment the update. Files you edited here can't be updated."
               : result.kind && !selected
-                ? `This saves the ${what} to your library. Deploying it to a harness that uses another format translates it.`
-                : `This saves every file of the ${selected || "skill"} to your library. Deploy from there to use ${selected ? "them" : "it"} in a harness.`}
+                ? "Deploying it to a harness that uses another format translates it."
+                : ""}
           </p>
         </>
       )}

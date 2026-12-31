@@ -89,7 +89,9 @@ RigRune does this on your machine and sends nothing, unless you ask a harness.
 
 ### How much to add
 
-The page says about how many tokens the collections take at the start of every session, because each harness lists the skills it has there. That list has a limit, so a project that uses a lot may fit more than its harness can take in:
+Beside **Deploy to** is about how many tokens every session starts with in each harness, because each one lists the skills it has there. The number follows what you add and stays in view, and **+2.1k** is what the staged changes add. Each skill and collection shows its own.
+
+That list has a limit, so a project that uses a lot may fit more than its harness can take in:
 
 - Claude Code lists skills in 1% of the model's context. When they don't fit, it [leaves out descriptions](https://code.claude.com/docs/en/skills), starting with the skills you use least, and may not notice when one of them would help. The page says when that happens with every model.
 - Codex lists names and places in 2% of the context. When they don't fit, it [leaves out skills](https://learn.chatgpt.com/docs/build-skills) and shows a warning.

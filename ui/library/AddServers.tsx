@@ -126,8 +126,7 @@ export function AddServers({
         !servers.length &&
         !setup && (
           <p className="my-3 text-sm text-muted">
-            Paste what the server's setup page gives you. RigRune reads it and
-            doesn't run anything.
+            Paste what the server's setup page gives you. Nothing in it runs.
           </p>
         )
       )}

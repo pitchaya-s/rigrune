@@ -169,7 +169,6 @@ test("a project shows the collections that suit it", async (t) => {
   left.execute({ action: "save", catalog, version });
   await page.reload();
   await go("Deploy", "project");
-  await page.getByText("Uses React").waitFor();
   await click("Codex");
   await page
     .getByRole("region", { name: "Suggested for this project" })

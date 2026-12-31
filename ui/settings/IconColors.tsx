@@ -27,10 +27,6 @@ export function IconColorSettings() {
           </button>
         )}
       </div>
-      <p className="mt-1 mb-2">
-        Set a color for each resource type. A color you gave a single resource
-        stays.
-      </p>
       {(Object.keys(typeNames) as Kind[]).map((kind) => {
         const name = typeNames[kind];
         return (

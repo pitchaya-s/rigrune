@@ -136,16 +136,16 @@ export function Appearance() {
   return (
     <>
       <h3>Theme</h3>
-      <div role="group" aria-label="Theme" className="grid grid-cols-3 gap-3">
+      <div
+        role="group"
+        aria-label="Theme"
+        className="mb-2 grid grid-cols-3 gap-3"
+      >
         {themes.map((s) => (
           <Preview key={s} scheme={s} />
         ))}
       </div>
-      <p>System follows your computer’s light or dark mode.</p>
-      <Row
-        title="UI size"
-        description="Scale text, icons and controls throughout RigRune."
-      >
+      <Row title="UI size">
         <SelectField
           label="UI size"
           className="w-38"
@@ -198,26 +198,14 @@ export function Interface() {
   const { counts, inspector, compact, confirmDelete } = usePreferences();
   return (
     <>
-      <Switch
-        title="Sidebar counts"
-        description="Show resource totals beside views and collections."
-        setting={counts}
-      />
+      <Switch title="Sidebar counts" setting={counts} />
       <Switch
         title="Details panel"
-        description="Show details for the selected resource. Selecting a row also opens this panel."
+        description="Selecting a resource opens it too."
         setting={inspector}
       />
-      <Switch
-        title="Compact library"
-        description="Reduce row spacing to fit more resources on screen."
-        setting={compact}
-      />
-      <Switch
-        title="Confirm resource deletion"
-        description="Ask before deleting resources from this device or a connected machine."
-        setting={confirmDelete}
-      />
+      <Switch title="Compact library" setting={compact} />
+      <Switch title="Confirm resource deletion" setting={confirmDelete} />
       <IconColorSettings />
       <h3>Keyboard shortcuts</h3>
       {Object.entries({
@@ -242,7 +230,7 @@ export function EditorSettings() {
   } = usePreferences();
   return (
     <>
-      <Row title="Font size" description="Applied to the source editor.">
+      <Row title="Font size">
         <div className={seg} role="group" aria-label="Font size">
           {fontSizes.map((n) => (
             <button
@@ -256,11 +244,7 @@ export function EditorSettings() {
           ))}
         </div>
       </Row>
-      <Switch
-        title="Wrap long lines"
-        description="Keep long lines in view without changing the file."
-        setting={wrap}
-      />
+      <Switch title="Wrap long lines" setting={wrap} />
       <h3>Preview</h3>
       <code
         className={cn(
@@ -284,17 +268,17 @@ export function PrivacySettings() {
     <>
       <Switch
         title="Hide secrets"
-        description="Take out passwords, keys and tokens when RigRune shows what an MCP server wrote, or when you share a collection. The text reads [hidden] there."
+        description="Shows [hidden] in place of passwords, keys and tokens in what an MCP server wrote, and in collections that you share."
         setting={hideSecrets}
       />
       <Switch
         title="Search sessions"
-        description="Keep a copy of the messages in your sessions on this computer, without secrets, so that Sessions can search them. Turning this off deletes the copy. The harnesses' own logs stay."
+        description="Keeps a copy of your messages on this computer, without secrets. Turning this off deletes the copy, and not the harnesses' own logs."
         setting={searchSessions}
       />
       <Switch
         title="Show private files"
-        description="Open files with sign-in and account details, such as ~/.claude.json, read-only. Avoid sharing your screen while one is open."
+        description="Opens files with sign-in and account details, such as ~/.claude.json, read-only."
         setting={showPrivate}
       />
     </>
@@ -349,7 +333,7 @@ export function WorkspaceSettings() {
       </Row>
       <Row
         title="Related skills per section"
-        description="Sets the preview size for “From the same repo” and “Similar skills”."
+        description="Under “From the same repo” and “Similar skills”."
       >
         <input
           className="w-24"
@@ -366,11 +350,7 @@ export function WorkspaceSettings() {
           onBlur={() => setDraft(undefined)}
         />
       </Row>
-      <Switch
-        title="Hide items in library"
-        description="Hide results that match a resource name in your library."
-        setting={hideOwned}
-      />
+      <Switch title="Hide items in library" setting={hideOwned} />
       <h3>Discover search sources</h3>
       {allSources.map((source) => (
         <Switch
@@ -401,7 +381,7 @@ export function WorkspaceSettings() {
       <h3>Usage</h3>
       <Switch
         title="Saved account switching"
-        description="Keep extra Codex, Claude Code and Antigravity sign-ins and choose which one new sessions use. Saved sign-ins go to your keyring when it is unlocked, or a private file on machines without one."
+        description="Keeps more than one Codex, Claude Code and Antigravity sign-in, in your keyring or in a private file on machines without one."
         setting={accountSwitching}
       />
     </>

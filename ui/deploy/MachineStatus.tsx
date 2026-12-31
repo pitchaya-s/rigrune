@@ -17,7 +17,7 @@ import {
   type Station,
 } from "./stations";
 import { cn, members, outline } from "../components/ui";
-import { card, lead } from "./styles";
+import { card } from "./styles";
 
 // Buttons beside a machine.
 const button = cn(outline, "min-h-8 text-xs");
@@ -65,12 +65,6 @@ export function MachineStatus({
     n + " " + (n === 1 ? one : one + "s");
   return (
     <>
-      <p className={lead}>
-        If a connection drops during a change, check its outcome here before you
-        try again. An offline list keeps the names of a machine's resources and
-        deployments on this computer, so you can look them up while it's
-        unreachable.
-      </p>
       {all.map((m) => {
         const station = stations.find((s) => s.machine.alias === m.alias);
         const pending = unfinished.filter((k) =>
@@ -81,6 +75,7 @@ export function MachineStatus({
             ? [
                 {
                   label: "Save offline list",
+                  title: "Look up its resources here while it's unreachable",
                   icon: <Download />,
                   onSelect: () =>
                     void run(async () => {
@@ -118,7 +113,7 @@ export function MachineStatus({
           <section
             key={m.alias}
             aria-label={label(m)}
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-hairline py-3.5"
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 border-hairline py-3.5 not-first-of-type:border-t"
           >
             <Icon className="self-start text-muted" />
             <div className="min-w-60 flex-1">
