@@ -1,7 +1,7 @@
 //! Suggest what suits each project and what suits any of them, and say what
 //! collections take up in a session.
 use super::{
-    Library,
+    Library, accounts,
     activity::weight::{self, Off},
     projects,
     storage::LockedLibrary,
@@ -10,7 +10,7 @@ use crate::{
     Catalog, State,
     deploy::Assignment,
     inventory::{Inventory, Resource, harnesses, parse_config, read_settings},
-    stack::{self, Fit, Found, Shelf},
+    stack::{self, Fit, Found, Here, Level, Shelf},
 };
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
@@ -130,15 +130,6 @@ fn weigh(home: &Path, catalog: &Catalog, inv: &Inventory, ids: &BTreeSet<&str>) 
     tokens.into_iter().collect()
 }
 
-/// The harnesses that have a collection in a project already, or from Home.
-fn have<'a>(all: &'a [Assignment], folder: Option<&Path>, group: &str) -> BTreeSet<&'a str> {
-    let here = loads(all, folder).filter(|a| {
-        let within = group.strip_prefix(&a.target.group);
-        within.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-    });
-    here.map(|a| a.target.harness.as_str()).collect()
-}
-
 /// What loads in a project, also from Home.
 fn loads<'a>(all: &'a [Assignment], folder: Option<&Path>) -> impl Iterator<Item = &'a Assignment> {
     all.iter().filter(move |a| {
@@ -151,7 +142,7 @@ impl Library {
     /// Read projects, and find what the library has for them and what public
     /// projects like them choose. This takes a moment, so the library is only
     /// locked to scan it.
-    pub(super) fn suggest(&self, folders: Option<Vec<PathBuf>>) -> Result<Value> {
+    pub(super) fn suggest(&self, folders: Option<Vec<PathBuf>>, level: Level) -> Result<Value> {
         let (inv, state) = {
             let state = LockedLibrary::open(&self.root)?.state;
             (self.look(&state), state)
@@ -171,16 +162,46 @@ impl Library {
         };
         let shelf = Shelf::new(catalog, &inv);
         let members = catalog.resolve(&inv, home)?;
+        // Which resources each deployment has.
+        let holds = |a: &Assignment| {
+            let without = a.excluded.clone().unwrap_or_default();
+            let all = members.get(&a.target.group).into_iter();
+            let all = all.flat_map(BTreeMap::keys).map(String::as_str);
+            all.filter(move |id| !without.contains(*id))
+        };
         let here = |folder: Option<&Path>| {
-            let all = loads(&state.assignments, folder);
-            all.map(|a| a.target.group.as_str()).collect()
+            let groups = loads(&state.assignments, folder);
+            let at = |place: &str| folder.is_some_and(|folder| Path::new(place) == folder);
+            let there = inv.items.iter().filter(|item| {
+                let mut places = item.locations.keys();
+                places.any(|place| place == "Home" || at(place))
+            });
+            let mut elsewhere = HashMap::new();
+            for a in &state.assignments {
+                if let Some(other) = a.target.project.as_deref()
+                    && Some(other) != folder
+                {
+                    elsewhere.extend(holds(a).map(|id| (id, other)));
+                }
+            }
+            // With most of a collection there, someone left out the rest.
+            let without = loads(&state.assignments, folder).filter_map(|a| {
+                let left = a.excluded.as_ref()?;
+                (holds(a).count() >= left.len()).then_some(left)
+            });
+            Here {
+                without: without.flatten().map(String::as_str).collect(),
+                groups: groups.map(|a| a.target.group.as_str()).collect(),
+                names: there.map(|item| (item.kind, &*item.name)).collect(),
+                elsewhere,
+            }
         };
         let found = crate::system::each(&folders, |folder| {
             let stack = stack::read(folder);
-            let found = shelf.suit(&stack, &members, &here(Some(folder)));
+            let found = shelf.suit(&stack, &members, &here(Some(folder)), level);
             (stack, found)
         });
-        let everywhere = shelf.everywhere(&here(None));
+        let everywhere = shelf.everywhere(&here(None), level);
         let ids = |fit: &Fit| {
             let all = members.get(fit.group).into_iter().flat_map(BTreeMap::keys);
             let all = all.map(String::as_str);
@@ -194,6 +215,16 @@ impl Library {
         let kinds = inv.items.iter().map(|item| (item.id.as_str(), item.kind));
         let kinds = kinds.collect::<HashMap<_, _>>();
         let harnesses = Harnesses::new(home, catalog);
+        // Those that have most of it in a project already, or from Home.
+        let have = |ids: &[&str], folder: Option<&Path>| {
+            let mut found = BTreeMap::<_, BTreeSet<&str>>::new();
+            for a in loads(&state.assignments, folder) {
+                let some = found.entry(a.target.harness.as_str()).or_default();
+                some.extend(holds(a).filter(|id| ids.contains(id)));
+            }
+            found.retain(|_, some| !some.is_empty() && some.len() * 2 >= ids.len());
+            found.into_keys().collect::<BTreeSet<_>>()
+        };
         let collection = |fit: &Fit, folder: Option<&Path>| {
             let ids = ids(fit);
             let mut counts = BTreeMap::<_, usize>::new();
@@ -213,7 +244,7 @@ impl Library {
                 "of": members.get(fit.group).map_or(0, BTreeMap::len),
                 "kinds": counts.collect::<BTreeMap<_, _>>(),
                 "tokens": total,
-                "have": have(&state.assignments, folder, fit.group),
+                "have": have(&ids, folder),
             })
         };
         let place = |folder: Option<&Path>, found: &Found| {
@@ -223,13 +254,23 @@ impl Library {
             };
             json!({
                 "harnesses": harnesses.at(&state, folder),
+                "best": found.best,
                 "collections": rows(&found.fits),
                 "absent": found.absent,
                 "missing": found.missing,
             })
         };
         let rows = folders.iter().zip(&found).map(|(folder, (stack, found))| {
-            let names = stack.techs.iter().map(|tech| tech.name);
+            // The same package can stand for "TanStack" and "TanStack Query".
+            let names = stack.techs.iter().filter(|tech| {
+                let mut others = stack.techs.iter();
+                !others.any(|other| {
+                    let rest = other.name.strip_prefix(tech.name);
+                    let same = (&other.what, &other.file) == (&tech.what, &tech.file);
+                    same && rest.is_some_and(|rest| rest.starts_with(' '))
+                })
+            });
+            let names = names.map(|tech| tech.name);
             let mut seen = BTreeSet::new();
             let mut row = place(Some(folder), found);
             row["folder"] = json!(folder);
@@ -237,8 +278,13 @@ impl Library {
             row["technologies"] = names.filter(|name| seen.insert(*name)).collect();
             row
         });
+        let installed = accounts::TOOLS.iter();
+        let installed = installed.filter(|(_, binary)| accounts::binary(home, binary).is_some());
         Ok(json!({
             "version": state.version,
+            "level": level,
+            // Those that can look for more.
+            "installed": installed.map(|(name, _)| *name).collect::<Vec<_>>(),
             "projects": rows.collect::<Vec<_>>(),
             "everywhere": place(None, &everywhere),
         }))

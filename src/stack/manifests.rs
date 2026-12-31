@@ -40,6 +40,7 @@ pub(super) enum Format {
     Image,
     Workflow,
     Terraform,
+    Extension,
 }
 
 pub(super) fn format(name: &str, folder: &str) -> Option<Format> {
@@ -54,6 +55,7 @@ pub(super) fn format(name: &str, folder: &str) -> Option<Format> {
         "pubspec.yaml" => Format::Pub,
         "build.gradle" | "build.gradle.kts" | "pom.xml" | "libs.versions.toml" => Format::Java,
         "mix.exs" => Format::Mix,
+        "manifest.json" => Format::Extension,
         "directory.packages.props" => Format::Dotnet,
         _ if stem.starts_with("requirements") && matches!(ending, "txt" | "in") => {
             Format::Requirements
@@ -248,6 +250,14 @@ pub(super) fn uses(format: Format, text: &str) -> Vec<Use> {
                 found.push((name.into(), true));
             }
             "action"
+        }
+        Format::Extension => {
+            // Web apps have a file with this name too.
+            let doc: Value = serde_json::from_str(text).unwrap_or_default();
+            if doc["manifest_version"].is_number() {
+                found.push(("extension".into(), false));
+            }
+            "browser"
         }
         Format::Terraform => {
             for line in text.lines() {

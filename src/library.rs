@@ -142,7 +142,7 @@ impl Library {
                     std::time::SystemTime::now(),
                 );
             }
-            Request::Suggest { folders } => return self.suggest(folders),
+            Request::Suggest { folders, level } => return self.suggest(folders, level),
             Request::Weigh { groups } => return self.weigh(&groups),
             Request::Commands { harnesses } => {
                 let catalog = LockedLibrary::open(&self.root)?.state.catalog;
@@ -155,6 +155,7 @@ impl Library {
             }
             Request::Sessions(request) => return self.sessions(request),
             Request::Project(request) => return self.project(request),
+            Request::Ask(request) => return self.ask(request),
             Request::Trial(request) => return self.trial(request),
             Request::Accounts { harnesses } => {
                 return accounts::report(&self.root, &self.home, harnesses.as_deref());
@@ -476,6 +477,7 @@ impl Session<'_> {
             | Request::Weigh { .. }
             | Request::Commands { .. }
             | Request::Sessions(_)
+            | Request::Ask(_)
             | Request::Trial(_)
             | Request::Project(_)
             | Request::Filter { .. }

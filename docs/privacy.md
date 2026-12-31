@@ -18,7 +18,7 @@ RigRune has no account, no telemetry and no crash reporting. It reads and writes
 
 Opening **Discover** also asks these sources about up to two broad topics from what you use, such as `frontend` or `testing`, to recommend something. The names of your resources stay on your machine.
 
-[Suggestions for a project](projects.md#how-rigrune-picks), also the ones in **Discover**, come from a table that is part of RigRune. RigRune reads the project on your machine and sends nothing. When you open or install a suggested skill, it asks GitHub for that one, like any other.
+[Suggestions for a project](projects.md#how-rigrune-picks), also the ones in **Discover**, come from a table that is part of RigRune. RigRune reads the project on your machine and sends nothing. When you [ask a harness for more](projects.md#ask-a-harness-for-more), its provider gets the start of the README, the package names, the names in the project's top folder, and names and descriptions from your library. When you open or install a suggested skill, it asks GitHub for that one, like any other.
 
 Others run these directories, not RigRune. Their results reflect their own ranking and moderation. Turn any of them off in **Settings → Workspace → Discover search sources**.
 

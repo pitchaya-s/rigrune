@@ -51,14 +51,15 @@ rigrune deploy Research codex --remove
 
 To give a project what suits it, run `rigrune project suggest` in its folder. It reads what the project uses, finds everything in the user's library that fits, and changes nothing without `--yes`. Under `projects`:
 
-- `collections` are the suggestions, with what similar public projects choose most first. `picks` says how common each choice is, as a `share` in percent of the projects `with` that technology. `only` lists the resources it would deploy, and is null for a whole collection. `reasons` names the files that show what the project uses.
+- `best` lists up to 30 single resources, the ones that suit the project most first. `id` is the resource, `group` the collection to deploy it from and `reason` what in the project it is for. `also` names another project that has it.
+- `collections` are all the collections that fit, the best first. `picks` says how common each choice is, as a `share` in percent of the projects `with` that technology. `only` lists the resources it would deploy, and is null for a whole collection. `reasons` names the files that show what the project uses.
 - `absent` are common choices that the library doesn't have, with what `rigrune install` or `rigrune mcp add` needs to get them.
 
-You know the project better than the numbers do, so leave out what doesn't help. Every skill takes up part of each session, and Claude Code and Codex cut long lists short. Tell the user what you would deploy and why, then run it again with `--yes`, and `--skip NAME` for each collection or technology to leave out. `--home` suggests what suits any project.
+You know the project better than the numbers do, so leave out what doesn't help. Every skill takes up part of each session, and Claude Code and Codex cut long lists short. Tell the user what you would deploy and why, then run it again with `--yes`, and `--skip NAME` for each collection, resource or technology to leave out. `--best` deploys only what is in `best`, which is usually enough. `--level few` suggests only the five best and the guides to what the project is built on, and `--level many` also what is about a small part of it. `--home` suggests what suits any project. Don't use `--ask`: it starts another agent, and you can look through the library yourself with `rigrune list`.
 
 ```bash
 rigrune project suggest
-rigrune project suggest --skip Docker --harness codex,claude --yes
+rigrune project suggest --best --skip Docker --harness codex,claude --yes
 ```
 
 A project can list what it needs in an `apm.yml`. `rigrune project install` puts that into a collection and deploys it to the project, and `rigrune project save COLLECTION` writes the file from a collection. Both take the project's folder as the last argument. Without `--yes`, `install` only shows what it found: `items`, what it leaves out and why in `left`, and `can`.

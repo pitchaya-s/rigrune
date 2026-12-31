@@ -1,44 +1,75 @@
 # Set up a project
 
-There are two ways to give a project what it needs. RigRune can [suggest collections from your library](#get-suggestions-from-your-library) by what the project uses, or [install what the project's own file asks for](#install-what-a-project-asks-for).
+There are two ways to give a project what it needs. RigRune can [suggest what suits it from your library](#get-suggestions-from-your-library) by what the project uses, or [install what the project's own file asks for](#install-what-a-project-asks-for).
 
 ## Get suggestions from your library
 
-RigRune reads which frameworks, services and tools a project uses, and lists every collection in your library that fits, with the skills and MCP servers for something else left out. What people with the same technologies choose for their projects comes first.
+RigRune reads which frameworks, services and tools a project uses. It picks the skills, agents and MCP servers in your library that suit it best, and lists every collection that fits, without what is for something else.
 
 1. Open **Deploy** and choose the project in the sidebar. Folders where you used Claude Code or Codex are listed under **Found on this computer**.
-2. Look at **Suggested for this project**. The most common choices come first, such as **In 19% of projects with React: react-best-practices**. Select a collection to see what is in it, and tick or clear what you like.
-3. Check **Deploy to**. It starts with the harnesses that you use in this project.
-4. Choose **Add**, or **Add all** beside the heading.
+2. Check **Deploy to**. It starts with the harnesses that you use in this project.
+3. Look at **Suggested for this project**. These are single skills, agents and MCP servers, the best first, each with what in the project it is for. Choose **Add** beside one, or **Add these 10**. **Show more** lists the rest.
+4. For more, look at **Collections that fit**. They have the rest of your library for this project. Select a collection to see what is in it, and tick or clear what you like. Then choose **Add**.
 5. Choose **Review**, then **Apply changes**. **History** can undo it.
+
+Beside the heading you choose how much to suggest. This device remembers it.
+
+| Setting | What it suggests |
+| --- | --- |
+| **Few** | The five best, at most two for one technology, and the guides to what the project is built on |
+| **Normal** | Everything that fits, with up to 30 single resources first |
+| **Many** | Also what is about a small part of the project, or what fewer projects like it use, with up to 60 single resources |
+
+Adding one skill deploys its collection without the others. You can add those later from the same collection.
 
 ```bash
 cd ~/code/storefront
 rigrune project suggest
-rigrune project suggest --skip Docker         # a collection or a technology
+rigrune project suggest --best                # only what suits it best
+rigrune project suggest --level few           # or normal, or many
+rigrune project suggest --ask claude          # also what Claude Code would add
+rigrune project suggest --skip Docker         # a collection, a resource or a technology
 rigrune project suggest --all                 # every project
 rigrune project suggest --home                # what suits any project
 ```
 
-![The suggestions for a project, with how many public projects have each, and one collection open](assets/suggest-light.png#only-light){ .preview loading=lazy }
-![The suggestions for a project, with how many public projects have each, and one collection open](assets/suggest-dark.png#only-dark){ .preview loading=lazy }
+![The best skills and MCP servers for a project, each with what in the project it is for](assets/suggest-light.png#only-light){ .preview loading=lazy }
+![The best skills and MCP servers for a project, each with what in the project it is for](assets/suggest-dark.png#only-dark){ .preview loading=lazy }
 
 Below them, **Not in your library** has common choices that you don't have. Choose **View** to read one in [Discover](discover.md) and install it.
 
 **Home** has suggestions too: what many projects have whatever they are made of, such as a browser server or a skill for planning.
 
+### Ask a harness for more
+
+RigRune picks by rules, so it only knows what the rules cover. A terminal app is just Rust to it, and a library for sign-in tokens is just Haskell. When something is missing, choose **Ask Claude Code**, or another harness that is installed there, below the suggestions. In the terminal, add `--ask`. Its model reads the names of your collections, chooses up to eight, and then picks up to ten resources from them. They show under **Suggested by Claude Code**, and nothing is added until you choose **Add**.
+
+It runs in an empty folder where it can only read, like a [skill test](skill-test.md), for two short sessions of about ten seconds each. They use your quota. Claude Code uses its small model, Haiku, and Codex a low effort. Those two don't keep the sessions. The provider of the harness gets the start of the project's README, its package names, the names in its top folder, and names and descriptions from your library. RigRune takes out what looks like a secret first.
+
 ### How RigRune picks
 
 - It reads package files such as `package.json`, `pyproject.toml`, `Cargo.toml` and `go.mod`, along with Dockerfiles, Compose files, GitHub workflows and Terraform files. It also looks at the names of files and the languages of the code. It doesn't read source code or `.env` files.
+- It compares each skill, agent, command and MCP server with that: which technologies its name, description and collection are about, whether the project has them, and who made it. A guide to a technology in the project counts more than something about a part of it.
 - It looks up what goes with those technologies in a table that comes with RigRune. The table counts about 7,700 public GitHub projects that list their skills in `skills-lock.json`, and 1,600 that list their MCP servers in `.mcp.json`. A skill has to be clearly more common with a technology than without it, for at least ten different people.
+- Guides to what is in the project come first, above all those that many people choose. What says more about the project goes before what most projects have, so LiveKit comes before Docker. A third guide to React comes after the first one to Stripe.
 - A collection about something in the project fits. From **Desktop apps**, a project with Tauri gets what is about Tauri.
-- So does a collection about a topic, such as **UI design**, when at least 10% of the projects with the same technologies choose something from it. From others you get only what they choose.
+- From a collection about a topic, such as **UI design**, you get what at least 10% of the projects with the same technologies choose. **Many** has all of it when at least 20% choose something there.
+- Using one part of a cloud isn't a reason for all of it. A project with an S3 bucket gets what is about S3, and the whole **AWS** collection only with **Many**.
 - It leaves out what is about something else. A project without axum gets **Rust** without the `axum` skill, and only one that uses Tauri gets `tauri-v2`, although many Rust projects have it.
 - What already loads in the project, from Home or from its own files, isn't suggested again.
 
-The percentages show what is popular, which isn't always what is best for you. In a test with 6,596 of those projects and a library of 17,000 resources, RigRune suggested 222 on average. That covered about half of what people had chosen from that library, and the first five collections covered 37%. The table counts these projects too, so yours may do a little worse.
+It isn't always right. We tested the rules with a library of 17,800 resources and 97 public projects, picked at random, that nobody had looked at while the rules were written. Two models judged the suggestions, without knowing where they came from. The first number is from Claude Haiku, the second from GPT-6 Luna:
 
-RigRune does this on your machine and sends nothing.
+| | Suits the project | Could help | Is about something else |
+| --- | --- | --- | --- |
+| The 12 best | 65%, 47% | 20%, 48% | 15%, 5% |
+| The rest of the collections that fit | 46%, 13% | 32%, 68% | 22%, 19% |
+| What Claude Code adds when you ask (32 of the projects) | 56%, 57% | 31%, 41% | 12%, 2% |
+| What Codex adds (the same 32) | 62%, 61% | 27%, 37% | 11%, 2% |
+
+So look at the list before you add all of it. The percentages beside a suggestion show what is popular, which isn't always what is best for you.
+
+RigRune does this on your machine and sends nothing, unless you ask a harness.
 
 ### How much to add
 
@@ -47,7 +78,7 @@ The page says about how many tokens the collections take at the start of every s
 - Claude Code lists skills in 1% of the model's context. When they don't fit, it [leaves out descriptions](https://code.claude.com/docs/en/skills), starting with the skills you use least, and may not notice when one of them would help. The page says when that happens with every model.
 - Codex lists names and places in 2% of the context. When they don't fit, it [leaves out skills](https://learn.chatgpt.com/docs/build-skills) and shows a warning.
 
-If you see this, add the first few collections instead of all, or clear what you don't need.
+If you see this, add what is under **Suggested for this project** instead of whole collections, or clear what you don't need.
 
 When the project starts to use something new, its collections appear in the list the next time you open it.
 

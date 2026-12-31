@@ -523,21 +523,16 @@ fn converse(
         ));
         Ok(ssh)
     };
-    let timeout = Duration::from_secs(
-        if matches!(
-            request,
-            Request::Upgrade { .. }
-                | Request::Sync(_)
-                | Request::Trial(_)
-                | Request::Project(_)
-                | Request::Suggest { .. }
-                | Request::McpTry { .. }
-        ) {
-            300
-        } else {
-            45
-        },
-    );
+    let timeout = Duration::from_secs(match request {
+        Request::Ask(_) => 2 * 180 + 60,
+        Request::Upgrade { .. }
+        | Request::Sync(_)
+        | Request::Trial(_)
+        | Request::Project(_)
+        | Request::Suggest { .. }
+        | Request::McpTry { .. } => 300,
+        _ => 45,
+    });
     let repeatable = repeatable(&request);
     let quick = pairing.is_none() && quick(&request);
     // A pairing step changes the key that signs in.

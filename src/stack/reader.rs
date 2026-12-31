@@ -76,20 +76,11 @@ pub(super) fn vocabulary() -> Vocabulary {
     let mut all = Vocabulary::default();
     // Written as two words, these are the same thing.
     let longer = "Drizzle ORM, Jupyter Notebook, Jupyter Notebooks, Neon DB, Convex DB, shadcn UI, \
-        AI SDK, OpenAI Codex";
+        AI SDK, OpenAI Codex, Chrome extension, Chrome extensions, Browser extension";
     known()
         .chain(longer.split(", "))
         .for_each(|name| all.add(name));
     all
-}
-
-/// The parts of a product that has several, such as "Vercel Functions".
-pub(super) fn parts(id: &str) -> impl Iterator<Item = &'static str> {
-    let rules = rules().iter().filter(move |rule| {
-        let rest = rule.id.strip_prefix(id);
-        rest.is_some_and(|rest| rest.starts_with('.')) && rule.id != "react.email"
-    });
-    rules.map(|rule| &*rule.name)
 }
 
 /// What sort of technology it is, such as `framework`.
@@ -385,6 +376,10 @@ mod tests {
         write("infra/main.tf", "resource \"aws_s3_bucket\" \"a\" {}\n")?;
         write(".github/workflows/ci.yml", "- uses: docker/login-action@v3")?;
         write(
+            "popup/manifest.json",
+            r#"{"manifest_version":3,"name":"a"}"#,
+        )?;
+        write(
             "svc/go.mod",
             "require (\n\tgithub.com/stripe/stripe-go/v82 v82.0.0\n)",
         )?;
@@ -410,6 +405,7 @@ mod tests {
             "GitHub Actions",
             "Docker",
             "Stripe",
+            "Browser extensions",
         ] {
             assert!(names.contains(name), "{name} in {names:?}");
         }

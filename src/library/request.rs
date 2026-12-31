@@ -87,6 +87,9 @@ pub(crate) enum Request {
         /// Every project that RigRune knows, when left out.
         #[serde(default)]
         folders: Option<Vec<PathBuf>>,
+        /// How much to suggest. Versions without it suggest what is normal.
+        #[serde(default)]
+        level: crate::stack::Level,
     },
     /// About how many tokens everything in some collections takes.
     Weigh {
@@ -122,6 +125,8 @@ pub(crate) enum Request {
     },
     /// Search and resume the sessions of every harness.
     Sessions(super::sessions::Request),
+    /// Ask a harness what else suits a project.
+    Ask(super::run::ask::Ask),
     /// Try prompts and see which harnesses open a skill.
     Trial(super::run::trial::Request),
     /// Save, rename or delete a named set of deployments.

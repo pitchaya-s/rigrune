@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useView } from "../components/ViewToggle";
 import { harnessLayout } from "../lib/harnesses";
+import { levels } from "../deploy/suggestions";
 import { collectionSorts, folders } from "../lib/collections";
 import { toggle, type Snapshot } from "../lib/types";
 import { isStrings, useStored } from "../lib/stored";
@@ -70,6 +71,11 @@ function useDevicePreferences() {
     "sidebar:sort",
     "name",
     oneOf(collectionSorts.map((s) => s.value)),
+  );
+  const suggestionLevel = useStored(
+    "deploy:suggestions",
+    "normal",
+    oneOf(levels.map((l) => l.value)),
   );
   // Missing until someone opens or closes a folder.
   const closedFolders = useStored<string[] | null>(
@@ -167,6 +173,7 @@ function useDevicePreferences() {
     inspector,
     counts,
     collectionSort,
+    suggestionLevel,
     closedFolders,
     compact,
     confirmDelete,

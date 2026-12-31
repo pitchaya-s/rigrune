@@ -38,7 +38,9 @@ static COMMON: Set = LazyLock::new(|| {
     monday statistics pulse zoom hex sigma replicate modal railway remote mercury beam prefect \
     temporal flow stream streams note notes docs auth design session sessions split orb lago \
     miro kong consul nix unity go spark dash bottle click rich attrs six packages release debug \
-    media ai refine bootstrap page pages network security monitoring review next"
+    media ai refine bootstrap page pages network security monitoring review next motion ink near \
+    circle steel cube rivet hypothesis shiny encore axiom restate fingerprint backstage runway uv \
+    agora alchemy vespa rapids superset reveal"
         .split_whitespace()
         .collect()
 });
@@ -79,6 +81,16 @@ static ALIASES: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
         ("jupyternotebooks", "jupyter"),
         ("honojs", "hono"),
         ("py", "python"),
+        ("adk", "googleadk"),
+        ("agentdevelopmentkit", "googleadk"),
+        ("tanstackreactquery", "tanstackquery"),
+        ("mcpapp", "mcpapps"),
+        ("sagemaker", "awssagemaker"),
+        ("dockersandbox", "dockersandboxes"),
+        ("systemverilog", "verilog"),
+        ("chromeextension", "browserextensions"),
+        ("chromeextensions", "browserextensions"),
+        ("browserextension", "browserextensions"),
     ]
     .into()
 });
@@ -103,6 +115,17 @@ pub(super) fn stand_in(word: &str) -> bool {
 }
 pub(super) fn common(term: &str) -> bool {
     COMMON.contains(term)
+}
+
+/// Whether a text has the word as a name: with a capital inside a sentence.
+pub(super) fn proper(text: &str, name: &str) -> bool {
+    let mut first = true;
+    text.split_whitespace().any(|part| {
+        let word = part.trim_matches(|c: char| !c.is_alphanumeric());
+        let found = !first && word.starts_with(char::is_uppercase) && word.to_lowercase() == name;
+        first = part.ends_with(['.', '!', '?', ':']);
+        found
+    })
 }
 
 pub(super) fn words(text: &str) -> Vec<String> {

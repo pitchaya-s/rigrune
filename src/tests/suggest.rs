@@ -1,4 +1,5 @@
 use super::*;
+use crate::stack::Level;
 
 fn guide(f: &Fixture, name: &str, about: &str, group: &str) -> Result<()> {
     let folder = f.source.join(name);
@@ -30,9 +31,9 @@ fn guides(f: &Fixture) -> Result<()> {
     Ok(())
 }
 
-fn suggest(f: &Fixture, folder: &Path) -> Result<Value> {
+fn suggest(f: &Fixture, folder: &Path, level: Level) -> Result<Value> {
     let folders = Some(vec![folder.to_owned()]);
-    let mut found = f.lib.execute(Request::Suggest { folders })?;
+    let mut found = f.lib.execute(Request::Suggest { folders, level })?;
     Ok(found["projects"][0].take())
 }
 
@@ -46,18 +47,33 @@ fn a_project_gets_the_collections_for_what_it_uses() -> Result<()> {
     let uses = json!({ "dependencies": { "react": "1", "vite": "1", "vitest": "1" } });
     fs::write(shop.join("package.json"), uses.to_string())?;
 
-    let found = suggest(&f, &shop)?;
+    let found = suggest(&f, &shop, Level::Normal)?;
     let id = |name: &str| f.source.join(name).display().to_string();
     let fits = found["collections"].as_array().unwrap().iter();
     let fits = fits.map(|fit| (fit["group"].as_str().unwrap(), &fit["only"], &fit["of"]));
-    // All of React with what is in it, and one half of the other.
+    // One half of the first, and all of React with what is in it.
     assert_eq!(
         fits.collect::<Vec<_>>(),
         [
-            ("Frontend/React", &Value::Null, &json!(3)),
             ("Vitest and Jest", &json!([id("vitest")]), &json!(2)),
+            ("Frontend/React", &Value::Null, &json!(3)),
         ]
     );
+    // The best ones by themselves, with the collection each is in.
+    let best = |found: &Value| -> Vec<String> {
+        let all = found["best"].as_array().unwrap().iter();
+        all.map(|one| one["id"].as_str().unwrap().into()).collect()
+    };
+    let one = &found["best"][0];
+    // React has nothing that surely fits, and still gets the best there is.
+    let ids = [id("vitest"), id("react-components")];
+    assert_eq!(best(&found), ids, "{:#}", found["best"]);
+    let few = suggest(&f, &shop, Level::Few)?;
+    assert_eq!(best(&few), ids);
+    let many = best(&suggest(&f, &shop, Level::Many)?);
+    assert!(many.contains(&id("form-design")) && !many.contains(&id("vue")));
+    assert_eq!(one["group"], "Vitest and Jest");
+    assert_eq!(one["reason"]["file"], "package.json");
     assert_eq!(found["known"], false);
     let missing = found["missing"].as_array().unwrap();
     assert!(missing.iter().any(|one| one["name"] == "Vite"));
@@ -94,9 +110,17 @@ fn a_project_gets_the_collections_for_what_it_uses() -> Result<()> {
     let there = |name: &str| shop.join(".codex/skills").join(name).exists();
     assert!(there("react-motion") && there("vitest") && !there("jest"));
 
-    let found = suggest(&f, &shop)?;
+    let found = suggest(&f, &shop, Level::Normal)?;
     let mut fits = found["collections"].as_array().unwrap().iter();
     assert!(fits.all(|fit| fit["have"] == json!(["Codex"])));
+    // They aren't suggested again, and another project says who has them.
+    assert!(best(&found).is_empty());
+    let other = f.project.with_file_name("other");
+    fs::create_dir(&other)?;
+    fs::write(other.join("package.json"), uses.to_string())?;
+    let found = suggest(&f, &other, Level::Normal)?;
+    assert!(best(&found).contains(&id("vitest")));
+    assert_eq!(found["best"][0]["also"], json!(shop));
     let groups = ["Vitest and Jest".to_owned()].into();
     let tokens = f.lib.execute(Request::Weigh { groups })?;
     assert_eq!(tokens["tokens"].as_object().unwrap().len(), 2);
@@ -121,7 +145,10 @@ fn what_public_projects_choose_comes_first() -> Result<()> {
     fs::write(f.project.join("Dockerfile"), "FROM scratch\n")?;
 
     let folders = Some(vec![f.project.clone()]);
-    let found = f.lib.execute(Request::Suggest { folders })?;
+    let found = f.lib.execute(Request::Suggest {
+        folders,
+        level: Level::Normal,
+    })?;
     let id = |name: &str| f.source.join(name).display().to_string();
     let groups = |found: &Value, key: &str| -> Vec<String> {
         let all = found[key].as_array().unwrap().iter();

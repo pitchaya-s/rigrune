@@ -5,10 +5,13 @@ use super::{
     names::{Names, counted, listed, short, typed},
     review::Consent,
     rows::{self, Answers},
+    trial,
 };
 use crate::{
     Request, Target,
     deploy::{Action, batch::Selection},
+    library::run::ask::Ask,
+    stack::Level,
 };
 use anyhow::{Result, bail, ensure};
 use serde_json::{Value, json};
@@ -31,7 +34,18 @@ pub(super) struct Suggest {
     /// Deploy to these, instead of the ones you use in the project
     #[arg(long, value_name = "HARNESS", value_delimiter = ',')]
     harness: Vec<String>,
-    /// Leave out a collection, or everything for a technology
+    /// Only the resources that suit it most, without the rest of their
+    /// collections
+    #[arg(long)]
+    best: bool,
+    /// How much to suggest
+    #[arg(long, value_name = "LEVEL", default_value = "normal")]
+    level: Level,
+    /// Also ask a harness what else in the library fits. It gets the README
+    /// and the package names, and uses your quota
+    #[arg(long, value_name = "HARNESS", conflicts_with_all = ["all", "home"])]
+    ask: Option<String>,
+    /// Leave out a collection, a resource, or everything for a technology
     #[arg(long, value_name = "NAME")]
     skip: Vec<String>,
     #[command(flatten)]
@@ -61,11 +75,17 @@ fn means(fit: &Value, word: &str) -> bool {
         || reasons.any(|reason| word.eq_ignore_ascii_case(text(&reason["name"])))
 }
 
+/// The names of resources, by ID.
+type Resources<'a> = HashMap<&'a str, &'a str>;
+
 /// What a project gets.
 struct Plan<'a> {
     project: &'a Value,
     harnesses: Vec<String>,
     skip: &'a [String],
+    names: &'a Resources<'a>,
+    /// Only the best resources.
+    best: bool,
 }
 
 impl<'a> Plan<'a> {
@@ -79,9 +99,24 @@ impl<'a> Plan<'a> {
         folder.unwrap_or_else(|| "Home".into())
     }
 
-    /// The collections to deploy.
+    /// The collections that suit it.
     fn fits(&self) -> impl Iterator<Item = &'a Value> {
         fits(self.project)
+    }
+
+    /// Single resources that suit it, the best first.
+    fn best(&self) -> impl Iterator<Item = &'a Value> {
+        list(self.project, "best").iter()
+    }
+
+    /// Whether someone doesn't want this resource.
+    fn skips(&self, best: &Value) -> bool {
+        let words = [&best["group"], &best["reason"]["name"]].map(text);
+        let leaf = words[0].rsplit('/').next().unwrap_or_default();
+        let name = self.names.get(text(&best["id"])).copied();
+        let all = [words[0], words[1], leaf, name.unwrap_or_default()];
+        let mut skip = self.skip.iter();
+        skip.any(|word| all.iter().any(|one| word.eq_ignore_ascii_case(one)))
     }
 
     /// The harnesses that would get a collection.
@@ -95,30 +130,83 @@ impl<'a> Plan<'a> {
             .collect()
     }
 
-    fn rows(&self, scan: &Value) -> Vec<Selection> {
-        let mut rows = vec![];
+    /// What to deploy: the harnesses for each collection, with the resources
+    /// that suit the project.
+    fn wants(&self, scan: &'a Value) -> BTreeMap<(&'a str, &str), BTreeSet<&'a str>> {
+        let mut wants = BTreeMap::<_, BTreeSet<_>>::new();
+        for one in self.best().filter(|one| !self.skips(one)) {
+            for harness in &self.harnesses {
+                let ids = wants.entry((text(&one["group"]), &**harness)).or_default();
+                ids.insert(text(&one["id"]));
+            }
+        }
+        if self.best {
+            return wants;
+        }
+        let words = self.best().filter(|one| self.skips(one));
+        let skipped = words.map(|one| text(&one["id"])).collect::<BTreeSet<_>>();
         for fit in self.fits() {
             let group = text(&fit["group"]);
-            let all = scan["memberships"][group].as_object();
-            let all = all.into_iter().flatten().map(|(id, _)| id);
-            let exclude = fit["only"].as_array().map(|only| {
-                let rest = all.filter(|id| !only.iter().any(|one| one == id.as_str()));
-                rest.cloned().collect::<BTreeSet<_>>()
+            let ids = match fit["only"].as_array() {
+                Some(only) => only.iter().map(text).collect::<BTreeSet<_>>(),
+                None => members(scan, group).collect(),
+            };
+            let harnesses = self.harnesses.iter().map(String::as_str);
+            let wanted = self.wanted(fit);
+            for harness in harnesses.filter(|name| wanted.contains(name)) {
+                let ids = ids.difference(&skipped).copied();
+                wants.entry((group, harness)).or_default().extend(ids);
+            }
+        }
+        wants
+    }
+
+    fn rows(&self, scan: &'a Value) -> Vec<Selection> {
+        let rows = self.wants(scan).into_iter().filter_map(|(at, ids)| {
+            let (group, harness) = at;
+            let folder = self.folder();
+            // Part of it can be there already.
+            let there = list(scan, "assignments").iter().find(|one| {
+                let target = &one["target"];
+                target["group"] == group
+                    && target["harness"] == harness
+                    && target["project"].as_str() == folder
             });
-            rows.extend(self.wanted(fit).into_iter().map(|harness| Selection {
+            let left = there.map(|one| {
+                let left = list(one, "excluded").iter().map(text);
+                left.collect::<BTreeSet<_>>()
+            });
+            let exclude = members(scan, group).filter(|id| {
+                let before = left.as_ref().is_none_or(|left| left.contains(id));
+                before && !ids.contains(id)
+            });
+            let exclude = exclude.map(String::from).collect::<BTreeSet<_>>();
+            if left.is_some_and(|left| left.len() == exclude.len()) {
+                return None;
+            }
+            Some(Selection {
                 target: Target {
                     group: group.into(),
                     harness: harness.into(),
-                    project: self.folder().map(Into::into),
+                    project: folder.map(Into::into),
                 },
-                action: Action::Enable,
+                action: match there {
+                    Some(_) => Action::Refresh,
+                    None => Action::Enable,
+                },
                 adopt: false,
-                exclude: exclude.clone(),
+                exclude: (there.is_some() || !exclude.is_empty()).then_some(exclude),
                 existing: Default::default(),
-            }));
-        }
-        rows
+            })
+        });
+        rows.collect()
     }
+}
+
+/// Everything in a collection.
+fn members<'a>(scan: &'a Value, group: &str) -> impl Iterator<Item = &'a str> {
+    let all = scan["memberships"][group].as_object();
+    all.into_iter().flatten().map(|(id, _)| id.as_str())
 }
 
 pub(super) fn run(c: &Client, choice: Suggest) -> Result<()> {
@@ -134,7 +222,20 @@ pub(super) fn run(c: &Client, choice: Suggest) -> Result<()> {
             Some(some.collect::<Result<Vec<_>>>()?)
         }
     };
-    let report = c.call(Request::Suggest { folders })?;
+    let asked = choice.ask.as_deref().map(tool).transpose()?;
+    let mut report = c.call(Request::Suggest {
+        folders,
+        level: choice.level,
+    })?;
+    if choice.level != Level::Normal && report["level"].is_null() {
+        eprintln!(
+            "{} runs an older RigRune, so this is what it always suggests.",
+            c.name()
+        );
+    }
+    if let Some((harness, _)) = asked {
+        ask(c, &mut report, harness, choice.level)?;
+    }
     if !choice.yes && !c.words() {
         return c.print(&report);
     }
@@ -146,14 +247,29 @@ pub(super) fn run(c: &Client, choice: Suggest) -> Result<()> {
         !projects.is_empty(),
         c.hint("You have no projects yet. Name a folder: rigrune project suggest PATH")
     );
+    let items = list(&scan["inventory"], "items").iter();
+    let names = items.map(|item| (text(&item["id"]), text(&item["name"])));
+    let names = names.collect::<Resources>();
     for word in &choice.skip {
+        let mut all = projects.iter().flat_map(fits);
+        let mut best = projects.iter().flat_map(|project| list(project, "best"));
+        let skip = std::slice::from_ref(word);
+        let plan = Plan {
+            project: &Value::Null,
+            harnesses: vec![],
+            skip,
+            names: &names,
+            best: true,
+        };
         ensure!(
-            projects.iter().flat_map(fits).any(|fit| means(fit, word)),
+            all.any(|fit| means(fit, word)) || best.any(|one| plan.skips(one)),
             "Nothing called {word} is suggested"
         );
     }
     let plans = projects.iter().map(|project| Plan {
         project,
+        names: &names,
+        best: choice.best,
         harnesses: if harnesses.is_empty() {
             let used = list(project, "harnesses").iter();
             used.map(|name| text(name).into()).collect()
@@ -171,7 +287,8 @@ pub(super) fn run(c: &Client, choice: Suggest) -> Result<()> {
         missing(c, projects)?;
     }
     for plan in &plans {
-        if plan.harnesses.is_empty() && plan.fits().next().is_some() {
+        let any = plan.fits().chain(plan.best()).next().is_some();
+        if plan.harnesses.is_empty() && any {
             let place = plan.place(home);
             bail!("Say which harnesses {place} is for, with --harness");
         }
@@ -191,6 +308,40 @@ pub(super) fn run(c: &Client, choice: Suggest) -> Result<()> {
         "The library changed in the meantime. Try again"
     );
     rows::review(c, &scan, rows, &choice.answers, None, true, consent)
+}
+
+/// Add what a harness chooses for each project.
+fn ask(c: &Client, report: &mut Value, harness: &str, level: Level) -> Result<()> {
+    let projects = report["projects"].as_array_mut().into_iter().flatten();
+    for project in projects {
+        let folder = PathBuf::from(text(&project["folder"]));
+        eprintln!(
+            "Asking {harness} about {}. This uses your quota there…",
+            safe(&folder.file_name().unwrap_or_default().to_string_lossy())
+        );
+        let found = trial::stoppable(c, |batch, _| {
+            c.call(Request::Ask(Ask {
+                folder,
+                harness: harness.into(),
+                level,
+                batch: batch.into(),
+            }))
+        })??;
+        if let Some(problem) = found["problem"].as_str() {
+            bail!("{harness} gave no answer. {}", safe(problem));
+        }
+        let picks = list(&found, "picks").iter().map(|pick| {
+            let mut pick = pick.clone();
+            pick["by"] = json!(harness);
+            pick
+        });
+        let picks = picks.collect::<Vec<_>>();
+        project["asked"] = json!(harness);
+        if let Some(best) = project["best"].as_array_mut() {
+            best.extend(picks);
+        }
+    }
+    Ok(())
 }
 
 /// A folder here, or a project by its name.
@@ -253,7 +404,7 @@ pub(super) fn share(pick: &Value) -> String {
 }
 
 /// What many projects choose, or else what in the project says so.
-fn why(fit: &Value, names: &HashMap<&str, &str>) -> String {
+fn why(fit: &Value, names: &Resources) -> String {
     let picks = list(fit, "picks");
     let some = picks.iter().take(3).map(|pick| {
         let id = text(&pick["id"]);
@@ -267,20 +418,19 @@ fn why(fit: &Value, names: &HashMap<&str, &str>) -> String {
     if !some.is_empty() {
         return some.join(", ");
     }
-    let reasons = list(fit, "reasons").iter().take(3).map(|reason| {
-        let (name, what, file) = (
-            safe(text(&reason["name"])),
-            safe(text(&reason["what"])),
-            safe(text(&reason["file"])),
-        );
-        match (what.is_empty(), file.is_empty()) {
-            (_, true) if what.is_empty() => name,
-            (_, true) => format!("{name} is {what}"),
-            (true, _) => file,
-            _ => format!("{what} in {file}"),
-        }
-    });
+    let reasons = list(fit, "reasons").iter().take(3).map(evidence);
     reasons.collect::<Vec<_>>().join(", ")
+}
+
+/// What in a project says that it has something.
+fn evidence(reason: &Value) -> String {
+    let [name, what, file] = ["name", "what", "file"].map(|key| safe(text(&reason[key])));
+    match (what.is_empty(), file.is_empty()) {
+        (true, true) => name,
+        (false, true) => format!("{name} is {what}"),
+        (true, false) => file,
+        _ => format!("{what} in {file}"),
+    }
 }
 
 fn show(c: &Client, plan: &Plan, scan: &Value) -> Result<()> {
@@ -291,9 +441,67 @@ fn show(c: &Client, plan: &Plan, scan: &Value) -> Result<()> {
     };
     let place = plan.place(text(&scan["home"]));
     write_line(format!("\n{place}{to}\n"))?;
-    let items = list(&scan["inventory"], "items").iter();
-    let names = items.map(|item| (text(&item["id"]), text(&item["name"])));
-    let names = names.collect::<HashMap<_, _>>();
+    let best = plan.best().filter(|one| plan.best || !plan.skips(one));
+    let row = |one: &Value| {
+        let id = text(&one["id"]);
+        let mark = if plan.skips(one) { ' ' } else { '+' };
+        let mut why = vec![];
+        if one["reason"].is_object() {
+            why.push(evidence(&one["reason"]));
+        }
+        if let Some(other) = one["also"].as_str() {
+            why.push(format!(
+                "also in {}",
+                safe(&short(other, text(&scan["home"])))
+            ));
+        }
+        if one["share"].as_f64().is_some_and(|share| share >= 0.5) {
+            why.push(share(one));
+        }
+        [
+            format!("{mark} {}", safe(plan.names.get(id).copied().unwrap_or(id))),
+            safe(text(&one["group"])),
+            why.join(", "),
+        ]
+    };
+    let (asked, best): (Vec<_>, Vec<_>) = best.partition(|one| one["by"].is_string());
+    let asked = asked.into_iter().map(row).collect::<Vec<_>>();
+    let ask = || match project["asked"].as_str() {
+        None => Ok(()),
+        Some(by) if asked.is_empty() => {
+            write_line(format!("\n  {by} found nothing else that fits."))
+        }
+        Some(by) => {
+            write_line(format!("\n  {by} also suggests:"))?;
+            deploy::columns(&asked)
+        }
+    };
+    // The page shows the others too, and so does this with `--best`.
+    let mut best = best.into_iter().map(row).collect::<Vec<_>>();
+    let more = if plan.best {
+        0
+    } else {
+        best.len().saturating_sub(10)
+    };
+    best.truncate(best.len() - more);
+    if !best.is_empty() {
+        if !plan.best {
+            write_line("  What suits it best:")?;
+        }
+        deploy::columns(&best)?;
+        if more > 0 {
+            write_line(c.hint(format!(
+                "  and {more} more, see rigrune project suggest --best"
+            )))?;
+        }
+    }
+    ask()?;
+    if plan.best && !best.is_empty() {
+        return Ok(());
+    }
+    if !best.is_empty() {
+        write_line("\n  Everything that fits, by collection:")?;
+    }
     let mut total = BTreeMap::<&str, u64>::new();
     let rows = plan.fits().map(|fit| {
         let new = plan.wanted(fit);
@@ -311,12 +519,12 @@ fn show(c: &Client, plan: &Plan, scan: &Value) -> Result<()> {
             if there {
                 "There already".into()
             } else {
-                why(fit, &names)
+                why(fit, plan.names)
             },
         ]
     });
     let rows = rows.collect::<Vec<_>>();
-    if rows.is_empty() {
+    if rows.is_empty() && best.is_empty() {
         write_line(match plan.folder() {
             None => "  Your library has nothing that many projects have.",
             Some(_) if list(project, "technologies").is_empty() => {

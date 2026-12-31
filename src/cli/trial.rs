@@ -63,15 +63,6 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
     );
     confirm("Start?", command.yes)?;
 
-    let stop = Arc::new(AtomicBool::new(false));
-    for signal in [
-        signal_hook::consts::SIGINT,
-        signal_hook::consts::SIGTERM,
-        signal_hook::consts::SIGHUP,
-    ] {
-        signal_hook::flag::register(signal, stop.clone())?;
-    }
-    let batch = format!("{}-{:?}", std::process::id(), std::time::SystemTime::now());
     let done = AtomicUsize::new(0);
     let live = std::io::stderr().is_terminal() && !c.json;
     let said = |done: usize| {
@@ -81,45 +72,33 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
     };
     said(0);
     // One session at a time in each harness, as someone would use it.
-    let columns = thread::scope(|scope| {
-        let jobs = harnesses.iter().map(|harness| {
-            let (stop, batch, done, id, said) = (&stop, &batch, &done, &id, &said);
-            let prompts = &command.prompts;
-            scope.spawn(move || {
-                let attempt = |prompt: &String| {
-                    if stop.load(Ordering::Relaxed) {
-                        return json!({"stopped": true});
-                    }
-                    let found = start(trial::Request::Start {
-                        id: id.clone(),
-                        harness: harness.clone(),
-                        prompt: prompt.clone(),
-                        batch: batch.clone(),
-                    });
-                    said(done.fetch_add(1, Ordering::Relaxed) + 1);
-                    found.unwrap_or_else(|e| json!({"problem": format!("{e:#}")}))
-                };
-                prompts.iter().map(attempt).collect::<Vec<_>>()
-            })
-        });
-        let jobs = jobs.collect::<Vec<_>>();
-        while !jobs.iter().all(|job| job.is_finished()) {
-            thread::sleep(Duration::from_millis(100));
-            if stop.load(Ordering::Relaxed) {
-                // Again and again, for one that was only about to start.
-                let batch = batch.clone();
-                let _ = start(trial::Request::Stop { batch });
-                thread::sleep(Duration::from_millis(500));
-            }
-        }
-        let columns = jobs.into_iter().map(|job| job.join().ok());
-        columns.collect::<Option<Vec<_>>>()
+    let columns = stoppable(c, |batch, stop| {
+        let column = |harness: &String| {
+            let attempt = |prompt: &String| {
+                if stop.load(Ordering::Relaxed) {
+                    return json!({"stopped": true});
+                }
+                let found = start(trial::Request::Start {
+                    id: id.clone(),
+                    harness: harness.clone(),
+                    prompt: prompt.clone(),
+                    batch: batch.into(),
+                });
+                said(done.fetch_add(1, Ordering::Relaxed) + 1);
+                found.unwrap_or_else(|e| json!({"problem": format!("{e:#}")}))
+            };
+            command.prompts.iter().map(attempt).collect::<Vec<_>>()
+        };
+        thread::scope(|scope| {
+            let jobs = harnesses.iter().map(|h| scope.spawn(|| column(h)));
+            let jobs = jobs.collect::<Vec<_>>().into_iter();
+            jobs.map(|job| job.join().ok()).collect::<Option<Vec<_>>>()
+        })
     });
-    let columns = columns.context("A test ended early")?;
     if live {
         eprint!("\r\x1b[K");
     }
-    ensure!(!stop.load(Ordering::Relaxed), "Cancelled");
+    let columns = columns?.context("A test ended early")?;
     if c.words() {
         return show(&harnesses, &command.prompts, &columns);
     }
@@ -133,6 +112,38 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
         }
     }
     c.print(&json!({"skill": name, "results": results}))
+}
+
+/// Run sessions, and stop them all when someone cancels. The work gets what to
+/// stop them by, and whether that happened.
+pub(super) fn stoppable<T: Send>(
+    c: &Client,
+    work: impl FnOnce(&str, &AtomicBool) -> T + Send,
+) -> Result<T> {
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [
+        signal_hook::consts::SIGINT,
+        signal_hook::consts::SIGTERM,
+        signal_hook::consts::SIGHUP,
+    ] {
+        signal_hook::flag::register(signal, stop.clone())?;
+    }
+    let batch = format!("{}-{:?}", std::process::id(), std::time::SystemTime::now());
+    let result = thread::scope(|scope| {
+        let job = scope.spawn(|| work(&batch, &stop));
+        while !job.is_finished() {
+            thread::sleep(Duration::from_millis(100));
+            if stop.load(Ordering::Relaxed) {
+                // Again and again, for one that was only about to start.
+                let batch = batch.clone();
+                let _ = c.call(Request::Trial(trial::Request::Stop { batch }));
+                thread::sleep(Duration::from_millis(500));
+            }
+        }
+        job.join().ok()
+    });
+    ensure!(!stop.load(Ordering::Relaxed), "Cancelled");
+    result.context("A session ended early")
 }
 
 fn show(harnesses: &[String], prompts: &[String], columns: &[Vec<Value>]) -> Result<()> {

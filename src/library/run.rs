@@ -1,6 +1,7 @@
 //! Start a harness with some resources for one run only. The deploy planner
 //! fills a private folder as if it were an empty home, and each harness is told
 //! to read that folder as well. Nothing in the user's own setup changes.
+pub(crate) mod ask;
 mod overlay;
 pub(crate) mod trial;
 mod wiring;

@@ -11,14 +11,11 @@ use std::{
     sync::LazyLock,
 };
 
-/// With fewer projects than this, nobody can say what most of them choose.
-const ENOUGH: usize = 40;
-
 #[derive(Deserialize)]
 struct Table {
     skills: Vec<Choice>,
     servers: Vec<Choice>,
-    technologies: HashMap<String, Counted>,
+    technologies: BTreeMap<String, Counted>,
 }
 
 /// A skill or MCP server that many projects have.
@@ -102,7 +99,7 @@ static TECHNOLOGIES: LazyLock<HashMap<String, Technology>> = LazyLock::new(|| {
             name,
             counted,
             base: ["framework", "ui_framework"].contains(&kind),
-            aside: ["ci", "linter", "builder", "app", "monitoring"].contains(&kind),
+            aside: ["language", "ci", "linter", "builder", "app", "monitoring"].contains(&kind),
         };
         (named(name), one)
     });
@@ -172,6 +169,17 @@ fn sorted(picks: impl Iterator<Item = Pick>) -> Vec<Pick> {
     picks
 }
 
+/// How rare a technology is in public projects, up to 1. LiveKit says more
+/// about a project than Docker does.
+pub(super) fn rare(tech: &str) -> f32 {
+    let count = |name: &str| TECHNOLOGIES.get(name).map_or(0, |tech| tech.counted.n[0]);
+    static MOST: LazyLock<f32> = LazyLock::new(|| {
+        let all = TECHNOLOGIES.values().map(|tech| tech.counted.n[0]);
+        (all.max().unwrap_or_default() as f32).ln_1p()
+    });
+    1. - (count(tech) as f32).ln_1p() / *MOST
+}
+
 /// What projects choose whatever they are made of.
 pub(super) fn everywhere() -> Vec<Pick> {
     let all = TABLE.skills.iter().chain(&TABLE.servers);
@@ -182,12 +190,6 @@ pub(super) fn everywhere() -> Vec<Pick> {
             with: None,
         })
     }))
-}
-
-/// Whether enough projects use a technology to know what they choose for it.
-pub(super) fn known(term: &str) -> bool {
-    let counted = TECHNOLOGIES.get(term);
-    counted.is_some_and(|tech| tech.counted.n[0] >= ENOUGH)
 }
 
 /// What an MCP server is, by its package or its host.

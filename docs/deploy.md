@@ -51,13 +51,13 @@ A new worktree has only what's committed, so a deployment you didn't commit isn'
 
 1. Open **Deploy** and choose **Home** or a project in the sidebar. Folders where you used Claude Code or Codex are listed under **Found on this computer**. For another one, choose **Add project** (**+** above the list).
 2. Check **Deploy to**. It starts with the harnesses that you use there.
-3. Choose **Add** beside a collection. What [suits the project](projects.md#get-suggestions-from-your-library) comes first, then the rest of your library. To find something in a large library, search for a technology, a collection or a skill.
+3. Choose **Add** beside a skill or a collection. What [suits the project best](projects.md#get-suggestions-from-your-library) comes first, then the collections that fit and the rest of your library. To find something in a large library, search for a technology, a collection or a skill.
 4. To leave something out, select the collection to open it and clear its checkbox. When a search finds one skill in a collection, **Add only that one** leaves the others out.
 5. Choose **Review**. Check paths, possible readers and anything left out on each machine, and [choose a version](#choose-between-versions) where a different one is already there.
 6. Choose **Apply changes**. RigRune [tests new MCP servers](#test-before-deploying) first. The list comes back with the result, and **History** can undo it. A failure on one machine leaves successful changes on the others in place, and the review stays open to show it.
 
-![A project with Next.js deployed, Prisma staged and suggested collections, one of them open](assets/deploy-light.png#only-light){ .preview loading=lazy }
-![A project with Next.js deployed, Prisma staged and suggested collections, one of them open](assets/deploy-dark.png#only-dark){ .preview loading=lazy }
+![A project with Next.js deployed, and the skills and MCP servers that suit it best, two of them staged](assets/deploy-light.png#only-light){ .preview loading=lazy }
+![A project with Next.js deployed, and the skills and MCP servers that suit it best, two of them staged](assets/deploy-dark.png#only-dark){ .preview loading=lazy }
 
 Each circle beside a collection is one harness. Select it to change only that harness. A dashed circle is a staged change, and **Clear all** discards those. **…** opens the other actions, such as a time limit.
 

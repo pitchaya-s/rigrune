@@ -76,7 +76,7 @@ impl Library {
                 }
                 return Ok(json!({ "harnesses": found }));
             }
-            Request::Stop { batch } => return self.stop_trials(&batch),
+            Request::Stop { batch } => return self.stop_sessions(&batch),
             Request::Start {
                 id,
                 harness,
@@ -104,6 +104,9 @@ impl Library {
         if harness == "Codex" && result["opened"] == false && names_only(&program) {
             result["note"] = NAMES_ONLY.into();
         }
+        if let Some(said) = result["said"].as_str() {
+            result["said"] = short(said).into();
+        }
         Ok(result)
     }
 
@@ -116,7 +119,7 @@ impl Library {
         Ok((item, state.catalog))
     }
 
-    fn stop_trials(&self, batch: &str) -> Result<Value> {
+    fn stop_sessions(&self, batch: &str) -> Result<Value> {
         for run in fs::read_dir(self.root.join("runs")).into_iter().flatten() {
             let run = run?.path();
             if fs::read_to_string(run.join("batch")).is_ok_and(|text| text == batch) {
@@ -174,7 +177,7 @@ fn opened(
 }
 
 impl Run {
-    fn attempt(
+    pub(super) fn attempt(
         mut self,
         harness: &str,
         prompt: &str,
@@ -237,11 +240,11 @@ impl Run {
         let said = plain(&said);
         if !found && (!status.success() || said.is_empty()) {
             let why = plain(&complaints.text());
-            let why = if why.is_empty() { said } else { why };
+            let why = short(if why.is_empty() { &said } else { &why });
             // The reason is most often at the end.
             let lines = why.lines().filter(|line| !line.trim().is_empty());
-            let short = |line: &str| line.chars().take(300).collect::<String>();
-            let mut last = lines.rev().take(6).map(short).collect::<Vec<_>>();
+            let start = |line: &str| line.chars().take(300).collect::<String>();
+            let mut last = lines.rev().take(6).map(start).collect::<Vec<_>>();
             last.reverse();
             let problem = match status.code() {
                 Some(124) => format!("{harness} wasn't done after {} minutes", LIMIT / 60),
@@ -258,13 +261,17 @@ impl Run {
     }
 }
 
-/// Without colors and secrets, and not longer than someone would read here.
+/// Without colors and secrets.
 fn plain(text: &str) -> String {
     let text = system::uncolored(text);
-    let text = secrets::take_out(text.trim()).0;
+    secrets::take_out(text.trim()).0
+}
+
+/// Not longer than someone would read here.
+pub(super) fn short(text: &str) -> String {
     match text.char_indices().nth(2000) {
         Some((at, _)) => format!("{}…", &text[..at]),
-        None => text,
+        None => text.into(),
     }
 }
 

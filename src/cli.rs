@@ -168,7 +168,7 @@ enum Command {
     /// Deploy the collections that suit a project, or set it up from its apm.yml
     #[command(
         subcommand,
-        after_help = "Examples:\n  rigrune project suggest\n  rigrune project suggest ~/work/shop --skip Docker\n  rigrune project install\n  rigrune project save Frontend ~/work/shop\nSuggestions are what public projects with the same technologies use most, out of your library. apm.yml is the project file of Microsoft's Agent Package Manager (APM). It lists the skills, agents, commands and MCP servers that a project uses. Commit it, and others get the same ones with either program."
+        after_help = "Examples:\n  rigrune project suggest\n  rigrune project suggest ~/work/shop --skip Docker\n  rigrune project suggest --ask claude\n  rigrune project install\n  rigrune project save Frontend ~/work/shop\nSuggestions are what public projects with the same technologies use most, out of your library. apm.yml is the project file of Microsoft's Agent Package Manager (APM). It lists the skills, agents, commands and MCP servers that a project uses. Commit it, and others get the same ones with either program."
     )]
     Project(project::Command),
     /// Keep skills only in the harnesses that use them

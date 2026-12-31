@@ -14,18 +14,29 @@ import {
 } from "../components/ContextMenu";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import { resolveIcon } from "../components/resources/icons";
-import { ResourceIcon } from "../components/resources/ResourceIcon";
-import { change, cn, option, outline, placeholder } from "../components/ui";
+import { MemberIcon, ResourceIcon } from "../components/resources/ResourceIcon";
+import {
+  alert,
+  change,
+  cn,
+  option,
+  outline,
+  placeholder,
+  seg,
+  segButton,
+} from "../components/ui";
 import { publisher, type Entry } from "../discover/catalog";
 import { entryOf, popularity, varied, type Choice } from "../discover/choices";
 import {
   folderOf,
+  leafOf,
   sortCollections,
   type CollectionSort,
 } from "../lib/collections";
-import { displayName } from "../lib/kinds";
+import { displayName, kindName } from "../lib/kinds";
 import { toggle, type Catalog, type Target } from "../lib/types";
 import { tokenCount, type Activity } from "../library/activity";
+import { usePreferences } from "../settings/preferences";
 import { stages } from "./Cell";
 import {
   CollectionRow,
@@ -40,8 +51,11 @@ import { nameOf } from "./Places";
 import { rowKey, type Row, type Station } from "./stations";
 import {
   evidence,
+  levels,
+  useAsk,
   useSuggestions,
   useWeights,
+  type Best,
   type Suggestion,
 } from "./suggestions";
 import { membership, refresh, removal } from "./updates";
@@ -51,6 +65,8 @@ const list = new Intl.ListFormat("en");
 const first = 40;
 /** How many things that the library lacks show at first. */
 const few = 5;
+/** How many single resources show at first. */
+const ten = 10;
 /** Tokens that Claude Code has at most for the names and descriptions of
  * skills. It's 1% of the model's context. */
 const room = 10_000;
@@ -107,11 +123,17 @@ export function PlaceList({
   const { catalog, memberships } = data;
   const { harnesses, setHarnesses, left, setLeft, opened, setOpened } = state;
   const gone = missing(place);
-  const { found, reading, error } = useSuggestions(place, gone);
+  const {
+    suggestionLevel: [level, setLevel],
+  } = usePreferences();
+  const { found, reading, error } = useSuggestions(place, level, gone);
+  const { asked, ask, stop } = useAsk(place);
   const [menu, setMenu] = useState<MenuAnchor & { group: string }>();
   const [limit, setLimit] = useState(first);
+  const [more, setMore] = useState(false);
   const items = itemsOf(data);
   const name = nameOf(place);
+  const title = project ? "Suggested for this project" : "Suggested for Home";
   const home: Place = {
     station,
     project: null,
@@ -171,11 +193,43 @@ export function PlaceList({
       )
     );
   const suggested = [...(found?.collections ?? []), ...(found?.more ?? [])];
-  const fits = suggested.filter(offered);
+  const best = (found?.best ?? []).filter(
+    ({ id, group }) => items.has(id) && memberships[group]?.[id],
+  );
+  const extra = (asked?.answer?.picks ?? [])
+    .filter(({ id, group }) => items.has(id) && memberships[group]?.[id])
+    .filter(({ id }) => !best.some((one) => one.id === id))
+    .map((pick): Best => ({ ...pick, reason: null }));
+  const alone = new Set([...best, ...extra].map(({ id }) => id));
+  // One that only has what shows by itself says nothing new.
+  const fits = suggested.filter(
+    (fit) => offered(fit) && !fit.only?.every((id) => alone.has(id)),
+  );
+  const fitting = (group: string) => {
+    const fit = suggested.find((one) => one.group === group);
+    return fit && (fit.only ?? Object.keys(memberships[group] ?? {}));
+  };
   const suits = new Set(fits.map((fit) => fit.group));
+  const holds = (at: Place, group: string, harness: string) => {
+    const { active, staged, exclude } = look(at, group, harness);
+    if (staged === "disable" || (!active && !staged)) return [];
+    const { members, excluded } = membership(memberships, group, active);
+    const without = new Set(exclude ?? excluded);
+    return members.filter((id) => !without.has(id));
+  };
+  /** Everything that a collection brings here, also what isn't deployed yet. */
+  const brings = (group: string) =>
+    new Set(columns.flatMap((h) => holds(place, group, h)));
+  const coming = new Map(
+    [...groupsOf([...here, ...staged])].map((g) => [g, brings(g)]),
+  );
   // A suggestion stays where it is when someone adds it.
   const mine = shelf.filter(
-    (g) => deployed.has(g) || (groupsOf(staged).has(g) && !suits.has(g)),
+    (g) =>
+      deployed.has(g) ||
+      (coming.has(g) &&
+        !suits.has(g) &&
+        ![...coming.get(g)!].every((id) => alone.has(id))),
   );
   const fromHome = project ? groupsOf(assigned.filter(atHome)) : new Set("");
   function atHome({ target }: { target: Target }) {
@@ -194,23 +248,16 @@ export function PlaceList({
     ...new Set([
       ...mine,
       ...suits,
+      ...coming.keys(),
       ...fromHome,
       ...rows,
       ...folders.flatMap((g) => inside.get(g) ?? []),
     ]),
   ]);
-  const holds = (at: Place, group: string, harness: string) => {
-    const { active, staged, exclude } = look(at, group, harness);
-    if (staged === "disable" || (!active && !staged)) return [];
-    const { members, excluded } = membership(memberships, group, active);
-    const without = new Set(exclude ?? excluded);
-    return members.filter((id) => !without.has(id));
-  };
   const totals = columns
     .map((harness) => {
       const ids = new Set([
-        ...mine.flatMap((g) => holds(place, g, harness)),
-        ...[...suits].flatMap((g) => holds(place, g, harness)),
+        ...[...coming.keys()].flatMap((g) => holds(place, g, harness)),
         ...[...fromHome].flatMap((g) => holds(home, g, harness)),
       ]);
       let sum = 0;
@@ -380,6 +427,7 @@ export function PlaceList({
     rows: ReactNode,
     action?: ReactNode,
     about?: string,
+    aside?: ReactNode,
   ) {
     const all = title === "Your library" ? [] : groups;
     return (
@@ -391,9 +439,10 @@ export function PlaceList({
           <span className="flex flex-1 items-center gap-1 [&_button]:min-h-6.5 [&_button]:px-2 [&_button]:text-xs [&_button]:text-muted [&_button]:hover:text-ink">
             {action}
           </span>
+          {aside}
           <span
-            className="flex flex-none justify-end"
-            style={{ width: socketsWidth(columns) }}
+            className="flex flex-none justify-end empty:hidden"
+            style={{ width: aside ? undefined : socketsWidth(columns) }}
           >
             {(groups.some(wired) ? columns : []).map((harness) => {
               const open = all.filter((g) =>
@@ -433,6 +482,116 @@ export function PlaceList({
     );
   }
 
+  const has = (id: string) => [...coming.values()].some((ids) => ids.has(id));
+  /** Adds single resources, each with the collection that it is in. */
+  function addBest(rows: Best[]) {
+    const by = new Map<string, string[]>();
+    for (const { id, group } of rows)
+      if (!has(id)) by.set(group, [...(by.get(group) ?? []), id]);
+    for (const [group, ids] of by)
+      if (coming.has(group)) context.change(group, ids, true);
+      else
+        context.add(
+          group,
+          Object.keys(memberships[group]).filter((id) => !ids.includes(id)),
+        );
+  }
+  const single = (one: Best) => {
+    const item = items.get(one.id)!;
+    const added = has(one.id);
+    return (
+      <div
+        key={one.id}
+        className="flex min-h-11 items-center gap-2 border-b border-hairline py-1.5 pr-10.5 pl-7 last:border-b-0 hover:bg-bg"
+      >
+        <span className="-mx-0.75 flex-none">
+          <MemberIcon item={item} catalog={catalog} />
+        </span>
+        <span className="min-w-0 flex-1 text-sm" title={item.description}>
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate font-medium text-ink">
+              {displayName(item)}
+            </span>
+            <small className="min-w-0 shrink-99 truncate text-xs font-normal text-muted">
+              {item.kind === "Skill" ? "" : kindName(item.kind)}
+            </small>
+          </span>
+          <small className="block truncate text-xs font-normal text-muted">
+            {because(one) || item.description}
+          </small>
+        </span>
+        <button
+          className="h-7 min-h-7 max-w-[30%] min-w-0 px-2 py-0 text-xs font-normal text-muted hover:text-ink"
+          title={`Open ${one.group} in your library`}
+          onClick={() => openCollection(one.group)}
+        >
+          <span className="truncate">{leafOf(one.group)}</span>
+        </button>
+        <span
+          className="flex flex-none justify-end"
+          style={{ width: socketsWidth(columns) }}
+        >
+          <button
+            className={cn(
+              outline,
+              "h-7.5 min-h-7.5 min-w-18 justify-center px-3 text-xs aria-pressed:border-purple aria-pressed:bg-pale",
+            )}
+            aria-pressed={added}
+            aria-label={`${added ? "Remove" : "Add"} ${item.name}`}
+            disabled={!chosen.length && !added}
+            onClick={() => {
+              if (!added) return addBest([one]);
+              for (const [group, ids] of coming)
+                if (ids.has(one.id)) context.change(group, [one.id], false);
+            }}
+          >
+            {added ? "Added" : "Add"}
+          </button>
+        </span>
+      </div>
+    );
+  };
+  const about = !project
+    ? "What public projects on GitHub use most, whatever they are made of."
+    : {
+        few: "The first five that suit this project, at most two for one technology.",
+        normal:
+          "The skills, agents and MCP servers in your library that suit this project, the best first.",
+        many: "Also what is about a small part of this project, or what fewer projects like it use.",
+      }[found?.level ?? "normal"];
+  // An older RigRune on another machine has no levels.
+  const amount = found?.level && (
+    <div className={seg} role="group" aria-label="How much to suggest">
+      {levels.map(({ value, label }) => (
+        <button
+          key={value}
+          className={segButton}
+          aria-pressed={level === value}
+          onClick={() => {
+            setLevel(value);
+            setMore(false);
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  const shown = best.slice(0, more ? undefined : ten);
+  const addAll = (rows: Best[]) => {
+    const toAdd = rows.filter(({ id }) => !has(id));
+    return (
+      toAdd.length > 0 &&
+      rows.length > 1 && (
+        <button disabled={!chosen.length} onClick={() => addBest(toAdd)}>
+          {toAdd.length < rows.length ? "Add the other" : "Add these"}{" "}
+          {toAdd.length}
+        </button>
+      )
+    );
+  };
+  const able = names.filter((h) => found?.installed?.includes(h));
+  const askable = able.filter((h) => chosen.includes(h));
   const suggestion = ({ group, reasons, only, picks = [] }: Suggestion) => {
     const names = picks.map(({ id }) => items.get(id));
     const share = picks[0] && popularity(picks[0]);
@@ -442,6 +601,7 @@ export function PlaceList({
         group={group}
         section="suggested"
         only={only ?? undefined}
+        fits={fitting(group)}
         picks={picks}
         why={
           <span title={reasons.map(evidence).join("\n") || undefined}>
@@ -456,9 +616,11 @@ export function PlaceList({
       />
     );
   };
-  const adding = fits.filter(
-    ({ group }) => !columns.some((h) => look(place, group, h).staged),
-  );
+  /** What fits of each collection and isn't added yet. */
+  const adding = fits.flatMap(({ group }) => {
+    const ids = fitting(group)!.filter((id) => !coming.get(group)?.has(id));
+    return ids.length ? [{ group, ids }] : [];
+  });
   return (
     <div className="@container max-w-[1180px] min-w-0" onClick={press}>
       <p className="mt-0 mb-3 text-sm text-muted">
@@ -575,7 +737,12 @@ export function PlaceList({
                 project ? "In this project" : "In Home",
                 mine,
                 mine.map((g) => (
-                  <CollectionRow key={g} group={g} section="mine" />
+                  <CollectionRow
+                    key={g}
+                    group={g}
+                    section="mine"
+                    fits={fitting(g)}
+                  />
                 )),
                 here.length > 1 && (
                   <button
@@ -616,36 +783,77 @@ export function PlaceList({
                 .
               </p>
             )}
-            {suggested.length > 0 && !fits.length && (
-              <p className="mt-3 mb-0 text-sm text-muted">
-                Everything suggested for {project ? "this project" : "Home"} is
-                here already.
-              </p>
-            )}
+            {shown.length > 0 &&
+              section(
+                title,
+                [],
+                <>
+                  {shown.map(single)}
+                  {!more && best.length > ten && (
+                    <button className={option} onClick={() => setMore(true)}>
+                      Show {best.length - ten} more
+                    </button>
+                  )}
+                </>,
+                addAll(shown),
+                about,
+                amount,
+              )}
+            {found?.level &&
+              !fits.length &&
+              !best.length &&
+              section(
+                title,
+                [],
+                <p className="mt-2 mb-0 text-sm text-muted">
+                  {suggested.length
+                    ? `Everything suggested for ${project ? "this project" : "Home"} is here already.`
+                    : "Nothing in your library fits."}
+                </p>,
+                undefined,
+                undefined,
+                amount,
+              )}
             {fits.length > 0 &&
               section(
-                project ? "Suggested for this project" : "Suggested for Home",
+                best.length ? "Collections that fit" : title,
                 fits.map((fit) => fit.group),
                 fits.map(suggestion),
                 adding.length > 1 && (
                   <button
                     disabled={!chosen.length}
-                    onClick={() =>
-                      setDraft((prev) => {
-                        const next = { ...prev };
-                        for (const { group, only } of adding)
-                          put(next, group, chosen, leftOut(group, only));
-                        return next;
-                      })
-                    }
+                    onClick={() => {
+                      for (const { group, ids } of adding)
+                        if (coming.has(group)) context.change(group, ids, true);
+                        else context.add(group, leftOut(group, ids) ?? []);
+                    }}
                   >
                     Add all
                   </button>
                 ),
-                project
-                  ? "Everything that fits the technologies here, starting with what public projects on GitHub use most."
-                  : "What public projects on GitHub use most, whatever they are made of.",
+                best.length
+                  ? level === "few"
+                    ? "The collections that these are in, with others like them."
+                    : "The rest of your library for this project, without what is for something else."
+                  : about,
+                !best.length && amount,
               )}
+            {extra.length > 0 &&
+              section(
+                `Suggested by ${asked!.answer!.harness}`,
+                [],
+                extra.map(single),
+                addAll(extra),
+              )}
+            {project && !gone && able.length > 0 && (
+              <Ask
+                harnesses={askable.length ? askable : able}
+                asked={asked}
+                nothing={!extra.length}
+                ask={(harness) => void ask(harness, level)}
+                stop={stop}
+              />
+            )}
             {!gone && (
               <Absent
                 key={place.key}
@@ -700,6 +908,63 @@ export function PlaceList({
           onClose={() => setMenu(undefined)}
         />
       )}
+    </div>
+  );
+}
+
+/** Lets a harness choose what else suits the project. */
+function Ask({
+  harnesses,
+  asked,
+  nothing,
+  ask,
+  stop,
+}: {
+  harnesses: string[];
+  asked: ReturnType<typeof useAsk>["asked"];
+  /** It chose nothing that shows. */
+  nothing: boolean;
+  ask: (harness: string) => void;
+  stop: () => void;
+}) {
+  const small = cn(outline, "min-h-7 gap-1.5 px-2.25 text-xs");
+  if (asked?.batch)
+    return (
+      <p
+        role="status"
+        className="mt-4 mb-0 flex min-h-7 items-center gap-2 text-sm text-muted"
+      >
+        <RefreshCw className="size-3.5 animate-spin" />
+        {asked.harness} is looking through your library…
+        <button className={small} onClick={stop}>
+          Stop
+        </button>
+      </p>
+    );
+  return (
+    <div className="mt-4 text-sm text-muted">
+      {asked?.problem && (
+        <p role="alert" className={cn(alert, "mt-0 mb-2 whitespace-pre-wrap")}>
+          {asked.harness} gave no answer. {asked.problem}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1">
+          {asked?.answer && nothing
+            ? `${asked.answer.harness} found nothing else that fits.`
+            : "Something missing? A harness can look through your library too."}
+        </span>
+        {harnesses.map((harness) => (
+          <button key={harness} className={small} onClick={() => ask(harness)}>
+            <HarnessLogo name={harness} className="size-4" />
+            Ask {harness}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1.5 mb-0 text-xs">
+        It gets this project’s README and package names, and what your library
+        has. This uses your quota.
+      </p>
     </div>
   );
 }
@@ -772,6 +1037,18 @@ function Absent({
       )}
     </section>
   );
+}
+
+/** Why a resource suits a project, in one line. */
+function because({ reason, share, with: technology, also }: Best) {
+  const common =
+    share && Math.round(share) > 0
+      ? `${popularity({ share, with: technology ?? null })} have it`
+      : "";
+  const elsewhere = also ? `Also in ${also.split("/").at(-1)}` : "";
+  return [reason ? evidence(reason) : "", elsewhere, common]
+    .filter(Boolean)
+    .join(". ");
 }
 
 /** The first few names, and how many more there are. */

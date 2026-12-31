@@ -17,11 +17,33 @@ export type Suggestion = {
   /** The most chosen first. An older RigRune doesn't say. */
   picks?: Pick[];
 };
+/** A resource that suits a project by itself. */
+export type Best = Partial<Share> & {
+  id: string;
+  /** The collection to deploy it from. */
+  group: string;
+  reason: Reason | null;
+  /** Another project that has it. */
+  also?: string;
+};
+type Extra = { id: string; group: string };
+/** What a harness would add to that. */
+type Asked = {
+  /** The last one that someone asked. */
+  harness: string;
+  /** Until there is an answer. */
+  batch?: string;
+  problem?: string;
+  /** The last answer, and who gave it. */
+  answer?: { harness: string; picks: Extra[] };
+};
 export type Suggested = Lacking & {
   /** Harnesses that people use in the project. */
   harnesses: string[];
   /** Home has none. */
   technologies?: string[];
+  /** The best ones first. An older RigRune only has collections. */
+  best?: Best[];
   collections: Suggestion[];
   /** RigRune 0.1.0-beta.10 on another machine has a second list. */
   more?: Suggestion[];
@@ -35,24 +57,46 @@ export function evidence({ name, what, file }: Reason) {
   return file || name;
 }
 
+/** How much to suggest. */
+export const levels = [
+  { value: "few", label: "Few" },
+  { value: "normal", label: "Normal" },
+  { value: "many", label: "Many" },
+] as const;
+export type Level = (typeof levels)[number]["value"];
+
+type Answer = Suggested & {
+  /** An older RigRune has none of these two. */
+  level?: Level;
+  /** The harnesses that can look for more. */
+  installed?: string[];
+};
 // What a place got before shows until the new answer is there.
-const known = shared<Record<string, Suggested>>({});
+const known = shared<Record<string, Answer>>({});
 
 /** The collections that suit a project, or any of them in Home. */
-export function useSuggestions(place: Place, skip: boolean) {
-  const { key, project, station } = place;
+export function useSuggestions(place: Place, level: Level, skip: boolean) {
+  const { project, station } = place;
+  const key = level + " " + place.key;
   const { version } = station.data;
   const all = known.useValue();
   const [state, setState] = useState<{ key: string; error?: string }>();
   useEffect(() => {
     if (skip) return;
     let active = true;
-    call<{ projects: Suggested[]; everywhere?: Suggested }>(station.machine, {
+    call<{
+      projects: Suggested[];
+      everywhere?: Suggested;
+      level?: Level;
+      installed?: string[];
+    }>(station.machine, {
       action: "suggest",
       folders: project ? [project] : [],
+      level,
     })
-      .then(({ projects, everywhere }) => {
-        const found = project ? projects[0] : everywhere;
+      .then(({ projects, everywhere, level, installed }) => {
+        const one = project ? projects[0] : everywhere;
+        const found = one && { ...one, level, installed };
         if (found) known.set({ ...known.get(), [key]: found });
         if (active) setState({ key: key + version });
       })
@@ -62,11 +106,63 @@ export function useSuggestions(place: Place, skip: boolean) {
     };
   }, [key, version, skip]);
   const done = state?.key === key + version;
+  const others = levels.map(({ value }) => all[value + " " + place.key]);
   return {
-    found: all[key] as Suggested | undefined,
+    found: (all[key] ?? others.find(Boolean)) as Answer | undefined,
     reading: !skip && !done,
     error: done ? state.error : undefined,
   };
+}
+
+// An answer uses quota, so it stays when someone looks at another place.
+const asked = shared<Record<string, Asked>>({});
+/** The questions without an answer yet, by what stops them. */
+const open = new Set<string>();
+
+/** Asks a harness what else suits a project. */
+export function useAsk({ key, project, station: { machine } }: Place) {
+  const all = asked.useValue();
+  const put = (value: Asked) => asked.set({ ...asked.get(), [key]: value });
+  async function ask(harness: string, level: Level) {
+    const batch = crypto.randomUUID();
+    put({ harness, batch, answer: asked.get()[key]?.answer });
+    open.add(batch);
+    const { picks, problem } = await call<{
+      picks?: Extra[];
+      problem?: string;
+    }>(machine, {
+      action: "ask",
+      folder: project,
+      harness,
+      level,
+      batch,
+    }).catch((e) => ({
+      picks: undefined,
+      problem: String(e).replace(/^Error: /, ""),
+    }));
+    open.delete(batch);
+    const now = asked.get()[key];
+    // Someone may have stopped it, or asked again.
+    if (now?.batch !== batch) return;
+    const answer = picks ? { harness, picks } : now.answer;
+    put({ harness, problem, answer });
+  }
+  function stop() {
+    const { batch, harness, answer } = all[key];
+    put({ harness, answer });
+    if (!batch) return;
+    const say = () =>
+      void call(machine, { action: "trial", operation: "stop", batch }).catch(
+        () => {},
+      );
+    say();
+    // For a session that was only about to start.
+    const again = setInterval(() => {
+      if (open.has(batch)) say();
+      else clearInterval(again);
+    }, 1000);
+  }
+  return { asked: all[key] as Asked | undefined, ask, stop };
 }
 
 type Tokens = Record<string, Record<string, number>>;

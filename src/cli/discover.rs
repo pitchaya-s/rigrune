@@ -4,6 +4,7 @@ use super::{
     names::{counted, listed, typed},
     *,
 };
+use crate::stack::Level;
 use anyhow::{Context, ensure};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -119,7 +120,10 @@ fn in_use(scan: &Value) -> Vec<&Value> {
 /// What public projects with the technologies of these projects choose, without
 /// what is here already.
 fn choices(c: &Client) -> Result<Vec<Value>> {
-    let report = c.call(Request::Suggest { folders: None })?;
+    let report = c.call(Request::Suggest {
+        folders: None,
+        level: Level::default(),
+    })?;
     let projects = report["projects"].as_array().into_iter().flatten();
     let all = projects.chain([&report["everywhere"]]);
     let all = all.flat_map(|place| place["absent"].as_array().into_iter().flatten());

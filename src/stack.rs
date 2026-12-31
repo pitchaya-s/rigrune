@@ -6,5 +6,5 @@ mod reader;
 mod shelf;
 mod words;
 
-pub(crate) use reader::read;
-pub(crate) use shelf::{Fit, Found, Shelf};
+pub(crate) use reader::{Stack, read};
+pub(crate) use shelf::{Fit, Found, Here, Level, Shelf};

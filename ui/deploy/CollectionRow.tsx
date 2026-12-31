@@ -66,6 +66,8 @@ type Props = {
   why?: ReactNode;
   /** The resources to add, when that isn't everything. */
   only?: string[];
+  /** What suits the project. Some of it can be there already. */
+  fits?: string[];
   /** The resources that a search found. */
   hits?: string[];
   /** The ones that many projects have. */
@@ -80,6 +82,7 @@ export function CollectionRow({
   section,
   why,
   only,
+  fits = [],
   hits,
   picks,
   browse,
@@ -140,6 +143,11 @@ export function CollectionRow({
     }),
   );
   const some = kept.size < members.length && kept.size > 0;
+  // Someone who has most of it left out the rest.
+  const more =
+    live.length && kept.size * 2 <= fits.length
+      ? fits.filter((id) => !kept.has(id))
+      : [];
   const children = shelf.inside.get(group) ?? [];
   const folder = browse && !live.length && children.length > 0;
   const pad = 8 + depth * 18;
@@ -211,6 +219,15 @@ export function CollectionRow({
             </small>
           )}
         </span>
+        {more.length > 0 && (
+          <button
+            className="h-7 min-h-7 flex-none px-2 py-0 text-xs text-muted hover:text-ink"
+            title={more.map((id) => items.get(id)?.name).join("\n")}
+            onClick={() => shelf.change(group, more, true)}
+          >
+            Add {more.length} more that {more.length === 1 ? "fits" : "fit"}
+          </button>
+        )}
         {section === "search" && (
           <span className="flex w-29 flex-none justify-end">
             {hits && addable && hits.length < members.length && (
