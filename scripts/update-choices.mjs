@@ -251,11 +251,12 @@ function skills(text) {
 function servers(text) {
   const all = Object.entries(parsed(text)?.mcpServers ?? {});
   return all.flatMap(([name, server]) => {
-    const { command, args, url, env, headers } = server ?? {};
+    const { command, args, env, headers } = server ?? {};
+    const url = typeof server?.url === "string" ? server.url : undefined;
     const words = Array.isArray(args)
       ? args.filter((word) => typeof word === "string")
       : [];
-    if (typeof url !== "string" && typeof command !== "string") return [];
+    if (!url && typeof command !== "string") return [];
     const is = identity({ url, command, args: words });
     // Nobody else can have it, and the project still counts.
     if (!is) return [{ is: "" }];
@@ -301,18 +302,23 @@ async function read(batch) {
     const found = answer?.data?.[`r${i}`];
     if (!found) return [];
     const text = (j) => found[`t${j}`]?.text ?? "";
-    return [
-      {
-        repo,
-        born,
-        files,
-        skills: skills(text(0)),
-        servers: servers(text(1)),
-        texts: Object.fromEntries(
-          read.map((path, j) => [path, text(j + 2)]).filter(([, t]) => t),
-        ),
-      },
-    ];
+    const texts = read.map((path, j) => [path, text(j + 2)]);
+    try {
+      return [
+        {
+          repo,
+          born,
+          files,
+          skills: skills(text(0)),
+          servers: servers(text(1)),
+          texts: Object.fromEntries(texts.filter(([, t]) => t)),
+        },
+      ];
+    } catch (error) {
+      // One strange file shouldn't stop the count.
+      console.log(error.message);
+      return [];
+    }
   });
 }
 
@@ -389,6 +395,7 @@ function identity({ url, command, args = [] }) {
     const here = /^(localhost|\d|\[|.*\.(local|internal)$)/;
     return at && !here.test(at.hostname) ? at.hostname : undefined;
   }
+  if (typeof command !== "string") return;
   const program = command.split("/").at(-1);
   const runs = /^(npx|bunx|pnpx|uvx|pipx|npm|pnpm|yarn|bun|uv|cmd|deno)$/;
   if (!runs.test(program)) return;
@@ -443,7 +450,7 @@ async function gather(all, minutes) {
 const saved = join(folder, "projects.jsonl");
 function load() {
   const lines = existsSync(saved) ? readFileSync(saved, "utf8") : "";
-  const all = lines.split("\n").filter(Boolean).map(parsed);
+  const all = lines.split("\n").map(parsed).filter(Boolean);
   const recent = all.filter((one) => daysAgo(one.on) <= KEEP);
   return new Map(recent.map((one) => [one.project, one]));
 }

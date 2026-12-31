@@ -40,12 +40,14 @@ jobs:
       - name: Get what earlier runs found
         env:
           GH_TOKEN: ${{ github.token }}
-        # A pull request can't start these two events.
+        # A pull request can't start these two events. A run that failed may
+        # have found something too.
         run: |
-          run=$(gh run list --workflow choices.yml --status success --limit 50 --json databaseId,event \
-            --jq 'map(select(.event == "schedule" or .event == "workflow_dispatch"))[0].databaseId // empty')
           mkdir found
-          if [ -n "$run" ]; then gh run download "$run" --name projects --dir found; fi
+          for run in $(gh run list --workflow choices.yml --status completed --limit 50 --json databaseId,event \
+            --jq '.[] | select(.event == "schedule" or .event == "workflow_dispatch") | .databaseId'); do
+            if gh run download "$run" --name projects --dir found; then break; fi
+          done
       - id: count
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,7 +55,8 @@ jobs:
         run: |
           node scripts/update-choices.mjs found --minutes "$MINUTES" --output choices.json
           if [ -f choices.json ]; then echo ready=true >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/upload-artifact@v7
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
         with:
           name: projects
           path: found/projects.jsonl
