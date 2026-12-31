@@ -573,24 +573,36 @@ export function PlaceList({
       </div>
     );
   };
-  // An older RigRune on another machine has no levels.
-  const amount = found?.level && (
-    <div className={seg} role="group" aria-label="How much to suggest">
-      {levels.map(({ value, label, about }) => (
+  // An older RigRune on another machine has no levels, and can't ask.
+  const choices = found?.level && (
+    <>
+      {project && found.installed && (
         <button
-          key={value}
-          className={segButton}
-          title={project ? about : undefined}
-          aria-pressed={level === value}
-          onClick={() => {
-            setLevel(value);
-            setMore(false);
-          }}
+          className={cn(outline, "min-h-7.5 px-2.5 text-xs")}
+          title="Have a model look through your library for this project"
+          disabled={!!asked?.batch}
+          onClick={() => setAsking(true)}
         >
-          {label}
+          Ask a harness
         </button>
-      ))}
-    </div>
+      )}
+      <div className={seg} role="group" aria-label="How much to suggest">
+        {levels.map(({ value, label, about }) => (
+          <button
+            key={value}
+            className={segButton}
+            title={project ? about : undefined}
+            aria-pressed={level === value}
+            onClick={() => {
+              setLevel(value);
+              setMore(false);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </>
   );
   const shown = best.slice(0, more ? undefined : ten);
   /** Adds the rest of a section, also what "Show more" hides. */
@@ -604,7 +616,6 @@ export function PlaceList({
     const rest = rows.filter(({ id }) => !has(id));
     return addRest(rest.length, rows.length, () => addBest(rest));
   };
-  const able = names.filter((h) => found?.installed?.includes(h));
   const suggestion = ({ group, reasons, only, picks = [] }: Suggestion) => {
     const names = picks.map(({ id }) => items.get(id));
     const share = picks[0] && popularity(picks[0]);
@@ -796,6 +807,17 @@ export function PlaceList({
                   .
                 </p>
               )}
+              {asked && !gone && (
+                <Asked asked={asked} nothing={!extra.length} stop={stop} />
+              )}
+              {extra.length > 0 &&
+                section(
+                  `Suggested by ${asked!.answer!.harness}`,
+                  [],
+                  extra.map(single),
+                  addAll(extra),
+                  wish && `“${wish}”`,
+                )}
               {shown.length > 0 &&
                 section(
                   title,
@@ -810,7 +832,7 @@ export function PlaceList({
                   </>,
                   addAll(best),
                   undefined,
-                  amount,
+                  choices,
                 )}
               {found?.level &&
                 !fits.length &&
@@ -827,7 +849,7 @@ export function PlaceList({
                   </p>,
                   undefined,
                   undefined,
-                  amount,
+                  choices,
                 )}
               {fits.length > 0 &&
                 section(
@@ -840,24 +862,8 @@ export function PlaceList({
                       else context.add(group, leftOut(group, ids) ?? []);
                   }),
                   undefined,
-                  !best.length && amount,
+                  !best.length && choices,
                 )}
-              {extra.length > 0 &&
-                section(
-                  `Suggested by ${asked!.answer!.harness}`,
-                  [],
-                  extra.map(single),
-                  addAll(extra),
-                  wish && `“${wish}”`,
-                )}
-              {project && !gone && able.length > 0 && (
-                <Ask
-                  asked={asked}
-                  nothing={!extra.length}
-                  open={() => setAsking(true)}
-                  stop={stop}
-                />
-              )}
               {!gone && (
                 <Absent
                   key={place.key}
@@ -912,7 +918,7 @@ export function PlaceList({
         {asking && (
           <AskDialog
             place={place}
-            names={able}
+            names={names}
             first={chosen}
             ask={(question) => void ask(question, level)}
             close={() => setAsking(false)}
@@ -931,53 +937,46 @@ export function PlaceList({
   );
 }
 
-/** Lets a harness choose what else suits the project. */
-function Ask({
-  asked,
+/** How a question to a harness goes, unless it found something. */
+function Asked({
+  asked: { harness, batch, problem, answer },
   nothing,
-  open,
   stop,
 }: {
-  asked: ReturnType<typeof useAsk>["asked"];
+  asked: NonNullable<ReturnType<typeof useAsk>["asked"]>;
   /** It chose nothing that shows. */
   nothing: boolean;
-  open: () => void;
   stop: () => void;
 }) {
-  const small = cn(outline, "min-h-7 px-2.25 text-xs");
-  if (asked?.batch)
+  if (batch)
     return (
       <p
         role="status"
-        className="mt-4 mb-0 flex min-h-7 items-center gap-2 text-sm text-muted"
+        className="mt-6 mb-0 flex min-h-7 items-center gap-2 text-sm text-muted"
       >
         <RefreshCw className="size-3.5 animate-spin" />
-        {asked.harness} is looking through your library…
-        <button className={small} onClick={stop}>
+        {harness} is looking through your library…
+        <button
+          className={cn(outline, "min-h-7 px-2.25 text-xs")}
+          onClick={stop}
+        >
           Stop
         </button>
       </p>
     );
+  if (problem)
+    return (
+      <p role="alert" className={cn(alert, "mt-6 mb-0 whitespace-pre-wrap")}>
+        {harness} gave no answer. {problem}
+      </p>
+    );
+  if (!answer || !nothing) return null;
   return (
-    <div className="mt-4 text-sm text-muted">
-      {asked?.problem && (
-        <p role="alert" className={cn(alert, "mt-0 mb-2 whitespace-pre-wrap")}>
-          {asked.harness} gave no answer. {asked.problem}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2.5">
-        {!asked?.answer
-          ? "Something missing?"
-          : nothing
-            ? asked.answer.prompt
-              ? `${asked.answer.harness} found nothing for “${asked.answer.prompt}”.`
-              : `${asked.answer.harness} found nothing else that fits.`
-            : "Not what you need?"}
-        <button className={small} onClick={open}>
-          {asked?.answer ? "Ask again" : "Ask a harness"}
-        </button>
-      </div>
-    </div>
+    <p role="status" className="mt-6 mb-0 text-sm text-muted">
+      {answer.prompt
+        ? `${answer.harness} found nothing for “${answer.prompt}”.`
+        : `${answer.harness} found nothing else that fits.`}
+    </p>
   );
 }
 

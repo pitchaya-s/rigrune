@@ -264,13 +264,11 @@ try {
       const action = params?.request?.action;
       if (action === "models") return { models: [{ id: "gpt-6-luna" }] };
       const result = await invoke(cmd, params);
-      if (action === "suggest") result.installed = names;
       if (action === "asking")
         result.harnesses = names.map((name) => ({ name }));
       return result;
     };
   });
-  await click("Many");
   await click("Ask a harness");
   const dialog = page.getByRole("dialog", { name: "Ask a harness" });
   await dialog
@@ -281,7 +279,6 @@ try {
   await dialog.getByRole("button", { name: "Ask Codex" }).focus();
   await capture("ask", await dialog.boundingBox());
   await click("Cancel");
-  await click("Normal");
 
   await page.setViewportSize({ width: 1320, height: 800 });
   await go("Deploy", "Everywhere");

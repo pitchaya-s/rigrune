@@ -119,7 +119,10 @@ export function HarnessForm({
         {!harnesses ? (
           !error && <p className="m-0 text-muted">Looking for harnesses…</p>
         ) : !harnesses.length ? (
-          <p className="m-0 text-muted">No harness is installed here.</p>
+          <p className="m-0 text-muted">
+            No harness is installed here. Install one first, such as Codex or
+            Claude Code.
+          </p>
         ) : many ? (
           <>
             <h3 className={cn(label, "text-sm text-ink")}>Harnesses</h3>

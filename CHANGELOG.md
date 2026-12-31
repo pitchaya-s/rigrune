@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- [Ask any harness for more suggestions](https://pitchaya-s.github.io/rigrune/projects/#ask-a-harness-for-more), with the model you want and in your own words. **Ask a harness** on the Deploy page replaces the buttons for each one. Write what to look for, such as "I want to add subscriptions with a free trial", and it lists up to 30 resources from your library for that. In the terminal, `rigrune project suggest --ask` has `--model` and `--prompt`.
+- [Ask any harness for more suggestions](https://pitchaya-s.github.io/rigrune/projects/#ask-a-harness-for-more), with the model you want and in your own words. **Ask a harness**, now beside **Suggested for this project** on the Deploy page, replaces the buttons for each one below the suggestions. Write what to look for, such as "I want to add subscriptions with a free trial", and it lists up to 30 resources from your library for that. In the terminal, `rigrune project suggest --ask` has `--model` and `--prompt`.
 - **Test with prompts** can use another model than the usual one in each harness, and so can `rigrune test` with `--model`.
 - The model in **Config** comes from a list of what the harness offers, instead of only a text field. `rigrune harness models codex` prints that list.
 - When a harness can't answer, RigRune shows its reason, such as a used-up limit. With Codex it showed the end of the question.
