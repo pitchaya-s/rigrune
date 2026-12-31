@@ -269,8 +269,8 @@ try {
       return result;
     };
   });
-  await click("Ask a harness");
-  const dialog = page.getByRole("dialog", { name: "Ask a harness" });
+  await click("Ask harness");
+  const dialog = page.getByRole("dialog", { name: "Ask harness" });
   await dialog
     .getByLabel("What to look for")
     .fill("I want to add subscriptions with a free trial");

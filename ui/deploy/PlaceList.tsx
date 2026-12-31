@@ -1,4 +1,4 @@
-import { RefreshCw, Search } from "lucide-react";
+import { RefreshCw, Search, Sparkles } from "lucide-react";
 import {
   useDeferredValue,
   useMemo,
@@ -447,11 +447,11 @@ export function PlaceList({
     const all = title === "Your library" ? [] : groups;
     return (
       <section aria-label={title} className="mt-6">
-        <div className="flex min-h-8 items-center gap-2 border-b border-line pr-10.5 pb-1">
+        <div className="flex min-h-8 flex-wrap items-center gap-2 border-b border-line pr-10.5 pb-1">
           <h3 className="m-0 text-sm font-semibold tracking-normal text-ink normal-case">
             {title}
           </h3>
-          <span className="flex flex-1 items-center gap-1 [&_button]:min-h-6.5 [&_button]:px-2 [&_button]:text-xs [&_button]:text-muted [&_button]:hover:text-ink">
+          <span className="flex flex-1 items-center gap-1 whitespace-nowrap [&_button]:min-h-6.5 [&_button]:flex-none [&_button]:px-2 [&_button]:text-xs [&_button]:text-muted [&_button]:hover:text-ink">
             {action}
           </span>
           {aside}
@@ -575,15 +575,16 @@ export function PlaceList({
   };
   // An older RigRune on another machine has no levels, and can't ask.
   const choices = found?.level && (
-    <>
+    <div className="ml-auto flex items-center gap-2">
       {project && found.installed && (
         <button
-          className={cn(outline, "min-h-7.5 px-2.5 text-xs")}
+          className={cn(outline, "min-h-7.5 gap-1.5 px-2.5 text-xs")}
           title="Have a model look through your library for this project"
           disabled={!!asked?.batch}
           onClick={() => setAsking(true)}
         >
-          Ask a harness
+          <Sparkles className="size-3.5 text-purple" />
+          Ask harness
         </button>
       )}
       <div className={seg} role="group" aria-label="How much to suggest">
@@ -602,7 +603,7 @@ export function PlaceList({
           </button>
         ))}
       </div>
-    </>
+    </div>
   );
   const shown = best.slice(0, more ? undefined : ten);
   /** Adds the rest of a section, also what "Show more" hides. */

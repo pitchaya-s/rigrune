@@ -47,7 +47,7 @@ RigRune picks by rules, so it only knows what the rules cover. A terminal app is
 ![The dialog that asks Codex for skills to add subscriptions, with a model chosen](assets/ask-light.png#only-light){ .preview loading=lazy }
 ![The dialog that asks Codex for skills to add subscriptions, with a model chosen](assets/ask-dark.png#only-dark){ .preview loading=lazy }
 
-1. Open a project on the Deploy page and select **Ask a harness** beside **Suggested for this project**.
+1. Open a project on the Deploy page and select **Ask harness** beside **Suggested for this project**.
 2. Say what to look for. The text that is already there finds what suits the project and isn't suggested yet. Write your own when you know what you need, such as "I want to add subscriptions with a free trial".
 3. Choose one of the harnesses installed there, and its model. The list has the models that the harness offers, and you can type another name. **Usual model** leaves the choice to the harness.
 4. Select **Ask**. The answer shows above the other suggestions, under **Suggested by Codex**, and nothing is added until you choose **Add**.

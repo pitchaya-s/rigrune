@@ -576,7 +576,11 @@ try {
   await go("Library", "All resources");
   // The list only draws the rows in view.
   await page.getByLabel("Search resources").fill("release-notes");
-  await page.getByText("release-notes", { exact: true }).first().click();
+  await page
+    .getByText("release-notes", { exact: true })
+    .filter({ visible: true })
+    .first()
+    .click();
   await page.getByLabel("Search resources").fill("");
   await page.getByRole("button", { name: "More actions" }).first().click();
   await page.getByRole("menuitem", { name: "Test with prompts…" }).click();

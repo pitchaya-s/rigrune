@@ -74,7 +74,7 @@ export function AskDialog({
   const original = asking?.prompt;
   const text = prompt ?? original ?? "";
   return (
-    <Dialog title="Ask a harness" close={close}>
+    <Dialog title="Ask harness" close={close}>
       <HarnessForm
         machine={machine}
         title="What to look for"
