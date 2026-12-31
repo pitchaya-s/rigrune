@@ -42,6 +42,9 @@ pub(crate) enum Request {
         /// The skill.
         id: String,
         harness: String,
+        /// The one it usually has, when left out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
         prompt: String,
         /// What to stop them all by.
         batch: String,
@@ -63,26 +66,26 @@ pub(crate) fn is_trial(path: &Path) -> bool {
 
 impl Library {
     pub(crate) fn trial(&self, request: Request) -> Result<Value> {
-        let (id, harness, prompt, batch) = match request {
+        let (id, harness, model, prompt, batch) = match request {
             Request::Harnesses { id } => {
                 let (skill, _) = self.skill(&id)?;
-                let mut found = vec![];
-                for (name, binary) in accounts::TOOLS {
-                    if accounts::binary(&self.home, binary).is_some() {
-                        let home = skill.locations.get("Home");
-                        let has = home.is_some_and(|names| names.contains(&name));
-                        found.push(json!({"name": name, "has": has}));
-                    }
-                }
-                return Ok(json!({ "harnesses": found }));
+                let home = skill.locations.get("Home");
+                let found = self.harnesses()?.into_iter().map(|(name, usual)| {
+                    let has = home.is_some_and(|names| names.contains(&name));
+                    json!({"name": name, "has": has, "usual": usual})
+                });
+                let found = found.collect::<Vec<_>>();
+                // Versions without this one start every test with the usual one.
+                return Ok(json!({"harnesses": found, "models": true}));
             }
             Request::Stop { batch } => return self.stop_sessions(&batch),
             Request::Start {
                 id,
                 harness,
+                model,
                 prompt,
                 batch,
-            } => (id, harness, prompt, batch),
+            } => (id, harness, model, prompt, batch),
         };
         ensure!(!prompt.trim().is_empty(), "The prompt is empty");
         let harness = accounts::TOOLS
@@ -92,7 +95,8 @@ impl Library {
         let (skill, catalog) = self.skill(&id)?;
         let folder = skill.path.file_name().unwrap_or_default();
         let names = [skill.name.clone(), folder.to_string_lossy().into_owned()];
-        let run = self.prepare(harness, &[id].into(), &skill.name, true)?;
+        let mut run = self.prepare(harness, &[id].into(), &skill.name, true)?;
+        run.model(&model.unwrap_or_default())?;
         fs::write(run.area.path().join("batch"), batch)?;
         let program = run.program.clone();
         let mut result = run.attempt(harness, prompt.trim(), |run, start, printed| {
@@ -240,12 +244,13 @@ impl Run {
         let said = plain(&said);
         if !found && (!status.success() || said.is_empty()) {
             let why = plain(&complaints.text());
-            let why = short(if why.is_empty() { &said } else { &why });
-            // The reason is most often at the end.
-            let lines = why.lines().filter(|line| !line.trim().is_empty());
-            let start = |line: &str| line.chars().take(300).collect::<String>();
-            let mut last = lines.rev().take(6).map(start).collect::<Vec<_>>();
-            last.reverse();
+            let why = if why.is_empty() { &said } else { &why };
+            // Codex says the prompt again first.
+            let asked = plain(prompt);
+            let why = why
+                .rfind(&asked)
+                .map_or(&why[..], |at| &why[at + asked.len()..]);
+            let last = reason(why);
             let problem = match status.code() {
                 Some(124) => format!("{harness} wasn't done after {} minutes", LIMIT / 60),
                 _ if last.is_empty() => format!("{harness} stopped without an answer"),
@@ -259,6 +264,19 @@ impl Run {
         }
         Ok(result)
     }
+}
+
+/// The lines that most likely say why something failed: the last error and
+/// what follows, or else the end.
+fn reason(printed: &str) -> Vec<String> {
+    let lines = printed.lines().map(str::trim);
+    let mut lines = lines.filter(|line| !line.is_empty()).collect::<Vec<_>>();
+    lines.dedup();
+    let error = |line: &&str| line.to_lowercase().starts_with("error");
+    let from = lines.iter().rposition(error);
+    let from = from.unwrap_or(lines.len().saturating_sub(6));
+    let start = |line: &str| line.chars().take(300).collect();
+    lines.into_iter().skip(from).take(6).map(start).collect()
 }
 
 /// Without colors and secrets.
@@ -315,5 +333,26 @@ impl Tail {
     fn text(&self) -> String {
         let all = self.kept.lock().map(|all| all.clone()).unwrap_or_default();
         String::from_utf8_lossy(&all).into_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn finds_the_reason() {
+        for (printed, expected) in [
+            // Codex repeats itself, Antigravity adds every model.
+            (
+                "hook: Done\n\nERROR: No quota\nERROR: No quota\n",
+                "ERROR: No quota",
+            ),
+            (
+                "error: no such model\nModels:\n1\n2\n3\n4\n5\n",
+                "error: no such model Models: 1 2 3 4",
+            ),
+            ("1\n2\n3\n4\n5\n6\nSign in first", "2 3 4 5 6 Sign in first"),
+        ] {
+            assert_eq!(super::reason(printed).join(" "), expected);
+        }
     }
 }

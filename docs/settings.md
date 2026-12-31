@@ -55,6 +55,7 @@ Disabling a harness hides it from the relevant views without uninstalling it or 
 rigrune harnesses
 rigrune harness enable codex
 rigrune harness order codex claude opencode
+rigrune harness models codex       # the models it offers
 ```
 
 RigRune's tests cover the file locations and formats of all ten harnesses. A harness can still change them in an update. [Report it](https://github.com/pitchaya-s/rigrune/issues/new?template=harness.yml) if one stops working.

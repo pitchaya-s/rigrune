@@ -59,7 +59,7 @@ pub(crate) fn binary(home: &Path, name: &str) -> Option<PathBuf> {
 fn command(bin: &Path, home: &Path) -> Command {
     timed(bin, home, 12)
 }
-fn timed(bin: &Path, home: &Path, seconds: u64) -> Command {
+pub(super) fn timed(bin: &Path, home: &Path, seconds: u64) -> Command {
     let mut c = crate::system::limited(bin, 1, seconds);
     c.current_dir(home)
         .stdin(Stdio::null())

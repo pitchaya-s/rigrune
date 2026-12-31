@@ -9,7 +9,7 @@ Until a harness decides to open a skill, it knows only the name and the descript
 
 1. Select a skill in the library, open its menu and choose **Test with prompts…**.
 2. Write what you would ask, one prompt on each line. Leave out the name of the skill, because that gives it away. Add a prompt that the skill should stay out of, too.
-3. Choose the harnesses. Those that have the skill in Home are already selected. The others get it for the test only.
+3. Choose the harnesses. Those that have the skill in Home are already selected. The others get it for the test only. To test with another model than the usual one, choose it next to the harness.
 4. Check the number of sessions and select **Start**.
 
 Every prompt starts one session in every harness you chose, and **each one uses your quota there**. A session ends as soon as the skill is open, so most are short. **Stop** ends those that are running.
@@ -36,13 +36,14 @@ Then run the same test again.
 ```bash
 rigrune test pdf-forms "Fill in this form" "Merge these two files"
 rigrune test pdf-forms "Fill in this form" --harness codex,claude
+rigrune test pdf-forms "Fill in this form" --harness codex --model gpt-6-luna
 ```
 
-RigRune says how many sessions it will start and asks first. Add `--yes` in a script. **Ctrl+C** stops everything.
+RigRune says how many sessions it will start and asks first. Add `--yes` in a script. `rigrune harness models codex` lists the names for `--model`. **Ctrl+C** stops everything.
 
 ## What a session can do
 
-Each session starts in an empty folder, with the model and the settings you normally use. It can read files, but it can't change them, run commands or use your MCP servers, whatever your settings allow. Two things stay as they are: your own hooks run, and Cursor can still open web pages.
+Each session starts in an empty folder, with the settings you normally use, and the model too unless you chose another. It can read files, but it can't change them, run commands or use your MCP servers, whatever your settings allow. Two things stay as they are: your own hooks run, and Cursor can still open web pages.
 
 The harness keeps these sessions in its history and counts their tokens. RigRune leaves them out of **Sessions** and **Last used**.
 

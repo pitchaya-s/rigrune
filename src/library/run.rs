@@ -2,6 +2,7 @@
 //! fills a private folder as if it were an empty home, and each harness is told
 //! to read that folder as well. Nothing in the user's own setup changes.
 pub(crate) mod ask;
+mod models;
 mod overlay;
 pub(crate) mod trial;
 mod wiring;
@@ -31,7 +32,8 @@ pub(crate) struct Run {
     program: PathBuf,
     /// Arguments that make the harness read the private folder.
     pub args: Vec<OsString>,
-    /// Arguments that take tools away from a harness that answers a prompt.
+    /// Arguments for a harness that answers a prompt, such as those that take
+    /// tools away.
     limits: Vec<OsString>,
     pub env: BTreeMap<&'static str, OsString>,
     /// What the harness gets, by kind, and what it had already.
@@ -239,6 +241,21 @@ fn loaded(state: &State, item: &Resource, harness: &str, cwd: &Path) -> bool {
 }
 
 impl Run {
+    /// Use this model. An empty one leaves it to the harness.
+    fn model(&mut self, model: &str) -> Result<()> {
+        let model = model.trim();
+        let plain = model.len() <= 200 && !model.contains(char::is_control);
+        ensure!(
+            plain && !model.starts_with('-'),
+            "This isn't the name of a model"
+        );
+        if !model.is_empty() {
+            // Kiro only knows it after its subcommand.
+            self.limits.extend(["--model", model].map(Into::into));
+        }
+        Ok(())
+    }
+
     /// Run the harness in this terminal and return its exit code. Signals
     /// go to the harness, and this program stays to clean up after it.
     pub(crate) fn start(mut self, args: Vec<OsString>, input: Stdio) -> Result<i32> {

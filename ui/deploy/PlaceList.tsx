@@ -37,6 +37,7 @@ import { displayName, kindName } from "../lib/kinds";
 import { toggle, type Catalog, type Target } from "../lib/types";
 import { tokenCount, type Activity } from "../library/activity";
 import { usePreferences } from "../settings/preferences";
+import { AskDialog } from "./AskDialog";
 import { stages } from "./Cell";
 import {
   CollectionRow,
@@ -131,6 +132,7 @@ export function PlaceList({
   const [menu, setMenu] = useState<MenuAnchor & { group: string }>();
   const [limit, setLimit] = useState(first);
   const [more, setMore] = useState(false);
+  const [asking, setAsking] = useState(false);
   const items = itemsOf(data);
   const name = nameOf(place);
   const title = project ? "Suggested for this project" : "Suggested for Home";
@@ -196,9 +198,13 @@ export function PlaceList({
   const best = (found?.best ?? []).filter(
     ({ id, group }) => items.has(id) && memberships[group]?.[id],
   );
+  const wish = asked?.answer?.prompt;
   const extra = (asked?.answer?.picks ?? [])
     .filter(({ id, group }) => items.has(id) && memberships[group]?.[id])
-    .filter(({ id }) => !best.some((one) => one.id === id))
+    .filter(
+      // What someone asked for shows even if it's suggested anyway.
+      ({ id }) => wish || !best.some((one) => one.id === id),
+    )
     .map((pick): Best => ({ ...pick, reason: null }));
   const alone = new Set([...best, ...extra].map(({ id }) => id));
   // One that only has what shows by itself says nothing new.
@@ -590,7 +596,6 @@ export function PlaceList({
     return addRest(rest.length, rows.length, () => addBest(rest));
   };
   const able = names.filter((h) => found?.installed?.includes(h));
-  const askable = able.filter((h) => chosen.includes(h));
   const suggestion = ({ group, reasons, only, picks = [] }: Suggestion) => {
     const names = picks.map(({ id }) => items.get(id));
     const share = picks[0] && popularity(picks[0]);
@@ -836,13 +841,13 @@ export function PlaceList({
                 [],
                 extra.map(single),
                 addAll(extra),
+                wish && `“${wish}”`,
               )}
             {project && !gone && able.length > 0 && (
               <Ask
-                harnesses={askable.length ? askable : able}
                 asked={asked}
                 nothing={!extra.length}
-                ask={(harness) => void ask(harness, level)}
+                open={() => setAsking(true)}
                 stop={stop}
               />
             )}
@@ -892,6 +897,15 @@ export function PlaceList({
           </>
         )}
       </ShelfContext>
+      {asking && (
+        <AskDialog
+          place={place}
+          names={able}
+          first={chosen}
+          ask={(question) => void ask(question, level)}
+          close={() => setAsking(false)}
+        />
+      )}
       {menu && (
         <ContextMenu
           label={"Actions for " + menu.group}
@@ -906,20 +920,18 @@ export function PlaceList({
 
 /** Lets a harness choose what else suits the project. */
 function Ask({
-  harnesses,
   asked,
   nothing,
-  ask,
+  open,
   stop,
 }: {
-  harnesses: string[];
   asked: ReturnType<typeof useAsk>["asked"];
   /** It chose nothing that shows. */
   nothing: boolean;
-  ask: (harness: string) => void;
+  open: () => void;
   stop: () => void;
 }) {
-  const small = cn(outline, "min-h-7 gap-1.5 px-2.25 text-xs");
+  const small = cn(outline, "min-h-7 px-2.25 text-xs");
   if (asked?.batch)
     return (
       <p
@@ -940,23 +952,18 @@ function Ask({
           {asked.harness} gave no answer. {asked.problem}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-1">
-          {asked?.answer && nothing
-            ? `${asked.answer.harness} found nothing else that fits.`
-            : "Something missing? A harness can look through your library too."}
-        </span>
-        {harnesses.map((harness) => (
-          <button key={harness} className={small} onClick={() => ask(harness)}>
-            <HarnessLogo name={harness} className="size-4" />
-            Ask {harness}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2.5">
+        {!asked?.answer
+          ? "Something missing? A harness can look through your library too."
+          : nothing
+            ? asked.answer.prompt
+              ? `${asked.answer.harness} found nothing for “${asked.answer.prompt}”.`
+              : `${asked.answer.harness} found nothing else that fits.`
+            : "Not what you need? Say what to look for."}
+        <button className={small} onClick={open}>
+          {asked?.answer ? "Ask again" : "Ask a harness"}
+        </button>
       </div>
-      <p className="mt-1.5 mb-0 text-xs">
-        It gets this project’s README and package names, and what your library
-        has. This uses your quota.
-      </p>
     </div>
   );
 }

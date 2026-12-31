@@ -53,6 +53,7 @@ fn valid(key: &str, v: &Value) -> bool {
             })
         }),
         "deploy:place" => v.is_string(),
+        "deploy:suggestions" => choice(&["few", "normal", "many"]),
         "harness:order"
         | "sidebar:closed-folders"
         | "deploy:hidden-harnesses"
@@ -71,7 +72,7 @@ fn valid(key: &str, v: &Value) -> bool {
         | "sessions:column-widths" => v
             .as_array()
             .is_some_and(|a| a.len() == 2 && a.iter().all(positive)),
-        "resource:icon-colors-by-type" => v.is_object(),
+        "resource:icon-colors-by-type" | "deploy:ask" | "library:test-models" => v.is_object(),
         _ if key.starts_with("account:identity-label:") || key.starts_with("account:label:") => {
             v.is_string()
         }

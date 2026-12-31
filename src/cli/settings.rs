@@ -13,7 +13,7 @@ pub(super) enum DeviceCommand {
     },
     /// List harnesses and their short names
     Harnesses,
-    /// Show, hide or order harnesses
+    /// Show, hide or order harnesses, or list their models
     #[command(subcommand)]
     Harness(Harness),
     /// Set a monthly limit and the prices of models
@@ -77,6 +77,8 @@ pub(super) enum Harness {
         #[arg(required = true, value_delimiter = ',')]
         harnesses: Vec<String>,
     },
+    /// List the models that a harness offers
+    Models { harness: String },
 }
 #[derive(Subcommand)]
 pub(super) enum Budget {
@@ -142,6 +144,16 @@ pub(super) enum Machine {
 }
 
 pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
+    if let DeviceCommand::Harness(Harness::Models { harness }) = &cmd {
+        let harness = tool(harness)?.0.to_owned();
+        let found = c.call(crate::Request::Models { harness })?;
+        if !c.words() {
+            return c.print(&found);
+        }
+        let models = found["models"].as_array().into_iter().flatten();
+        let models = models.map(|one| [text(&one["id"]).to_owned(), text(&one["name"]).to_owned()]);
+        return super::deploy::columns(&models.collect::<Vec<_>>());
+    }
     ensure!(
         c.host.is_none(),
         "Settings belong to this device. Omit --ssh."
@@ -197,6 +209,8 @@ pub(super) fn run(c: &Client, cmd: DeviceCommand) -> Result<()> {
                         );
                         set(key, json!(hidden))?;
                     }
+                    // Done above, on any machine.
+                    Harness::Models { .. } => {}
                 }
             }
             let visible = enabled(&[], &preferences()?)?;

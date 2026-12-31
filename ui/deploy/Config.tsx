@@ -593,6 +593,7 @@ export function Config({
       )}
       {asking && (
         <ConfigValue
+          machine={machine}
           spot={asking}
           value={
             wanted(asking) ??

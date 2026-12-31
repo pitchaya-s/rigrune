@@ -42,9 +42,25 @@ Below them, **Not in your library** has common choices that you don't have. Choo
 
 ### Ask a harness for more
 
-RigRune picks by rules, so it only knows what the rules cover. A terminal app is just Rust to it, and a library for sign-in tokens is just Haskell. When something is missing, choose **Ask Claude Code**, or another harness that is installed there, below the suggestions. In the terminal, add `--ask`. Its model reads the names of your collections, chooses up to eight, and then picks up to ten resources from them. They show under **Suggested by Claude Code**, and nothing is added until you choose **Add**.
+RigRune picks by rules, so it only knows what the rules cover. A terminal app is just Rust to it, and a library for sign-in tokens is just Haskell. When something is missing, have the model of a harness look through your library.
 
-It runs in an empty folder where it can only read, like a [skill test](skill-test.md), for two short sessions of about ten seconds each. They use your quota. Claude Code uses its small model, Haiku, and Codex a low effort. Those two don't keep the sessions. The provider of the harness gets the start of the project's README, its package names, the names in its top folder, and names and descriptions from your library. RigRune takes out what looks like a secret first.
+![The dialog that asks Codex for skills to add subscriptions, with a model chosen](assets/ask-light.png#only-light){ .preview loading=lazy }
+![The dialog that asks Codex for skills to add subscriptions, with a model chosen](assets/ask-dark.png#only-dark){ .preview loading=lazy }
+
+1. Select **Ask a harness** below the suggestions.
+2. Say what to look for. The text that is already there finds what suits the project and isn't suggested yet. Write your own when you know what you need, such as "I want to add subscriptions with a free trial".
+3. Choose one of the harnesses installed there, and its model. The list has the models that the harness offers, and you can type another name. **Usual model** leaves the choice to the harness.
+4. Select **Ask**. The answer shows under **Suggested by Codex**, and nothing is added until you choose **Add**.
+
+```bash
+rigrune project suggest --ask claude
+rigrune project suggest --ask codex --model gpt-6-luna --prompt "I want to add subscriptions with a free trial"
+rigrune harness models codex                  # what --model can be
+```
+
+The model reads the names of your collections, chooses up to eight, and then picks from what is in them: up to ten resources, or 30 when you say what to look for. It runs in an empty folder where it can only read, like a [skill test](skill-test.md), for two short sessions of about ten seconds each. They use your quota. Until you choose a model, Claude Code uses its small one, Haiku. Codex works with low effort. Those two don't keep the sessions.
+
+The provider of the harness gets what you wrote, the start of the project's README, its package names, the names in its top folder, and names and descriptions from your library. RigRune takes out what looks like a secret in the project first. **What else it gets** shows the part about the project.
 
 ### How RigRune picks
 

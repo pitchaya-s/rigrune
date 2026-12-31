@@ -256,6 +256,33 @@ try {
   const { y, height } = await list.boundingBox();
   await capture("suggest", await top(Math.ceil(y + height + 20)));
 
+  // No harness is installed here, so say that some are.
+  await page.evaluate(() => {
+    const { invoke } = window.__TAURI_INTERNALS__;
+    const names = ["Codex", "Claude Code", "Cursor"];
+    window.__TAURI_INTERNALS__.invoke = async (cmd, params) => {
+      const action = params?.request?.action;
+      if (action === "models") return { models: [{ id: "gpt-6-luna" }] };
+      const result = await invoke(cmd, params);
+      if (action === "suggest") result.installed = names;
+      if (action === "asking")
+        result.harnesses = names.map((name) => ({ name }));
+      return result;
+    };
+  });
+  await click("Many");
+  await click("Ask a harness");
+  const dialog = page.getByRole("dialog", { name: "Ask a harness" });
+  await dialog
+    .getByLabel("What to look for")
+    .fill("I want to add subscriptions with a free trial");
+  await dialog.getByLabel("Model of Codex").click();
+  await dialog.getByRole("option", { name: "gpt-6-luna" }).click();
+  await dialog.getByRole("button", { name: "Ask Codex" }).focus();
+  await capture("ask", await dialog.boundingBox());
+  await click("Cancel");
+  await click("Normal");
+
   await page.setViewportSize({ width: 1320, height: 800 });
   await go("Deploy", "Everywhere");
   const legend = page.getByText("You can review the changes before");

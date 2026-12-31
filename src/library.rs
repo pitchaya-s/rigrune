@@ -156,6 +156,8 @@ impl Library {
             Request::Sessions(request) => return self.sessions(request),
             Request::Project(request) => return self.project(request),
             Request::Ask(request) => return self.ask(request),
+            Request::Asking { folder } => return self.asking(&folder),
+            Request::Models { harness } => return self.models(&harness),
             Request::Trial(request) => return self.trial(request),
             Request::Accounts { harnesses } => {
                 return accounts::report(&self.root, &self.home, harnesses.as_deref());
@@ -478,6 +480,8 @@ impl Session<'_> {
             | Request::Commands { .. }
             | Request::Sessions(_)
             | Request::Ask(_)
+            | Request::Asking { .. }
+            | Request::Models { .. }
             | Request::Trial(_)
             | Request::Project(_)
             | Request::Filter { .. }

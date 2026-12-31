@@ -26,6 +26,10 @@ pub(super) struct Command {
     /// Such as codex,claude. Without it, those that have the skill in Home
     #[arg(long, value_name = "HARNESS", value_delimiter = ',')]
     harness: Vec<String>,
+    /// The model to test with, as the harness names it. Without it, the one it
+    /// usually has
+    #[arg(long, value_name = "MODEL", requires = "harness")]
+    model: Option<String>,
     /// Start without asking
     #[arg(long, short)]
     yes: bool,
@@ -37,8 +41,9 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
     let id = names.resource(&command.skill)?;
     let name = names.of(&id);
     let start = |request| c.call(Request::Trial(request));
+    let installed = || start(trial::Request::Harnesses { id: id.clone() });
     let harnesses = if command.harness.is_empty() {
-        let found = start(trial::Request::Harnesses { id: id.clone() })?;
+        let found = installed()?;
         let shown = enabled(&[], &preferences()?)?;
         let have = found["harnesses"].as_array().into_iter().flatten();
         let have = have.filter(|h| h["has"] == true).map(|h| text(&h["name"]));
@@ -54,6 +59,17 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
         !harnesses.is_empty(),
         "No harness has {name} in Home. Choose some with --harness codex,claude, and they get it for the test only"
     );
+    if command.model.is_some() {
+        ensure!(
+            harnesses.len() == 1,
+            "Each harness has its own models. Choose one harness for --model"
+        );
+        ensure!(
+            installed()?["models"] == true,
+            "{} runs an older RigRune, which can't choose a model. Update it first",
+            c.name()
+        );
+    }
     let total = command.prompts.len() * harnesses.len();
     eprintln!(
         "This starts {}: {} in {}. They use your quota there.",
@@ -81,6 +97,7 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
                 let found = start(trial::Request::Start {
                     id: id.clone(),
                     harness: harness.clone(),
+                    model: command.model.clone(),
                     prompt: prompt.clone(),
                     batch: batch.into(),
                 });

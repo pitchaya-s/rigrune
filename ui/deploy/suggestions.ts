@@ -27,6 +27,14 @@ export type Best = Partial<Share> & {
   also?: string;
 };
 type Extra = { id: string; group: string };
+/** Who to ask for more, and how. */
+export type Question = {
+  harness: string;
+  /** Nothing leaves it to the harness. */
+  model: string;
+  /** What to look for, if that isn't what RigRune would ask. */
+  prompt?: string;
+};
 /** What a harness would add to that. */
 type Asked = {
   /** The last one that someone asked. */
@@ -34,8 +42,8 @@ type Asked = {
   /** Until there is an answer. */
   batch?: string;
   problem?: string;
-  /** The last answer, and who gave it. */
-  answer?: { harness: string; picks: Extra[] };
+  /** The last answer, who gave it, and to what. */
+  answer?: { harness: string; prompt?: string; picks: Extra[] };
 };
 export type Suggested = Lacking & {
   /** Harnesses that people use in the project. */
@@ -123,7 +131,7 @@ const open = new Set<string>();
 export function useAsk({ key, project, station: { machine } }: Place) {
   const all = asked.useValue();
   const put = (value: Asked) => asked.set({ ...asked.get(), [key]: value });
-  async function ask(harness: string, level: Level) {
+  async function ask({ harness, model, prompt }: Question, level: Level) {
     const batch = crypto.randomUUID();
     put({ harness, batch, answer: asked.get()[key]?.answer });
     open.add(batch);
@@ -134,6 +142,8 @@ export function useAsk({ key, project, station: { machine } }: Place) {
       action: "ask",
       folder: project,
       harness,
+      model,
+      prompt,
       level,
       batch,
     }).catch((e) => ({
@@ -144,7 +154,7 @@ export function useAsk({ key, project, station: { machine } }: Place) {
     const now = asked.get()[key];
     // Someone may have stopped it, or asked again.
     if (now?.batch !== batch) return;
-    const answer = picks ? { harness, picks } : now.answer;
+    const answer = picks ? { harness, prompt, picks } : now.answer;
     put({ harness, problem, answer });
   }
   function stop() {

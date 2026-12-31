@@ -34,6 +34,13 @@ export const eyebrow = "text-xs font-medium text-muted";
 // Floating menus.
 export const menuPanel =
   "fixed z-50 max-w-80 rounded-xl border border-line bg-surface p-1.25 text-sm text-ink shadow-[0_10px_30px_#08082229,0_2px_6px_#08082214] origin-top-left animate-menu-in motion-full:animate-menu-grow";
+/** One that lists the choices of a field, and a choice in it. */
+export const menuList = cn(
+  menuPanel,
+  "top-0 left-0 max-h-75 w-max max-w-[min(480px,calc(100vw/var(--ui-scale))-12px)] overflow-auto overscroll-contain",
+);
+export const menuOption =
+  "flex cursor-pointer items-center gap-2.25 rounded-sm px-2.5 py-2 wrap-anywhere aria-selected:bg-pale aria-selected:font-medium aria-selected:text-purple aria-[selected=false]:data-[focused=true]:bg-bg";
 export const menuHeading = "px-2.5 pt-1.5 pb-1 text-xs font-medium text-muted";
 export const menuRule = "-mx-1.25 my-1.25 border-0 border-t border-line";
 

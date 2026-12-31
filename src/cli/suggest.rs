@@ -45,6 +45,12 @@ pub(super) struct Suggest {
     /// and the package names, and uses your quota
     #[arg(long, value_name = "HARNESS", conflicts_with_all = ["all", "home"])]
     ask: Option<String>,
+    /// The model it uses, as the harness names it. "" is its usual one
+    #[arg(long, value_name = "MODEL", requires = "ask")]
+    model: Option<String>,
+    /// What it should look for, such as "Skills to add payments"
+    #[arg(long, value_name = "TEXT", requires = "ask")]
+    prompt: Option<String>,
     /// Leave out a collection, a resource, or everything for a technology
     #[arg(long, value_name = "NAME")]
     skip: Vec<String>,
@@ -234,7 +240,7 @@ pub(super) fn run(c: &Client, choice: Suggest) -> Result<()> {
         );
     }
     if let Some((harness, _)) = asked {
-        ask(c, &mut report, harness, choice.level)?;
+        ask(c, &mut report, harness, &choice)?;
     }
     if !choice.yes && !c.words() {
         return c.print(&report);
@@ -311,10 +317,15 @@ pub(super) fn run(c: &Client, choice: Suggest) -> Result<()> {
 }
 
 /// Add what a harness chooses for each project.
-fn ask(c: &Client, report: &mut Value, harness: &str, level: Level) -> Result<()> {
+fn ask(c: &Client, report: &mut Value, harness: &str, choice: &Suggest) -> Result<()> {
     let projects = report["projects"].as_array_mut().into_iter().flatten();
     for project in projects {
         let folder = PathBuf::from(text(&project["folder"]));
+        if c.host.is_some() && (choice.model.is_some() || choice.prompt.is_some()) {
+            // An older RigRune would leave these out without a word.
+            let folder = folder.clone();
+            c.call(Request::Asking { folder })?;
+        }
         eprintln!(
             "Asking {harness} about {}. This uses your quota there…",
             safe(&folder.file_name().unwrap_or_default().to_string_lossy())
@@ -323,7 +334,9 @@ fn ask(c: &Client, report: &mut Value, harness: &str, level: Level) -> Result<()
             c.call(Request::Ask(Ask {
                 folder,
                 harness: harness.into(),
-                level,
+                model: choice.model.clone(),
+                prompt: choice.prompt.clone(),
+                level: choice.level,
                 batch: batch.into(),
             }))
         })??;

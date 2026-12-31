@@ -1,18 +1,14 @@
 import { Check, Minus, RefreshCw, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DialogActions } from "../components/Dialog";
-import { HarnessLogo } from "../components/harnesses/HarnessLogo";
 import {
-  alert,
-  cn,
-  dangerous,
-  eyebrow,
-  member,
-  members,
-  outline,
-  primary,
-} from "../components/ui";
+  HarnessForm,
+  type Installed,
+} from "../components/harnesses/HarnessForm";
+import { HarnessLogo } from "../components/harnesses/HarnessLogo";
+import { cn, dangerous, eyebrow, outline, primary } from "../components/ui";
 import { call, type Machine } from "../lib/hosts";
+import { useStored } from "../lib/stored";
 import { usePreferences } from "../settings/preferences";
 
 /** What one session did with one prompt. */
@@ -29,9 +25,16 @@ type Result = {
 type Test = {
   text: string;
   harnesses?: string[];
+  /** The models of the last results, except for usual ones. */
+  models?: Record<string, string>;
   /** By harness, then by prompt. A missing one hasn't started. */
   results?: Record<string, ("busy" | Result)[]>;
 };
+
+/** An installed harness, and whether it has the skill already. */
+type Able = Installed & { has: boolean };
+const isModels = (value: unknown): value is Record<string, string> =>
+  typeof value === "object" && value !== null;
 
 /** Tests use quota, so closing the dialog doesn't lose what they found. */
 const kept = new Map<string, Test>();
@@ -56,7 +59,10 @@ export function SkillTest({
 }) {
   const key = machine.alias + " " + id;
   const [test, setTest] = useState<Test>(() => kept.get(key) ?? { text: "" });
-  const [able, setAble] = useState<{ name: string; has: boolean }[]>();
+  const [able, setAble] = useState<Able[]>();
+  /** Whether RigRune there can start a test with another model. */
+  const [choice, setChoice] = useState(false);
+  const [models, setModels] = useStored("library:test-models", {}, isModels);
   const [error, setError] = useState("");
   const [running, setRunning] = useState(false);
   const [shown, setShown] = useState<{ harness: string; row: number }>();
@@ -71,12 +77,16 @@ export function SkillTest({
   useEffect(() => () => stop.current?.(), []);
   useEffect(() => {
     let live = true;
-    call<{ harnesses: { name: string; has: boolean }[] }>(machine, {
+    call<{ harnesses: Able[]; models?: boolean }>(machine, {
       action: "trial",
       operation: "harnesses",
       id,
     })
-      .then((data) => live && setAble(data.harnesses))
+      .then((data) => {
+        if (!live) return;
+        setAble(data.harnesses);
+        setChoice(!!data.models);
+      })
       .catch((e) => live && setError(String(e)));
     return () => {
       live = false;
@@ -118,6 +128,7 @@ export function SkillTest({
     setTest({
       text: prompts.join("\n"),
       harnesses: chosen,
+      models: choice ? models : {},
       results: Object.fromEntries(chosen.map((name) => [name, []])),
     });
     setShown(undefined);
@@ -133,6 +144,7 @@ export function SkillTest({
             operation: "start",
             id,
             harness,
+            model: choice ? models[harness] : undefined,
             prompt,
             batch,
           }).catch((e) => ({ problem: String(e) }));
@@ -147,90 +159,33 @@ export function SkillTest({
 
   if (!test.results)
     return (
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void start();
-        }}
+      <HarnessForm
+        machine={machine}
+        title="Prompts"
+        prompt={test.text}
+        setPrompt={(text) => setTest({ ...test, text })}
+        placeholder={"Fill in this form\nMerge these two files"}
+        hint="One on each line. Write them as you would ask, without the name of the skill."
+        harnesses={able && offered}
+        many
+        chosen={chosen}
+        choose={(harnesses) => setTest({ ...test, harnesses })}
+        models={choice ? models : undefined}
+        setModel={(harness, model) =>
+          setModels({ ...models, [harness]: model })
+        }
+        error={error}
+        note={total > 0 && `${counted(total, "session")}. They use your quota.`}
+        action="Start"
+        start={() => void start()}
+        close={close}
       >
-        <label className="mt-0 mb-1.5" htmlFor="test-prompts">
-          Prompts
-        </label>
-        <textarea
-          id="test-prompts"
-          autoFocus
-          className="h-28 min-h-20 [font-family:inherit] text-sm"
-          value={test.text}
-          placeholder={"Fill in this form\nMerge these two files"}
-          onChange={(e) => setTest({ ...test, text: e.target.value })}
-        />
-        <p className="mt-1.5 mb-4 text-sm text-muted">
-          One on each line. Write them as you would ask, without the name of the
-          skill.
-        </p>
-        <h3 className="mt-4 mb-1.5 text-sm font-medium text-ink">Harnesses</h3>
-        {able && !offered.length && (
-          <p className="m-0 text-muted">No harness is installed here.</p>
-        )}
-        {!able && !error && (
-          <p className="m-0 text-muted">Looking for harnesses…</p>
-        )}
-        {offered.length > 0 && (
-          <div
-            className={cn(
-              members,
-              "grid max-h-none grid-cols-2 rounded-lg border border-line p-1",
-            )}
-          >
-            {offered.map(({ name, has }) => (
-              <label key={name} className={cn(member, "py-1")}>
-                <input
-                  type="checkbox"
-                  checked={chosen.includes(name)}
-                  onChange={() =>
-                    setTest({
-                      ...test,
-                      harnesses: chosen.includes(name)
-                        ? chosen.filter((other) => other !== name)
-                        : [...chosen, name],
-                    })
-                  }
-                />
-                <HarnessLogo name={name} className="size-4" />
-                <span className="truncate">{name}</span>
-                {!has && (
-                  <small title="It gets the skill for the test only">
-                    Added for the test
-                  </small>
-                )}
-              </label>
-            ))}
-          </div>
-        )}
         <p className="mt-3 mb-0 text-sm leading-relaxed text-muted">
-          Each harness starts in an empty folder. It can read files but not
-          change them or run commands, and stops once the skill is open.
+          Each harness starts in an empty folder, with the skill added if it
+          isn’t in Home. It can read files but not change them or run commands,
+          and stops once the skill is open.
         </p>
-        {error && (
-          <p role="alert" className={cn(alert, "mt-3 mb-0 text-sm")}>
-            {error}
-          </p>
-        )}
-        <DialogActions
-          cancel={close}
-          note={
-            total > 0 && (
-              <span className="text-sm text-muted">
-                {counted(total, "session")}. They use your quota.
-              </span>
-            )
-          }
-        >
-          <button className={primary} disabled={!total}>
-            Start
-          </button>
-        </DialogActions>
-      </form>
+      </HarnessForm>
     );
 
   const { results } = test;
@@ -296,6 +251,11 @@ export function SkillTest({
           <h3 className="m-0 flex items-center gap-1.75 text-sm font-medium text-ink">
             <HarnessLogo name={shown.harness} className="size-4" />
             {shown.harness}
+            {test.models?.[shown.harness] && (
+              <span className="font-normal">
+                with {test.models[shown.harness]}
+              </span>
+            )}
             <span className="font-normal text-muted">
               {outcome(detail)}
               {detail.seconds !== undefined &&

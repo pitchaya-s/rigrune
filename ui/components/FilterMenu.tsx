@@ -1,16 +1,14 @@
-import { layoutRect, uiScale } from "../lib/uiScale";
 import { Check, ChevronDown, type LucideIcon } from "lucide-react";
 import {
-  useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { cn, menuPanel } from "./ui";
+import { cn, menuList, menuOption } from "./ui";
+import { usePopup } from "./usePopup";
 
 type Choice = { value: string; label: string; icon?: ReactNode };
 type Props = {
@@ -122,69 +120,15 @@ export function FilterMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const typing = useRef({ text: "", time: 0 });
-  useEffect(() => {
-    if (!open) return;
-    function close() {
-      setCursor(undefined);
-    }
-    function outside(e: Event) {
-      const target = e.target as Node;
-      if (!trigger.current?.contains(target) && !list.current?.contains(target))
-        close();
-    }
-    document.addEventListener("pointerdown", outside, true);
-    window.addEventListener("resize", close);
-    window.addEventListener("blur", close);
-    return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("blur", close);
-    };
-  }, [open]);
-
-  // Escape scrolling panels and open above the field when space is tight.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const button = trigger.current!;
-    const menu = list.current!;
-    function position(event?: Event) {
-      if (event && !(event.target as Node).contains(button)) return;
-      const box = layoutRect(button);
-      const innerHeight = window.innerHeight / uiScale();
-      const innerWidth = window.innerWidth / uiScale();
-      if (box.bottom < 0 || box.top > innerHeight) {
-        setCursor(undefined);
-        return;
-      }
-      const below = innerHeight - box.bottom - 12;
-      const above = box.top - 12;
-      menu.style.minWidth =
-        Math.min(innerWidth - 12, Math.max(box.width, 172)) + "px";
-      const up = below < Math.min(300, menu.scrollHeight + 2) && above > below;
-      const left = Icon ? box.right - menu.offsetWidth : box.left;
-      menu.style.left =
-        Math.max(6, Math.min(left, innerWidth - menu.offsetWidth - 6)) + "px";
-      menu.style.maxHeight = Math.min(300, up ? above : below) + "px";
-      menu.style.top =
-        (up ? box.top - menu.offsetHeight - 6 : box.bottom + 6) + "px";
-      menu.style.transformOrigin =
-        (up ? "bottom " : "top ") + (Icon ? "right" : "left");
-    }
-    position();
-    document.addEventListener("scroll", position, true);
-    return () => document.removeEventListener("scroll", position, true);
-  }, [open, Icon, options.length]);
-  useLayoutEffect(() => {
-    // Scroll only the list. scrollIntoView can move a containing dialog.
-    const menu = list.current;
-    if (!open || !menu) return;
-    const option = menu.children[index] as HTMLElement;
-    const top = option.offsetTop;
-    const bottom = top + option.offsetHeight;
-    if (top < menu.scrollTop) menu.scrollTop = top;
-    else if (bottom > menu.scrollTop + menu.clientHeight)
-      menu.scrollTop = bottom - menu.clientHeight;
-  }, [open, index]);
+  usePopup({
+    open,
+    close: () => setCursor(undefined),
+    anchor: trigger,
+    menu: list,
+    index,
+    count: options.length,
+    right: !!Icon,
+  });
   function select(i: number) {
     if (multiple) {
       onChange(options[i].value);
@@ -283,10 +227,7 @@ export function FilterMenu({
             aria-label={label}
             aria-multiselectable={multiple || undefined}
             onMouseDown={(e) => e.preventDefault()}
-            className={cn(
-              menuPanel,
-              "top-0 left-0 max-h-75 w-max max-w-[min(480px,calc(100vw/var(--ui-scale))-12px)] overflow-auto overscroll-contain",
-            )}
+            className={menuList}
           >
             {options.map(({ label: caption, value: key, icon }, i) => (
               <div
@@ -297,7 +238,7 @@ export function FilterMenu({
                 data-focused={i === index}
                 onClick={() => select(i)}
                 onMouseMove={() => setCursor(i)}
-                className="flex cursor-pointer items-center gap-2.25 rounded-sm px-2.5 py-2 wrap-anywhere aria-selected:bg-pale aria-selected:font-medium aria-selected:text-purple aria-[selected=false]:data-[focused=true]:bg-bg"
+                className={menuOption}
               >
                 {icon}
                 <span className="flex-1">{caption}</span>

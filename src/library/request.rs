@@ -127,6 +127,14 @@ pub(crate) enum Request {
     Sessions(super::sessions::Request),
     /// Ask a harness what else suits a project.
     Ask(super::run::ask::Ask),
+    /// What `Ask` asks about a project, and which harnesses it can ask.
+    Asking {
+        folder: PathBuf,
+    },
+    /// The models that a harness offers.
+    Models {
+        harness: String,
+    },
     /// Try prompts and see which harnesses open a skill.
     Trial(super::run::trial::Request),
     /// Save, rename or delete a named set of deployments.

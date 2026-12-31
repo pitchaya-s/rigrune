@@ -25,7 +25,7 @@ If one of your harnesses is already set up as you like it, choose it under **Cop
 
 ## What you can choose
 
-`rigrune config list` shows every setting with its values. **Default** leaves a setting to each harness.
+`rigrune config list` shows every setting with its values. **Default** leaves a setting to each harness. For a model, the app lists what the harness offers, and so does `rigrune harness models codex`. You can also type another name.
 
 | Setting | Name in the file | Values | Harnesses without it |
 | --- | --- | --- | --- |
