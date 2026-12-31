@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.11
+
+Better suggestions for each project, which work on the Deploy page again.
 
 - Suggestions show on the Deploy page again. In 0.1.0-beta.10 none did, for Home or any project, and a project said **RigRune found no package files or code here that it knows**. `rigrune project suggest` wasn't affected.
 - [Suggestions for a project](https://pitchaya-s.github.io/rigrune/projects/#how-rigrune-picks) start with the single skills, agents and MCP servers that suit it best, up to 30, each with what in the project it is for. Add one, or the ten best at once. A project with Next.js, Supabase and Stripe gets the best guide to each instead of three long collections. In the terminal, they come first in `rigrune project suggest`, and `--best` deploys only those.
