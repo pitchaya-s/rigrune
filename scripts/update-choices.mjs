@@ -66,9 +66,13 @@ const token =
   execFileSync("gh", ["auth", "token"], { encoding: "utf8" });
 const sleep = (seconds) => new Promise((r) => setTimeout(r, seconds * 1000));
 
+/** When GitHub wants no requests until then, none of them goes out. */
+let quiet = 0;
+
 /** Nothing when it isn't there, or doesn't come after a few times. */
 async function github(path, body) {
   for (let attempt = 0; attempt < 4; attempt++) {
+    while (quiet > Date.now()) await sleep((quiet - Date.now()) / 1000);
     const answer = await fetch("https://api.github.com" + path, {
       method: body ? "POST" : "GET",
       body: body && JSON.stringify(body),
@@ -86,16 +90,18 @@ async function github(path, body) {
     if (answer?.ok && found && !enough && (found.data || !found.errors)) {
       const least = header("x-ratelimit-limit") * RESERVE;
       if (header("x-ratelimit-remaining") < least)
-        await sleep(Math.max(reset, 0));
+        quiet = Math.max(quiet, Date.now() + reset * 1000);
       return found;
     }
     if ([404, 409, 422, 451].includes(answer?.status)) return;
     const limited = enough || /rate limit/i.test(found?.message ?? "");
     if (answer?.status === 403 && !limited) return;
     const spent = limited && header("x-ratelimit-remaining") === 0;
-    const wait = header("retry-after") || (limited ? 60 : 5 * (attempt + 1));
+    const wait = header("retry-after") || (limited ? 120 : 5 * (attempt + 1));
     if (limited) console.log(`Waiting: ${found.message ?? "limit reached"}`);
-    await sleep(spent ? Math.max(reset, wait) : wait);
+    const until = Date.now() + (spent ? Math.max(reset, wait) : wait) * 1000;
+    if (limited) quiet = Math.max(quiet, until);
+    else await sleep(wait);
   }
 }
 
@@ -408,7 +414,7 @@ async function gather(all, minutes) {
   const end = Date.now() + minutes * 60_000;
   let looked = 0;
   while (Date.now() < end) {
-    const moments = await inParallel(Array(60).fill(), 10, moment);
+    const moments = await inParallel(Array(60).fill(), 6, moment);
     for (const one of moments) looked += one.looked;
     const trees = await inParallel(
       moments.flatMap((one) => one.with),
