@@ -513,14 +513,14 @@ function together(all, chosen) {
   // What people choose whatever a project is made of.
   const everywhere = new Map();
   for (const thing of total.things) {
-    if (total.by(thing) < PEOPLE || total.share(thing) < 0.04) continue;
+    if (total.by(thing) < PEOPLE || total.share(thing) < 0.02) continue;
     const own = [...techs].filter(([, tech]) => tech.with.has(thing));
     const names = new Set(own.map(([name]) => name));
     const rest = tally(
       all.filter((one) => !one.technologies.some((name) => names.has(name))),
       chosen,
     );
-    if (rest.people >= 200 && rest.share(thing) >= 0.05)
+    if (rest.people >= 200 && rest.share(thing) >= 0.02)
       everywhere.set(thing, rest.share(thing));
   }
   const things = new Set(

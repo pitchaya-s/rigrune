@@ -36,6 +36,16 @@ impl Level {
             Self::Many => 5.,
         }
     }
+
+    /// The same for Home, of projects of all kinds. The table has nothing that
+    /// fewer than 2% of them choose.
+    pub(super) fn anywhere(self) -> f64 {
+        match self {
+            Self::Few => 4.,
+            Self::Normal => 3.,
+            Self::Many => 2.,
+        }
+    }
 }
 
 /// How a resource is about a technology.

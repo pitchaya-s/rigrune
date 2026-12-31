@@ -119,9 +119,7 @@ impl<'a> Shelf<'a> {
     /// What suits any project.
     pub fn everywhere(&self, here: &Here<'a>, level: Level) -> Found<'a> {
         let mut every = choices::everywhere();
-        if level == Level::Few {
-            every.retain(|pick| pick.share >= 6.);
-        }
+        every.retain(|pick| pick.share >= level.anywhere());
         let (some, absent) = self.shelve(every, &here.groups, &BTreeSet::new(), None);
         let best = some.iter().flat_map(|(group, picks)| {
             let picks = picks.iter().map(|pick| (pick.share, *group, pick.id));

@@ -38,7 +38,7 @@ rigrune project suggest --home                # what suits any project
 
 Below them, **Not in your library** has common choices that you don't have. Choose **View** to read one in [Discover](discover.md) and install it.
 
-**Home** has suggestions too: what many projects have whatever they are made of, such as a browser server or a skill for planning.
+**Home** has suggestions too: what projects have whatever they are made of, such as a browser server or a skill for planning. **Few** has what at least 4% of all public projects use, **Normal** 3%, and **Many** 2%.
 
 ### Ask a harness for more
 
