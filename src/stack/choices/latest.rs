@@ -8,7 +8,7 @@ use std::{
     io::Write,
     path::Path,
     sync::{LazyLock, Mutex, PoisonError, mpsc},
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, SystemTime},
 };
 
 const ADDRESS: &str = "https://raw.githubusercontent.com/pitchaya-s/rigrune/data/choices.json";
@@ -27,12 +27,10 @@ struct Latest {
     counts: Option<&'static Counts>,
     /// When their file was written.
     from: Option<SystemTime>,
-    tried: Option<Instant>,
 }
 static LATEST: Mutex<Latest> = Mutex::new(Latest {
     counts: None,
     from: None,
-    tried: None,
 });
 
 pub(super) fn counts() -> &'static Counts {
@@ -71,12 +69,12 @@ fn start(path: &Path, allowed: bool) -> bool {
         latest.counts = found.map(|found| &*Box::leak(Box::new(found)));
     }
     let old = written.is_none_or(|at| at.elapsed().is_ok_and(|age| age > 7 * DAY));
-    let lately = latest.tried.is_some_and(|at| at.elapsed() < DAY / 24);
-    if !allowed || !old || lately {
-        return false;
-    }
-    latest.tried = Some(Instant::now());
-    true
+    // When this doesn't work, tomorrow is early enough to try again.
+    let again = || {
+        let file = fs::File::options().create(true).append(true).open(path)?;
+        file.set_modified(SystemTime::now() - 6 * DAY)
+    };
+    allowed && old && again().is_ok()
 }
 
 fn download(path: &Path) -> Result<()> {
