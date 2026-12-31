@@ -70,7 +70,8 @@ export const levels = [
   {
     value: "few",
     label: "Few",
-    about: "The first five, at most two for one technology",
+    about:
+      "Guides to what this project is built on, and what many projects like it use",
   },
   { value: "normal", label: "Normal", about: "What suits this project" },
   {

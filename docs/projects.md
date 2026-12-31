@@ -16,9 +16,9 @@ Beside the heading you choose how much to suggest. This device remembers it.
 
 | Setting | What it suggests |
 | --- | --- |
-| **Few** | The five best, at most two for one technology, and the guides to what the project is built on |
-| **Normal** | Everything that fits, with up to 30 single resources first |
-| **Many** | Also what is about a small part of the project, or what fewer projects like it use, with up to 60 single resources |
+| **Few** | Guides to what the project is built on, and what at least 15% of the projects like it use |
+| **Normal** | Everything that fits |
+| **Many** | Also what is about a small part of the project, or what fewer projects like it use |
 
 Adding one skill deploys its collection without the others. You can add those later from the same collection.
 

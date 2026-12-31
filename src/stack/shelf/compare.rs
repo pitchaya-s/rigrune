@@ -17,7 +17,7 @@ pub(super) const MAIN: f32 = 0.9;
 #[derive(Clone, Copy, Default, PartialEq, Debug, Serialize, Deserialize, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Level {
-    /// The five best, and the guides to what a project is built on.
+    /// Guides to what a project is built on, and what many like it choose.
     Few,
     /// Everything that fits.
     #[default]
@@ -27,16 +27,6 @@ pub(crate) enum Level {
 }
 
 impl Level {
-    /// How many resources to suggest by themselves, and how many of them for
-    /// one technology.
-    pub(super) fn best(self) -> (usize, i32) {
-        match self {
-            Self::Few => (5, 2),
-            Self::Normal => (30, i32::MAX),
-            Self::Many => (60, i32::MAX),
-        }
-    }
-
     /// How many percent of the projects have to choose something that isn't
     /// about a technology.
     fn often(self) -> f32 {

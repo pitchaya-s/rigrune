@@ -58,9 +58,7 @@ impl<'a> Shelf<'a> {
             };
             // Someone who has it in another project may want it here too.
             let fits = look.fits(match level {
-                // The first few of what there is.
-                Level::Few => Level::Normal,
-                _ if also.is_some() => Level::Many,
+                Level::Normal if also.is_some() => Level::Many,
                 _ => level,
             });
             if there || fits && look.guide(0.) {
@@ -97,8 +95,7 @@ impl<'a> Shelf<'a> {
         let mut found = vec![];
         let mut names = HashSet::new();
         let mut times = HashMap::<&str, i32>::new();
-        let (most, each) = level.best();
-        while found.len() < most {
+        loop {
             // A third guide to one thing says less than the first to another.
             let value = |one: &One| {
                 let times = times.get(one.about).copied().unwrap_or_default();
@@ -116,9 +113,6 @@ impl<'a> Shelf<'a> {
                 about,
                 ..
             } = left.swap_remove(at);
-            if times.get(about).is_some_and(|times| *times >= each) {
-                continue;
-            }
             // Only one with a name can be in a place.
             if !names.insert((fact.item.kind, &fact.item.name)) {
                 continue;
