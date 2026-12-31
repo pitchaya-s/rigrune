@@ -39,6 +39,11 @@ function library(home) {
     if (reply.error) throw Error("Error: " + reply.error);
     return reply.result;
   };
+  // Keep the tests offline.
+  execute({
+    action: "setpreferences",
+    changes: { "suggestions:update": false },
+  });
   const { catalog, version } = execute({ action: "scan" });
   catalog.projects = [project];
   catalog.groups = ["Review"];

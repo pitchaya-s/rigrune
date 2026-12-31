@@ -59,14 +59,17 @@ node scripts/update-stack-rules.mjs /tmp/stack-analyser
 
 Add what is missing there to `src/stack/own.json`.
 
-`src/stack/choices.json` says which skills and MCP servers public projects choose for each technology. [Suggestions for a project](docs/projects.md#how-rigrune-picks) come from it. Refresh it now and then, because people change what they use:
+`src/stack/choices.json` says which skills and MCP servers public projects choose for each technology. [Suggestions for a project](docs/projects.md#how-rigrune-picks) come from it. `.github/workflows/choices.yml` counts more projects every night and puts the new table on the `data` branch, where RigRune gets it once a week. What it found stays in the run as `projects.jsonl`, with hashes in place of the names of projects and people.
+
+Before a release, bring the table in the repository up to date from the last run:
 
 ```sh
 cargo build --release
-node scripts/update-choices.mjs ~/.cache/rigrune-choices
+gh run download RUN --name projects --dir /tmp/choices
+node scripts/update-choices.mjs /tmp/choices --minutes 0
 ```
 
-The script reads public repositories with your GitHub sign-in and takes a few hours. It leaves 1,000 of your 5,000 requests an hour for your other tools, and goes on where it stopped when you give it the same folder. The table has no names of projects or people, only counts and the skills and servers themselves. Read the diff before you commit it: a skill that nobody knows shouldn't be near the top.
+Read the diff before you commit it. A skill that nobody knows shouldn't be near the top, and people can install a new MCP server from **Not in your library** once it's in this file.
 
 ## Documentation
 

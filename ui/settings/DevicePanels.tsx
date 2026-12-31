@@ -263,7 +263,8 @@ export function EditorSettings() {
 }
 
 export function PrivacySettings() {
-  const { hideSecrets, searchSessions, showPrivate } = usePreferences();
+  const { hideSecrets, searchSessions, updateSuggestions, showPrivate } =
+    usePreferences();
   return (
     <>
       <Switch
@@ -275,6 +276,11 @@ export function PrivacySettings() {
         title="Search sessions"
         description="Keeps a copy of your messages on this computer, without secrets. Turning this off deletes the copy, and not the harnesses' own logs."
         setting={searchSessions}
+      />
+      <Switch
+        title="Update suggestions"
+        description="Downloads which skills and MCP servers public projects use, once a week. Nothing about your projects is sent."
+        setting={updateSuggestions}
       />
       <Switch
         title="Show private files"

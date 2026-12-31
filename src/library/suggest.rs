@@ -147,6 +147,8 @@ impl Library {
             let state = LockedLibrary::open(&self.root)?.state;
             (self.look(&state), state)
         };
+        let allowed = self.preferences(None)?["suggestions:update"] != false;
+        let wait = stack::refresh(&self.root, allowed);
         let (home, catalog) = (&self.home, &state.catalog);
         let folders = match folders {
             Some(folders) => {
@@ -280,6 +282,9 @@ impl Library {
         });
         let installed = accounts::TOOLS.iter();
         let installed = installed.filter(|(_, binary)| accounts::binary(home, binary).is_some());
+        if !self.stays {
+            wait();
+        }
         Ok(json!({
             "version": state.version,
             "level": level,

@@ -80,6 +80,11 @@ const PANELS: [(&str, &[Setting]); 5] = [
                 "Keep messages on this computer to search sessions",
             ),
             setting(
+                "suggestions:update",
+                ON,
+                "Get new counts of what public projects use each week",
+            ),
+            setting(
                 "editor:private",
                 OFF,
                 "Open files with account details, read-only",

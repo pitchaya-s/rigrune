@@ -66,7 +66,7 @@ The provider of the harness gets what you wrote, the start of the project's READ
 
 - It reads package files such as `package.json`, `pyproject.toml`, `Cargo.toml` and `go.mod`, along with Dockerfiles, Compose files, GitHub workflows and Terraform files. It also looks at the names of files and the languages of the code. It doesn't read source code or `.env` files.
 - It compares each skill, agent, command and MCP server with that: which technologies its name, description and collection are about, whether the project has them, and who made it. A guide to a technology in the project counts more than something about a part of it.
-- It looks up what goes with those technologies in a table that comes with RigRune. The table counts about 7,700 public GitHub projects that list their skills in `skills-lock.json`, and 1,600 that list their MCP servers in `.mcp.json`. A skill has to be clearly more common with a technology than without it, for at least ten different people.
+- It looks up what goes with those technologies in [a table of what public projects use](#where-the-percentages-come-from).
 - Guides to what is in the project come first, above all those that many people choose. What says more about the project goes before what most projects have, so LiveKit comes before Docker. A third guide to React comes after the first one to Stripe.
 - A collection about something in the project fits. From **Desktop apps**, a project with Tauri gets what is about Tauri.
 - From a collection about a topic, such as **UI design**, you get what at least 10% of the projects with the same technologies choose. **Many** has all of it when at least 20% choose something there.
@@ -85,7 +85,23 @@ It isn't always right. We tested the rules with a library of 17,800 resources an
 
 So look at the list before you add all of it. The percentages beside a suggestion show what is popular, which isn't always what is best for you.
 
-RigRune does this on your machine and sends nothing, unless you ask a harness.
+RigRune does this on your machine and sends nothing about your project, unless you ask a harness.
+
+### Where the percentages come from
+
+Some projects list their skills in `skills-lock.json` and their MCP servers in `.mcp.json`. When RigRune says that 35% of projects with Better Auth have a skill, it's 35% of the public projects on GitHub that have such a list and use Better Auth.
+
+- **Every project has the same chance to be counted.** A job on GitHub takes random moments of the past month every night, and looks at all projects that were last changed at one of them. About one in 170 lists its skills.
+- **Each person has one vote for a technology**, however many projects they have. Accounts younger than 90 days have none, so new accounts can't make a skill popular.
+- **At least ten people have to choose something.** It also has to be clearly more common with the technology than without it.
+- **Lists of more than 40 don't count.** Nobody chose those one by one.
+- **Not in your library** only offers a skill when its author has a project with at least 100 stars. A new MCP server isn't offered until it has been checked for a release of RigRune, because it runs on your computer.
+
+RigRune downloads the newest table when you look at suggestions, at most once a week. Everyone gets [the same file](https://github.com/pitchaya-s/rigrune/tree/data), and without a connection the last one stays in use. To keep the table that RigRune came with, turn off **Update suggestions** in **Settings → Privacy**, or run:
+
+```bash
+rigrune settings set suggestions:update off
+```
 
 ### How much to add
 

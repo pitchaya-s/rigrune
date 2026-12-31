@@ -6,5 +6,6 @@ mod reader;
 mod shelf;
 mod words;
 
+pub(crate) use choices::refresh;
 pub(crate) use reader::{Stack, read};
 pub(crate) use shelf::{Fit, Found, Here, Level, Shelf};

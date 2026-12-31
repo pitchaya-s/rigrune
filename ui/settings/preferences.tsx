@@ -87,6 +87,7 @@ function useDevicePreferences() {
   const compact = useFlag("library:compact", false);
   const wrap = useFlag("editor:wrap", true);
   const showPrivate = useFlag("editor:private", false);
+  const updateSuggestions = useFlag("suggestions:update", true);
   const hideSecrets = useFlag("secrets:hide", true);
   const searchSessions = useFlag("sessions:search", true);
   const fontSize = useStored("editor:fontSize", 14, oneOf(fontSizes));
@@ -146,7 +147,7 @@ function useDevicePreferences() {
     appearance: [theme, accent, uiScale, motion],
     interface: [counts, inspector, compact, confirmDelete, iconColors],
     editor: [wrap, fontSize],
-    privacy: [hideSecrets, searchSessions, showPrivate],
+    privacy: [hideSecrets, searchSessions, updateSuggestions, showPrivate],
     workspace: [
       discoverView,
       sort,
@@ -182,6 +183,7 @@ function useDevicePreferences() {
     showPrivate,
     hideSecrets,
     searchSessions,
+    updateSuggestions,
     discoverView,
     deployView,
     grouping,

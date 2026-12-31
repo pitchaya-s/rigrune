@@ -1,4 +1,5 @@
-{"skills":[
+{"counted":"2026-12-30",
+"skills":[
 {"name":"frontend-design","from":"anthropics/skills","path":"skills/frontend-design","about":"Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one.","any":5.9},
 {"name":"vercel-react-best-practices","from":"vercel-labs/agent-skills","path":"skills/react-best-practices","about":"React and Next.js performance optimization guidelines from Vercel Engineering."},
 {"name":"web-design-guidelines","from":"vercel-labs/agent-skills","path":"skills/web-design-guidelines","about":"Review UI code for Web Interface Guidelines compliance. Use when asked to \"review my UI\", \"check accessibility\", \"audit design\", \"review UX\", or \"check my site against best…"},

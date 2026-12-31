@@ -1,18 +1,23 @@
 //! What public projects choose for the technologies they use.
 //! `scripts/update-choices.mjs` counts it and writes `choices.json`.
+mod latest;
+
 use super::{
     reader,
     words::{common, named, words},
 };
 use crate::inventory::Resource;
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeMap, HashMap, HashSet},
-    sync::LazyLock,
-};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use latest::counts;
+pub(crate) use latest::refresh;
 
 #[derive(Deserialize)]
 struct Table {
+    /// The day of the count, such as `2027-01-05`.
+    counted: String,
     skills: Vec<Choice>,
     servers: Vec<Choice>,
     technologies: BTreeMap<String, Counted>,
@@ -67,44 +72,15 @@ pub(crate) struct Pick {
     pub with: Option<&'static str>,
 }
 
-static TABLE: LazyLock<Table> = LazyLock::new(|| {
-    let mut table: Table =
-        serde_json::from_str(include_str!("choices.json")).expect("the choices are valid");
-    let vocabulary = reader::vocabulary();
-    for choice in table.skills.iter_mut().chain(&mut table.servers) {
-        let find = |text: &str| {
-            let names = vocabulary.find(&words(text)).into_iter();
-            let names = names.map(|(name, _)| name);
-            // Every project with JavaScript has Node.js, and few say so.
-            let names = names.filter(|name| !common(name) && name != "nodejs");
-            names.collect::<Vec<_>>()
-        };
-        choice.names = find(&choice.name);
-        choice.mentions = find(choice.about.as_deref().unwrap_or_default());
-        // Vercel puts its name on guides to React, which aren't about hosting.
-        let hosting = choice.mentions.iter().any(|name| name == "vercel");
-        if choice.names == ["vercel"] && !choice.mentions.is_empty() && !hosting {
-            choice.names = choice.mentions.clone();
-        } else if choice.names.len() > 1 {
-            choice.names.retain(|name| name != "vercel");
-        }
-    }
-    table
-});
-/// The technologies by the name to compare.
-static TECHNOLOGIES: LazyLock<HashMap<String, Technology>> = LazyLock::new(|| {
-    let all = TABLE.technologies.iter().map(|(name, counted)| {
-        let kind = reader::kind(name).unwrap_or_default();
-        let one = Technology {
-            name,
-            counted,
-            base: ["framework", "ui_framework"].contains(&kind),
-            aside: ["language", "ci", "linter", "builder", "app", "monitoring"].contains(&kind),
-        };
-        (named(name), one)
-    });
-    all.collect()
-});
+/// A table that is ready to look things up in.
+struct Counts {
+    table: &'static Table,
+    /// The technologies by the name to compare.
+    technologies: HashMap<String, Technology>,
+    /// How many projects have the most common one.
+    most: usize,
+}
+
 struct Technology {
     name: &'static str,
     counted: &'static Counted,
@@ -114,21 +90,78 @@ struct Technology {
     aside: bool,
 }
 
+impl Counts {
+    fn read(text: &[u8]) -> Result<Self> {
+        let mut table: Table = serde_json::from_slice(text)?;
+        let whole = table.technologies.values().all(|counted| {
+            let of = |rows: &[(usize, f64)], all: &[Choice]| {
+                let mut rows = rows.iter();
+                rows.all(|(at, share)| *at < all.len() && (0. ..=100.).contains(share))
+            };
+            of(&counted.skills, &table.skills) && of(&counted.servers, &table.servers)
+        });
+        ensure!(whole && !table.skills.is_empty(), "The counts are damaged");
+        let vocabulary = reader::vocabulary();
+        for choice in table.skills.iter_mut().chain(&mut table.servers) {
+            let find = |text: &str| {
+                let names = vocabulary.find(&words(text)).into_iter();
+                let names = names.map(|(name, _)| name);
+                // Every project with JavaScript has Node.js, and few say so.
+                let names = names.filter(|name| !common(name) && name != "nodejs");
+                names.collect::<Vec<_>>()
+            };
+            choice.names = find(&choice.name);
+            choice.mentions = find(choice.about.as_deref().unwrap_or_default());
+            // Vercel puts its name on guides to React, which aren't about hosting.
+            let hosting = choice.mentions.iter().any(|name| name == "vercel");
+            if choice.names == ["vercel"] && !choice.mentions.is_empty() && !hosting {
+                choice.names = choice.mentions.clone();
+            } else if choice.names.len() > 1 {
+                choice.names.retain(|name| name != "vercel");
+            }
+        }
+        // There is a new one a week at most, and suggestions borrow from it.
+        let table: &'static Table = Box::leak(Box::new(table));
+        let all = table.technologies.iter().map(|(name, counted)| {
+            let kind = reader::kind(name).unwrap_or_default();
+            let one = Technology {
+                name,
+                counted,
+                base: ["framework", "ui_framework"].contains(&kind),
+                aside: ["language", "ci", "linter", "builder", "app", "monitoring"].contains(&kind),
+            };
+            (named(name), one)
+        });
+        let technologies = all.collect::<HashMap<_, _>>();
+        let most = technologies.values().map(|tech| tech.counted.n[0]);
+        Ok(Self {
+            most: most.max().unwrap_or_default().max(1),
+            technologies,
+            table,
+        })
+    }
+}
+
 /// What projects with these technologies choose, the most chosen first.
 pub(super) fn picks<'a>(
     techs: impl Iterator<Item = &'a String>,
     has: impl Fn(&str) -> bool,
 ) -> Vec<Pick> {
+    let Counts {
+        table,
+        technologies,
+        ..
+    } = counts();
     // "tauri-v2" often goes with Rust, but only suits a project with Tauri.
     let suits = |choice: &Choice| choice.names.iter().all(|name| has(name));
     let mut found = BTreeMap::<Key, Vec<(bool, bool, Pick)>>::new();
     for term in techs {
-        let Some(tech) = TECHNOLOGIES.get(term) else {
+        let Some(tech) = technologies.get(term) else {
             continue;
         };
         let rows = [
-            (&TABLE.skills, &tech.counted.skills),
-            (&TABLE.servers, &tech.counted.servers),
+            (&table.skills, &tech.counted.skills),
+            (&table.servers, &tech.counted.servers),
         ];
         let rows = rows.into_iter().flat_map(|(all, some)| {
             let some = some.iter();
@@ -172,17 +205,17 @@ fn sorted(picks: impl Iterator<Item = Pick>) -> Vec<Pick> {
 /// How rare a technology is in public projects, up to 1. LiveKit says more
 /// about a project than Docker does.
 pub(super) fn rare(tech: &str) -> f32 {
-    let count = |name: &str| TECHNOLOGIES.get(name).map_or(0, |tech| tech.counted.n[0]);
-    static MOST: LazyLock<f32> = LazyLock::new(|| {
-        let all = TECHNOLOGIES.values().map(|tech| tech.counted.n[0]);
-        (all.max().unwrap_or_default() as f32).ln_1p()
-    });
-    1. - (count(tech) as f32).ln_1p() / *MOST
+    let Counts {
+        technologies, most, ..
+    } = counts();
+    let count = technologies.get(tech).map_or(0, |tech| tech.counted.n[0]);
+    1. - (count as f32).ln_1p() / (*most as f32).ln_1p()
 }
 
 /// What projects choose whatever they are made of.
 pub(super) fn everywhere() -> Vec<Pick> {
-    let all = TABLE.skills.iter().chain(&TABLE.servers);
+    let table = counts().table;
+    let all = table.skills.iter().chain(&table.servers);
     sorted(all.filter_map(|choice| {
         Some(Pick {
             choice,
@@ -269,8 +302,9 @@ impl Owned {
             all.min().map(|(_, _, at)| at)
         };
         let server = |choice: &Choice| servers.get(choice.is.as_deref()?).copied();
-        let skills = TABLE.skills.iter().map(|one| (one, skill(one)));
-        let servers = TABLE.servers.iter().map(|one| (one, server(one)));
+        let table = counts().table;
+        let skills = table.skills.iter().map(|one| (one, skill(one)));
+        let servers = table.servers.iter().map(|one| (one, server(one)));
         let at = skills.chain(servers);
         let names = all.iter().flat_map(|item| match item.kind {
             "Skill" => vec![(false, item.name.to_lowercase())],

@@ -2,20 +2,22 @@
 //
 // Public repositories list their skills in skills-lock.json, which npx skills
 // writes, and their MCP servers in .mcp.json. This counts which of them go with
-// which technologies, and RigRune suggests from that. The result has counts and
-// the names of skills and servers, and nothing about a project.
+// which technologies, and RigRune suggests from that.
 //
 //   cargo build --release
-//   node scripts/update-choices.mjs [FOLDER]
+//   node scripts/update-choices.mjs FOLDER [--minutes 15] [--output FILE]
 //
-// It signs in with the GitHub CLI and takes a few hours, because GitHub limits
-// requests by the hour and this leaves some for your other tools.
-// FOLDER keeps what was read, so that a second run goes on from there. Nothing
-// from a repository is run.
+// A public project has the same chance as any other to be counted: this takes
+// random moments of the past month, and looks at every project that was last
+// changed at one of them. About one in 170 lists its skills. Each person has
+// one vote for a technology, however many projects they have.
+//
+// FOLDER keeps what was found, without the names of projects and people, so
+// that every run adds to the last ones. .github/workflows/choices.yml runs this
+// every night. Nothing from a repository is run.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
-  appendFileSync,
-  createReadStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -25,27 +27,48 @@ import {
   truncateSync,
   writeFileSync,
 } from "node:fs";
-import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
-const OUTPUT = new URL("../src/stack/choices.json", import.meta.url);
+const OWN = fileURLToPath(
+  new URL("../src/stack/choices.json", import.meta.url),
+);
 const RIGRUNE = resolve("target/release/rigrune");
-const MANY = 7500;
+const { positionals, values: options } = parseArgs({
+  allowPositionals: true,
+  options: {
+    minutes: { type: "string", default: "15" },
+    output: { type: "string", default: OWN },
+  },
+});
+/** Nobody reads the result before people get it. */
+const unread = resolve(options.output) !== OWN;
+/** Days after which a project says too little about what people use now. */
+const KEEP = 90;
 /** Whoever installs more than this didn't choose them for the project. */
 const BULK = 40;
-/** Projects by one person or team, so that nobody decides for everyone. */
-const OWNER = 8;
-/** Requests to leave for other tools, of the 5,000 that GitHub allows an hour. */
-const RESERVE = 1000;
+/** The people who have to choose something. With fewer, the share says more
+ * about them than about the technology. */
+const PEOPLE = 10;
+/** With fewer who list skills, and servers, there is no new table. */
+const ENOUGH = [6000, 1500];
+/** The part of the requests to leave for tools that sign in as the same one. */
+const RESERVE = 0.2;
+const DAY = 24 * 60 * 60 * 1000;
 
-const folder = process.argv[2] ?? mkdtempSync(join(tmpdir(), "choices-"));
+const [folder] = positionals;
+if (!folder) throw new Error("Say which folder keeps what was found.");
 mkdirSync(folder, { recursive: true });
-const token = execFileSync("gh", ["auth", "token"], { encoding: "utf8" });
+const token =
+  process.env.GH_TOKEN ??
+  execFileSync("gh", ["auth", "token"], { encoding: "utf8" });
 const sleep = (seconds) => new Promise((r) => setTimeout(r, seconds * 1000));
 
+/** Nothing when it isn't there, or doesn't come after a few times. */
 async function github(path, body) {
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     const answer = await fetch("https://api.github.com" + path, {
       method: body ? "POST" : "GET",
       body: body && JSON.stringify(body),
@@ -53,31 +76,26 @@ async function github(path, body) {
         authorization: "Bearer " + token.trim(),
         "user-agent": "rigrune-choices",
       },
+      signal: AbortSignal.timeout(60_000),
     }).catch(() => undefined);
-    if (answer?.ok) {
-      const { headers } = answer;
-      const left = Number(headers.get("x-ratelimit-remaining") ?? RESERVE);
-      // Other tools sign in as the same person.
-      if (left < RESERVE && headers.get("x-ratelimit-resource") === "core")
-        await sleep(headers.get("x-ratelimit-reset") - Date.now() / 1000 + 2);
-      const found = await answer.json();
-      // GraphQL says that it had enough in an answer that looks fine.
-      if (found.data || !found.errors) return found;
-      const limits = await github("/rate_limit");
-      const { remaining, reset } = limits.resources.graphql;
-      const wait = remaining ? 5 : reset - Date.now() / 1000 + 2;
-      console.log(`${found.errors[0].message} Trying again`);
-      await sleep(wait);
-      continue;
+    const header = (name) => Number(answer?.headers.get(name) ?? 0);
+    const reset = header("x-ratelimit-reset") - Date.now() / 1000 + 2;
+    const found = await answer?.json().catch(() => undefined);
+    // GraphQL says that it had enough in an answer that looks fine.
+    const enough = found?.errors?.some((e) => /limit/i.test(e.type ?? ""));
+    if (answer?.ok && found && !enough && (found.data || !found.errors)) {
+      const least = header("x-ratelimit-limit") * RESERVE;
+      if (header("x-ratelimit-remaining") < least)
+        await sleep(Math.max(reset, 0));
+      return found;
     }
     if ([404, 409, 422, 451].includes(answer?.status)) return;
-    const { headers } = answer ?? {};
-    const reset = Number(headers?.get("x-ratelimit-reset") ?? 0);
-    const spent = headers?.get("x-ratelimit-remaining") === "0";
-    const wait = Number(headers?.get("retry-after") ?? 0);
-    await sleep(
-      wait || (spent ? reset - Date.now() / 1000 + 2 : 5 * (attempt + 1)),
-    );
+    const limited = enough || /rate limit/i.test(found?.message ?? "");
+    if (answer?.status === 403 && !limited) return;
+    const spent = limited && header("x-ratelimit-remaining") === 0;
+    const wait = header("retry-after") || (limited ? 60 : 5 * (attempt + 1));
+    if (limited) console.log(`Waiting: ${found.message ?? "limit reached"}`);
+    await sleep(spent ? Math.max(reset, wait) : wait);
   }
 }
 
@@ -91,33 +109,43 @@ async function inParallel(items, width, work) {
   await Promise.all(Array.from({ length: width }, next));
   return results;
 }
+const batches = (all, size) =>
+  Array.from({ length: Math.ceil(all.length / size) }, (_, i) =>
+    all.slice(i * size, (i + 1) * size),
+  );
 
-/** Names of repositories with a file at the top. A search ends after 1,000
- * results, so there is one for each range of sizes. */
-async function repositories(file, sizes) {
-  const saved = join(folder, file.replace(/\W/g, "") + ".names.json");
-  if (existsSync(saved)) return JSON.parse(readFileSync(saved, "utf8"));
-  const names = new Set();
-  for (const [i, from] of sizes.slice(0, -1).entries())
-    for (let page = 1; page <= 3; page++) {
-      const query = `filename:${file} path:/ size:${from + 1}..${sizes[i + 1]}`;
-      const found = await github(
-        `/search/code?per_page=100&page=${page}&q=${encodeURIComponent(query)}`,
-      );
-      for (const { path, repository } of found?.items ?? [])
-        if (path === file && !repository.fork && !repository.private)
-          names.add(repository.full_name);
-      console.log(`${file}: ${names.size} repositories`);
-      await sleep(6.5);
-      if ((found?.items.length ?? 0) < 100) break;
-    }
-  // In an order that has nothing to do with their size.
-  const mixed = [...names].sort((a, b) => hash(a) - hash(b));
-  writeFileSync(saved, JSON.stringify(mixed));
-  return mixed;
+const BORN = "... on User{createdAt} ... on Organization{createdAt}";
+
+/** Every project that was last changed in the same few seconds, and which of
+ * them have a list. */
+async function moment() {
+  const at = Date.now() - 60_000 - Math.random() * 30 * DAY;
+  const time = (ms) => new Date(ms).toISOString().slice(0, 19) + "Z";
+  const query = `is:public pushed:${time(at)}..${time(at + 9000)}`;
+  const found = { looked: 0, with: [] };
+  for (let after = null; ;) {
+    const answer = await github("/graphql", {
+      query: `query($query:String!,$after:String){search(type:REPOSITORY,first:100,query:$query,after:$after){
+        pageInfo{hasNextPage endCursor}
+        nodes{...on Repository{nameWithOwner owner{${BORN}}
+          skills:object(expression:"HEAD:skills-lock.json"){id}
+          servers:object(expression:"HEAD:.mcp.json"){id}}}}}`,
+      variables: { query, after },
+    });
+    const page = answer?.data?.search;
+    if (!page) return found;
+    const there = page.nodes.filter(Boolean);
+    found.looked += there.length;
+    for (const one of there)
+      if (one.skills || one.servers)
+        found.with.push({
+          repo: one.nameWithOwner,
+          born: one.owner?.createdAt ?? "",
+        });
+    if (!page.pageInfo.hasNextPage) return found;
+    after = page.pageInfo.endCursor;
+  }
 }
-const hash = (text) =>
-  [...text].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
 
 const OTHERS =
   /(^|\/)(node_modules|target|dist|build|out|vendor|third_party|venv|env|site|site-packages|__pycache__|coverage|pods|obj|deriveddata|\.(?!github\/)[^/]*)\//i;
@@ -144,7 +172,7 @@ const plain = (path) =>
     .split("/")
     .every((part) => Buffer.byteLength(part) < 200 && !/^\.{0,2}$/.test(part));
 const depth = (path) => path.split("/").length;
-async function files(repo) {
+async function files({ repo, born }) {
   const tree = await github(`/repos/${repo}/git/trees/HEAD?recursive=1`);
   if (!tree) return;
   const all = tree.tree
@@ -156,7 +184,7 @@ async function files(repo) {
     .map(([path]) => path)
     .sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1))
     .slice(0, 14);
-  return { repo, files: all.slice(0, 6000), read };
+  return { repo, born, files: all.slice(0, 6000), read };
 }
 
 const parsed = (text) => {
@@ -166,247 +194,6 @@ const parsed = (text) => {
     return undefined;
   }
 };
-
-/** The skills a project asks for, by name, with where each is from. */
-function skills(text) {
-  const all = Object.entries(parsed(text)?.skills ?? {});
-  return all.map(([name, { source, skillPath } = {}]) => ({
-    name,
-    source: typeof source === "string" ? source : "",
-    path: typeof skillPath === "string" ? skillPath : "",
-  }));
-}
-
-/** How the servers of a project start. Values stay out: some people commit
- * a key. */
-function servers(text) {
-  const all = Object.entries(parsed(text)?.mcpServers ?? {});
-  return all.flatMap(([name, server]) => {
-    const { command, args, url, env, headers } = server ?? {};
-    const names = [env, headers].flatMap((map) => Object.keys(map ?? {}));
-    if (typeof url === "string")
-      return [{ name, url: url.replace(/[?#].*/, ""), names }];
-    const words = Array.isArray(args) ? args : [];
-    return typeof command === "string"
-      ? [
-          {
-            name,
-            command,
-            args: words.filter((w) => typeof w === "string"),
-            names,
-          },
-        ]
-      : [];
-  });
-}
-
-/** Reads what the package files say, for several repositories at once. */
-async function read(batch) {
-  const blob = (path) =>
-    `object(expression:${JSON.stringify("HEAD:" + path)}){...on Blob{text}}`;
-  const parts = batch.map(({ repo, read }, i) => {
-    const [owner, name] = repo.split("/").map((s) => JSON.stringify(s));
-    const texts = ["skills-lock.json", ".mcp.json", ...read];
-    return `r${i}:repository(owner:${owner},name:${name}){${texts
-      .map((path, j) => `t${j}:${blob(path)}`)
-      .join(" ")}}`;
-  });
-  const answer = await github("/graphql", { query: `{${parts.join(" ")}}` });
-  return batch.flatMap(({ repo, files, read }, i) => {
-    const found = answer?.data?.[`r${i}`];
-    if (!found) return [];
-    const text = (j) => found[`t${j}`]?.text ?? "";
-    return [
-      {
-        repo,
-        files,
-        skills: skills(text(0)),
-        servers: servers(text(1)),
-        texts: Object.fromEntries(
-          read.map((path, j) => [path, text(j + 2)]).filter(([, t]) => t),
-        ),
-      },
-    ];
-  });
-}
-
-async function projects(names) {
-  const saved = join(folder, "projects.jsonl");
-  const all = [];
-  if (existsSync(saved))
-    for await (const line of createInterface(createReadStream(saved)))
-      all.push(parsed(line));
-  const known = new Set(all.map((p) => p.repo));
-  const rest = names.filter((name) => !known.has(name));
-  for (let at = 0; at < rest.length; at += 64) {
-    const some = await inParallel(rest.slice(at, at + 64), 8, files);
-    const there = some.filter(Boolean);
-    const batches = Array.from(
-      { length: Math.ceil(there.length / 8) },
-      (_, i) => there.slice(i * 8, i * 8 + 8),
-    );
-    const fresh = (await inParallel(batches, 8, read)).flat();
-    all.push(...fresh);
-    appendFileSync(saved, fresh.map((p) => JSON.stringify(p) + "\n").join(""));
-    console.log(`Read ${at + some.length} of ${rest.length} projects`);
-  }
-  return all;
-}
-
-/** The technologies that RigRune finds, from folders with the package files and
- * empty files of the same sizes. */
-function technologies(all) {
-  const home = mkdtempSync(join(realpathSync(tmpdir()), "choices-home-"));
-  const found = new Map();
-  for (let at = 0; at < all.length; at += 100) {
-    const some = all.slice(at, at + 100);
-    const root = join(home, "projects");
-    for (const [i, project] of some.entries()) {
-      const place = (path) => {
-        const full = join(root, String(i), path);
-        mkdirSync(dirname(full), { recursive: true });
-        return full;
-      };
-      place("x");
-      const code = new Map();
-      const seen = new Set();
-      for (const [path, size] of project.files.filter(([p]) => plain(p))) {
-        const name = path.split("/").at(-1);
-        const ending = name.includes(".") ? name.split(".").at(-1) : "";
-        code.set(ending, (code.get(ending) ?? 0) + Math.min(size, 100_000));
-        // One of each name says as much as all of them.
-        if (!seen.has(name) && !project.texts[path] && seen.size < 1500)
-          writeFileSync(place(path), "");
-        seen.add(name);
-      }
-      for (const [path, text] of Object.entries(project.texts))
-        writeFileSync(place(path), text);
-      for (const [ending, size] of code) {
-        if (!ending || ending.length > 12) continue;
-        for (let n = 0; n * 100_000 < size && n < 60; n++) {
-          const file = place(`src/${n}-size.${ending}`);
-          writeFileSync(file, "");
-          truncateSync(file, Math.min(100_000, size - n * 100_000));
-        }
-      }
-    }
-    const folders = some.map((_, i) => join(root, String(i)));
-    const answer = execFileSync(RIGRUNE, ["request"], {
-      input: JSON.stringify({ action: "suggest", folders }),
-      env: { HOME: home, PATH: process.env.PATH },
-      maxBuffer: 1e9,
-    });
-    parsed(answer).projects.forEach((p, i) =>
-      found.set(some[i].repo, p.technologies),
-    );
-    rmSync(root, { recursive: true });
-    console.log(`Looked at ${at + some.length} of ${all.length} projects`);
-  }
-  rmSync(home, { recursive: true });
-  return found;
-}
-
-/** What names a server wherever it's written: its package, or its host. */
-export function identity({ url, command, args = [] }) {
-  const link = url ?? args.find((arg) => /^https?:\/\//.test(arg));
-  if (link) {
-    const at = URL.canParse(link) ? new URL(link) : undefined;
-    const here = /^(localhost|\d|\[|.*\.(local|internal)$)/;
-    return at && !here.test(at.hostname) ? at.hostname : undefined;
-  }
-  const program = command.split("/").at(-1);
-  const runs = /^(npx|bunx|pnpx|uvx|pipx|npm|pnpm|yarn|bun|uv|cmd|deno)$/;
-  if (!runs.test(program)) return;
-  const word = args.find(
-    (arg) => !/^(-|\/c$|(npx|bunx|dlx|exec|x|run|tool)$)/i.test(arg),
-  );
-  if (/^(node|python3?|tsx|ts-node|php|bash|sh)$/.test(word)) return;
-  const name = word?.replace(/^npm:/, "").replace(/(?<=.)(@|==).*$/, "");
-  return name &&
-    /^@?[a-z0-9][\w./-]*$/i.test(name) &&
-    !/\.[jt]s$|^\.|\/.*\/|\.py$/.test(name)
-    ? name.toLowerCase()
-    : undefined;
-}
-
-const most = (map) =>
-  [...map].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0];
-const count = (map, key, n = 1) => map.set(key, (map.get(key) ?? 0) + n);
-
-/** Leaves out copies of a project, and what one owner has too much of. */
-function sample(all, has) {
-  const seen = new Set();
-  const owners = new Map();
-  return all.filter((project) => {
-    const chosen = project[has];
-    if (!chosen.length || chosen.length > BULK) return false;
-    const owner = project.repo.split("/")[0];
-    const files = Object.keys(project.texts).sort();
-    const key = JSON.stringify([owner, chosen, files]);
-    if (chosen.length > 1 && seen.has(key)) return false;
-    seen.add(key);
-    count(owners, owner);
-    return owners.get(owner) <= OWNER;
-  });
-}
-
-/** What goes with each technology: more often than in projects without it, more
- * than chance would have it, and for at least so many people. With fewer, the
- * share says more about them than about the technology. */
-function together(all, stacks, chosen, people) {
-  const total = new Map();
-  const techs = new Map();
-  for (const project of all) {
-    const things = chosen(project);
-    for (const thing of things) count(total, thing);
-    for (const tech of stacks.get(project.repo) ?? []) {
-      if (!techs.has(tech)) techs.set(tech, { projects: 0, with: new Map() });
-      const one = techs.get(tech);
-      one.projects++;
-      for (const thing of things) {
-        if (!one.with.has(thing)) one.with.set(thing, []);
-        one.with.get(thing).push(project.repo.split("/")[0]);
-      }
-    }
-  }
-  const share = (thing) => total.get(thing) / all.length;
-  const result = new Map();
-  for (const [tech, { projects, with: both }] of techs) {
-    const kept = [...both].flatMap(([thing, owners]) => {
-      const n = owners.length;
-      const usual = share(thing);
-      const expected = projects * usual;
-      const surprise = (n - expected) / Math.sqrt(expected * (1 - usual));
-      // A few projects say less than many, so they count for less.
-      const often = (n + 20 * usual) / (projects + 20);
-      const without =
-        (total.get(thing) - n + 20 * usual) / (all.length - projects + 20);
-      const times = often / without;
-      const fits =
-        (often >= 0.06 && times >= 1.75) || (often >= 0.04 && times >= 8);
-      return new Set(owners).size >= people && surprise >= 3 && fits
-        ? [[thing, often]]
-        : [];
-    });
-    result.set(tech, { projects, with: kept.sort((a, b) => b[1] - a[1]) });
-  }
-  // What people choose whatever a project is made of.
-  const everywhere = new Map();
-  for (const [thing, n] of total) {
-    if (n < 5 || share(thing) < 0.04) continue;
-    const own = [...result].filter(([, t]) =>
-      t.with.some(([one]) => one === thing),
-    );
-    const names = new Set(own.map(([tech]) => tech));
-    const rest = all.filter(
-      (p) => !(stacks.get(p.repo) ?? []).some((tech) => names.has(tech)),
-    );
-    const there = rest.filter((project) => chosen(project).has(thing)).length;
-    if (rest.length >= 200 && there / rest.length >= 0.05)
-      everywhere.set(thing, there / rest.length);
-  }
-  return { total, share, techs: result, everywhere };
-}
 
 /** Where a skill is from: `owner/name`, or the site that has it. */
 function home(source) {
@@ -438,29 +225,335 @@ function description(text) {
   );
 }
 
-/** Looks up skills in their repositories, where people have them from or where
- * they usually are. One that is gone or deprecated isn't something to offer. */
-async function describe(all) {
-  const batches = Array.from({ length: Math.ceil(all.length / 20) }, (_, i) =>
-    all.slice(i * 20, i * 20 + 20),
+/** The skills a project asks for, with where each is from. */
+function skills(text) {
+  const all = Object.entries(parsed(text)?.skills ?? {});
+  const said = (value) => (typeof value === "string" ? value : "");
+  const plain = ({ name, from }) =>
+    /^[\w.:@/ -]{1,80}$/.test(name) && /^[\w.:@/-]{0,120}$/.test(from);
+  return all
+    .map(([name, skill]) => ({
+      name,
+      from: home(said(skill?.source)),
+      path: said(skill?.skillPath),
+    }))
+    .filter(plain);
+}
+
+/** What the servers of a project are. What could be a key stays out: some
+ * people commit one. */
+function servers(text) {
+  const all = Object.entries(parsed(text)?.mcpServers ?? {});
+  return all.flatMap(([name, server]) => {
+    const { command, args, url, env, headers } = server ?? {};
+    const words = Array.isArray(args)
+      ? args.filter((word) => typeof word === "string")
+      : [];
+    if (typeof url !== "string" && typeof command !== "string") return [];
+    const is = identity({ url, command, args: words });
+    // Nobody else can have it, and the project still counts.
+    if (!is) return [{ is: "" }];
+    // One that needs a setting is better set up from its own page.
+    const plain = !Object.keys({ ...env, ...headers }).length;
+    return [{ name, is, plain, ...start({ url, command, args: words }, is) }];
+  });
+}
+
+/** How to start a server, when that has nothing in it that could be a key. */
+function start({ url, command, args }, is) {
+  const word = /^(v?\d|-{0,2}[a-z]+([-_.][a-z]+)*)$/;
+  if (url) {
+    const plain = url.replace(/[?#].*/, "");
+    const path = plain.split("/").slice(3).filter(Boolean);
+    const fits = /^https:/.test(plain) && path.every((part) => word.test(part));
+    return fits ? { url: plain } : {};
+  }
+  const npm = /(^|\/)(npx|bunx|pnpx)$/;
+  if (!npm.test(command) && !args.some((arg) => npm.test(arg))) return {};
+  const at = args.findIndex(
+    (a) => identity({ command: "npx", args: [a] }) === is,
   );
-  const answers = await inParallel(batches, 4, async (batch) => {
+  const rest = args.slice(at + 1);
+  return at >= 0 && rest.every((arg) => arg.length < 25 && word.test(arg))
+    ? { args: args.slice(at) }
+    : {};
+}
+
+/** Reads the lists and what the package files say, for several at once. */
+async function read(batch) {
+  const blob = (path) =>
+    `object(expression:${JSON.stringify("HEAD:" + path)}){...on Blob{text}}`;
+  const parts = batch.map(({ repo, read }, i) => {
+    const [owner, name] = repo.split("/").map((s) => JSON.stringify(s));
+    const texts = ["skills-lock.json", ".mcp.json", ...read];
+    return `r${i}:repository(owner:${owner},name:${name}){${texts
+      .map((path, j) => `t${j}:${blob(path)}`)
+      .join(" ")}}`;
+  });
+  const answer = await github("/graphql", { query: `{${parts.join(" ")}}` });
+  return batch.flatMap(({ repo, born, files, read }, i) => {
+    const found = answer?.data?.[`r${i}`];
+    if (!found) return [];
+    const text = (j) => found[`t${j}`]?.text ?? "";
+    return [
+      {
+        repo,
+        born,
+        files,
+        skills: skills(text(0)),
+        servers: servers(text(1)),
+        texts: Object.fromEntries(
+          read.map((path, j) => [path, text(j + 2)]).filter(([, t]) => t),
+        ),
+      },
+    ];
+  });
+}
+
+/** The technologies that RigRune finds, from folders with the package files and
+ * empty files of the same sizes. */
+function technologies(all) {
+  const home = mkdtempSync(join(realpathSync(tmpdir()), "choices-home-"));
+  const settings = join(home, ".local/share/rigrune");
+  mkdirSync(settings, { recursive: true });
+  writeFileSync(
+    join(settings, "preferences.json"),
+    JSON.stringify({ "suggestions:update": false }),
+  );
+  const found = new Map();
+  for (let at = 0; at < all.length; at += 100) {
+    const some = all.slice(at, at + 100);
+    const root = join(home, "projects");
+    const lay = (project, i) => {
+      const place = (path) => {
+        const full = join(root, String(i), path);
+        mkdirSync(dirname(full), { recursive: true });
+        return full;
+      };
+      place("x");
+      const code = new Map();
+      const seen = new Set();
+      for (const [path, size] of project.files.filter(([p]) => plain(p))) {
+        const name = path.split("/").at(-1);
+        const ending = name.includes(".") ? name.split(".").at(-1) : "";
+        code.set(ending, (code.get(ending) ?? 0) + Math.min(size, 100_000));
+        // One of each name says as much as all of them.
+        if (!seen.has(name) && !project.texts[path] && seen.size < 1500)
+          writeFileSync(place(path), "");
+        seen.add(name);
+      }
+      for (const [path, text] of Object.entries(project.texts))
+        writeFileSync(place(path), text);
+      for (const [ending, size] of code) {
+        if (!ending || ending.length > 12) continue;
+        for (let n = 0; n * 100_000 < size && n < 60; n++) {
+          const file = place(`src/${n}-size.${ending}`);
+          writeFileSync(file, "");
+          truncateSync(file, Math.min(100_000, size - n * 100_000));
+        }
+      }
+    };
+    for (const [i, project] of some.entries())
+      try {
+        lay(project, i);
+      } catch (error) {
+        // Some names can't be on this computer. The rest says enough.
+        console.log(error.code ?? error.message);
+      }
+    const folders = some.map((_, i) => join(root, String(i)));
+    const answer = execFileSync(RIGRUNE, ["request"], {
+      input: JSON.stringify({ action: "suggest", folders }),
+      env: { HOME: home, PATH: process.env.PATH },
+      maxBuffer: 1e9,
+    });
+    parsed(answer).projects.forEach((p, i) =>
+      found.set(some[i].repo, p.technologies),
+    );
+    rmSync(root, { recursive: true });
+  }
+  rmSync(home, { recursive: true });
+  return found;
+}
+
+/** What names a server wherever it's written: its package, or its host. */
+function identity({ url, command, args = [] }) {
+  const link = url ?? args.find((arg) => /^https?:\/\//.test(arg));
+  if (link) {
+    const at = URL.canParse(link) ? new URL(link) : undefined;
+    const here = /^(localhost|\d|\[|.*\.(local|internal)$)/;
+    return at && !here.test(at.hostname) ? at.hostname : undefined;
+  }
+  const program = command.split("/").at(-1);
+  const runs = /^(npx|bunx|pnpx|uvx|pipx|npm|pnpm|yarn|bun|uv|cmd|deno)$/;
+  if (!runs.test(program)) return;
+  const word = args.find(
+    (arg) => !/^(-|\/c$|(npx|bunx|dlx|exec|x|run|tool)$)/i.test(arg),
+  );
+  if (/^(node|python3?|tsx|ts-node|php|bash|sh)$/.test(word)) return;
+  const name = word?.replace(/^npm:/, "").replace(/(?<=.)(@|==).*$/, "");
+  return name &&
+    /^@?[a-z0-9][\w./-]*$/i.test(name) &&
+    !/\.[jt]s$|^\.|\/.*\/|\.py$/.test(name)
+    ? name.toLowerCase()
+    : undefined;
+}
+
+const hash = (text) =>
+  createHash("sha256").update(text.toLowerCase()).digest("hex").slice(0, 16);
+const today = new Date().toISOString().slice(0, 10);
+const daysAgo = (day) => (Date.now() - Date.parse(day)) / DAY;
+
+/** Looks at more projects for some minutes, and adds what they have. */
+async function gather(all, minutes) {
+  const end = Date.now() + minutes * 60_000;
+  let looked = 0;
+  while (Date.now() < end) {
+    const moments = await inParallel(Array(60).fill(), 10, moment);
+    for (const one of moments) looked += one.looked;
+    const trees = await inParallel(
+      moments.flatMap((one) => one.with),
+      8,
+      files,
+    );
+    const found = batches(trees.filter(Boolean), 8);
+    const fresh = (await inParallel(found, 4, read)).flat();
+    const stacks = technologies(fresh);
+    for (const { repo, born, skills, servers } of fresh)
+      all.set(hash(repo), {
+        project: hash(repo),
+        person: hash(repo.split("/")[0]),
+        // Anyone can make many accounts in a day.
+        known: daysAgo(born) >= 90,
+        on: today,
+        skills,
+        servers,
+        technologies: stacks.get(repo) ?? [],
+      });
+    save(all);
+    console.log(`${looked} projects, ${all.size} with a list`);
+  }
+}
+
+const saved = join(folder, "projects.jsonl");
+function load() {
+  const lines = existsSync(saved) ? readFileSync(saved, "utf8") : "";
+  const all = lines.split("\n").filter(Boolean).map(parsed);
+  const recent = all.filter((one) => daysAgo(one.on) <= KEEP);
+  return new Map(recent.map((one) => [one.project, one]));
+}
+function save(all) {
+  const lines = [...all.values()].map((one) => JSON.stringify(one) + "\n");
+  writeFileSync(saved, lines.join(""));
+}
+
+const most = (map) =>
+  [...map].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0];
+const count = (map, key, n = 1) => map.set(key, (map.get(key) ?? 0) + n);
+
+/** How many people there are, how many chose each thing, and what part of the
+ * projects have it when each person has one vote. */
+function tally(projects, chosen) {
+  const people = Map.groupBy(projects, (project) => project.person);
+  const votes = new Map();
+  const by = new Map();
+  for (const own of people.values()) {
+    const mine = new Map();
+    for (const project of own)
+      for (const thing of chosen(project)) count(mine, thing);
+    for (const [thing, n] of mine) {
+      count(votes, thing, n / own.length);
+      count(by, thing);
+    }
+  }
+  return {
+    people: people.size,
+    by: (thing) => by.get(thing) ?? 0,
+    share: (thing) => (votes.get(thing) ?? 0) / (people.size || 1),
+    things: [...by.keys()],
+  };
+}
+
+/** What goes with each technology: more often than in projects without it, more
+ * than chance would have it, and for enough people. */
+function together(all, chosen) {
+  const total = tally(all, chosen);
+  const techs = new Map();
+  for (const name of new Set(all.flatMap((one) => one.technologies))) {
+    const uses = (one) => one.technologies.includes(name);
+    const own = tally(all.filter(uses), chosen);
+    const others = tally(
+      all.filter((one) => !uses(one)),
+      chosen,
+    );
+    const kept = own.things.flatMap((thing) => {
+      if (own.by(thing) < PEOPLE) return [];
+      const chance = total.by(thing) / total.people;
+      const expected = own.people * chance;
+      const surprise =
+        (own.by(thing) - expected) / Math.sqrt(expected * (1 - chance));
+      // A few people say less than many, so they count for less.
+      const usual = total.share(thing);
+      const smooth = (some) =>
+        (some.people * some.share(thing) + 20 * usual) / (some.people + 20);
+      const often = smooth(own);
+      const times = often / smooth(others);
+      const fits =
+        (often >= 0.06 && times >= 1.75) || (often >= 0.04 && times >= 8);
+      return surprise >= 3 && fits ? [[thing, often]] : [];
+    });
+    kept.sort((a, b) => b[1] - a[1]);
+    techs.set(name, { people: own.people, with: new Map(kept) });
+  }
+  // What people choose whatever a project is made of.
+  const everywhere = new Map();
+  for (const thing of total.things) {
+    if (total.by(thing) < PEOPLE || total.share(thing) < 0.04) continue;
+    const own = [...techs].filter(([, tech]) => tech.with.has(thing));
+    const names = new Set(own.map(([name]) => name));
+    const rest = tally(
+      all.filter((one) => !one.technologies.some((name) => names.has(name))),
+      chosen,
+    );
+    if (rest.people >= 200 && rest.share(thing) >= 0.05)
+      everywhere.set(thing, rest.share(thing));
+  }
+  const things = new Set(
+    [...techs.values()].flatMap((t) => [...t.with.keys()]),
+  );
+  for (const thing of everywhere.keys()) things.add(thing);
+  const kept = [...things].sort(
+    (a, b) => total.by(b) - total.by(a) || (a < b ? -1 : 1),
+  );
+  return { techs, everywhere, kept, people: total.people };
+}
+
+/** Looks up skills in their repositories, where people have them from or where
+ * they usually are. One that is gone or deprecated isn't something to offer,
+ * and neither is one by somebody that nobody knows. */
+async function describe(all) {
+  const answers = await inParallel(batches(all, 20), 4, async (batch) => {
     const parts = batch.map(({ repo, paths }, i) => {
       const [owner, name] = repo.split("/").map((s) => JSON.stringify(s));
       const files = paths.map(
         (path, j) =>
           `p${j}:object(expression:${JSON.stringify("HEAD:" + path)}){...on Blob{text}}`,
       );
-      return `r${i}:repository(owner:${owner},name:${name}){nameWithOwner ${files.join(" ")}}`;
+      return `r${i}:repository(owner:${owner},name:${name}){nameWithOwner
+        owner{repositories(first:1,ownerAffiliations:OWNER,isFork:false,
+          orderBy:{field:STARGAZERS,direction:DESC}){nodes{stargazerCount}}}
+        ${files.join(" ")}}`;
     });
     const answer = await github("/graphql", { query: `{${parts.join(" ")}}` });
+    if (!answer) throw new Error("GitHub doesn't say what the skills are.");
     return batch.map(({ paths }, i) => {
-      const there = answer?.data?.[`r${i}`];
+      const there = answer.data?.[`r${i}`];
       const at = paths.findIndex((_, j) => there?.[`p${j}`]?.text);
       if (at < 0) return;
       const about = description(there[`p${at}`].text);
       // Its author has a better one.
       if (/^\W*deprecated/i.test(about)) return;
+      const [best] = there.owner.repositories.nodes;
+      if (!(best?.stargazerCount >= 100)) return;
       return {
         from: there.nameWithOwner,
         path: paths[at].replace(/\/?SKILL\.md$/i, "") || ".",
@@ -471,74 +564,50 @@ async function describe(all) {
   return answers.flat();
 }
 
-const names = [
-  await repositories(
-    "skills-lock.json",
-    [
-      0, 200, 260, 300, 340, 380, 430, 480, 540, 600, 660, 720, 800, 880, 960,
-      1050, 1150, 1250, 1400, 1550, 1700, 1900, 2100, 2400, 2700, 3100, 3600,
-      4200, 5000, 6000, 7500, 10000, 14000, 20000, 40000, 200000,
-    ],
-  ),
-  await repositories(
-    ".mcp.json",
-    [
-      40, 90, 110, 130, 150, 170, 190, 210, 240, 270, 300, 340, 380, 430, 490,
-      560, 650, 760, 900, 1100, 1400, 2000, 4000,
-    ],
-  ),
-];
-const wanted = [names[0].slice(0, MANY + 1500), names[1].slice(0, MANY / 2)];
-const all = await projects([...new Set(wanted.flat())]);
-const withSkills = sample(all, "skills");
-const withServers = sample(all, "servers");
-const used = [...new Set([...withSkills, ...withServers])];
-const savedStacks = join(folder, "technologies.json");
-const stacks = existsSync(savedStacks)
-  ? new Map(parsed(readFileSync(savedStacks, "utf8")))
-  : technologies(used);
-writeFileSync(savedStacks, JSON.stringify([...stacks]));
+const all = load();
+await gather(all, Number(options.minutes));
+const counted = (has) =>
+  [...all.values()].filter(
+    (one) => one.known && one[has].length > 0 && one[has].length <= BULK,
+  );
+const withSkills = counted("skills");
+const withServers = counted("servers");
 
 // The same skill can come from a fork or a copy of its repository. A name with
 // several words is the same skill, and goes by the place most people have.
 const places = new Map();
-for (const project of withSkills)
-  for (const { name, source, path } of project.skills) {
+for (const { skills } of withSkills)
+  for (const { name, from, path } of skills) {
     const key = name.toLowerCase();
     if (!places.has(key)) places.set(key, new Map());
-    count(places.get(key), JSON.stringify([home(source), path]));
+    count(places.get(key), JSON.stringify([from, path]));
   }
 const usual = new Map(
   [...places].map(([key, map]) => [key, parsed(most(map))]),
 );
-const skillKey = ({ name, source }) => {
+const skillKey = ({ name, from }) => {
   const key = name.toLowerCase();
-  const from = key.includes("-") ? usual.get(key)[0] : home(source);
-  return `${from}\n${key}`;
+  return `${key.includes("-") ? usual.get(key)[0] : from}\n${key}`;
 };
 const chosen = together(
   withSkills,
-  stacks,
   (project) => new Set(project.skills.map(skillKey)),
-  10,
 );
 const run = together(
   withServers,
-  stacks,
-  (project) => new Set(project.servers.map(identity).filter(Boolean)),
-  6,
+  (project) =>
+    new Set(project.servers.map((server) => server.is).filter(Boolean)),
 );
-
-const kept = (counted) => {
-  const some = new Set(
-    [...counted.techs.values()].flatMap((t) => t.with.map(([key]) => key)),
-  );
-  for (const key of counted.everywhere.keys()) some.add(key);
-  return [...some].sort((a, b) => counted.total.get(b) - counted.total.get(a));
-};
+console.log(
+  `${chosen.people} people list skills, and ${run.people} list servers`,
+);
+if (chosen.people < ENOUGH[0] || run.people < ENOUGH[1]) {
+  console.log("That's too few for a new table.");
+  process.exit();
+}
 const percent = (n) => Math.round(n * 1000) / 10;
 
-const listed = kept(chosen).map((key) => {
+const listed = chosen.kept.map((key) => {
   const [repo, name] = key.split("\n");
   const paths = new Map();
   for (const [at, n] of places.get(name)) {
@@ -566,68 +635,77 @@ const skillRows = listed.map(({ key, repo, name }) => ({
   }),
 }));
 
-const serverRows = kept(run).map((key) => {
+// A server runs on people's computers, so a new one waits for a release, where
+// somebody looks at it first.
+const reviewed = parsed(readFileSync(OWN, "utf8"));
+const serverRows = run.kept.map((key) => {
   const starts = new Map();
   const called = new Map();
   let plain = 0;
   let n = 0;
-  for (const project of withServers)
-    for (const server of project.servers) {
-      if (identity(server) !== key) continue;
-      const { name, url, args, names } = server;
+  for (const { servers, person } of withServers)
+    for (const { name, is, plain: simple, url, args } of servers) {
+      if (is !== key) continue;
       n++;
-      plain += !names.length;
+      plain += simple;
       count(called, name);
-      // What only one project has could be private.
-      if (url) count(starts, JSON.stringify({ url }));
-      else if (args.every((arg) => arg.length < 60))
-        count(starts, JSON.stringify({ args }));
+      if (!url && !args) continue;
+      const how = JSON.stringify(url ? { url } : { args });
+      if (!starts.has(how)) starts.set(how, new Set());
+      starts.get(how).add(person);
     }
-  const [start, times] = [...starts].sort((a, b) => b[1] - a[1])[0] ?? [];
-  const { url, args } = times >= 3 ? parsed(start) : {};
-  const words = args?.slice(
-    args.findIndex((a) => identity({ command: "npx", args: [a] }) === key),
-  );
+  // What only one person has could be private.
+  const [how, by] = [...starts].sort((a, b) => b[1].size - a[1].size)[0] ?? [];
+  const old = reviewed.servers.find((server) => server.is === key);
+  const offer =
+    plain / n > 0.8 && by?.size >= 3 && (!unread || old?.url || old?.args);
   return {
     name: most(called),
     is: key,
-    // One that needs a key or a setting is better set up from its own page.
-    ...(plain / n > 0.8 && (url ? { url } : words && { args: words })),
+    ...(offer && parsed(how)),
     ...(run.everywhere.has(key) && { any: percent(run.everywhere.get(key)) }),
   };
 });
 
 const positions = (rows) => new Map(rows.map((key, i) => [key, i]));
-const skillAt = positions(listed.map(({ key }) => key));
-const serverAt = positions(kept(run));
-const techs = [...new Set([...stacks.values()].flat())].sort();
+const skillAt = positions(chosen.kept);
+const serverAt = positions(run.kept);
 const rowsOf = (tech) => {
   const row = (counted, at) =>
-    (counted.techs.get(tech)?.with ?? []).map(([key, n]) => [
+    [...(counted.techs.get(tech)?.with ?? [])].map(([key, n]) => [
       at.get(key),
       percent(n),
     ]);
-  const n = [chosen, run].map((c) => c.techs.get(tech)?.projects ?? 0);
+  const n = [chosen, run].map((c) => c.techs.get(tech)?.people ?? 0);
   return { n, skills: row(chosen, skillAt), servers: row(run, serverAt) };
 };
+const techs = [...new Set([...chosen.techs.keys(), ...run.techs.keys()])];
+const technologyRows = techs
+  .sort()
+  .map((name) => [name, rowsOf(name)])
+  .filter(([, { n }]) => Math.max(...n) >= 5);
+// A mistake in here would change much more than people do.
+const same = skillRows.filter(({ name }) =>
+  reviewed.skills.some((skill) => skill.name === name),
+);
+if (unread && same.length < reviewed.skills.length / 2)
+  throw new Error(`Only ${same.length} of the skills are still there.`);
+
 const lines = (rows) => rows.map((row) => JSON.stringify(row)).join(",\n");
 writeFileSync(
-  OUTPUT,
-  `{"skills":[
+  options.output,
+  `{"counted":"${today}",
+"skills":[
 ${lines(skillRows)}
 ],
 "servers":[
 ${lines(serverRows)}
 ],
 "technologies":{
-${techs
-  .map((name) => [name, rowsOf(name)])
-  .filter(([, { n }]) => Math.max(...n) >= 5)
+${technologyRows
   .map((row) => row.map((part) => JSON.stringify(part)).join(":"))
   .join(",\n")}
 }}
 `,
 );
-console.log(
-  `${skillRows.length} skills and ${serverRows.length} servers from ${used.length} projects`,
-);
+console.log(`${skillRows.length} skills and ${serverRows.length} servers`);

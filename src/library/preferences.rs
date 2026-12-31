@@ -29,6 +29,7 @@ fn valid(key: &str, v: &Value) -> bool {
         | "library:confirm-delete"
         | "secrets:hide"
         | "sessions:search"
+        | "suggestions:update"
         | "discover:hideOwned"
         | "discover:skills.sh"
         | "discover:skillsmp"

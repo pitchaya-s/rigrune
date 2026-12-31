@@ -1,0 +1,85 @@
+# Counts which skills and MCP servers public projects use. Every night adds some
+# projects, and the app gets the new table from the `data` branch once a week.
+name: Count what projects use
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to look at projects
+        default: "15"
+
+permissions: {}
+
+concurrency:
+  group: choices
+  cancel-in-progress: false
+
+jobs:
+  count:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      ready: ${{ steps.count.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: cargo build --release --locked
+      - name: Get what earlier runs found
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A pull request can't start these two events.
+        run: |
+          run=$(gh run list --workflow choices.yml --status success --limit 50 --json databaseId,event \
+            --jq 'map(select(.event == "schedule" or .event == "workflow_dispatch"))[0].databaseId // empty')
+          mkdir found
+          if [ -n "$run" ]; then gh run download "$run" --name projects --dir found; fi
+      - id: count
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MINUTES: ${{ inputs.minutes || '15' }}
+        run: |
+          node scripts/update-choices.mjs found --minutes "$MINUTES" --output choices.json
+          if [ -f choices.json ]; then echo ready=true >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: projects
+          path: found/projects.jsonl
+      - if: steps.count.outputs.ready
+        uses: actions/upload-artifact@v7
+        with:
+          name: choices
+          path: choices.json
+
+  publish:
+    needs: count
+    if: needs.count.outputs.ready
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GIT: repos/${{ github.repository }}/git
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: choices
+      # One commit without a past, so that the branch stays small.
+      - run: |
+          blob=$(base64 -w0 choices.json | jq -R '{content: ., encoding: "base64"}' | gh api "$GIT/blobs" --input - --jq .sha)
+          tree=$(gh api "$GIT/trees" -f 'tree[][path]=choices.json' -f 'tree[][mode]=100644' -f 'tree[][type]=blob' -f "tree[][sha]=$blob" --jq .sha)
+          commit=$(gh api "$GIT/commits" -f message="What public projects use, $(date -I)" -f tree="$tree" --jq .sha)
+          gh api -X PATCH "$GIT/refs/heads/data" -f sha="$commit" -F force=true --silent ||
+            gh api "$GIT/refs" -f ref=refs/heads/data -f sha="$commit" --silent

@@ -9,6 +9,8 @@
 - [How many tokens every session starts with](https://pitchaya-s.github.io/rigrune/projects/#how-much-to-add) stands out on the Deploy page. It is in large type beside **Deploy to**, stays in view while you scroll, and shows what your staged changes add. Every suggested skill has its own number too.
 - Pages say less. Sentences that repeated the heading or the controls below them are gone from Deploy, Discover, Settings, Usage and the dialogs, and the ones that warn you or explain a consequence are shorter.
 - **Few**, **Normal** and **Many** differ in how well something has to fit, and no longer in how many there can be. They stopped at 5, 30 and 60 single resources, which hid some that many projects use.
+- The percentages beside suggestions [stay up to date](https://pitchaya-s.github.io/rigrune/projects/#where-the-percentages-come-from). A job on GitHub counts more public projects every night, and RigRune downloads the new table once a week. Turn this off with **Update suggestions** in **Settings → Privacy**.
+- The count is fairer. It takes public projects at random, each person has one vote, and accounts younger than 90 days have none.
 - **Add all** on the Deploy page adds every suggestion in its section and says how many they are. It was **Add these 10**, which left out what **Show more** opens.
 - A review says **Hide** and how many skills when a harness such as Kilo Code or OpenCode won't show what you only deploy to others. Their names are on two lines until you open the row. They filled a narrow column down the page.
 
