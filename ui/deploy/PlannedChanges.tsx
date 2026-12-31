@@ -164,15 +164,20 @@ function Destination({ section, home }: { section: Section; home: string }) {
           </span>
         </li>
       )}
-      {bundled(changes).map((lines, i) => (
-        <li key={i} className="px-3 py-1.5">
-          {lines.length === 1 ? (
-            <PlannedLine line={lines[0]} home={home} />
-          ) : (
-            <Bundle lines={lines} home={home} />
-          )}
-        </li>
-      ))}
+      {bundled(changes).map((lines, i) => {
+        const skills = lines.length === 1 && listed(lines[0]);
+        return (
+          <li key={i} className="px-3 py-1.5">
+            {skills ? (
+              <Names kind={lines[0].kind} {...skills} />
+            ) : lines.length === 1 ? (
+              <PlannedLine line={lines[0]} home={home} />
+            ) : (
+              <Bundle lines={lines} home={home} />
+            )}
+          </li>
+        );
+      })}
       {notes.length > 0 && (
         <li>
           <details>
@@ -223,13 +228,53 @@ function bundled(changes: Line[]) {
   );
 }
 
+/** The skills that a harness stops or starts showing, if they are many. */
+function listed({ kind, text }: Line) {
+  const at = text.indexOf(": ");
+  if (!/^(Hide|Show)$/.test(kind) || at < 0) return;
+  const names = text.slice(at + 2);
+  if (names.split(", ").length > few)
+    return { about: text.slice(0, at), names };
+}
+
+/** Two lines of names. All of them show when it is open. */
+function Names({
+  kind,
+  about,
+  names,
+}: {
+  kind: string;
+  about: string;
+  names: string;
+}) {
+  return (
+    <details className="group">
+      <summary className={bundle}>
+        <span className={columns}>
+          <span className="font-medium">{kind}</span>
+          <span className="text-muted">
+            {about}
+            <span className="line-clamp-2 text-xs group-open:line-clamp-none">
+              {names}
+            </span>
+          </span>
+        </span>
+      </summary>
+    </details>
+  );
+}
+
+const bundle = "flex items-start gap-3 p-0 before:order-1 before:mt-1.5";
+const columns =
+  "grid min-w-0 flex-1 grid-cols-[min(28%,9rem)_minmax(0,1fr)] gap-x-3";
+
 function Bundle({ lines, home }: { lines: Line[]; home: string }) {
   const all = lines.map((line) => destinationOf(line));
   const folder = all[0] ? all[0].folder : "";
   return (
     <details>
-      <summary className="flex items-start gap-3 p-0 before:order-1 before:mt-1.5">
-        <span className="grid min-w-0 flex-1 grid-cols-[min(28%,9rem)_minmax(0,1fr)] gap-x-3">
+      <summary className={bundle}>
+        <span className={columns}>
           <span className="font-medium">{lines[0].kind}</span>
           <span className="text-muted">
             {lines.length} in {compact(folder, home)}

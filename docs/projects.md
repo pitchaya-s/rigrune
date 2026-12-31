@@ -8,7 +8,7 @@ RigRune reads which frameworks, services and tools a project uses. It picks the 
 
 1. Open **Deploy** and choose the project in the sidebar. Folders where you used Claude Code or Codex are listed under **Found on this computer**.
 2. Check **Deploy to**. It starts with the harnesses that you use in this project.
-3. Look at **Suggested for this project**. These are single skills, agents and MCP servers, the best first, each with what in the project it is for. Choose **Add** beside one, or **Add these 10**. **Show more** lists the rest.
+3. Look at **Suggested for this project**. These are single skills, agents and MCP servers, the best first, each with what in the project it is for. The list starts with ten, and **Show more** opens the rest. Choose **Add** beside one, or **Add all** for the whole list.
 4. For more, look at **Collections that fit**. They have the rest of your library for this project. Select a collection to see what is in it, and tick or clear what you like. Then choose **Add**.
 5. Choose **Review**, then **Apply changes**. **History** can undo it.
 

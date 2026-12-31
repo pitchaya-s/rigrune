@@ -79,7 +79,10 @@ fn skill_sharing_is_on_by_default_and_follows_deployments() -> Result<()> {
         text.contains("GitHub Copilot stops reading .claude/skills"),
         "{text}"
     );
-    assert!(text.contains("OpenCode hides review"), "{text}");
+    assert!(
+        text.contains("Hide · 1 skill from OpenCode") && text.contains(": review"),
+        "{text}"
+    );
     let written = fs::read_to_string(&settings)?;
     assert!(written.contains("// mine") && written.contains("\"ignoredSkillsLocations\""));
     assert_eq!(rules(), json!({"review": "deny"}));
@@ -121,7 +124,7 @@ fn skill_sharing_is_on_by_default_and_follows_deployments() -> Result<()> {
     let snap = f.lib.execute(Request::Scan)?;
     let (plan, snap) = apply(&f, rows(&f, &["OpenCode"], "enable", &snap["version"]))?;
     assert!(
-        changes(&plan).contains("OpenCode reads review again"),
+        changes(&plan).contains("Show · 1 skill in OpenCode again: review"),
         "{}",
         changes(&plan)
     );
@@ -229,15 +232,18 @@ fn isolation_keeps_skills_a_harness_already_had() -> Result<()> {
     write(".config/opencode/skills/review")?;
     let (plan, _) = apply(&f, rows(&f, &["Claude Code"], "enable", &json!(1)))?;
     let text = changes(&plan);
-    assert!(!text.contains("OpenCode hides"), "{text}");
-    assert!(text.contains("Kilo Code hides review"), "{text}");
+    assert!(!text.contains("from OpenCode"), "{text}");
+    assert!(text.contains("Hide · 1 skill from Kilo Code"), "{text}");
 
     // Kilo Code reads this folder, so the next deployment lifts its rule.
     write(".agents/skills/review")?;
     let snap = f.lib.execute(Request::Scan)?;
     let (plan, _) = apply(&f, rows(&f, &["Cursor"], "enable", &snap["version"]))?;
     let text = changes(&plan);
-    assert!(text.contains("Kilo Code reads review again"), "{text}");
+    assert!(
+        text.contains("Show · 1 skill in Kilo Code again: review"),
+        "{text}"
+    );
     Ok(())
 }
 

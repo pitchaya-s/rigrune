@@ -513,6 +513,14 @@ fn hidden(
     hide
 }
 
+/// How many skills these are, and the word for them.
+fn count(names: &[String]) -> (String, &'static str) {
+    match names.len() {
+        1 => ("1 skill".into(), "it"),
+        n => (format!("{n} skills"), "them"),
+    }
+}
+
 /// The deny-rule edit that matches `next`, if the switch is on and its rules
 /// differ. `force` turns the switch on (Some(true)) or off (Some(false)).
 #[allow(clippy::too_many_arguments)]
@@ -617,14 +625,20 @@ fn deny_rules(
         .filter(|n| !names.contains(n))
         .cloned()
         .collect::<Vec<_>>();
+    // The review shows the names after the colon in less space.
+    let (skills, they) = count(&added);
     if !added.is_empty() {
         changes.push(format!(
-            "{harness} hides {} · deployed to other harnesses only",
+            "Hide · {skills} from {harness}, because only other harnesses get {they}: {}",
             added.join(", ")
         ));
     }
     if !dropped.is_empty() {
-        changes.push(format!("{harness} reads {} again", dropped.join(", ")));
+        changes.push(format!(
+            "Show · {} in {harness} again: {}",
+            count(&dropped).0,
+            dropped.join(", ")
+        ));
     }
     Ok(Some((op, changes)))
 }

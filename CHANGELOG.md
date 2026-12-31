@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Add all** on the Deploy page adds every suggestion in its section and says how many they are. It was **Add these 10**, which left out what **Show more** opens.
+- A review says **Hide** and how many skills when a harness such as Kilo Code or OpenCode won't show what you only deploy to others. Their names are on two lines until you open the row. They filled a narrow column down the page.
+
 ## 0.1.0-beta.11
 
 Better suggestions for each project, which work on the Deploy page again.

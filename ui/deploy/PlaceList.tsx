@@ -578,17 +578,16 @@ export function PlaceList({
     </div>
   );
   const shown = best.slice(0, more ? undefined : ten);
-  const addAll = (rows: Best[]) => {
-    const toAdd = rows.filter(({ id }) => !has(id));
-    return (
-      toAdd.length > 0 &&
-      rows.length > 1 && (
-        <button disabled={!chosen.length} onClick={() => addBest(toAdd)}>
-          {toAdd.length < rows.length ? "Add the other" : "Add these"}{" "}
-          {toAdd.length}
-        </button>
-      )
+  /** Adds the rest of a section, also what "Show more" hides. */
+  const addRest = (rest: number, all: number, add: () => void) =>
+    rest > 1 && (
+      <button disabled={!chosen.length} onClick={add}>
+        {rest < all ? "Add the other" : "Add all"} {rest}
+      </button>
     );
+  const addAll = (rows: Best[]) => {
+    const rest = rows.filter(({ id }) => !has(id));
+    return addRest(rest.length, rows.length, () => addBest(rest));
   };
   const able = names.filter((h) => found?.installed?.includes(h));
   const askable = able.filter((h) => chosen.includes(h));
@@ -795,7 +794,7 @@ export function PlaceList({
                     </button>
                   )}
                 </>,
-                addAll(shown),
+                addAll(best),
                 about,
                 amount,
               )}
@@ -819,18 +818,11 @@ export function PlaceList({
                 best.length ? "Collections that fit" : title,
                 fits.map((fit) => fit.group),
                 fits.map(suggestion),
-                adding.length > 1 && (
-                  <button
-                    disabled={!chosen.length}
-                    onClick={() => {
-                      for (const { group, ids } of adding)
-                        if (coming.has(group)) context.change(group, ids, true);
-                        else context.add(group, leftOut(group, ids) ?? []);
-                    }}
-                  >
-                    Add all
-                  </button>
-                ),
+                addRest(adding.length, fits.length, () => {
+                  for (const { group, ids } of adding)
+                    if (coming.has(group)) context.change(group, ids, true);
+                    else context.add(group, leftOut(group, ids) ?? []);
+                }),
                 best.length
                   ? level === "few"
                     ? "The collections that these are in, with others like them."
