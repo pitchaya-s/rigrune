@@ -389,12 +389,11 @@ test("long usage windows include old logs and preserve daily breakdowns", async 
   await click("Daily");
   // Presets keep their dates editable. Days past the history limit are off.
   await picker.click();
-  while ((await calendar.getAttribute("data-month")) > day(366).slice(0, 7))
-    await calendar.getByRole("button", { name: "Previous month" }).click();
-  assert.equal(
-    await calendar.locator(`[data-date="${day(366)}"]`).isDisabled(),
-    true,
-  );
+  const previous = calendar.getByRole("button", { name: "Previous month" });
+  while (await previous.isEnabled()) await previous.click();
+  // On the first of a month, it's in one that doesn't open.
+  const tooOld = calendar.locator(`[data-date="${day(366)}"]`);
+  assert.ok(!(await tooOld.count()) || (await tooOld.isDisabled()));
   await page.keyboard.press("Escape");
   await pick(day(365), day(0));
   await page.getByRole("cell", { name: day(365) }).waitFor();
