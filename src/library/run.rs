@@ -4,6 +4,7 @@
 pub(crate) mod ask;
 mod models;
 mod overlay;
+mod reading;
 pub(crate) mod trial;
 mod wiring;
 
@@ -44,6 +45,8 @@ pub(crate) struct Run {
     overlay: Option<overlay::Overlay>,
     /// Where the harness starts.
     cwd: PathBuf,
+    /// Seconds until a harness that answers a prompt has to be done.
+    limit: u64,
     // Fields drop in this order, so the folder goes before its lock.
     area: tempfile::TempDir,
     _lock: fs::File,
@@ -189,6 +192,7 @@ impl Library {
             notes,
             overlay: wiring.overlay,
             cwd,
+            limit: trial::LIMIT,
             area,
             _lock: lock,
         })
@@ -253,6 +257,30 @@ impl Run {
             // Kiro only knows it after its subcommand.
             self.limits.extend(["--model", model].map(Into::into));
         }
+        Ok(())
+    }
+
+    /// How much its model thinks. An empty one leaves it to the harness.
+    fn effort(&mut self, harness: &str, effort: &str) -> Result<()> {
+        let effort = effort.trim();
+        if effort.is_empty() {
+            return Ok(());
+        }
+        let option = models::effort(harness)
+            .with_context(|| format!("{harness} has no option for the effort"))?;
+        let word = |c: char| c.is_ascii_alphanumeric() || "-_".contains(c);
+        ensure!(
+            effort.len() <= 40 && effort.chars().all(word) && !effort.starts_with('-'),
+            "This isn't an effort"
+        );
+        let args = match option {
+            "-c" => [
+                option.into(),
+                format!("model_reasoning_effort=\"{effort}\""),
+            ],
+            _ => [option.into(), effort.to_owned()],
+        };
+        self.limits.extend(args.map(OsString::from));
         Ok(())
     }
 

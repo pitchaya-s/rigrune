@@ -6,6 +6,7 @@ import {
   type Installed,
 } from "../components/harnesses/HarnessForm";
 import { HarnessLogo } from "../components/harnesses/HarnessLogo";
+import { effortName } from "../components/harnesses/models";
 import { cn, dangerous, eyebrow, outline, primary } from "../components/ui";
 import { call, type Machine } from "../lib/hosts";
 import { useStored } from "../lib/stored";
@@ -25,15 +26,16 @@ type Result = {
 type Test = {
   text: string;
   harnesses?: string[];
-  /** The models of the last results, except for usual ones. */
+  /** The models and efforts of the last results, except for default ones. */
   models?: Record<string, string>;
+  efforts?: Record<string, string>;
   /** By harness, then by prompt. A missing one hasn't started. */
   results?: Record<string, ("busy" | Result)[]>;
 };
 
 /** An installed harness, and whether it has the skill already. */
 type Able = Installed & { has: boolean };
-const isModels = (value: unknown): value is Record<string, string> =>
+const isChoice = (value: unknown): value is Record<string, string> =>
   typeof value === "object" && value !== null;
 
 /** Tests use quota, so closing the dialog doesn't lose what they found. */
@@ -62,7 +64,8 @@ export function SkillTest({
   const [able, setAble] = useState<Able[]>();
   /** Whether RigRune there can start a test with another model. */
   const [choice, setChoice] = useState(false);
-  const [models, setModels] = useStored("library:test-models", {}, isModels);
+  const [models, setModels] = useStored("library:test-models", {}, isChoice);
+  const [efforts, setEfforts] = useStored("library:test-efforts", {}, isChoice);
   const [error, setError] = useState("");
   const [running, setRunning] = useState(false);
   const [shown, setShown] = useState<{ harness: string; row: number }>();
@@ -129,6 +132,11 @@ export function SkillTest({
       text: prompts.join("\n"),
       harnesses: chosen,
       models: choice ? models : {},
+      efforts: Object.fromEntries(
+        offered.flatMap(({ name, efforts: able }) =>
+          able && efforts[name] ? [[name, efforts[name]]] : [],
+        ),
+      ),
       results: Object.fromEntries(chosen.map((name) => [name, []])),
     });
     setShown(undefined);
@@ -145,6 +153,9 @@ export function SkillTest({
             id,
             harness,
             model: choice ? models[harness] : undefined,
+            effort: offered.find((h) => h.name === harness)?.efforts
+              ? efforts[harness]
+              : undefined,
             prompt,
             batch,
           }).catch((e) => ({ problem: String(e) }));
@@ -173,6 +184,10 @@ export function SkillTest({
         models={choice ? models : undefined}
         setModel={(harness, model) =>
           setModels({ ...models, [harness]: model })
+        }
+        efforts={efforts}
+        setEffort={(harness, effort) =>
+          setEfforts({ ...efforts, [harness]: effort })
         }
         error={error}
         note={total > 0 && `${counted(total, "session")}. They use your quota.`}
@@ -253,6 +268,12 @@ export function SkillTest({
             {test.models?.[shown.harness] && (
               <span className="font-normal">
                 with {test.models[shown.harness]}
+              </span>
+            )}
+            {test.efforts?.[shown.harness] && (
+              <span className="font-normal">
+                at {effortName(test.efforts[shown.harness]).toLowerCase()}{" "}
+                effort
               </span>
             )}
             <span className="font-normal text-muted">

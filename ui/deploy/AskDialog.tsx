@@ -16,16 +16,29 @@ type Asking = {
   longest: number;
   /** What a harness gets to know about the project. */
   about: string;
-  /** With the model that RigRune would choose. */
-  harnesses: (Installed & { model?: string | null })[];
+  /** With the model and the effort that RigRune would choose. */
+  harnesses: (Installed & {
+    model?: string | null;
+    effort?: string | null;
+    /** The effort for when it reads the project. */
+    reading?: string | null;
+  })[];
+  /** Whether one can look through the project. An older RigRune can't. */
+  read?: boolean;
 };
-/** The last harness, and the model of each. */
-type Last = { harness?: string; models?: Record<string, string> };
+/** The last harness, and the model and the effort of each. */
+type Last = {
+  harness?: string;
+  models?: Record<string, string>;
+  efforts?: Record<string, string>;
+};
 
 const isLast = (value: unknown): value is Last =>
   typeof value === "object" && value !== null;
 /** What people wrote, by place, for when they ask again. */
 const written = new Map<string, string>();
+/** The places whose files someone showed to a harness. */
+const shown = new Set<string>();
 
 /** Asks a harness for more suggestions, in someone's own words if they want. */
 export function AskDialog({
@@ -48,6 +61,7 @@ export function AskDialog({
   const [asking, setAsking] = useState<Asking>();
   const [error, setError] = useState("");
   const [prompt, setPrompt] = useState(written.get(key));
+  const [read, setRead] = useState(shown.has(key));
   const [last, setLast] = useStored<Last>("deploy:ask", {}, isLast);
   useEffect(() => {
     let live = true;
@@ -70,11 +84,19 @@ export function AskDialog({
   const models = Object.fromEntries(
     able.map(({ name, model }) => [name, last.models?.[name] ?? model ?? ""]),
   );
+  const reads = !!asking?.read && read;
+  const efforts = Object.fromEntries(
+    able.map(({ name, effort, reading }) => [
+      name,
+      last.efforts?.[name] ?? (reads ? reading : effort) ?? "",
+    ]),
+  );
   const harness = chosen?.name ?? "";
+  const thinks = !!chosen?.efforts;
   const original = asking?.prompt;
   const text = prompt ?? original ?? "";
   return (
-    <Dialog title="Ask harness" close={close}>
+    <Dialog title="Ask harness" close={close} className="w-[580px]">
       <HarnessForm
         machine={machine}
         title="What to look for"
@@ -89,6 +111,10 @@ export function AskDialog({
         setModel={(name, model) =>
           setLast({ ...last, models: { ...last.models, [name]: model } })
         }
+        efforts={efforts}
+        setEffort={(name, effort) =>
+          setLast({ ...last, efforts: { ...last.efforts, [name]: effort } })
+        }
         error={error}
         note="This uses your quota."
         action={`Ask ${harness}`.trim()}
@@ -96,15 +122,36 @@ export function AskDialog({
           const own = text.trim() !== original;
           if (own) written.set(key, text);
           else written.delete(key);
+          if (reads) shown.add(key);
+          else shown.delete(key);
           ask({
             harness,
             model: models[harness],
+            effort: thinks ? efforts[harness] : undefined,
+            read: reads || undefined,
             prompt: own ? text.trim() : undefined,
           });
           close();
         }}
         close={close}
       >
+        {asking?.read && (
+          <label className="mt-4 flex items-start gap-2.5">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={read}
+              onChange={(e) => setRead(e.target.checked)}
+            />
+            <span className="min-w-0">
+              <span className="block font-medium">Let it read the project</span>
+              <span className="mt-0.5 block text-sm leading-relaxed font-normal text-muted">
+                It gets a copy of the text files, without keys and what Git
+                ignores. This takes longer and uses more quota.
+              </span>
+            </span>
+          </label>
+        )}
         {asking && (
           <details className="mt-3">
             <summary>What else it gets</summary>

@@ -6,6 +6,7 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 /// Claude Code has no list, but it knows the newest of each by these names.
 const CLAUDE: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
@@ -17,6 +18,7 @@ fn question(harness: &str) -> &'static [&'static str] {
         "Gemini CLI" => &["--list-models"],
         "GitHub Copilot" => &["help", "config"],
         "Kiro" => &["chat", "--list-models", "-f", "json"],
+        "OpenCode" | "Kilo Code" => &["models", "--verbose"],
         _ => &["models"],
     }
 }
@@ -36,25 +38,88 @@ impl Library {
         let answer = accounts::timed(&program, &self.home, 25)
             .args(question(harness))
             .output()?;
-        let models = read(harness, &String::from_utf8_lossy(&answer.stdout));
+        let text = String::from_utf8_lossy(&answer.stdout);
+        let models = read(harness, &text);
         ensure!(!models.is_empty(), "{name} didn't say which models it has");
+        let efforts = efforts(harness, &text);
         let models = models.into_iter().map(|(id, name)| {
             // Most names only write the same in another way.
             let name = name.filter(|name| plain(name) != plain(&id));
-            json!({"id": id, "name": name})
+            json!({"id": id, "name": name, "efforts": efforts.get(&id)})
         });
         Ok(json!({ "models": models.collect::<Vec<_>>() }))
     }
 
-    /// The installed harnesses, with the model that each one has in its
-    /// settings.
-    pub(super) fn harnesses(&self) -> Result<Vec<(&'static str, Option<String>)>> {
+    /// The installed harnesses, each with the model and the effort in its
+    /// settings, and the efforts to choose from.
+    pub(super) fn harnesses(&self) -> Result<Vec<Value>> {
         let catalog = LockedLibrary::open(&self.root)?.state.catalog;
         let all = accounts::TOOLS.iter();
         let here = all.filter(|(_, program)| accounts::binary(&self.home, program).is_some());
-        let here = here.map(|(name, _)| (*name, config::model(&self.home, &catalog, name)));
+        let here = here.map(|(name, _)| {
+            let usual = |id| config::usual(&self.home, &catalog, name, id);
+            let mut one = json!({"name": name, "usual": usual("model")});
+            if effort(name).is_some() {
+                one["efforts"] = json!(EFFORTS);
+                one["thinks"] = json!(usual("effort"));
+                // Its list of models says which ones each can have.
+                one["varies"] = varies(name).into();
+            }
+            one
+        });
         Ok(here.collect())
     }
+}
+
+/// What harnesses call it, unless a model has others.
+const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+
+/// The option for how much the model thinks. Gemini CLI has none, and for
+/// Cursor it's a part of the model's name.
+pub(super) fn effort(harness: &str) -> Option<&'static str> {
+    Some(match harness {
+        "Claude Code" | "Antigravity" | "Kiro" => "--effort",
+        "GitHub Copilot" | "Grok" => "--reasoning-effort",
+        "OpenCode" | "Kilo Code" => "--variant",
+        "Codex" => "-c",
+        _ => return None,
+    })
+}
+
+fn varies(harness: &str) -> bool {
+    matches!(harness, "Codex" | "OpenCode" | "Kilo Code")
+}
+
+/// The efforts of each model, from the same text that lists them.
+fn efforts(harness: &str, text: &str) -> BTreeMap<String, Vec<String>> {
+    if harness == "Codex" {
+        let list = serde_json::from_str::<Value>(text).unwrap_or_default();
+        let models = list["models"].as_array().into_iter().flatten();
+        // It has them in order.
+        let one = |model: &Value| {
+            let levels = model["supported_reasoning_levels"].as_array()?.iter();
+            let levels = levels.filter_map(|level| Some(level["effort"].as_str()?.to_owned()));
+            Some((model["slug"].as_str()?.to_owned(), levels.collect()))
+        };
+        return models.filter_map(one).collect();
+    }
+    // The name of a model, and then an object about it.
+    let mut all = BTreeMap::new();
+    let text = system::uncolored(text);
+    for part in text.split("\n}").map(str::trim_start) {
+        let Some((id, about)) = part.split_once("\n{") else {
+            continue;
+        };
+        let about = serde_json::from_str::<Value>(&format!("{{{about}}}")).unwrap_or_default();
+        if let Some(variants) = about["variants"].as_object() {
+            let mut names = variants.keys().cloned().collect::<Vec<_>>();
+            let order = ["none", "minimal"].into_iter().chain(EFFORTS);
+            let order = order.collect::<Vec<_>>();
+            names.sort_by_key(|name| order.iter().position(|one| one == name).unwrap_or(99));
+            all.insert(id.trim().into(), names);
+        }
+    }
+    all
 }
 
 fn plain(name: &str) -> String {
@@ -181,6 +246,20 @@ mod tests {
                 });
             let found = found.collect::<Vec<_>>().join(" ");
             assert_eq!(found, expected, "{harness}");
+        }
+        for (harness, text) in [
+            (
+                "Codex",
+                r#"{"models":[{"slug":"a","supported_reasoning_levels":[{"effort":"low"},{"effort":"ultra"}]},{"slug":"b","supported_reasoning_levels":[]},{"slug":"c"}]}"#,
+            ),
+            (
+                "OpenCode",
+                "a\n{\n  \"limit\": {\n    \"context\": 1\n  },\n  \"variants\": {\n    \
+                 \"ultra\": {},\n    \"low\": {}\n  }\n}\nb\n{\n  \"variants\": {}\n}\nc\n",
+            ),
+        ] {
+            let found = json!(efforts(harness, text));
+            assert_eq!(found, json!({"a": ["low", "ultra"], "b": []}), "{harness}");
         }
     }
 }

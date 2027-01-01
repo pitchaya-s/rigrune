@@ -10,7 +10,7 @@ import { matching, modelsOf, type Model } from "./models";
 const current = -2;
 
 /** The model of a harness: one that it lists, or any other name. Nothing means
- * the one that it usually has. */
+ * its default. */
 export function ModelField({
   id: field,
   machine,
@@ -119,7 +119,7 @@ export function ModelField({
         className="h-9 truncate py-0 pr-8 pl-2.5 text-sm text-ink"
         value={value}
         placeholder={
-          required ? undefined : usual ? `Usual model, ${usual}` : "Usual model"
+          required ? undefined : usual ? `Default, ${usual}` : "Default"
         }
         required={required}
         pattern={required ? ".*\\S.*" : undefined}
@@ -163,7 +163,7 @@ export function ModelField({
                 className={cn(menuOption, "py-1.5")}
               >
                 <span className="flex-1">
-                  {model.id || "Usual model"}
+                  {model.id || "Default"}
                   {model.name && (
                     <small className="ml-2 text-xs font-normal text-muted">
                       {model.name}

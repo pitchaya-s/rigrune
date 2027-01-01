@@ -168,12 +168,12 @@ pub(crate) fn cursor_is_grok(home: &Path, catalog: &Catalog) -> bool {
     serde_json::from_str::<Value>(&text).is_ok_and(|switch| switch["state"] == "active")
 }
 
-/// The model that a harness has in its settings.
-pub(crate) fn model(home: &Path, catalog: &Catalog, harness: &str) -> Option<String> {
+/// What a harness has in its settings, such as its `model`.
+pub(crate) fn usual(home: &Path, catalog: &Catalog, harness: &str, id: &str) -> Option<String> {
     let grok = harness == "Cursor" && cursor_is_grok(home, catalog);
     let harness = if grok { "Grok" } else { harness };
     let host = HOSTS.iter().find(|host| host.harness == harness)?;
-    let setting = settings().find(|setting| setting.id == "model")?;
+    let setting = settings().find(|setting| setting.id == id)?;
     current(host, setting, &load(host, home, catalog).ok()?).value
 }
 

@@ -940,7 +940,7 @@ export function PlaceList({
 
 /** How a question to a harness goes, unless it found something. */
 function Asked({
-  asked: { harness, batch, problem, answer },
+  asked: { harness, batch, read, problem, answer },
   nothing,
   stop,
 }: {
@@ -956,7 +956,8 @@ function Asked({
         className="mt-6 mb-0 flex min-h-7 items-center gap-2 text-sm text-muted"
       >
         <RefreshCw className="size-3.5 animate-spin" />
-        {harness} is looking through your library…
+        {harness} is looking through{" "}
+        {read ? "the project and your library" : "your library"}…
         <button
           className={cn(outline, "min-h-7 px-2.25 text-xs")}
           onClick={stop}

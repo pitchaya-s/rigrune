@@ -3,6 +3,7 @@ import type { Machine } from "../../lib/hosts";
 import { DialogActions } from "../Dialog";
 import { SelectField } from "../FilterMenu";
 import { alert, cn, member, members, primary } from "../ui";
+import { EffortField } from "./EffortField";
 import { HarnessLogo } from "./HarnessLogo";
 import { ModelField } from "./ModelField";
 
@@ -11,6 +12,12 @@ export type Installed = {
   name: string;
   /** The model in its settings. */
   usual?: string | null;
+  /** How much its models can think. Missing if nobody can choose. */
+  efforts?: string[];
+  /** The one in its settings. */
+  thinks?: string | null;
+  /** Its list of models says which ones each can have. */
+  varies?: boolean;
 };
 
 const label = "mt-0 mb-1.5 block font-medium";
@@ -32,6 +39,8 @@ export function HarnessForm({
   choose,
   models,
   setModel,
+  efforts,
+  setEffort,
   children,
   error,
   note,
@@ -57,9 +66,12 @@ export function HarnessForm({
   many?: boolean;
   chosen: string[];
   choose: (names: string[]) => void;
-  /** By harness. An older RigRune only knows the usual ones. */
+  /** By harness. An older RigRune only knows the default ones. */
   models?: Record<string, string>;
   setModel: (harness: string, model: string) => void;
+  /** By harness. */
+  efforts: Record<string, string>;
+  setEffort: (harness: string, effort: string) => void;
   children?: ReactNode;
   error?: string;
   /** Shown beside the buttons, such as what this costs. */
@@ -84,6 +96,16 @@ export function HarnessForm({
         onChange={(value) => setModel(name, value)}
       />
     );
+  const effort = (harness: Installed) => (
+    <EffortField
+      key={harness.name}
+      machine={machine}
+      harness={harness}
+      model={models?.[harness.name] ?? ""}
+      value={efforts[harness.name] ?? ""}
+      onChange={(value) => setEffort(harness.name, value)}
+    />
+  );
   return (
     <form
       onSubmit={(e) => {
@@ -125,7 +147,19 @@ export function HarnessForm({
           </p>
         ) : many ? (
           <>
-            <h3 className={cn(label, "text-sm text-ink")}>Harnesses</h3>
+            <div className="flex gap-2 pr-1.5 text-sm">
+              <h3 className={cn(label, "flex-1 text-sm text-ink")}>
+                Harnesses
+              </h3>
+              {chosen.length > 0 && (
+                <>
+                  {models && <span className={cn(label, "w-44")}>Model</span>}
+                  {harnesses.some(
+                    ({ name, efforts }) => efforts && chosen.includes(name),
+                  ) && <span className={cn(label, "w-44")}>Effort</span>}
+                </>
+              )}
+            </div>
             <div
               className={cn(
                 members,
@@ -153,8 +187,13 @@ export function HarnessForm({
                       <span className="truncate">{name}</span>
                     </label>
                     {on && (
-                      <div className="w-60 flex-none pr-0.5 [&_input]:h-7 [&_input]:min-h-7">
+                      <div className="w-44 flex-none [&_input]:h-7 [&_input]:min-h-7">
                         {model(harness)}
+                      </div>
+                    )}
+                    {on && (
+                      <div className="w-44 flex-none pr-0.5 [&_button]:h-7 [&_button]:min-h-7">
+                        {harness.efforts && effort(harness)}
                       </div>
                     )}
                   </div>
@@ -163,7 +202,12 @@ export function HarnessForm({
             </div>
           </>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
+          <div
+            className={cn(
+              "grid gap-3",
+              one?.efforts ? "grid-cols-[1fr_1.2fr_1fr]" : "grid-cols-2",
+            )}
+          >
             <div className="min-w-0">
               <span className={label}>Harness</span>
               <SelectField
@@ -183,6 +227,12 @@ export function HarnessForm({
                   Model
                 </label>
                 {model(one, "harness-model")}
+              </div>
+            )}
+            {one?.efforts && (
+              <div className="min-w-0">
+                <span className={label}>Effort</span>
+                {effort(one)}
               </div>
             )}
           </div>

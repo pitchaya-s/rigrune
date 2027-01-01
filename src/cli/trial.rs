@@ -26,10 +26,12 @@ pub(super) struct Command {
     /// Such as codex,claude. Without it, those that have the skill in Home
     #[arg(long, value_name = "HARNESS", value_delimiter = ',')]
     harness: Vec<String>,
-    /// The model to test with, as the harness names it. Without it, the one it
-    /// usually has
+    /// The model to test with, as the harness names it. Without it, its default
     #[arg(long, value_name = "MODEL", requires = "harness")]
     model: Option<String>,
+    /// How much the model thinks, such as low or high. Without it, its default
+    #[arg(long, value_name = "EFFORT", requires = "harness")]
+    effort: Option<String>,
     /// Start without asking
     #[arg(long, short)]
     yes: bool,
@@ -70,6 +72,18 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
             c.name()
         );
     }
+    if command.effort.is_some() {
+        let found = installed()?;
+        let all = found["harnesses"].as_array().into_iter().flatten();
+        let able = all.filter(|one| one["efforts"].is_array());
+        let able = able.map(|one| text(&one["name"])).collect::<Vec<_>>();
+        for harness in &harnesses {
+            ensure!(
+                able.contains(&&**harness),
+                "{harness} has no effort to choose here"
+            );
+        }
+    }
     let total = command.prompts.len() * harnesses.len();
     eprintln!(
         "This starts {}: {} in {}. They use your quota there.",
@@ -98,6 +112,7 @@ pub(super) fn run(c: &Client, command: Command) -> Result<()> {
                     id: id.clone(),
                     harness: harness.clone(),
                     model: command.model.clone(),
+                    effort: command.effort.clone(),
                     prompt: prompt.clone(),
                     batch: batch.into(),
                 });

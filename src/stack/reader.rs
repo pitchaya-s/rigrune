@@ -127,7 +127,7 @@ fn fits(pattern: &str, name: &str) -> bool {
 }
 
 /// Folders with other people's code, or with what a tool made.
-fn skipped(name: &str) -> bool {
+pub(crate) fn skipped(name: &str) -> bool {
     [
         "node_modules",
         "target",

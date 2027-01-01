@@ -1,6 +1,17 @@
 import { call, hostKey, type Machine } from "../../lib/hosts";
 
-export type Model = { id: string; name?: string | null };
+export type Model = {
+  id: string;
+  name?: string | null;
+  /** How much it can think, if the harness says. */
+  efforts?: string[] | null;
+};
+
+/** As people read it. Harnesses add their own. */
+export const effortName = (effort: string) =>
+  effort === "xhigh"
+    ? "Extra high"
+    : effort.charAt(0).toUpperCase() + effort.slice(1);
 
 // Some harnesses take seconds to say which models they have.
 const lists = new Map<string, Promise<Model[]>>();

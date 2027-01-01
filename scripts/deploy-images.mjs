@@ -265,7 +265,11 @@ try {
       if (action === "models") return { models: [{ id: "gpt-6-luna" }] };
       const result = await invoke(cmd, params);
       if (action === "asking")
-        result.harnesses = names.map((name) => ({ name }));
+        result.harnesses = names.map((name) => ({
+          name,
+          effort: name === "Codex" ? "low" : null,
+          efforts: name === "Cursor" ? undefined : ["low", "medium", "high"],
+        }));
       return result;
     };
   });

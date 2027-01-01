@@ -32,6 +32,10 @@ export type Question = {
   harness: string;
   /** Nothing leaves it to the harness. */
   model: string;
+  /** The same for how much it thinks. Missing if nobody can choose. */
+  effort?: string;
+  /** Whether it looks through the project first. */
+  read?: boolean;
   /** What to look for, if that isn't what RigRune would ask. */
   prompt?: string;
 };
@@ -41,6 +45,8 @@ type Asked = {
   harness: string;
   /** Until there is an answer. */
   batch?: string;
+  /** It looks through the project too. */
+  read?: boolean;
   problem?: string;
   /** The last answer, who gave it, and to what. */
   answer?: { harness: string; prompt?: string; picks: Extra[] };
@@ -141,9 +147,10 @@ const open = new Set<string>();
 export function useAsk({ key, project, station: { machine } }: Place) {
   const all = asked.useValue();
   const put = (value: Asked) => asked.set({ ...asked.get(), [key]: value });
-  async function ask({ harness, model, prompt }: Question, level: Level) {
+  async function ask(question: Question, level: Level) {
+    const { harness, prompt, read } = question;
     const batch = crypto.randomUUID();
-    put({ harness, batch, answer: asked.get()[key]?.answer });
+    put({ harness, batch, read, answer: asked.get()[key]?.answer });
     open.add(batch);
     const { picks, problem } = await call<{
       picks?: Extra[];
@@ -151,9 +158,7 @@ export function useAsk({ key, project, station: { machine } }: Place) {
     }>(machine, {
       action: "ask",
       folder: project,
-      harness,
-      model,
-      prompt,
+      ...question,
       level,
       batch,
     }).catch((e) => ({

@@ -3,8 +3,11 @@
 ## Unreleased
 
 - [Ask any harness for more suggestions](https://pitchaya-s.github.io/rigrune/projects/#ask-a-harness-for-more), with the model you want and in your own words. **Ask harness**, now beside **Suggested for this project** on the Deploy page, replaces the buttons for each one below the suggestions. Write what to look for, such as "I want to add subscriptions with a free trial", and it lists up to 30 resources from your library for that. In the terminal, `rigrune project suggest --ask` has `--model` and `--prompt`.
-- **Test with prompts** can use another model than the usual one in each harness, and so can `rigrune test` with `--model`.
+- [Let it read the project](https://pitchaya-s.github.io/rigrune/projects/#let-it-read-the-project) in **Ask harness** has the model look through the code before it chooses. In a test on 30 public projects, Claude Code found about a quarter more that suits them, and Codex suggested less that doesn't. It is off until you turn it on, and the harness gets a copy of the text files, without keys and what Git ignores. In the terminal, add `--read`.
+- Choose the effort beside the model, in **Ask harness** and in **Test with prompts**, or with `--effort`. Until now, asking Codex always used low effort. It still does by default, or medium when it reads the project. Gemini CLI and Cursor have no such option.
+- **Test with prompts** can use another model than the default one in each harness, and so can `rigrune test` with `--model`.
 - The model in **Config** comes from a list of what the harness offers, instead of only a text field. `rigrune harness models codex` prints that list.
+- Codex no longer searches the web while it answers **Ask harness** or tests a skill.
 - When a harness can't answer, RigRune shows its reason, such as a used-up limit. With Codex it showed the end of the question.
 - [How many tokens every session starts with](https://pitchaya-s.github.io/rigrune/projects/#how-much-to-add) stands out on the Deploy page. It is in large type beside **Deploy to**, stays in view while you scroll, and shows what your staged changes add. Every suggested skill has its own number too.
 - Pages say less. Sentences that repeated the heading or the controls below them are gone from Deploy, Discover, Settings, Usage and the dialogs, and the ones that warn you or explain a consequence are shorter.

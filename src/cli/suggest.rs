@@ -45,9 +45,16 @@ pub(super) struct Suggest {
     /// and the package names, and uses your quota
     #[arg(long, value_name = "HARNESS", conflicts_with_all = ["all", "home"])]
     ask: Option<String>,
-    /// The model it uses, as the harness names it. "" is its usual one
+    /// The model it uses, as the harness names it. "" is its default
     #[arg(long, value_name = "MODEL", requires = "ask")]
     model: Option<String>,
+    /// How much the model thinks, such as low or high. "" is its default
+    #[arg(long, value_name = "EFFORT", requires = "ask")]
+    effort: Option<String>,
+    /// Let it look through a copy of the project's text files first. That
+    /// takes longer and uses more quota
+    #[arg(long, requires = "ask")]
+    read: bool,
     /// What it should look for, such as "Skills to add payments"
     #[arg(long, value_name = "TEXT", requires = "ask")]
     prompt: Option<String>,
@@ -321,10 +328,17 @@ fn ask(c: &Client, report: &mut Value, harness: &str, choice: &Suggest) -> Resul
     let projects = report["projects"].as_array_mut().into_iter().flatten();
     for project in projects {
         let folder = PathBuf::from(text(&project["folder"]));
-        if c.host.is_some() && (choice.model.is_some() || choice.prompt.is_some()) {
+        let own = choice.model.is_some() || choice.prompt.is_some();
+        let new = choice.effort.is_some() || choice.read;
+        if c.host.is_some() && (own || new) {
             // An older RigRune would leave these out without a word.
             let folder = folder.clone();
-            c.call(Request::Asking { folder })?;
+            let asking = c.call(Request::Asking { folder })?;
+            ensure!(
+                !new || asking["read"] == true,
+                "{} runs an older RigRune, which has no --effort and --read. Update it first",
+                c.name()
+            );
         }
         eprintln!(
             "Asking {harness} about {}. This uses your quota there…",
@@ -335,6 +349,8 @@ fn ask(c: &Client, report: &mut Value, harness: &str, choice: &Suggest) -> Resul
                 folder,
                 harness: harness.into(),
                 model: choice.model.clone(),
+                effort: choice.effort.clone(),
+                read: choice.read,
                 prompt: choice.prompt.clone(),
                 level: choice.level,
                 batch: batch.into(),

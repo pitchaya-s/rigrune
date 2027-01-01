@@ -26,7 +26,7 @@ use wait_timeout::ChildExt;
 /// The folder each trial runs in. Harnesses file its session under this name.
 pub(super) const FOLDER: &str = "rigrune-skill-test";
 /// Seconds until a harness has to be done.
-const LIMIT: u64 = 180;
+pub(super) const LIMIT: u64 = 180;
 /// The most to keep of what a harness prints.
 const KEEP: usize = 1 << 20;
 
@@ -45,6 +45,9 @@ pub(crate) enum Request {
         /// The one it usually has, when left out.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<String>,
+        /// How much the model thinks, also the usual when left out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        effort: Option<String>,
         prompt: String,
         /// What to stop them all by.
         batch: String,
@@ -66,15 +69,16 @@ pub(crate) fn is_trial(path: &Path) -> bool {
 
 impl Library {
     pub(crate) fn trial(&self, request: Request) -> Result<Value> {
-        let (id, harness, model, prompt, batch) = match request {
+        let (id, harness, model, effort, prompt, batch) = match request {
             Request::Harnesses { id } => {
                 let (skill, _) = self.skill(&id)?;
                 let home = skill.locations.get("Home");
-                let found = self.harnesses()?.into_iter().map(|(name, usual)| {
-                    let has = home.is_some_and(|names| names.contains(&name));
-                    json!({"name": name, "has": has, "usual": usual})
-                });
-                let found = found.collect::<Vec<_>>();
+                let mut found = self.harnesses()?;
+                for harness in &mut found {
+                    let name = harness["name"].as_str();
+                    let has = home.is_some_and(|names| names.iter().any(|n| Some(*n) == name));
+                    harness["has"] = has.into();
+                }
                 // Versions without this one start every test with the usual one.
                 return Ok(json!({"harnesses": found, "models": true}));
             }
@@ -83,9 +87,10 @@ impl Library {
                 id,
                 harness,
                 model,
+                effort,
                 prompt,
                 batch,
-            } => (id, harness, model, prompt, batch),
+            } => (id, harness, model, effort, prompt, batch),
         };
         ensure!(!prompt.trim().is_empty(), "The prompt is empty");
         let harness = accounts::TOOLS
@@ -97,6 +102,7 @@ impl Library {
         let names = [skill.name.clone(), folder.to_string_lossy().into_owned()];
         let mut run = self.prepare(harness, &[id].into(), &skill.name, true)?;
         run.model(&model.unwrap_or_default())?;
+        run.effort(harness, &effort.unwrap_or_default())?;
         fs::write(run.area.path().join("batch"), batch)?;
         let program = run.program.clone();
         let mut result = run.attempt(harness, prompt.trim(), |run, start, printed| {
@@ -190,7 +196,7 @@ impl Run {
         let mut args = self.args.clone();
         args.extend(headless(harness, std::mem::take(&mut self.limits), prompt));
         let start = (SystemTime::now(), Instant::now());
-        let mut child = system::limited(&self.program, 2, LIMIT)
+        let mut child = system::limited(&self.program, 2, self.limit)
             .args(args)
             .envs(&self.env)
             .current_dir(&self.cwd)
@@ -252,7 +258,7 @@ impl Run {
                 .map_or(&why[..], |at| &why[at + asked.len()..]);
             let last = reason(why);
             let problem = match status.code() {
-                Some(124) => format!("{harness} wasn't done after {} minutes", LIMIT / 60),
+                Some(124) => format!("{harness} wasn't done after {} minutes", self.limit / 60),
                 _ if last.is_empty() => format!("{harness} stopped without an answer"),
                 _ => last.join("\n"),
             };

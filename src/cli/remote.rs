@@ -524,7 +524,7 @@ fn converse(
         Ok(ssh)
     };
     let timeout = Duration::from_secs(match request {
-        Request::Ask(_) => 2 * 180 + 60,
+        Request::Ask(_) => 2 * crate::library::run::ask::LIMIT + 60,
         Request::Upgrade { .. }
         | Request::Sync(_)
         | Request::Trial(_)

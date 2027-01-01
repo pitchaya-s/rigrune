@@ -49,18 +49,43 @@ RigRune picks by rules, so it only knows what the rules cover. A terminal app is
 
 1. Open a project on the Deploy page and select **Ask harness** beside **Suggested for this project**.
 2. Say what to look for. The text that is already there finds what suits the project and isn't suggested yet. Write your own when you know what you need, such as "I want to add subscriptions with a free trial".
-3. Choose one of the harnesses installed there, and its model. The list has the models that the harness offers, and you can type another name. **Usual model** leaves the choice to the harness.
-4. Select **Ask**. The answer shows above the other suggestions, under **Suggested by Codex**, and nothing is added until you choose **Add**.
+3. Choose one of the harnesses installed there, its model, and the effort, which is how much the model thinks before it answers. The list has the models that the harness offers, and you can type another name. **Default** is what the harness's own settings say. Gemini CLI and Cursor have no option for the effort.
+4. Turn on **Let it read the project** to have the model look through the code first. [That finds more, and takes about twice as long](#let-it-read-the-project).
+5. Select **Ask**. The answer shows above the other suggestions, under **Suggested by Codex**, and nothing is added until you choose **Add**.
 
 ```bash
 rigrune project suggest --ask claude
 rigrune project suggest --ask codex --model gpt-6-luna --prompt "I want to add subscriptions with a free trial"
+rigrune project suggest --ask claude --read
+rigrune project suggest --ask codex --effort high
 rigrune harness models codex                  # what --model can be
 ```
 
-The model reads the names of your collections, chooses up to eight, and then picks from what is in them: up to ten resources, or 30 when you say what to look for. It runs in an empty folder where it can only read, like a [skill test](skill-test.md), for two short sessions of about ten seconds each. They use your quota. Until you choose a model, Claude Code uses its small one, Haiku. Codex works with low effort. Those two don't keep the sessions.
+The model reads the names of your collections, chooses up to eight, and then picks from what is in them: up to ten resources, or 30 when you say what to look for. It runs in an empty folder where it can only read, like a [skill test](skill-test.md), for two short sessions of about ten seconds each. They use your quota. Until you choose something else, Claude Code uses its small model, Haiku, and Codex works with low effort, or medium when it reads the project. Those two don't keep the sessions.
 
 The provider of the harness gets what you wrote, the start of the project's README, its package names, the names in its top folder, and names and descriptions from your library. RigRune takes out what looks like a secret in the project first. **What else it gets** shows the part about the project.
+
+#### Let it read the project
+
+This is off until you turn it on, because the provider of the harness then gets every file that the model opens. The harness works in a copy of the project, which RigRune deletes afterwards. The copy has up to 4,000 text files of at most 200 KB each, without:
+
+- what Git ignores
+- hidden files and folders, except GitHub workflows
+- `.env` files, keys and other files that usually hold secrets
+- anything in the other files that looks like a secret
+
+The harness can't change files or open web pages, and it doesn't load the project's own instructions, hooks or MCP servers. Some, such as Codex, could read other files on this computer too, so RigRune tells it to stay in the copy.
+
+We compared both ways on 30 public projects, picked at random. Two models judged the suggestions, without knowing where they came from. The first number is from Claude Haiku, the second from GPT-6 Luna:
+
+| | Suits the project, on average | Is about something else | Takes |
+| --- | --- | --- | --- |
+| Claude Code | 3.1, 3.3 suggestions | 5%, 5% | 13 seconds |
+| Claude Code, reading the project | 3.8, 4.2 suggestions | 5%, 4% | 19 seconds |
+| Codex | 3.0, 3.3 suggestions | 12%, 10% | 8 seconds |
+| Codex, reading the project | 3.0, 3.5 suggestions | 3%, 3% | 16 seconds |
+
+So Claude Code finds more when it reads the project, and Codex makes fewer mistakes. With low effort, reading made no difference for Codex.
 
 ### How RigRune picks
 
