@@ -126,6 +126,9 @@ impl<'a> Wiring<'a> {
                     "approval_policy=\"never\"",
                     "-c",
                     "features.apps=false",
+                    // It reads what others wrote, so nothing goes out.
+                    "-c",
+                    "web_search=\"disabled\"",
                 ]);
                 let own = settings(&self.codex_home().join("config.toml")).unwrap_or_default();
                 let names = own["mcp_servers"].as_object();
@@ -166,7 +169,7 @@ impl<'a> Wiring<'a> {
             "Antigravity" => limits.extend([
                 "--no-server",
                 "--settings",
-                r#"{"permissions":{"deny":["command(*)","mcp(*)","write_file(*)"]}}"#,
+                r#"{"permissions":{"deny":["command(*)","mcp(*)","write_file(*)","read_url(*)","execute_url(*)"]}}"#,
             ]),
             "Gemini CLI" => {
                 let file = self.area.join("limits.toml");
