@@ -16,8 +16,14 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How long a command waits for them after it has its answer.
 const PATIENCE: Duration = Duration::from_secs(3);
 
+const TABLE: &[u8] = include_bytes!("../choices.json");
+
 static BUILT_IN: LazyLock<Counts> = LazyLock::new(|| {
-    let text = include_bytes!("../choices.json");
+    // What people choose changes, and the other tests are about the rules.
+    #[cfg(test)]
+    let text = include_bytes!("sample.json");
+    #[cfg(not(test))]
+    let text = TABLE;
     Counts::read(text).expect("the choices are valid")
 });
 
@@ -104,6 +110,6 @@ mod tests {
         // Another place in the list, or half a file, would stop suggestions.
         assert!(table(1, 12.5).is_err() && table(0, 120.).is_err());
         assert!(Counts::read(b"{\"counted\":").is_err());
-        assert!(!counts().table.skills.is_empty());
+        assert!(Counts::read(TABLE).is_ok());
     }
 }

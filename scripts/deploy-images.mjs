@@ -23,7 +23,7 @@ const library = {
       "Write release notes that start with what changes for people.",
   },
   "Frontend/Next.js": {
-    ...chosen("next-best-practices"),
+    "nextjs-data-fetching": "Fetch data on the server and stream the rest.",
     "nextjs-app-router":
       "Routing, layouts and loading states in the App Router.",
     "nextjs-caching": "Choose what to cache and when to refresh it.",
@@ -64,7 +64,7 @@ const library = {
     "postgres-schema": "Design tables, keys and constraints.",
   },
   "Backend/Prisma": {
-    ...chosen("prisma-client-api", "prisma-database-setup", "prisma-cli"),
+    ...chosen("prisma-client-api", "prisma-orm-setup", "prisma-cli"),
     "prisma-migrations":
       "Change a Prisma schema and its migrations without losing data.",
     "prisma-queries": "Write Prisma queries that don't load too much.",

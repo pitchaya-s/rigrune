@@ -89,9 +89,9 @@ RigRune does this on your machine and sends nothing about your project, unless y
 
 ### Where the percentages come from
 
-Some projects list their skills in `skills-lock.json` and their MCP servers in `.mcp.json`. When RigRune says that 35% of projects with Better Auth have a skill, it's 35% of the public projects on GitHub that have such a list and use Better Auth.
+Some projects list their skills in `skills-lock.json` and their MCP servers in `.mcp.json`. When RigRune says that 17% of projects with Better Auth have a skill, it's 17% of the public projects on GitHub that have such a list and use Better Auth.
 
-- **Every project has the same chance to be counted.** A job on GitHub takes random moments of the past month every night, and looks at all projects that were last changed at one of them. About one in 170 lists its skills.
+- **Every project has the same chance to be counted.** A job on GitHub takes random moments of the past month every night, and looks at all projects that were last changed at one of them. About one in 140 has a list.
 - **Each person has one vote for a technology**, however many projects they have. Accounts younger than 90 days have none, so new accounts can't make a skill popular.
 - **At least ten people have to choose something.** It also has to be clearly more common with the technology than without it.
 - **Lists of more than 40 don't count.** Nobody chose those one by one.

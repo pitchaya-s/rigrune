@@ -1,0 +1,15 @@
+{
+  "counted": "2026-12-30",
+  "skills": [
+    { "name": "rust-best-practices", "from": "apollographql/skills", "path": "skills/rust-best-practices", "about": "Write idiomatic Rust." },
+    { "name": "tauri-v2", "from": "nodnarbnitram/claude-code-extensions", "path": ".claude/skills/tauri-v2", "about": "Build apps with Tauri v2 and Rust." },
+    { "name": "frontend-design", "from": "anthropics/skills", "path": "skills/frontend-design", "about": "Distinctive interfaces.", "any": 11.2 },
+    { "name": "grill-me", "from": "mattpocock/skills", "path": "skills/productivity/grill-me", "about": "Questions about a plan.", "any": 4.8 }
+  ],
+  "servers": [],
+  "technologies": {
+    "Docker": { "n": [2000, 500], "skills": [], "servers": [] },
+    "React": { "n": [4000, 900], "skills": [[2, 18.4]], "servers": [] },
+    "Rust": { "n": [480, 116], "skills": [[0, 18.1], [1, 8]], "servers": [] }
+  }
+}

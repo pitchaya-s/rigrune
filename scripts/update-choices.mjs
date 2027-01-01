@@ -9,7 +9,7 @@
 //
 // A public project has the same chance as any other to be counted: this takes
 // random moments of the past month, and looks at every project that was last
-// changed at one of them. About one in 170 lists its skills. Each person has
+// changed at one of them. About one in 140 has a list. Each person has
 // one vote for a technology, however many projects they have.
 //
 // FOLDER keeps what was found, without the names of projects and people, so
